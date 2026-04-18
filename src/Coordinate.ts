@@ -1,0 +1,85 @@
+import type { SplitAxis, WorkAreaRect } from "./types.js";
+
+export class Coordinate {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+
+  constructor(x: number, y: number, width: number, height: number) {
+    this.x = Math.trunc(x);
+    this.y = Math.trunc(y);
+    this.width = Math.max(0, Math.trunc(width));
+    this.height = Math.max(0, Math.trunc(height));
+  }
+
+  static fromRect(rect: WorkAreaRect): Coordinate {
+    return new Coordinate(rect.x, rect.y, rect.width, rect.height);
+  }
+
+  toRect(): WorkAreaRect {
+    return {
+      x: this.x,
+      y: this.y,
+      width: this.width,
+      height: this.height,
+    };
+  }
+
+  splitByCounts(
+    axis: SplitAxis,
+    firstCount: number,
+    totalCount: number,
+  ): [Coordinate, Coordinate] {
+    const normalizedTotal = Math.max(1, totalCount);
+    const normalizedFirst = Math.max(0, Math.min(firstCount, normalizedTotal));
+
+    if (axis === "vertical") {
+      const firstWidth = this.computeFirstSpan(
+        this.width,
+        normalizedFirst,
+        normalizedTotal,
+      );
+      const secondWidth = this.width - firstWidth;
+
+      return [
+        new Coordinate(this.x, this.y, firstWidth, this.height),
+        new Coordinate(this.x + firstWidth, this.y, secondWidth, this.height),
+      ];
+    }
+
+    const firstHeight = this.computeFirstSpan(
+      this.height,
+      normalizedFirst,
+      normalizedTotal,
+    );
+    const secondHeight = this.height - firstHeight;
+
+    return [
+      new Coordinate(this.x, this.y, this.width, firstHeight),
+      new Coordinate(this.x, this.y + firstHeight, this.width, secondHeight),
+    ];
+  }
+
+  private computeFirstSpan(
+    totalSpan: number,
+    firstCount: number,
+    totalCount: number,
+  ): number {
+    if (totalSpan <= 0) {
+      return 0;
+    }
+
+    if (totalCount <= 1) {
+      return totalSpan;
+    }
+
+    let firstSpan = Math.floor((totalSpan * firstCount) / totalCount);
+
+    if (totalSpan > 1) {
+      firstSpan = Math.max(1, Math.min(totalSpan - 1, firstSpan));
+    }
+
+    return firstSpan;
+  }
+}
