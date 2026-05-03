@@ -1,6 +1,8 @@
 import Meta from "gi://Meta";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
+export type WindowAddedContext = { focusAtCreation: MetaWindow | null };
+type WindowAddedCallback = (window: MetaWindow, ctx: WindowAddedContext) => void;
 type WindowCallback = (window: MetaWindow) => void;
 
 type WindowSignals = {
@@ -13,16 +15,37 @@ export class WindowTracker {
   private readonly tracked = new Set<MetaWindow>();
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
-  private readonly addedListeners = new Set<WindowCallback>();
+  private readonly addedListeners = new Set<WindowAddedCallback>();
   private readonly removedListeners = new Set<WindowCallback>();
   private readonly movedListeners = new Set<WindowCallback>();
 
+  // Focus at window-created time, keyed by window, until first-frame fires.
+  private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
+  private lastFocused: MetaWindow | null = null;
+
   start(initialWindows: MetaWindow[]): void {
     if (this.displaySignalIds.length === 0) {
+      const focusId = global.display.connect(
+        "notify::focus-window",
+        () => {
+          const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
+          if (focused && this.tracked.has(focused)) {
+            this.lastFocused = focused;
+          }
+        },
+      );
+      this.displaySignalIds.push(focusId);
+
       const createdId = global.display.connect(
         "window-created",
         (_display: unknown, window: unknown) => {
-          this.trackWindow(window as MetaWindow, "deferred");
+          const win = window as MetaWindow;
+          // Snapshot focus before the new window might steal it.
+          const focusedNow = global.display.focus_window as MetaWindow | null;
+          const focusAtCreation =
+            focusedNow && this.tracked.has(focusedNow) ? focusedNow : this.lastFocused;
+          this.pendingFocusAtCreation.set(win, focusAtCreation ?? null);
+          this.trackWindow(win, "deferred");
         },
       );
       this.displaySignalIds.push(createdId);
@@ -50,9 +73,11 @@ export class WindowTracker {
     this.addedListeners.clear();
     this.removedListeners.clear();
     this.movedListeners.clear();
+    this.pendingFocusAtCreation.clear();
+    this.lastFocused = null;
   }
 
-  onAdded(callback: WindowCallback): () => void {
+  onAdded(callback: WindowAddedCallback): () => void {
     this.addedListeners.add(callback);
     return () => {
       this.addedListeners.delete(callback);
@@ -71,6 +96,10 @@ export class WindowTracker {
     return () => {
       this.movedListeners.delete(callback);
     };
+  }
+
+  getFocused(): MetaWindow | null {
+    return this.lastFocused;
   }
 
   isManaged(window: MetaWindow): boolean {
@@ -114,7 +143,7 @@ export class WindowTracker {
     this.windowSignals.set(window, signals);
 
     if (addedTiming === "immediate") {
-      this.emitAdded(window);
+      this.emitAdded(window, null);
       return;
     }
 
@@ -131,7 +160,9 @@ export class WindowTracker {
         : null;
 
     if (!actor) {
-      this.emitAdded(window);
+      const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
+      this.pendingFocusAtCreation.delete(window);
+      this.emitAdded(window, focusAtCreation);
       return;
     }
 
@@ -142,7 +173,9 @@ export class WindowTracker {
         stored.firstFrame = undefined;
       }
       if (this.tracked.has(window)) {
-        this.emitAdded(window);
+        const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
+        this.pendingFocusAtCreation.delete(window);
+        this.emitAdded(window, focusAtCreation);
       }
     });
 
@@ -155,6 +188,10 @@ export class WindowTracker {
     }
 
     this.tracked.delete(window);
+
+    if (this.lastFocused === window) {
+      this.lastFocused = null;
+    }
 
     const signals = this.windowSignals.get(window);
     if (signals) {
@@ -178,9 +215,10 @@ export class WindowTracker {
     }
   }
 
-  private emitAdded(window: MetaWindow): void {
+  private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
+    const ctx: WindowAddedContext = { focusAtCreation };
     for (const listener of this.addedListeners) {
-      listener(window);
+      listener(window, ctx);
     }
   }
 

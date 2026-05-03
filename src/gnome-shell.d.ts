@@ -43,6 +43,7 @@ declare const global: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
     get_primary_monitor?: () => number;
+    focus_window?: unknown;
   };
   workspace_manager: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
