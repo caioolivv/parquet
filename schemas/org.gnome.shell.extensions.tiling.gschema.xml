@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="gnome-shell-extensions">
+  <schema id="org.gnome.shell.extensions.tiling" path="/org/gnome/shell/extensions/tiling/">
+    <!-- Keybindings -->
+    <key type="as" name="keybinding-toggle-float">
+      <default>["&lt;Super&gt;g"]</default>
+      <summary>Toggle floating for focused window</summary>
+      <description>Keyboard shortcut to toggle floating state of the currently focused window</description>
+    </key>
+
+    <key type="as" name="keybinding-cycle-layout">
+      <default>["&lt;Super&gt;space"]</default>
+      <summary>Cycle to next layout strategy</summary>
+      <description>Keyboard shortcut to cycle to the next layout strategy on the current workspace</description>
+    </key>
+
+    <key type="as" name="keybinding-swap-focus-master">
+      <default>["&lt;Super&gt;Return"]</default>
+      <summary>Swap focus and master window</summary>
+      <description>Keyboard shortcut to swap the focused window with the master window</description>
+    </key>
+
+    <!-- Window Classes -->
+    <key type="as" name="blacklist-wm-classes">
+      <default>[]</default>
+      <summary>Blacklisted WM_CLASS values</summary>
+      <description>Windows with these WM_CLASS values will never be tiled</description>
+    </key>
+
+    <key type="as" name="float-list-wm-classes">
+      <default>["Gnome-calculator"]</default>
+      <summary>Float-by-default WM_CLASS values</summary>
+      <description>Windows with these WM_CLASS values will float by default</description>
+    </key>
+
+    <!-- Layout Strategy -->
+    <key type="s" name="default-layout-strategy">
+      <default>"dwindle"</default>
+      <summary>Default layout strategy</summary>
+      <description>Default LayoutStrategy id for new workspaces</description>
+    </key>
+
+    <!-- Gaps -->
+    <key type="i" name="gap-inner">
+      <range min="0" max="200"/>
+      <default>8</default>
+      <summary>Inner gap between tiles</summary>
+      <description>Gap between adjacent tiles in pixels</description>
+    </key>
+
+    <key type="i" name="gap-outer">
+      <range min="0" max="200"/>
+      <default>8</default>
+      <summary>Outer gap to work area edge</summary>
+      <description>Gap between tiles and work area edge in pixels</description>
+    </key>
+
+    <!-- Border -->
+    <key type="i" name="border-width">
+      <range min="0" max="20"/>
+      <default>2</default>
+      <summary>Focused window border width</summary>
+      <description>Border width for the focused window in pixels</description>
+    </key>
+
+    <key type="s" name="border-color-focused">
+      <default>"#88c0d0"</default>
+      <summary>Focused window border color</summary>
+      <description>Hex color for the focused window border</description>
+    </key>
+
+    <key type="s" name="border-color-unfocused">
+      <default>"#3b4252"</default>
+      <summary>Unfocused window border color</summary>
+      <description>Hex color for unfocused window borders</description>
+    </key>
+
+    <!-- Per-workspace Layouts -->
+    <key type="s" name="per-workspace-layouts">
+      <default>"{}"</default>
+      <summary>Per-workspace layout configuration</summary>
+      <description>JSON object mapping workspace index to strategy id: {"0":"dwindle","1":"bsp"}</description>
+    </key>
+
+    <!-- Logging -->
+    <key type="s" name="log-level">
+      <choices>
+        <choice value="error"/>
+        <choice value="warn"/>
+        <choice value="info"/>
+        <choice value="debug"/>
+      </choices>
+      <default>"info"</default>
+      <summary>Logging level</summary>
+      <description>Global log level: error, warn, info, or debug</description>
+    </key>
+  </schema>
+</schemalist>

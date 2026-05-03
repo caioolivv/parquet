@@ -6,6 +6,7 @@ import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow } from "./types.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
+import type { Settings } from "./Settings.js";
 
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
@@ -15,10 +16,15 @@ export class Coordinator {
   private readonly applier = new LayoutApplier();
   private readonly workspaceManager = new WorkspaceManager();
   private readonly unsubscribers: Array<() => void> = [];
+  private readonly settings: Settings | undefined;
 
   private relayoutSourceId: number | null = null;
   private started = false;
   private applying = false;
+
+  constructor(settings?: Settings) {
+    this.settings = settings;
+  }
 
   start(): void {
     if (this.started) {
