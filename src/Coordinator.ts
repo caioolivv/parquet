@@ -1,14 +1,15 @@
 import GLib from "gi://GLib";
 import { LayoutApplier } from "./LayoutApplier.js";
-import { LayoutEngine } from "./LayoutEngine.js";
 import { LayoutModel } from "./LayoutModel.js";
+import { StrategyRegistry } from "./StrategyRegistry.js";
+import type { MetaWindow } from "./types.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 
 export class Coordinator {
   private readonly tracker = new WindowTracker();
   private readonly model = new LayoutModel();
-  private readonly engine = new LayoutEngine();
+  private readonly registry = new StrategyRegistry();
   private readonly applier = new LayoutApplier();
   private readonly workspaceManager = new WorkspaceManager();
   private readonly unsubscribers: Array<() => void> = [];
@@ -27,16 +28,23 @@ export class Coordinator {
     const initialWindows = this.workspaceManager.listAllWindows();
     this.tracker.start(initialWindows);
 
+    // Seed the tree with pre-existing windows, each treating the previous as "focused"
+    // so the dwindle algorithm produces a reasonable initial layout.
+    let prevWindow: MetaWindow | null = null;
     for (const window of this.tracker.getManagedWindows()) {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-      this.model.addWindow(workspaceId, window);
+      const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
+      const strategy = this.registry.getForWorkspace(workspaceId);
+      this.model.insertWindow(workspaceId, window, prevWindow, strategy, workArea);
+      prevWindow = window;
     }
 
     this.unsubscribers.push(
-      this.tracker.onAdded((window) => {
-        const workspaceId =
-          this.workspaceManager.getWorkspaceIdForWindow(window);
-        this.model.addWindow(workspaceId, window);
+      this.tracker.onAdded((window, ctx) => {
+        const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
+        const strategy = this.registry.getForWorkspace(workspaceId);
+        this.model.insertWindow(workspaceId, window, ctx.focusAtCreation, strategy, workArea);
         this.requestRelayout();
       }),
     );
@@ -51,9 +59,11 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
         this.model.removeWindow(window);
-        const workspaceId =
-          this.workspaceManager.getWorkspaceIdForWindow(window);
-        this.model.addWindow(workspaceId, window);
+        const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
+        const strategy = this.registry.getForWorkspace(workspaceId);
+        const focused = this.tracker.getFocused();
+        this.model.insertWindow(workspaceId, window, focused, strategy, workArea);
         this.requestRelayout();
       }),
     );
@@ -109,12 +119,17 @@ export class Coordinator {
     }
 
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
-    const windows = this.model
-      .windowsForWorkspace(workspaceId)
-      .filter((window) => this.tracker.isManaged(window));
-
     const workArea = this.workspaceManager.getActiveWorkArea();
-    const frames = this.engine.calculateFrames(windows, workArea);
+    const strategy = this.registry.getForWorkspace(workspaceId);
+
+    const tree = this.model
+      .treeForWorkspace(workspaceId);
+
+    // Flatten the tree, then drop any frames whose window became unmanaged
+    // between the removal event and this idle-scheduled relayout.
+    const frames = strategy.flatten(tree, workArea).filter(
+      (f) => this.tracker.isManaged(f.window),
+    );
 
     this.applying = true;
     try {
