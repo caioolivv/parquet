@@ -1,11 +1,15 @@
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+import { Logger } from "./Logger.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 
 const UNMAXIMIZE_SETTLE_MS = 200;
 
 export class LayoutApplier {
+  private readonly log = new Logger("LayoutApplier");
+
   apply(frames: WindowFrame[]): void {
+    this.log.debug("apply: %d frames", frames.length);
     for (const frame of frames) {
       if (this.isMaximized(frame.window)) {
         frame.window.unmaximize?.(Meta.MaximizeFlags?.BOTH ?? 3);
@@ -29,6 +33,7 @@ export class LayoutApplier {
   }
 
   private deferResize(frame: WindowFrame): void {
+    this.log.debug("deferred resize for %s (was maximized)", frame.window.get_title?.() ?? "unknown");
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
