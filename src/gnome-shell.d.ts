@@ -27,7 +27,7 @@ declare module "gi://GLib" {
 }
 
 declare module "gi://Gio" {
-  interface Settings {
+  export interface GioSettings {
     get_int(key: string): number;
     set_int(key: string, value: number): void;
     get_string(key: string): string;
@@ -38,17 +38,17 @@ declare module "gi://Gio" {
     disconnect(id: number): void;
   }
   const Gio: {
-    Settings: new (schemaId: string) => Settings;
+    Settings: new (schemaId: string) => GioSettings;
   };
   export default Gio;
 }
 
 declare module "resource:///org/gnome/shell/extensions/extension.js" {
-  import type Gio from "gi://Gio";
+  import type { GioSettings } from "gi://Gio";
   export class Extension {
     enable(): void;
     disable(): void;
-    getSettings(schemaId?: string): Gio.Settings;
+    getSettings(schemaId?: string): GioSettings;
   }
 }
 

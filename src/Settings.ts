@@ -1,12 +1,12 @@
-import type Gio from "gi://Gio";
+import type { GioSettings } from "gi://Gio";
 import { Logger, setLogLevel, type LogLevel } from "./Logger.js";
 
 export class Settings {
-  private readonly gsettings: any;
+  private readonly gsettings: GioSettings;
   private readonly log = new Logger("Settings");
   private readonly handlerIds: number[] = [];
 
-  constructor(gsettings: any) {
+  constructor(gsettings: GioSettings) {
     this.gsettings = gsettings;
     this.applyLogLevel();
     this.handlerIds.push(

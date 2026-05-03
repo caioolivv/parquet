@@ -3,5 +3,6 @@
   "name": "GNOME Tiling MVP",
   "description": "Static tiling MVP extension with Coordinator and dynamic split.",
   "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.tiling",
   "version": 1
 }
