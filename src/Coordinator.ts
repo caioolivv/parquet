@@ -49,6 +49,16 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
+      this.tracker.onMoved((window) => {
+        this.model.removeWindow(window);
+        const workspaceId =
+          this.workspaceManager.getWorkspaceIdForWindow(window);
+        this.model.addWindow(workspaceId, window);
+        this.requestRelayout();
+      }),
+    );
+
+    this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.requestRelayout();
       }),
@@ -94,7 +104,7 @@ export class Coordinator {
   }
 
   private performRelayout(): void {
-    if (this.applying) {
+    if (!this.started || this.applying) {
       return;
     }
 

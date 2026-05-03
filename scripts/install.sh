@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+UUID="tiling@archlinux.local"
+DEST="$HOME/.local/share/gnome-shell/extensions/$UUID"
+npm --prefix "$HERE" run build
+rm -rf "$DEST"
+mkdir -p "$DEST"
+cp "$HERE/metadata.json" "$DEST/"
+cp -r "$HERE/dist/." "$DEST/"
+echo "Installed to $DEST"
+echo "Enable: gnome-extensions enable $UUID"
+echo "Logs:   journalctl -f -o cat _COMM=gnome-shell"

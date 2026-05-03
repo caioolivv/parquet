@@ -1,11 +1,22 @@
+export type MetaWindowActor = {
+  connect(signal: string, cb: (...args: unknown[]) => void): number;
+  disconnect(id: number): void;
+};
+
 export type MetaWindow = {
   connect(signal: string, cb: (...args: unknown[]) => void): number;
   disconnect(id: number): void;
   get_window_type(): number;
   is_skip_taskbar?(): boolean;
+  is_override_redirect?(): boolean;
+  get_transient_for?(): MetaWindow | null;
   get_workspace(): unknown;
   get_frame_rect?(): WorkAreaRect;
   get_frame?(): WorkAreaRect;
+  get_compositor_private?(): MetaWindowActor | null;
+  maximized_horizontally?: boolean;
+  maximized_vertically?: boolean;
+  unmaximize?(flags: number): void;
   move_resize_frame(
     userOp: boolean,
     x: number,

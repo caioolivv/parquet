@@ -6,7 +6,26 @@ import type {
   WorkAreaRect,
 } from "./types.js";
 
+export type AxisStrategy = (
+  rect: Coordinate,
+  depth: number,
+  rootAxis: SplitAxis,
+) => SplitAxis;
+
+const depthAlternating: AxisStrategy = (_rect, depth, rootAxis) =>
+  depth % 2 === 0
+    ? rootAxis
+    : rootAxis === "vertical"
+      ? "horizontal"
+      : "vertical";
+
 export class LayoutEngine {
+  private readonly chooseAxis: AxisStrategy;
+
+  constructor(chooseAxis: AxisStrategy = depthAlternating) {
+    this.chooseAxis = chooseAxis;
+  }
+
   calculateFrames(
     windows: MetaWindow[],
     workArea: WorkAreaRect,
@@ -16,9 +35,16 @@ export class LayoutEngine {
     }
 
     const root = Coordinate.fromRect(workArea);
+    const rootAxis: SplitAxis =
+      root.width >= root.height ? "vertical" : "horizontal";
     const frames: WindowFrame[] = [];
 
-    const assign = (start: number, end: number, rect: Coordinate): void => {
+    const assign = (
+      start: number,
+      end: number,
+      rect: Coordinate,
+      depth: number,
+    ): void => {
       const count = end - start;
       if (count <= 0) {
         return;
@@ -36,20 +62,19 @@ export class LayoutEngine {
         return;
       }
 
-      const axis: SplitAxis =
-        rect.width >= rect.height ? "vertical" : "horizontal";
-      const firstCount = Math.ceil(count / 2);
-      const [firstRect, secondRect] = rect.splitByCounts(
-        axis,
-        firstCount,
-        count,
-      );
+      const axis = this.chooseAxis(rect, depth, rootAxis);
+      // Assign fewer windows to the first sub-rect so the second (larger)
+      // group grows on the opposite axis rather than crowding the first side.
+      const firstCount = Math.floor(count / 2);
+      // Always split 50/50 in pixels so tiles remain equal regardless of
+      // how many windows each side holds.
+      const [firstRect, secondRect] = rect.splitByCounts(axis, 1, 2);
 
-      assign(start, start + firstCount, firstRect);
-      assign(start + firstCount, end, secondRect);
+      assign(start, start + firstCount, firstRect, depth + 1);
+      assign(start + firstCount, end, secondRect, depth + 1);
     };
 
-    assign(0, windows.length, root);
+    assign(0, windows.length, root, 0);
     return frames;
   }
 }
