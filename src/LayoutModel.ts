@@ -3,36 +3,87 @@ import type { TreeNode } from "./LayoutTree.js";
 import { findLeaf, removeWindow } from "./LayoutTree.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
+export type MonitorKey = { workspaceId: number; monitorIndex: number };
+
 export class LayoutModel {
-  private readonly workspaceTrees = new Map<number, TreeNode | null>();
+  private readonly trees = new Map<string, TreeNode | null>();
 
   insertWindow(
     workspaceId: number,
+    monitorIndex: number,
     window: MetaWindow,
     focused: MetaWindow | null,
     strategy: LayoutStrategy,
     workArea: WorkAreaRect,
   ): void {
-    const root = this.workspaceTrees.get(workspaceId) ?? null;
+    const key = this.key(workspaceId, monitorIndex);
+    const root = this.trees.get(key) ?? null;
     const newRoot = strategy.insert(root, window, focused, workArea);
-    this.workspaceTrees.set(workspaceId, newRoot);
+    this.trees.set(key, newRoot);
   }
 
   removeWindow(window: MetaWindow): void {
-    for (const [workspaceId, root] of this.workspaceTrees) {
+    for (const [key, root] of this.trees) {
       if (!root) continue;
       if (findLeaf(root, window)) {
-        this.workspaceTrees.set(workspaceId, removeWindow(root, window));
+        this.trees.set(key, removeWindow(root, window));
         return;
       }
     }
   }
 
-  treeForWorkspace(workspaceId: number): TreeNode | null {
-    return this.workspaceTrees.get(workspaceId) ?? null;
+  treeFor(workspaceId: number, monitorIndex: number): TreeNode | null {
+    return this.trees.get(this.key(workspaceId, monitorIndex)) ?? null;
+  }
+
+  contains(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
+    const root = this.trees.get(this.key(workspaceId, monitorIndex));
+    return Boolean(root && findLeaf(root, window));
+  }
+
+  pruneMonitors(monitorCount: number): void {
+    for (const key of Array.from(this.trees.keys())) {
+      const parsed = this.parseKey(key);
+      if (parsed && parsed.monitorIndex >= monitorCount) {
+        this.trees.delete(key);
+      }
+    }
+  }
+
+  keys(): MonitorKey[] {
+    const out: MonitorKey[] = [];
+    for (const key of this.trees.keys()) {
+      const parsed = this.parseKey(key);
+      if (parsed) out.push(parsed);
+    }
+    return out;
+  }
+
+  setTree(workspaceId: number, monitorIndex: number, root: TreeNode | null): void {
+    if (root === null) {
+      this.trees.delete(this.key(workspaceId, monitorIndex));
+    } else {
+      this.trees.set(this.key(workspaceId, monitorIndex), root);
+    }
+  }
+
+  deleteTree(workspaceId: number, monitorIndex: number): void {
+    this.trees.delete(this.key(workspaceId, monitorIndex));
   }
 
   clear(): void {
-    this.workspaceTrees.clear();
+    this.trees.clear();
+  }
+
+  private key(workspaceId: number, monitorIndex: number): string {
+    return `${workspaceId}:${monitorIndex}`;
+  }
+
+  private parseKey(key: string): MonitorKey | null {
+    const [ws, mon] = key.split(":");
+    const wsId = Number(ws);
+    const monIdx = Number(mon);
+    if (Number.isNaN(wsId) || Number.isNaN(monIdx)) return null;
+    return { workspaceId: wsId, monitorIndex: monIdx };
   }
 }
