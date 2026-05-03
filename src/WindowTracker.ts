@@ -1,4 +1,5 @@
 import Meta from "gi://Meta";
+import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
 type WindowCallback = (window: MetaWindow) => void;
@@ -10,6 +11,7 @@ type WindowSignals = {
 };
 
 export class WindowTracker {
+  private readonly log = new Logger("WindowTracker");
   private readonly tracked = new Set<MetaWindow>();
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
@@ -86,6 +88,7 @@ export class WindowTracker {
     addedTiming: "immediate" | "deferred",
   ): void {
     if (!this.isTileable(window) || this.tracked.has(window)) {
+      this.log.debug("skipped (not tileable or already tracked): %s", window.get_title?.() ?? "unknown");
       return;
     }
 
@@ -96,6 +99,7 @@ export class WindowTracker {
     }
 
     this.tracked.add(window);
+    this.log.debug("tracking: %s (%s)", window.get_title?.() ?? "unknown", addedTiming);
 
     const unmanagedId = window.connect("unmanaged", () => {
       this.untrackWindow(window, true);
@@ -154,6 +158,7 @@ export class WindowTracker {
       return;
     }
 
+    this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
     this.tracked.delete(window);
 
     const signals = this.windowSignals.get(window);

@@ -21,6 +21,7 @@ declare module "gi://GLib" {
     idle_add(priority: number, fn: () => boolean): number;
     timeout_add(priority: number, intervalMs: number, fn: () => boolean): number;
     source_remove(id: number): void;
+    getenv(name: string): string | null;
   };
   export default GLib;
 }
@@ -36,6 +37,7 @@ declare const console: {
   log(...args: unknown[]): void;
   warn(...args: unknown[]): void;
   error(...args: unknown[]): void;
+  debug(...args: unknown[]): void;
 };
 
 declare const global: {

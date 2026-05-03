@@ -2,10 +2,12 @@ import GLib from "gi://GLib";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutEngine } from "./LayoutEngine.js";
 import { LayoutModel } from "./LayoutModel.js";
+import { Logger } from "./Logger.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 
 export class Coordinator {
+  private readonly log = new Logger("Coordinator");
   private readonly tracker = new WindowTracker();
   private readonly model = new LayoutModel();
   private readonly engine = new LayoutEngine();
@@ -25,6 +27,7 @@ export class Coordinator {
     this.started = true;
 
     const initialWindows = this.workspaceManager.listAllWindows();
+    this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
 
     for (const window of this.tracker.getManagedWindows()) {
@@ -73,6 +76,7 @@ export class Coordinator {
     }
 
     this.started = false;
+    this.log.info("stopping");
 
     if (this.relayoutSourceId !== null) {
       GLib.source_remove(this.relayoutSourceId);
@@ -104,7 +108,12 @@ export class Coordinator {
   }
 
   private performRelayout(): void {
-    if (!this.started || this.applying) {
+    if (!this.started) {
+      return;
+    }
+
+    if (this.applying) {
+      this.log.warn("relayout re-entered while applying — skipped");
       return;
     }
 
@@ -115,6 +124,7 @@ export class Coordinator {
 
     const workArea = this.workspaceManager.getActiveWorkArea();
     const frames = this.engine.calculateFrames(windows, workArea);
+    this.log.debug("relayout: %d windows on workspace %d", windows.length, workspaceId);
 
     this.applying = true;
     try {
