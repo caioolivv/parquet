@@ -1,31 +1,39 @@
-import type { MetaWindow } from "./types.js";
+import type { MetaWindow, WorkAreaRect } from "./types.js";
+import type { TreeNode } from "./LayoutTree.js";
+import { removeWindow } from "./LayoutTree.js";
+import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
 export class LayoutModel {
-  private readonly workspaceWindows = new Map<number, MetaWindow[]>();
+  private readonly workspaceTrees = new Map<number, TreeNode | null>();
 
-  addWindow(workspaceId: number, window: MetaWindow): void {
-    const windows = this.workspaceWindows.get(workspaceId) ?? [];
-    if (!windows.includes(window)) {
-      windows.push(window);
-      this.workspaceWindows.set(workspaceId, windows);
-    }
+  insertWindow(
+    workspaceId: number,
+    window: MetaWindow,
+    focused: MetaWindow | null,
+    strategy: LayoutStrategy,
+    workArea: WorkAreaRect,
+  ): void {
+    const root = this.workspaceTrees.get(workspaceId) ?? null;
+    const newRoot = strategy.insert(root, window, focused, workArea);
+    this.workspaceTrees.set(workspaceId, newRoot);
   }
 
   removeWindow(window: MetaWindow): void {
-    for (const [workspaceId, windows] of this.workspaceWindows) {
-      const next = windows.filter((candidate) => candidate !== window);
-      if (next.length !== windows.length) {
-        this.workspaceWindows.set(workspaceId, next);
+    for (const [workspaceId, root] of this.workspaceTrees) {
+      if (!root) continue;
+      const newRoot = removeWindow(root, window);
+      if (newRoot !== root) {
+        this.workspaceTrees.set(workspaceId, newRoot);
+        return;
       }
     }
   }
 
-  windowsForWorkspace(workspaceId: number): MetaWindow[] {
-    const windows = this.workspaceWindows.get(workspaceId) ?? [];
-    return [...windows];
+  treeForWorkspace(workspaceId: number): TreeNode | null {
+    return this.workspaceTrees.get(workspaceId) ?? null;
   }
 
   clear(): void {
-    this.workspaceWindows.clear();
+    this.workspaceTrees.clear();
   }
 }
