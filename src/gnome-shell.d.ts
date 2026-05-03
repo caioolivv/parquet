@@ -26,10 +26,29 @@ declare module "gi://GLib" {
   export default GLib;
 }
 
+declare module "gi://Gio" {
+  interface Settings {
+    get_int(key: string): number;
+    set_int(key: string, value: number): void;
+    get_string(key: string): string;
+    set_string(key: string, value: string): void;
+    get_strv(key: string): string[];
+    set_strv(key: string, value: string[]): void;
+    connect(signal: string, cb: () => void): number;
+    disconnect(id: number): void;
+  }
+  const Gio: {
+    Settings: new (schemaId: string) => Settings;
+  };
+  export default Gio;
+}
+
 declare module "resource:///org/gnome/shell/extensions/extension.js" {
+  import type Gio from "gi://Gio";
   export class Extension {
     enable(): void;
     disable(): void;
+    getSettings(schemaId?: string): Gio.Settings;
   }
 }
 
