@@ -9,6 +9,8 @@ type WindowCallback = (window: MetaWindow) => void;
 type WindowSignals = {
   unmanaged: number;
   workspaceChanged: number;
+  monitorChanged: number;
+  positionChanged: number;
   firstFrame?: { actor: MetaWindowActor; id: number };
 };
 
@@ -23,6 +25,9 @@ export class WindowTracker {
 
   // Focus at window-created time, keyed by window, until first-frame fires.
   private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
+  // Last-known monitor index per window, used to debounce position-changed
+  // and detect inter-monitor moves regardless of which signal fires first.
+  private readonly lastKnownMonitor = new Map<MetaWindow, number>();
   private lastFocused: MetaWindow | null = null;
 
   start(initialWindows: MetaWindow[]): void {
@@ -76,6 +81,7 @@ export class WindowTracker {
     this.removedListeners.clear();
     this.movedListeners.clear();
     this.pendingFocusAtCreation.clear();
+    this.lastKnownMonitor.clear();
     this.lastFocused = null;
   }
 
@@ -141,9 +147,21 @@ export class WindowTracker {
       }
     });
 
+    const monitorChangedId = window.connect("notify::monitor", () => {
+      this.maybeEmitMonitorMove(window);
+    });
+
+    const positionChangedId = window.connect("position-changed", () => {
+      this.maybeEmitMonitorMove(window);
+    });
+
+    this.lastKnownMonitor.set(window, this.readMonitor(window));
+
     const signals: WindowSignals = {
       unmanaged: unmanagedId,
       workspaceChanged: workspaceChangedId,
+      monitorChanged: monitorChangedId,
+      positionChanged: positionChangedId,
     };
     this.windowSignals.set(window, signals);
 
@@ -194,6 +212,7 @@ export class WindowTracker {
 
     this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
     this.tracked.delete(window);
+    this.lastKnownMonitor.delete(window);
 
     if (this.lastFocused === window) {
       this.lastFocused = null;
@@ -216,9 +235,27 @@ export class WindowTracker {
   ): void {
     this.safeDisconnectWindow(window, signals.unmanaged);
     this.safeDisconnectWindow(window, signals.workspaceChanged);
+    this.safeDisconnectWindow(window, signals.monitorChanged);
+    this.safeDisconnectWindow(window, signals.positionChanged);
     if (signals.firstFrame) {
       this.safeDisconnectActor(signals.firstFrame.actor, signals.firstFrame.id);
     }
+  }
+
+  private maybeEmitMonitorMove(window: MetaWindow): void {
+    if (!this.tracked.has(window)) return;
+    const current = this.readMonitor(window);
+    if (this.lastKnownMonitor.get(window) === current) return;
+    this.lastKnownMonitor.set(window, current);
+    this.emitMoved(window);
+  }
+
+  private readMonitor(window: MetaWindow): number {
+    if (typeof window.get_monitor === "function") {
+      const idx = window.get_monitor();
+      return typeof idx === "number" && idx >= 0 ? idx : 0;
+    }
+    return 0;
   }
 
   private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
