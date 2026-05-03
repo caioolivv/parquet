@@ -14,6 +14,7 @@ export type MetaWindow = {
   get_frame_rect?(): WorkAreaRect;
   get_frame?(): WorkAreaRect;
   get_compositor_private?(): MetaWindowActor | null;
+  get_title?(): string;
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;
   unmaximize?(flags: number): void;

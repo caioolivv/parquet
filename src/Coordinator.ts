@@ -1,12 +1,14 @@
 import GLib from "gi://GLib";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
+import { Logger } from "./Logger.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow } from "./types.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 
 export class Coordinator {
+  private readonly log = new Logger("Coordinator");
   private readonly tracker = new WindowTracker();
   private readonly model = new LayoutModel();
   private readonly registry = new StrategyRegistry();
@@ -26,6 +28,7 @@ export class Coordinator {
     this.started = true;
 
     const initialWindows = this.workspaceManager.listAllWindows();
+    this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
 
     // Seed the tree with pre-existing windows, each treating the previous as "focused"
@@ -83,6 +86,7 @@ export class Coordinator {
     }
 
     this.started = false;
+    this.log.info("stopping");
 
     if (this.relayoutSourceId !== null) {
       GLib.source_remove(this.relayoutSourceId);
@@ -114,7 +118,12 @@ export class Coordinator {
   }
 
   private performRelayout(): void {
-    if (!this.started || this.applying) {
+    if (!this.started) {
+      return;
+    }
+
+    if (this.applying) {
+      this.log.warn("relayout re-entered while applying - skipped");
       return;
     }
 
@@ -130,6 +139,7 @@ export class Coordinator {
     const frames = strategy.flatten(tree, workArea).filter(
       (f) => this.tracker.isManaged(f.window),
     );
+    this.log.debug("relayout: %d windows on workspace %d", frames.length, workspaceId);
 
     this.applying = true;
     try {
