@@ -123,6 +123,39 @@ export function leafRect(
   return search(root, Coordinate.fromRect(workArea));
 }
 
+// Returns the leaf with the largest rect area within workArea.
+// Ties broken by top-left preference (smallest y, then smallest x).
+export function findLargestLeaf(
+  root: TreeNode,
+  workArea: WorkAreaRect,
+): { leaf: LeafNode; rect: WorkAreaRect } {
+  let best: { leaf: LeafNode; rect: WorkAreaRect } | null = null;
+  const visit = (node: TreeNode, rect: Coordinate): void => {
+    if (node.kind === "leaf") {
+      const r = rect.toRect();
+      if (best === null) {
+        best = { leaf: node, rect: r };
+        return;
+      }
+      const bestArea = best.rect.width * best.rect.height;
+      const currArea = r.width * r.height;
+      if (currArea > bestArea) {
+        best = { leaf: node, rect: r };
+      } else if (currArea === bestArea) {
+        if (r.y < best.rect.y || (r.y === best.rect.y && r.x < best.rect.x)) {
+          best = { leaf: node, rect: r };
+        }
+      }
+      return;
+    }
+    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    visit(node.first, firstRect);
+    visit(node.second, secondRect);
+  };
+  visit(root, Coordinate.fromRect(workArea));
+  return best!;
+}
+
 // Extracts all window leaves in depth-first left-then-right order.
 export function extractWindows(root: TreeNode | null): MetaWindow[] {
   if (!root) return [];
