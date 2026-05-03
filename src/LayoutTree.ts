@@ -1,0 +1,152 @@
+import { Coordinate } from "./Coordinate.js";
+import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
+
+export type SplitNode = {
+  kind: "split";
+  axis: SplitAxis;
+  ratio: number;
+  first: TreeNode;
+  second: TreeNode;
+  parent: SplitNode | null;
+};
+
+export type LeafNode = {
+  kind: "leaf";
+  window: MetaWindow;
+  parent: SplitNode | null;
+};
+
+export type TreeNode = SplitNode | LeafNode;
+
+export function makeLeaf(window: MetaWindow): LeafNode {
+  return { kind: "leaf", window, parent: null };
+}
+
+export function findLeaf(root: TreeNode, window: MetaWindow): LeafNode | null {
+  if (root.kind === "leaf") {
+    return root.window === window ? root : null;
+  }
+  return findLeaf(root.first, window) ?? findLeaf(root.second, window);
+}
+
+// Replaces `target` with a split whose `first` is `target` and `second` is `newLeaf`.
+// Mutates parent pointers in place. Returns the (possibly new) root.
+export function insertNextTo(
+  root: TreeNode | null,
+  target: LeafNode,
+  newLeaf: LeafNode,
+  axis: SplitAxis,
+  ratio = 0.5,
+): TreeNode {
+  const split: SplitNode = {
+    kind: "split",
+    axis,
+    ratio,
+    first: target,
+    second: newLeaf,
+    parent: target.parent,
+  };
+
+  if (target.parent === null) {
+    target.parent = split;
+    newLeaf.parent = split;
+    return split;
+  }
+
+  const parent = target.parent;
+  if (parent.first === target) {
+    parent.first = split;
+  } else {
+    parent.second = split;
+  }
+  target.parent = split;
+  newLeaf.parent = split;
+  return root!;
+}
+
+// Appends newLeaf after the deepest-rightmost leaf in the tree.
+// When root is null, newLeaf becomes the root.
+export function append(
+  root: TreeNode | null,
+  newLeaf: LeafNode,
+  axis: SplitAxis,
+): TreeNode {
+  if (root === null) {
+    return newLeaf;
+  }
+
+  let node: TreeNode = root;
+  while (node.kind === "split") {
+    node = node.second;
+  }
+  return insertNextTo(root, node, newLeaf, axis);
+}
+
+// Removes window from the tree. Returns new root (null if the tree becomes empty).
+export function removeWindow(root: TreeNode, window: MetaWindow): TreeNode | null {
+  const leaf = findLeaf(root, window);
+  if (!leaf) return root;
+
+  const parent = leaf.parent;
+  if (parent === null) {
+    return null;
+  }
+
+  const sibling = parent.first === leaf ? parent.second : parent.first;
+  const grandparent = parent.parent;
+  sibling.parent = grandparent;
+
+  if (grandparent === null) {
+    return sibling;
+  }
+
+  if (grandparent.first === parent) {
+    grandparent.first = sibling;
+  } else {
+    grandparent.second = sibling;
+  }
+  return root;
+}
+
+// Traverses from root to find the rect occupied by target leaf.
+export function leafRect(
+  root: TreeNode,
+  target: LeafNode,
+  workArea: WorkAreaRect,
+): Coordinate | null {
+  const search = (node: TreeNode, rect: Coordinate): Coordinate | null => {
+    if (node === target) return rect;
+    if (node.kind === "leaf") return null;
+    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    return search(node.first, firstRect) ?? search(node.second, secondRect);
+  };
+  return search(root, Coordinate.fromRect(workArea));
+}
+
+// Extracts all window leaves in depth-first left-then-right order.
+export function extractWindows(root: TreeNode | null): MetaWindow[] {
+  if (!root) return [];
+  if (root.kind === "leaf") return [root.window];
+  return [...extractWindows(root.first), ...extractWindows(root.second)];
+}
+
+// Flattens the tree into WindowFrame[] by recursively splitting the workArea rect.
+export function flattenToFrames(
+  root: TreeNode | null,
+  workArea: WorkAreaRect,
+): WindowFrame[] {
+  if (!root) return [];
+  const frames: WindowFrame[] = [];
+  const visit = (node: TreeNode, rect: Coordinate): void => {
+    if (node.kind === "leaf") {
+      const r = rect.toRect();
+      frames.push({ window: node.window, x: r.x, y: r.y, width: r.width, height: r.height });
+      return;
+    }
+    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    visit(node.first, firstRect);
+    visit(node.second, secondRect);
+  };
+  visit(root, Coordinate.fromRect(workArea));
+  return frames;
+}

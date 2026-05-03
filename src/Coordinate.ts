@@ -26,6 +26,10 @@ export class Coordinate {
     };
   }
 
+  splitByRatio(axis: SplitAxis, ratio: number): [Coordinate, Coordinate] {
+    return this.splitByCounts(axis, Math.round(ratio * 1000), 1000);
+  }
+
   splitByCounts(
     axis: SplitAxis,
     firstCount: number,
