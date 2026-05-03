@@ -1,10 +1,12 @@
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Coordinate } from "./Coordinate.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "./types.js";
 
 type VoidCallback = () => void;
 
 export class WorkspaceManager {
-  private readonly signalIds: number[] = [];
+  private readonly workspaceManagerSignalIds: number[] = [];
+  private readonly layoutManagerSignalIds: number[] = [];
 
   onActiveWorkspaceChanged(callback: VoidCallback): () => void {
     const id = global.workspace_manager.connect(
@@ -14,14 +16,32 @@ export class WorkspaceManager {
       },
     );
 
-    this.signalIds.push(id);
+    this.workspaceManagerSignalIds.push(id);
 
     return () => {
-      const index = this.signalIds.indexOf(id);
+      const index = this.workspaceManagerSignalIds.indexOf(id);
       if (index >= 0) {
-        this.signalIds.splice(index, 1);
+        this.workspaceManagerSignalIds.splice(index, 1);
       }
       global.workspace_manager.disconnect(id);
+    };
+  }
+
+  onMonitorsChanged(callback: VoidCallback): () => void {
+    // monitors-changed lives on Main.layoutManager (and the underlying
+    // MonitorManager), not on Meta.Display.
+    const id = Main.layoutManager.connect("monitors-changed", () => {
+      callback();
+    });
+
+    this.layoutManagerSignalIds.push(id);
+
+    return () => {
+      const index = this.layoutManagerSignalIds.indexOf(id);
+      if (index >= 0) {
+        this.layoutManagerSignalIds.splice(index, 1);
+      }
+      Main.layoutManager.disconnect(id);
     };
   }
 
@@ -41,19 +61,31 @@ export class WorkspaceManager {
     return this.getActiveWorkspaceId();
   }
 
-  getActiveWorkArea(): WorkAreaRect {
-    return this.getWorkAreaForWorkspace(this.getActiveWorkspaceId());
+  getMonitorIndexForWindow(window: MetaWindow): number {
+    if (typeof window.get_monitor === "function") {
+      const idx = window.get_monitor();
+      return typeof idx === "number" && idx >= 0 ? idx : 0;
+    }
+    return 0;
   }
 
-  getWorkAreaForWorkspace(workspaceId: number): WorkAreaRect {
+  getMonitorCount(): number {
+    if (typeof global.display.get_n_monitors === "function") {
+      const n = global.display.get_n_monitors();
+      return typeof n === "number" && n > 0 ? n : 1;
+    }
+    return 1;
+  }
+
+  getWorkAreaForMonitor(workspaceId: number, monitorIndex: number): WorkAreaRect {
     const workspace = global.workspace_manager.get_workspace_by_index(
       workspaceId,
     ) as MetaWorkspace | null;
     if (
       workspace &&
-      typeof workspace.get_work_area_all_monitors === "function"
+      typeof workspace.get_work_area_for_monitor === "function"
     ) {
-      const rect = workspace.get_work_area_all_monitors();
+      const rect = workspace.get_work_area_for_monitor(monitorIndex);
       return Coordinate.fromRect(rect).toRect();
     }
 
@@ -81,10 +113,16 @@ export class WorkspaceManager {
   }
 
   destroy(): void {
-    while (this.signalIds.length > 0) {
-      const id = this.signalIds.pop();
+    while (this.workspaceManagerSignalIds.length > 0) {
+      const id = this.workspaceManagerSignalIds.pop();
       if (id !== undefined) {
         global.workspace_manager.disconnect(id);
+      }
+    }
+    while (this.layoutManagerSignalIds.length > 0) {
+      const id = this.layoutManagerSignalIds.pop();
+      if (id !== undefined) {
+        Main.layoutManager.disconnect(id);
       }
     }
   }

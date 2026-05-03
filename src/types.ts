@@ -11,6 +11,7 @@ export type MetaWindow = {
   is_override_redirect?(): boolean;
   get_transient_for?(): MetaWindow | null;
   get_workspace(): unknown;
+  get_monitor?(): number;
   get_frame_rect?(): WorkAreaRect;
   get_frame?(): WorkAreaRect;
   get_compositor_private?(): MetaWindowActor | null;
@@ -31,6 +32,7 @@ export type MetaWorkspace = {
   index(): number;
   list_windows(): MetaWindow[];
   get_work_area_all_monitors?(): WorkAreaRect;
+  get_work_area_for_monitor?(monitorIndex: number): WorkAreaRect;
 };
 
 export interface WorkAreaRect {
