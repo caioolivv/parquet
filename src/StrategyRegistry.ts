@@ -1,9 +1,9 @@
-import { HyprDwindleStrategy } from "./strategies/HyprDwindleStrategy.js";
+import { DwindleStrategy } from "./strategies/DwindleStrategy.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
 export class StrategyRegistry {
   private readonly workspaceStrategies = new Map<number, LayoutStrategy>();
-  private readonly defaultStrategy: LayoutStrategy = new HyprDwindleStrategy();
+  private readonly defaultStrategy: LayoutStrategy = new DwindleStrategy();
 
   getForWorkspace(workspaceId: number): LayoutStrategy {
     return this.workspaceStrategies.get(workspaceId) ?? this.defaultStrategy;

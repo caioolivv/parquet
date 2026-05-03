@@ -11,7 +11,7 @@ import {
 } from "../LayoutTree.js";
 import type { LayoutStrategy } from "./LayoutStrategy.js";
 
-export class HyprDwindleStrategy implements LayoutStrategy {
+export class DwindleStrategy implements LayoutStrategy {
   insert(
     root: TreeNode | null,
     window: MetaWindow,
