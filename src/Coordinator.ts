@@ -2,6 +2,7 @@ import GLib from "gi://GLib";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
+import type { MetaWindow } from "./types.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 
@@ -29,10 +30,10 @@ export class Coordinator {
 
     // Seed the tree with pre-existing windows, each treating the previous as "focused"
     // so the dwindle algorithm produces a reasonable initial layout.
-    let prevWindow = null;
+    let prevWindow: MetaWindow | null = null;
     for (const window of this.tracker.getManagedWindows()) {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-      const workArea = this.workspaceManager.getActiveWorkArea();
+      const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
       const strategy = this.registry.getForWorkspace(workspaceId);
       this.model.insertWindow(workspaceId, window, prevWindow, strategy, workArea);
       prevWindow = window;
@@ -41,7 +42,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-        const workArea = this.workspaceManager.getActiveWorkArea();
+        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
         const strategy = this.registry.getForWorkspace(workspaceId);
         this.model.insertWindow(workspaceId, window, ctx.focusAtCreation, strategy, workArea);
         this.requestRelayout();
@@ -59,7 +60,7 @@ export class Coordinator {
       this.tracker.onMoved((window) => {
         this.model.removeWindow(window);
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-        const workArea = this.workspaceManager.getActiveWorkArea();
+        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
         const strategy = this.registry.getForWorkspace(workspaceId);
         const focused = this.tracker.getFocused();
         this.model.insertWindow(workspaceId, window, focused, strategy, workArea);
@@ -124,9 +125,8 @@ export class Coordinator {
     const tree = this.model
       .treeForWorkspace(workspaceId);
 
-    // Filter out any leaves whose windows are no longer managed before flattening.
-    // The strategy.flatten operates on the stored tree; stale windows get skipped
-    // by the applier's isEqual check, but we need to guard against unmanaged refs.
+    // Flatten the tree, then drop any frames whose window became unmanaged
+    // between the removal event and this idle-scheduled relayout.
     const frames = strategy.flatten(tree, workArea).filter(
       (f) => this.tracker.isManaged(f.window),
     );

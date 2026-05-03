@@ -42,7 +42,13 @@ export class WorkspaceManager {
   }
 
   getActiveWorkArea(): WorkAreaRect {
-    const workspace = this.getActiveWorkspace();
+    return this.getWorkAreaForWorkspace(this.getActiveWorkspaceId());
+  }
+
+  getWorkAreaForWorkspace(workspaceId: number): WorkAreaRect {
+    const workspace = global.workspace_manager.get_workspace_by_index(
+      workspaceId,
+    ) as MetaWorkspace | null;
     if (
       workspace &&
       typeof workspace.get_work_area_all_monitors === "function"

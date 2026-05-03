@@ -115,6 +115,7 @@ export class WindowTracker {
     addedTiming: "immediate" | "deferred",
   ): void {
     if (!this.isTileable(window) || this.tracked.has(window)) {
+      this.pendingFocusAtCreation.delete(window);
       return;
     }
 

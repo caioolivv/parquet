@@ -1,6 +1,6 @@
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { TreeNode } from "./LayoutTree.js";
-import { removeWindow } from "./LayoutTree.js";
+import { findLeaf, removeWindow } from "./LayoutTree.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
 export class LayoutModel {
@@ -21,9 +21,8 @@ export class LayoutModel {
   removeWindow(window: MetaWindow): void {
     for (const [workspaceId, root] of this.workspaceTrees) {
       if (!root) continue;
-      const newRoot = removeWindow(root, window);
-      if (newRoot !== root) {
-        this.workspaceTrees.set(workspaceId, newRoot);
+      if (findLeaf(root, window)) {
+        this.workspaceTrees.set(workspaceId, removeWindow(root, window));
         return;
       }
     }
