@@ -52,6 +52,13 @@ declare module "resource:///org/gnome/shell/extensions/extension.js" {
   }
 }
 
+declare module "resource:///org/gnome/shell/ui/main.js" {
+  export const layoutManager: {
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
+  };
+}
+
 declare const console: {
   log(...args: unknown[]): void;
   warn(...args: unknown[]): void;
@@ -64,6 +71,7 @@ declare const global: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
     get_primary_monitor?: () => number;
+    get_n_monitors?: () => number;
     focus_window?: unknown;
   };
   workspace_manager: {

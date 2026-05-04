@@ -1,9 +1,11 @@
 import GLib from "gi://GLib";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
+import { extractWindows } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
+import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
-import type { MetaWindow } from "./types.js";
+import type { MetaWindow, WindowFrame } from "./types.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
@@ -37,23 +39,28 @@ export class Coordinator {
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
 
-    // Seed the tree with pre-existing windows, each treating the previous as "focused"
-    // so the dwindle algorithm produces a reasonable initial layout.
-    let prevWindow: MetaWindow | null = null;
+    // Seed the trees with pre-existing windows. Track previous-window per
+    // (workspace, monitor) so the dwindle algorithm produces a sensible
+    // initial layout within each monitor's tree.
+    const prevByKey = new Map<string, MetaWindow>();
     for (const window of this.tracker.getManagedWindows()) {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-      const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
-      const strategy = this.registry.getForWorkspace(workspaceId);
-      this.model.insertWindow(workspaceId, window, prevWindow, strategy, workArea);
-      prevWindow = window;
+      const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+      const key = `${workspaceId}:${monitorIndex}`;
+      const prev = prevByKey.get(key) ?? null;
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+      const strategy = this.registry.getFor(workspaceId, monitorIndex);
+      this.model.insertWindow(workspaceId, monitorIndex, window, prev, strategy, workArea);
+      prevByKey.set(key, window);
     }
 
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
-        const strategy = this.registry.getForWorkspace(workspaceId);
-        this.model.insertWindow(workspaceId, window, ctx.focusAtCreation, strategy, workArea);
+        const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+        const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+        const strategy = this.registry.getFor(workspaceId, monitorIndex);
+        this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
         this.requestRelayout();
       }),
     );
@@ -69,10 +76,11 @@ export class Coordinator {
       this.tracker.onMoved((window) => {
         this.model.removeWindow(window);
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-        const workArea = this.workspaceManager.getWorkAreaForWorkspace(workspaceId);
-        const strategy = this.registry.getForWorkspace(workspaceId);
+        const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+        const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+        const strategy = this.registry.getFor(workspaceId, monitorIndex);
         const focused = this.tracker.getFocused();
-        this.model.insertWindow(workspaceId, window, focused, strategy, workArea);
+        this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
         this.requestRelayout();
       }),
     );
@@ -80,6 +88,12 @@ export class Coordinator {
     this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.requestRelayout();
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.workspaceManager.onMonitorsChanged(() => {
+        this.handleMonitorsChanged();
       }),
     );
 
@@ -134,24 +148,98 @@ export class Coordinator {
     }
 
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
-    const workArea = this.workspaceManager.getActiveWorkArea();
-    const strategy = this.registry.getForWorkspace(workspaceId);
+    const monitorCount = this.workspaceManager.getMonitorCount();
 
-    const tree = this.model
-      .treeForWorkspace(workspaceId);
+    const allFrames: WindowFrame[] = [];
+    for (let monitorIndex = 0; monitorIndex < monitorCount; monitorIndex += 1) {
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      if (!tree) continue;
 
-    // Flatten the tree, then drop any frames whose window became unmanaged
-    // between the removal event and this idle-scheduled relayout.
-    const frames = strategy.flatten(tree, workArea).filter(
-      (f) => this.tracker.isManaged(f.window),
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+      const strategy = this.registry.getFor(workspaceId, monitorIndex);
+      const frames = strategy.flatten(tree, workArea).filter(
+        (f) => this.tracker.isManaged(f.window),
+      );
+      allFrames.push(...frames);
+    }
+
+    this.log.debug(
+      "relayout: %d windows on workspace %d across %d monitors",
+      allFrames.length,
+      workspaceId,
+      monitorCount,
     );
-    this.log.debug("relayout: %d windows on workspace %d", frames.length, workspaceId);
 
     this.applying = true;
     try {
-      this.applier.apply(frames);
+      this.applier.apply(allFrames);
     } finally {
       this.applying = false;
     }
+  }
+
+  private handleMonitorsChanged(): void {
+    if (!this.started) return;
+
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    this.log.info("monitors-changed: %d monitors", monitorCount);
+
+    // Phase 1: collect orphan windows from trees keyed to removed monitors,
+    // preserving the depth-first order they appeared in within each dying tree
+    // so the merge can place them in a stable, predictable sequence.
+    const orphans: MetaWindow[] = [];
+    const orphanSet = new Set<MetaWindow>();
+    for (const k of this.model.keys()) {
+      if (k.monitorIndex < monitorCount) continue;
+      const tree = this.model.treeFor(k.workspaceId, k.monitorIndex);
+      if (tree) {
+        for (const w of extractWindows(tree)) {
+          orphans.push(w);
+          orphanSet.add(w);
+        }
+      }
+      this.model.deleteTree(k.workspaceId, k.monitorIndex);
+    }
+
+    // Phase 2: catch any other drift — windows whose current (ws, mon) no
+    // longer matches the model entry they're stored in (e.g. signal ordering
+    // around hot-plug). Treat them as orphans too.
+    for (const window of this.tracker.getManagedWindows()) {
+      const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
+      const mon = this.workspaceManager.getMonitorIndexForWindow(window);
+      if (this.model.contains(window, ws, mon)) continue;
+      if (orphanSet.has(window)) continue;
+      this.model.removeWindow(window);
+      orphans.push(window);
+      orphanSet.add(window);
+    }
+
+    // Phase 3: group orphans by their new (workspace, monitor), as assigned
+    // by Mutter's reparenting, then merge each group into the target tree.
+    const groups = new Map<string, { ws: number; mon: number; windows: MetaWindow[] }>();
+    for (const window of orphans) {
+      const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
+      const mon = this.workspaceManager.getMonitorIndexForWindow(window);
+      const key = `${ws}:${mon}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { ws, mon, windows: [] };
+        groups.set(key, group);
+      }
+      group.windows.push(window);
+    }
+
+    for (const { ws, mon, windows } of groups.values()) {
+      const target = this.model.treeFor(ws, mon);
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(ws, mon);
+      const merged = mergeOrphansIntoTree(target, windows, workArea);
+      this.model.setTree(ws, mon, merged);
+      this.log.debug(
+        "merged %d orphans into workspace %d monitor %d",
+        windows.length, ws, mon,
+      );
+    }
+
+    this.requestRelayout();
   }
 }
