@@ -1,5 +1,6 @@
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 
@@ -7,10 +8,18 @@ const UNMAXIMIZE_SETTLE_MS = 200;
 
 export class LayoutApplier {
   private readonly log = new Logger("LayoutApplier");
+  private readonly floating: FloatingState | undefined;
+
+  constructor(floating?: FloatingState) {
+    this.floating = floating;
+  }
 
   apply(frames: WindowFrame[]): void {
     this.log.debug("apply: %d frames", frames.length);
     for (const frame of frames) {
+      if (this.floating?.isFloating(frame.window)) {
+        continue;
+      }
       if (this.isMaximized(frame.window)) {
         frame.window.unmaximize?.(Meta.MaximizeFlags?.BOTH ?? 3);
         this.deferResize(frame);
