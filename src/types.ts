@@ -16,6 +16,8 @@ export type MetaWindow = {
   get_frame?(): WorkAreaRect;
   get_compositor_private?(): MetaWindowActor | null;
   get_title?(): string;
+  get_wm_class?(): string | null;
+  get_sandboxed_app_id?(): string | null;
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;
   unmaximize?(flags: number): void;
