@@ -29,7 +29,11 @@ export class FloatingState {
   }
 
   getFloatingWindows(): Map<MetaWindow, WorkAreaRect> {
-    return new Map(this.windows);
+    const copy = new Map<MetaWindow, WorkAreaRect>();
+    for (const [window, frame] of this.windows) {
+      copy.set(window, { ...frame });
+    }
+    return copy;
   }
 
   clear(): void {
