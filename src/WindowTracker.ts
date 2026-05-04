@@ -1,4 +1,5 @@
 import Meta from "gi://Meta";
+import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
@@ -18,10 +19,12 @@ type WindowSignals = {
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
   private readonly filter: WindowFilter | undefined;
+  private readonly floating: FloatingState | undefined;
   private readonly tracked = new Set<MetaWindow>();
 
-  constructor(filter?: WindowFilter) {
+  constructor(filter?: WindowFilter, floating?: FloatingState) {
     this.filter = filter;
+    this.floating = floating;
   }
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
@@ -222,6 +225,7 @@ export class WindowTracker {
 
     this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
     this.tracked.delete(window);
+    this.floating?.remove(window);
     this.lastKnownMonitor.delete(window);
 
     if (this.lastFocused === window) {
