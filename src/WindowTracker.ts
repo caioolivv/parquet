@@ -116,6 +116,10 @@ export class WindowTracker {
     return this.lastFocused;
   }
 
+  release(window: MetaWindow): void {
+    this.untrackWindow(window, true);
+  }
+
   isManaged(window: MetaWindow): boolean {
     return this.tracked.has(window);
   }

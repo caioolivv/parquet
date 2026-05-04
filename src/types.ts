@@ -18,6 +18,7 @@ export type MetaWindow = {
   get_title?(): string;
   get_wm_class?(): string | null;
   get_sandboxed_app_id?(): string | null;
+  get_gtk_application_id?(): string | null;
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;
   unmaximize?(flags: number): void;
