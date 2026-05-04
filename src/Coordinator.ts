@@ -188,10 +188,16 @@ export class Coordinator {
     // preserving the depth-first order they appeared in within each dying tree
     // so the merge can place them in a stable, predictable sequence.
     const orphans: MetaWindow[] = [];
+    const orphanSet = new Set<MetaWindow>();
     for (const k of this.model.keys()) {
       if (k.monitorIndex < monitorCount) continue;
       const tree = this.model.treeFor(k.workspaceId, k.monitorIndex);
-      if (tree) orphans.push(...extractWindows(tree));
+      if (tree) {
+        for (const w of extractWindows(tree)) {
+          orphans.push(w);
+          orphanSet.add(w);
+        }
+      }
       this.model.deleteTree(k.workspaceId, k.monitorIndex);
     }
 
@@ -202,9 +208,10 @@ export class Coordinator {
       const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
       const mon = this.workspaceManager.getMonitorIndexForWindow(window);
       if (this.model.contains(window, ws, mon)) continue;
-      if (orphans.includes(window)) continue;
+      if (orphanSet.has(window)) continue;
       this.model.removeWindow(window);
       orphans.push(window);
+      orphanSet.add(window);
     }
 
     // Phase 3: group orphans by their new (workspace, monitor), as assigned

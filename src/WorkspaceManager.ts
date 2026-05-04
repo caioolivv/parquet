@@ -81,12 +81,13 @@ export class WorkspaceManager {
     const workspace = global.workspace_manager.get_workspace_by_index(
       workspaceId,
     ) as MetaWorkspace | null;
-    if (
-      workspace &&
-      typeof workspace.get_work_area_for_monitor === "function"
-    ) {
-      const rect = workspace.get_work_area_for_monitor(monitorIndex);
-      return Coordinate.fromRect(rect).toRect();
+    if (workspace) {
+      if (typeof workspace.get_work_area_for_monitor === "function") {
+        return Coordinate.fromRect(workspace.get_work_area_for_monitor(monitorIndex)).toRect();
+      }
+      if (typeof workspace.get_work_area_all_monitors === "function") {
+        return Coordinate.fromRect(workspace.get_work_area_all_monitors()).toRect();
+      }
     }
 
     return { x: 0, y: 0, width: 1, height: 1 };
