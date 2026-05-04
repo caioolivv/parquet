@@ -6,13 +6,14 @@ import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame } from "./types.js";
+import { WindowFilter } from "./WindowFilter.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
-  private readonly tracker = new WindowTracker();
+  private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
   private readonly registry = new StrategyRegistry();
   private readonly applier = new LayoutApplier();
@@ -26,6 +27,7 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
+    this.tracker = new WindowTracker(new WindowFilter(settings));
   }
 
   start(): void {
