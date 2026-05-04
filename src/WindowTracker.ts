@@ -1,6 +1,7 @@
 import Meta from "gi://Meta";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
+import { WindowFilter } from "./WindowFilter.js";
 
 export type WindowAddedContext = { focusAtCreation: MetaWindow | null };
 type WindowAddedCallback = (window: MetaWindow, ctx: WindowAddedContext) => void;
@@ -16,7 +17,12 @@ type WindowSignals = {
 
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
+  private readonly filter: WindowFilter | undefined;
   private readonly tracked = new Set<MetaWindow>();
+
+  constructor(filter?: WindowFilter) {
+    this.filter = filter;
+  }
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
   private readonly addedListeners = new Set<WindowAddedCallback>();
@@ -304,6 +310,10 @@ export class WindowTracker {
       typeof window.get_transient_for === "function" &&
       window.get_transient_for() !== null
     ) {
+      return false;
+    }
+
+    if (this.filter && !this.filter.shouldTile(window)) {
       return false;
     }
 
