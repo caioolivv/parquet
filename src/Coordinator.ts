@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import { FloatingState } from "./FloatingState.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { extractWindows } from "./LayoutTree.js";
@@ -13,11 +14,12 @@ import type { Settings } from "./Settings.js";
 
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
+  private readonly floating = new FloatingState();
   private readonly filter: WindowFilter;
   private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
   private readonly registry = new StrategyRegistry();
-  private readonly applier = new LayoutApplier();
+  private readonly applier: LayoutApplier;
   private readonly workspaceManager = new WorkspaceManager();
   private readonly unsubscribers: Array<() => void> = [];
   private readonly settings: Settings | undefined;
@@ -29,7 +31,8 @@ export class Coordinator {
   constructor(settings?: Settings) {
     this.settings = settings;
     this.filter = new WindowFilter(settings);
-    this.tracker = new WindowTracker(this.filter);
+    this.tracker = new WindowTracker(this.filter, this.floating);
+    this.applier = new LayoutApplier(this.floating);
   }
 
   start(): void {
@@ -139,6 +142,33 @@ export class Coordinator {
     this.tracker.stop();
     this.workspaceManager.destroy();
     this.model.clear();
+    this.floating.clear();
+  }
+
+  toggleFloat(window: MetaWindow): void {
+    if (!this.tracker.isManaged(window)) return;
+
+    if (this.floating.isFloating(window)) {
+      const saved = this.floating.restore(window);
+      const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+      const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+      const strategy = this.registry.getFor(workspaceId, monitorIndex);
+      const focused = this.tracker.getFocused();
+      this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
+      this.log.info("re-tiled: %s (saved frame: %dx%d)", window.get_title?.() ?? "unknown", saved?.width ?? 0, saved?.height ?? 0);
+    } else {
+      const frame = window.get_frame_rect?.() ?? { x: 0, y: 0, width: 0, height: 0 };
+      this.floating.save(window, frame);
+      this.model.removeWindow(window);
+      this.log.info("floating: %s", window.get_title?.() ?? "unknown");
+    }
+
+    this.requestRelayout();
+  }
+
+  getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
+    return this.floating.getFloatingWindows();
   }
 
   private requestRelayout(): void {
