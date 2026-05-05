@@ -160,7 +160,7 @@ export function findLargestLeaf(
 // Used when re-inserting an unfloated window so it lands next to the most relevant tile.
 export function findNearestWindow(
   root: TreeNode,
-  floatFrame: { x: number; y: number; width: number; height: number },
+  floatFrame: WorkAreaRect,
   workArea: WorkAreaRect,
 ): MetaWindow | null {
   const frames = flattenToFrames(root, workArea);

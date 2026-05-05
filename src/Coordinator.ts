@@ -168,7 +168,7 @@ export class Coordinator {
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
-      const floatFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
+      const floatFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
       const currentTree = this.model.treeFor(workspaceId, monitorIndex);
       const anchor = currentTree ? findNearestWindow(currentTree, floatFrame, workArea) : null;
       this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);

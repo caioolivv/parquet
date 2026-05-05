@@ -17,6 +17,12 @@ export class KeybindingRegistry {
       this.log.warn("duplicate register ignored: %s", name);
       return;
     }
+    for (const entry of this.entries.values()) {
+      if (entry.schemaKey === schemaKey) {
+        this.log.warn("schemaKey already registered, ignoring %s: %s", name, schemaKey);
+        return;
+      }
+    }
     this.entries.set(name, { schemaKey, callback });
     if (this.enabled && this.settings) {
       this.bind(name, { schemaKey, callback });
