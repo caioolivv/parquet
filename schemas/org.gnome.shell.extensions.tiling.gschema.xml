@@ -114,7 +114,7 @@
         <choice value="info"/>
         <choice value="debug"/>
       </choices>
-      <default>"debug"</default>
+      <default>"info"</default>
       <summary>Logging level</summary>
       <description>Global log level: error, warn, info, or debug</description>
     </key>

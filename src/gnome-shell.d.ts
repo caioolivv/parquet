@@ -90,7 +90,7 @@ declare const console: {
 };
 
 declare const global: {
-  get_current_time?(): number;
+  get_current_time(): number;
   display: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;

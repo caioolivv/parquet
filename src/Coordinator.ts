@@ -203,7 +203,7 @@ export class Coordinator {
     }
 
     const target = findWindowInDirection(frames, focused, direction);
-    if (target) target.focus?.(global.get_current_time?.() ?? 0);
+    if (target) target.focus(global.get_current_time());
   }
 
   getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
