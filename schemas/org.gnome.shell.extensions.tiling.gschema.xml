@@ -8,6 +8,30 @@
       <description>Keyboard shortcut to toggle floating state of the currently focused window</description>
     </key>
 
+    <key type="as" name="keybinding-focus-left">
+      <default>["&lt;Super&gt;h"]</default>
+      <summary>Focus window to the left</summary>
+      <description>Keyboard shortcut to move focus to the nearest tile to the left</description>
+    </key>
+
+    <key type="as" name="keybinding-focus-down">
+      <default>["&lt;Super&gt;j"]</default>
+      <summary>Focus window below</summary>
+      <description>Keyboard shortcut to move focus to the nearest tile below</description>
+    </key>
+
+    <key type="as" name="keybinding-focus-up">
+      <default>["&lt;Super&gt;k"]</default>
+      <summary>Focus window above</summary>
+      <description>Keyboard shortcut to move focus to the nearest tile above</description>
+    </key>
+
+    <key type="as" name="keybinding-focus-right">
+      <default>["&lt;Super&gt;l"]</default>
+      <summary>Focus window to the right</summary>
+      <description>Keyboard shortcut to move focus to the nearest tile to the right</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>

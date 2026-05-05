@@ -22,6 +22,7 @@ export type MetaWindow = {
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;
   unmaximize?(flags: number): void;
+  focus(timestamp: number): void;
   move_resize_frame(
     userOp: boolean,
     x: number,
