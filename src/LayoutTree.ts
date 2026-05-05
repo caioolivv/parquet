@@ -232,6 +232,30 @@ export function findWindowInDirection(
   return best ? best.window : null;
 }
 
+// Swaps the window references in the leaves holding `a` and `b`, searching across
+// the given trees (which may span multiple per-monitor BSP trees on one workspace).
+// Tree topology is unchanged; only the leaves' identity changes. Returns true on
+// success, false if either window is missing.
+export function swapWindowsInTrees(
+  trees: ReadonlyArray<TreeNode | null>,
+  a: MetaWindow,
+  b: MetaWindow,
+): boolean {
+  let leafA: LeafNode | null = null;
+  let leafB: LeafNode | null = null;
+  for (const root of trees) {
+    if (!root) continue;
+    if (!leafA) leafA = findLeaf(root, a);
+    if (!leafB) leafB = findLeaf(root, b);
+    if (leafA && leafB) break;
+  }
+  if (!leafA || !leafB) return false;
+  const tmp = leafA.window;
+  leafA.window = leafB.window;
+  leafB.window = tmp;
+  return true;
+}
+
 // Returns the window whose current tile center is nearest to the given rect's center.
 // Used when re-inserting an unfloated window so it lands next to the most relevant tile.
 export function findNearestWindow(
