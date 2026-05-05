@@ -9,8 +9,20 @@ declare module "gi://Meta" {
     LaterType: {
       BEFORE_REDRAW: number;
     };
+    KeyBindingFlags: {
+      NONE: number;
+    };
   };
   export default Meta;
+}
+
+declare module "gi://Shell" {
+  const Shell: {
+    ActionMode: {
+      NORMAL: number;
+    };
+  };
+  export default Shell;
 }
 
 declare module "gi://GLib" {
@@ -53,9 +65,20 @@ declare module "resource:///org/gnome/shell/extensions/extension.js" {
 }
 
 declare module "resource:///org/gnome/shell/ui/main.js" {
+  import type { GioSettings } from "gi://Gio";
   export const layoutManager: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
+  };
+  export const wm: {
+    addKeybinding(
+      name: string,
+      settings: GioSettings,
+      flags: number,
+      modes: number,
+      handler: () => void,
+    ): number;
+    removeKeybinding(name: string): void;
   };
 }
 

@@ -1,8 +1,9 @@
 import GLib from "gi://GLib";
 import { FloatingState } from "./FloatingState.js";
+import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { extractWindows } from "./LayoutTree.js";
+import { extractWindows, findNearestWindow } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
@@ -21,6 +22,7 @@ export class Coordinator {
   private readonly registry = new StrategyRegistry();
   private readonly applier: LayoutApplier;
   private readonly workspaceManager = new WorkspaceManager();
+  readonly keybindings = new KeybindingRegistry();
   private readonly unsubscribers: Array<() => void> = [];
   private readonly settings: Settings | undefined;
 
@@ -33,6 +35,10 @@ export class Coordinator {
     this.filter = new WindowFilter(settings);
     this.tracker = new WindowTracker(this.filter, this.floating);
     this.applier = new LayoutApplier(this.floating);
+    this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
+      const focused = this.tracker.getFocused();
+      if (focused) this.toggleFloat(focused);
+    });
   }
 
   start(): void {
@@ -41,6 +47,10 @@ export class Coordinator {
     }
 
     this.started = true;
+
+    if (this.settings) {
+      this.keybindings.enable(this.settings);
+    }
 
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
@@ -129,6 +139,8 @@ export class Coordinator {
     this.started = false;
     this.log.info("stopping");
 
+    this.keybindings.disable();
+
     if (this.relayoutSourceId !== null) {
       GLib.source_remove(this.relayoutSourceId);
       this.relayoutSourceId = null;
@@ -156,8 +168,10 @@ export class Coordinator {
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
-      const focused = this.tracker.getFocused();
-      this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
+      const floatFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      const currentTree = this.model.treeFor(workspaceId, monitorIndex);
+      const anchor = currentTree ? findNearestWindow(currentTree, floatFrame, workArea) : null;
+      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
       this.log.info("re-tiled: %s (saved frame: %dx%d)", window.get_title?.() ?? "unknown", saved?.width ?? 0, saved?.height ?? 0);
     } else {
       const frame = window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };

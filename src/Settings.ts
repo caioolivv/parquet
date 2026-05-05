@@ -14,6 +14,14 @@ export class Settings {
     );
   }
 
+  get raw(): GioSettings {
+    return this.gsettings;
+  }
+
+  setStrv(key: string, value: string[]): void {
+    this.gsettings.set_strv(key, value);
+  }
+
   // Getters
   get gapInner(): number {
     return this.gsettings.get_int("gap-inner");
