@@ -156,6 +156,31 @@ export function findLargestLeaf(
   return best!;
 }
 
+// Returns the window whose current tile center is nearest to the given rect's center.
+// Used when re-inserting an unfloated window so it lands next to the most relevant tile.
+export function findNearestWindow(
+  root: TreeNode,
+  floatFrame: { x: number; y: number; width: number; height: number },
+  workArea: WorkAreaRect,
+): MetaWindow | null {
+  const frames = flattenToFrames(root, workArea);
+  if (frames.length === 0) return null;
+  const cx = floatFrame.x + floatFrame.width / 2;
+  const cy = floatFrame.y + floatFrame.height / 2;
+  let nearest = frames[0];
+  let minDist = Infinity;
+  for (const frame of frames) {
+    const dx = cx - (frame.x + frame.width / 2);
+    const dy = cy - (frame.y + frame.height / 2);
+    const dist = dx * dx + dy * dy;
+    if (dist < minDist) {
+      minDist = dist;
+      nearest = frame;
+    }
+  }
+  return nearest.window;
+}
+
 // Extracts all window leaves in depth-first left-then-right order.
 export function extractWindows(root: TreeNode | null): MetaWindow[] {
   if (!root) return [];
