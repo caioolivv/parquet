@@ -3,7 +3,8 @@ import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { extractWindows, findNearestWindow } from "./LayoutTree.js";
+import { extractWindows, findNearestWindow, findWindowInDirection, flattenToFrames } from "./LayoutTree.js";
+import type { Direction } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
@@ -39,6 +40,10 @@ export class Coordinator {
       const focused = this.tracker.getFocused();
       if (focused) this.toggleFloat(focused);
     });
+    this.keybindings.register("focus-left",  "keybinding-focus-left",  () => this.focusInDirection("left"));
+    this.keybindings.register("focus-right", "keybinding-focus-right", () => this.focusInDirection("right"));
+    this.keybindings.register("focus-up",    "keybinding-focus-up",    () => this.focusInDirection("up"));
+    this.keybindings.register("focus-down",  "keybinding-focus-down",  () => this.focusInDirection("down"));
   }
 
   start(): void {
@@ -181,6 +186,24 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  private focusInDirection(direction: Direction): void {
+    const focused = this.tracker.getFocused();
+    if (!focused) return;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorCount = this.workspaceManager.getMonitorCount();
+
+    const frames: WindowFrame[] = [];
+    for (let m = 0; m < monitorCount; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      if (!tree) continue;
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
+      frames.push(...flattenToFrames(tree, workArea));
+    }
+
+    const target = findWindowInDirection(frames, focused, direction);
+    if (target) target.focus?.(global.get_current_time?.() ?? 0);
   }
 
   getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
