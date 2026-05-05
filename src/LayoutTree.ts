@@ -156,6 +156,82 @@ export function findLargestLeaf(
   return best!;
 }
 
+export type Direction = "left" | "right" | "up" | "down";
+
+// Returns the window in `direction` from `from` among the given frames.
+// Requires the candidate's perpendicular range to strictly overlap the source's
+// (so edge-touching siblings in a different subtree are rejected). Returns null
+// at boundaries — no wrap. Frames may span multiple monitors as long as they
+// share a coordinate space (Mutter's per-monitor work areas are global coords).
+export function findWindowInDirection(
+  frames: WindowFrame[],
+  from: MetaWindow,
+  direction: Direction,
+): MetaWindow | null {
+  const fromFrame = frames.find((f) => f.window === from);
+  if (!fromFrame) return null;
+
+  const fx = fromFrame.x + fromFrame.width / 2;
+  const fy = fromFrame.y + fromFrame.height / 2;
+  const fxEnd = fromFrame.x + fromFrame.width;
+  const fyEnd = fromFrame.y + fromFrame.height;
+
+  let best: WindowFrame | null = null;
+  let bestPrimary = Infinity;
+  let bestSecondary = Infinity;
+
+  for (const frame of frames) {
+    if (frame.window === from) continue;
+    const cx = frame.x + frame.width / 2;
+    const cy = frame.y + frame.height / 2;
+    const cxEnd = frame.x + frame.width;
+    const cyEnd = frame.y + frame.height;
+
+    let primary: number;
+    let secondary: number;
+
+    switch (direction) {
+      case "right":
+        if (cx <= fx) continue;
+        if (frame.y >= fyEnd || cyEnd <= fromFrame.y) continue;
+        primary = cx - fx;
+        secondary = Math.abs(cy - fy);
+        break;
+      case "left":
+        if (cx >= fx) continue;
+        if (frame.y >= fyEnd || cyEnd <= fromFrame.y) continue;
+        primary = fx - cx;
+        secondary = Math.abs(cy - fy);
+        break;
+      case "down":
+        if (cy <= fy) continue;
+        if (frame.x >= fxEnd || cxEnd <= fromFrame.x) continue;
+        primary = cy - fy;
+        secondary = Math.abs(cx - fx);
+        break;
+      case "up":
+        if (cy >= fy) continue;
+        if (frame.x >= fxEnd || cxEnd <= fromFrame.x) continue;
+        primary = fy - cy;
+        secondary = Math.abs(cx - fx);
+        break;
+    }
+
+    const winsOver =
+      primary < bestPrimary ||
+      (primary === bestPrimary && secondary < bestSecondary) ||
+      (primary === bestPrimary && secondary === bestSecondary && frame.y < (best?.y ?? Infinity)) ||
+      (primary === bestPrimary && secondary === bestSecondary && frame.y === best?.y && frame.x < (best?.x ?? Infinity));
+    if (winsOver) {
+      bestPrimary = primary;
+      bestSecondary = secondary;
+      best = frame;
+    }
+  }
+
+  return best ? best.window : null;
+}
+
 // Returns the window whose current tile center is nearest to the given rect's center.
 // Used when re-inserting an unfloated window so it lands next to the most relevant tile.
 export function findNearestWindow(
