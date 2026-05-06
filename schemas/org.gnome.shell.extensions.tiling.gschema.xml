@@ -32,6 +32,30 @@
       <description>Keyboard shortcut to move focus to the nearest tile to the right</description>
     </key>
 
+    <key type="as" name="keybinding-swap-left">
+      <default>["&lt;Super&gt;&lt;Shift&gt;h"]</default>
+      <summary>Swap focused window with left neighbor</summary>
+      <description>Keyboard shortcut to swap the focused window with the nearest tile to the left</description>
+    </key>
+
+    <key type="as" name="keybinding-swap-down">
+      <default>["&lt;Super&gt;&lt;Shift&gt;j"]</default>
+      <summary>Swap focused window with neighbor below</summary>
+      <description>Keyboard shortcut to swap the focused window with the nearest tile below</description>
+    </key>
+
+    <key type="as" name="keybinding-swap-up">
+      <default>["&lt;Super&gt;&lt;Shift&gt;k"]</default>
+      <summary>Swap focused window with neighbor above</summary>
+      <description>Keyboard shortcut to swap the focused window with the nearest tile above</description>
+    </key>
+
+    <key type="as" name="keybinding-swap-right">
+      <default>["&lt;Super&gt;&lt;Shift&gt;l"]</default>
+      <summary>Swap focused window with right neighbor</summary>
+      <description>Keyboard shortcut to swap the focused window with the nearest tile to the right</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>

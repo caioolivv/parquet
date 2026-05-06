@@ -3,8 +3,8 @@ import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { extractWindows, findNearestWindow, findWindowInDirection, flattenToFrames } from "./LayoutTree.js";
-import type { Direction } from "./LayoutTree.js";
+import { extractWindows, findNearestWindow, findWindowInDirection, flattenToFrames, swapWindowsInTrees } from "./LayoutTree.js";
+import type { Direction, TreeNode } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
@@ -30,6 +30,7 @@ export class Coordinator {
   private relayoutSourceId: number | null = null;
   private started = false;
   private applying = false;
+  private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
 
   constructor(settings?: Settings) {
     this.settings = settings;
@@ -44,6 +45,10 @@ export class Coordinator {
     this.keybindings.register("focus-right", "keybinding-focus-right", () => this.focusInDirection("right"));
     this.keybindings.register("focus-up",    "keybinding-focus-up",    () => this.focusInDirection("up"));
     this.keybindings.register("focus-down",  "keybinding-focus-down",  () => this.focusInDirection("down"));
+    this.keybindings.register("swap-left",   "keybinding-swap-left",   () => this.swapInDirection("left"));
+    this.keybindings.register("swap-right",  "keybinding-swap-right",  () => this.swapInDirection("right"));
+    this.keybindings.register("swap-up",     "keybinding-swap-up",     () => this.swapInDirection("up"));
+    this.keybindings.register("swap-down",   "keybinding-swap-down",   () => this.swapInDirection("down"));
   }
 
   start(): void {
@@ -89,6 +94,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
+        this.pendingCrossMonitorSwap.delete(window);
         this.model.removeWindow(window);
         this.requestRelayout();
       }),
@@ -96,6 +102,9 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
+        if (this.pendingCrossMonitorSwap.delete(window)) {
+          return;
+        }
         this.model.removeWindow(window);
         if (!this.floating.isFloating(window)) {
           const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -162,6 +171,7 @@ export class Coordinator {
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();
+    this.pendingCrossMonitorSwap.clear();
   }
 
   toggleFloat(window: MetaWindow): void {
@@ -204,6 +214,40 @@ export class Coordinator {
 
     const target = findWindowInDirection(frames, focused, direction);
     if (target) target.focus(global.get_current_time());
+  }
+
+  private swapInDirection(direction: Direction): void {
+    const focused = this.tracker.getFocused();
+    if (!focused) return;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorCount = this.workspaceManager.getMonitorCount();
+
+    const frames: WindowFrame[] = [];
+    const trees: Array<TreeNode | null> = [];
+    for (let m = 0; m < monitorCount; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      trees.push(tree);
+      if (!tree) continue;
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
+      frames.push(...flattenToFrames(tree, workArea));
+    }
+
+    const target = findWindowInDirection(frames, focused, direction);
+    if (!target) return;
+    if (!swapWindowsInTrees(trees, focused, target)) return;
+
+    // If the swap crosses monitors, each window will emit an onMoved event
+    // (via the monitor-transition path in WindowTracker) after LayoutApplier
+    // moves it. Mark them so the onMoved listener ignores that next event —
+    // otherwise it would remove+reinsert and clobber the swap.
+    const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
+    const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
+    if (focusedMon !== targetMon) {
+      this.pendingCrossMonitorSwap.add(focused);
+      this.pendingCrossMonitorSwap.add(target);
+    }
+
+    this.requestRelayout();
   }
 
   getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
