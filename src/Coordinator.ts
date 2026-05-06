@@ -94,6 +94,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
+        this.pendingCrossMonitorSwap.delete(window);
         this.model.removeWindow(window);
         this.requestRelayout();
       }),
@@ -235,10 +236,10 @@ export class Coordinator {
     if (!target) return;
     if (!swapWindowsInTrees(trees, focused, target)) return;
 
-    // If the swap crosses monitors, each window's `notify::monitor` will fire
-    // after LayoutApplier moves it. Mark them so the onMoved listener ignores
-    // that next move event — otherwise it would remove+reinsert and clobber
-    // the swap.
+    // If the swap crosses monitors, each window will emit an onMoved event
+    // (via the monitor-transition path in WindowTracker) after LayoutApplier
+    // moves it. Mark them so the onMoved listener ignores that next event —
+    // otherwise it would remove+reinsert and clobber the swap.
     const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
     if (focusedMon !== targetMon) {
