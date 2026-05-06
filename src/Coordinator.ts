@@ -349,7 +349,7 @@ export class Coordinator {
       focusedLeaf.parent && focusedLeaf.parent === targetLeafSrc.parent &&
       focusedLeaf.parent.axis === directionAxis(direction)
     ) {
-      swapWindowsInTrees(trees, focused, target);
+      if (!swapWindowsInTrees(trees, focused, target)) return;
       this.requestRelayout();
       return;
     }
@@ -361,11 +361,19 @@ export class Coordinator {
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
     const { axis, place } = chooseInsertion(direction, srcFrame, tgtFrame);
 
+    // Validate target tree/leaf BEFORE mutating the model, so a transient
+    // drift can't drop focused from the layout without re-inserting it.
+    // The LeafNode reference survives removeWindow even if the source and
+    // target are in the same tree (only the removed leaf's parent and its
+    // sibling's parent pointer are touched), so capturing it here is safe.
+    const targetTreeBefore = this.model.treeFor(workspaceId, targetMon);
+    if (!targetTreeBefore) return;
+    const targetLeaf = findLeaf(targetTreeBefore, target);
+    if (!targetLeaf) return;
+
     this.model.removeWindow(focused);
     const targetTree = this.model.treeFor(workspaceId, targetMon);
     if (!targetTree) return;
-    const targetLeaf = findLeaf(targetTree, target);
-    if (!targetLeaf) return;
     const newRoot = insertNextTo(targetTree, targetLeaf, makeLeaf(focused), axis, 0.5, place);
     this.model.setTree(workspaceId, targetMon, newRoot);
 
