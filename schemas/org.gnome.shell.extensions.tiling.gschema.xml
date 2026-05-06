@@ -56,6 +56,30 @@
       <description>Keyboard shortcut to swap the focused window with the nearest tile to the right</description>
     </key>
 
+    <key type="as" name="keybinding-move-left">
+      <default>["&lt;Super&gt;&lt;Alt&gt;h"]</default>
+      <summary>Move focused window left</summary>
+      <description>Keyboard shortcut to move the focused window into its left neighbor's tile</description>
+    </key>
+
+    <key type="as" name="keybinding-move-down">
+      <default>["&lt;Super&gt;&lt;Alt&gt;j"]</default>
+      <summary>Move focused window down</summary>
+      <description>Keyboard shortcut to move the focused window into its down neighbor's tile</description>
+    </key>
+
+    <key type="as" name="keybinding-move-up">
+      <default>["&lt;Super&gt;&lt;Alt&gt;k"]</default>
+      <summary>Move focused window up</summary>
+      <description>Keyboard shortcut to move the focused window into its up neighbor's tile</description>
+    </key>
+
+    <key type="as" name="keybinding-move-right">
+      <default>["&lt;Super&gt;&lt;Alt&gt;l"]</default>
+      <summary>Move focused window right</summary>
+      <description>Keyboard shortcut to move the focused window into its right neighbor's tile</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>
