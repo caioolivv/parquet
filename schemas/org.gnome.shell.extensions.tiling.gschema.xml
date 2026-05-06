@@ -80,6 +80,12 @@
       <description>Keyboard shortcut to move the focused window into its right neighbor's tile</description>
     </key>
 
+    <key type="as" name="keybinding-toggle-orientation">
+      <default>["&lt;Super&gt;e"]</default>
+      <summary>Toggle split orientation of focused window's parent</summary>
+      <description>Keyboard shortcut to flip the BSP split axis (vertical horizontal) of the focused window's immediate parent split</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>
