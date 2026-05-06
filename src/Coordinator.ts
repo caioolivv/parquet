@@ -96,6 +96,7 @@ export class Coordinator {
     this.keybindings.register("move-right",  "keybinding-move-right",  () => this.moveInDirection("right"));
     this.keybindings.register("move-up",     "keybinding-move-up",     () => this.moveInDirection("up"));
     this.keybindings.register("move-down",   "keybinding-move-down",   () => this.moveInDirection("down"));
+    this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.toggleSplitOrientation());
   }
 
   start(): void {
@@ -381,6 +382,24 @@ export class Coordinator {
       this.pendingCrossMonitorSwap.add(focused);
     }
 
+    this.requestRelayout();
+  }
+
+  private toggleSplitOrientation(): void {
+    const focused = this.tracker.getFocused();
+    if (!focused) return;
+    if (this.floating.isFloating(focused)) return;
+
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const sourceMon = this.workspaceManager.getMonitorIndexForWindow(focused);
+    const sourceTree = this.model.treeFor(workspaceId, sourceMon);
+    if (!sourceTree) return;
+
+    const focusedLeaf = findLeaf(sourceTree, focused);
+    if (!focusedLeaf || !focusedLeaf.parent) return;
+
+    const parent = focusedLeaf.parent;
+    parent.axis = parent.axis === "vertical" ? "horizontal" : "vertical";
     this.requestRelayout();
   }
 
