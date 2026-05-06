@@ -37,13 +37,14 @@ export function insertNextTo(
   newLeaf: LeafNode,
   axis: SplitAxis,
   ratio = 0.5,
+  place: "before" | "after" = "after",
 ): TreeNode {
   const split: SplitNode = {
     kind: "split",
     axis,
     ratio,
-    first: target,
-    second: newLeaf,
+    first: place === "before" ? newLeaf : target,
+    second: place === "before" ? target : newLeaf,
     parent: target.parent,
   };
 
