@@ -29,7 +29,10 @@ export function findLeaf(root: TreeNode, window: MetaWindow): LeafNode | null {
   return findLeaf(root.first, window) ?? findLeaf(root.second, window);
 }
 
-// Replaces `target` with a split whose `first` is `target` and `second` is `newLeaf`.
+// Replaces `target` with a split holding `target` and `newLeaf`. With
+// place="after" (default), `first` is `target` and `second` is `newLeaf` —
+// for axis="vertical" newLeaf lands on the right, for "horizontal" on the
+// bottom. With place="before", the order is flipped (newLeaf left/top).
 // Mutates parent pointers in place. Returns the (possibly new) root.
 export function insertNextTo(
   root: TreeNode | null,
@@ -37,13 +40,14 @@ export function insertNextTo(
   newLeaf: LeafNode,
   axis: SplitAxis,
   ratio = 0.5,
+  place: "before" | "after" = "after",
 ): TreeNode {
   const split: SplitNode = {
     kind: "split",
     axis,
     ratio,
-    first: target,
-    second: newLeaf,
+    first: place === "before" ? newLeaf : target,
+    second: place === "before" ? target : newLeaf,
     parent: target.parent,
   };
 
