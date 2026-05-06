@@ -3,8 +3,9 @@ import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { extractWindows, findNearestWindow, findWindowInDirection, flattenToFrames, swapWindowsInTrees } from "./LayoutTree.js";
+import { extractWindows, findLeaf, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, TreeNode } from "./LayoutTree.js";
+import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
@@ -13,6 +14,48 @@ import { WindowFilter } from "./WindowFilter.js";
 import { WindowTracker } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
+
+function directionAxis(direction: Direction): SplitAxis {
+  return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
+}
+
+// Chooses how to split the target's tile when inserting the moved window.
+// Heuristic: if source and target share the same perpendicular extent (within
+// PERP_TOL), split perpendicular to the move direction with the moved window
+// on the source side. Otherwise (target's perpendicular extent is larger —
+// the source is "smaller" or offset along the cross axis), split parallel to
+// the direction so the moved window lands on the side of the split that
+// matches the source's perpendicular center.
+function chooseInsertion(
+  direction: Direction,
+  src: WindowFrame,
+  tgt: WindowFrame,
+): { axis: SplitAxis; place: "before" | "after" } {
+  const PERP_TOL = 16;
+  const horizontal = direction === "left" || direction === "right";
+
+  if (horizontal) {
+    const perpMatch =
+      Math.abs(src.y - tgt.y) <= PERP_TOL &&
+      Math.abs((src.y + src.height) - (tgt.y + tgt.height)) <= PERP_TOL;
+    if (perpMatch) {
+      return { axis: "vertical", place: direction === "right" ? "before" : "after" };
+    }
+    const srcCy = src.y + src.height / 2;
+    const tgtCy = tgt.y + tgt.height / 2;
+    return { axis: "horizontal", place: srcCy < tgtCy ? "before" : "after" };
+  }
+
+  const perpMatch =
+    Math.abs(src.x - tgt.x) <= PERP_TOL &&
+    Math.abs((src.x + src.width) - (tgt.x + tgt.width)) <= PERP_TOL;
+  if (perpMatch) {
+    return { axis: "horizontal", place: direction === "down" ? "before" : "after" };
+  }
+  const srcCx = src.x + src.width / 2;
+  const tgtCx = tgt.x + tgt.width / 2;
+  return { axis: "vertical", place: srcCx < tgtCx ? "before" : "after" };
+}
 
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
@@ -49,6 +92,10 @@ export class Coordinator {
     this.keybindings.register("swap-right",  "keybinding-swap-right",  () => this.swapInDirection("right"));
     this.keybindings.register("swap-up",     "keybinding-swap-up",     () => this.swapInDirection("up"));
     this.keybindings.register("swap-down",   "keybinding-swap-down",   () => this.swapInDirection("down"));
+    this.keybindings.register("move-left",   "keybinding-move-left",   () => this.moveInDirection("left"));
+    this.keybindings.register("move-right",  "keybinding-move-right",  () => this.moveInDirection("right"));
+    this.keybindings.register("move-up",     "keybinding-move-up",     () => this.moveInDirection("up"));
+    this.keybindings.register("move-down",   "keybinding-move-down",   () => this.moveInDirection("down"));
   }
 
   start(): void {
@@ -245,6 +292,85 @@ export class Coordinator {
     if (focusedMon !== targetMon) {
       this.pendingCrossMonitorSwap.add(focused);
       this.pendingCrossMonitorSwap.add(target);
+    }
+
+    this.requestRelayout();
+  }
+
+  private moveInDirection(direction: Direction): void {
+    const focused = this.tracker.getFocused();
+    if (!focused) return;
+    if (this.floating.isFloating(focused)) return;
+
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const sourceMon = this.workspaceManager.getMonitorIndexForWindow(focused);
+    const monitorCount = this.workspaceManager.getMonitorCount();
+
+    const frames: WindowFrame[] = [];
+    const trees: Array<TreeNode | null> = [];
+    for (let m = 0; m < monitorCount; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      trees.push(tree);
+      if (!tree) continue;
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
+      frames.push(...flattenToFrames(tree, workArea));
+    }
+
+    const target = findWindowInDirection(frames, focused, direction);
+    const sourceTree = this.model.treeFor(workspaceId, sourceMon);
+    const focusedLeaf = sourceTree ? findLeaf(sourceTree, focused) : null;
+
+    // Boundary: no neighbor. If focused has a sibling, rotate the parent split
+    // so its axis matches the move direction and place focused on the
+    // direction-side child slot.
+    if (!target) {
+      if (!focusedLeaf || !focusedLeaf.parent) return;
+      const parent = focusedLeaf.parent;
+      const wantedAxis = directionAxis(direction);
+      const wantsFirst = direction === "left" || direction === "up";
+      const sibling = parent.first === focusedLeaf ? parent.second : parent.first;
+      const alreadyOnTargetSide = wantsFirst ? parent.first === focusedLeaf : parent.second === focusedLeaf;
+      if (parent.axis === wantedAxis && alreadyOnTargetSide) return;
+      parent.axis = wantedAxis;
+      parent.ratio = 0.5;
+      parent.first = wantsFirst ? focusedLeaf : sibling;
+      parent.second = wantsFirst ? sibling : focusedLeaf;
+      this.requestRelayout();
+      return;
+    }
+
+    // Bug fix: if focused and target are siblings under a split whose axis
+    // matches the move direction, the proper "move toward sibling" semantic
+    // is a swap (otherwise removing + re-inserting next to the sibling lands
+    // focused exactly where it was).
+    const targetLeafSrc = sourceTree ? findLeaf(sourceTree, target) : null;
+    if (
+      focusedLeaf && targetLeafSrc &&
+      focusedLeaf.parent && focusedLeaf.parent === targetLeafSrc.parent &&
+      focusedLeaf.parent.axis === directionAxis(direction)
+    ) {
+      swapWindowsInTrees(trees, focused, target);
+      this.requestRelayout();
+      return;
+    }
+
+    const srcFrame = frames.find((f) => f.window === focused);
+    const tgtFrame = frames.find((f) => f.window === target);
+    if (!srcFrame || !tgtFrame) return;
+
+    const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
+    const { axis, place } = chooseInsertion(direction, srcFrame, tgtFrame);
+
+    this.model.removeWindow(focused);
+    const targetTree = this.model.treeFor(workspaceId, targetMon);
+    if (!targetTree) return;
+    const targetLeaf = findLeaf(targetTree, target);
+    if (!targetLeaf) return;
+    const newRoot = insertNextTo(targetTree, targetLeaf, makeLeaf(focused), axis, 0.5, place);
+    this.model.setTree(workspaceId, targetMon, newRoot);
+
+    if (sourceMon !== targetMon) {
+      this.pendingCrossMonitorSwap.add(focused);
     }
 
     this.requestRelayout();
