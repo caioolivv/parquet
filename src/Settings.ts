@@ -67,6 +67,10 @@ export class Settings {
     return this.gsettings.get_strv("keybinding-swap-focus-master");
   }
 
+  get resizeStep(): number {
+    return this.gsettings.get_double("resize-step");
+  }
+
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }

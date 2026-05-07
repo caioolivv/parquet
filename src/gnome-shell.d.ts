@@ -46,6 +46,8 @@ declare module "gi://Gio" {
     set_string(key: string, value: string): void;
     get_strv(key: string): string[];
     set_strv(key: string, value: string[]): void;
+    get_double(key: string): number;
+    set_double(key: string, value: number): void;
     connect(signal: string, cb: () => void): number;
     disconnect(id: number): void;
   }
