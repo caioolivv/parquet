@@ -86,6 +86,30 @@
       <description>Keyboard shortcut to flip the BSP split axis (vertical/horizontal) of the focused window's immediate parent split</description>
     </key>
 
+    <key type="as" name="keybinding-resize-left">
+      <default>["&lt;Super&gt;&lt;Ctrl&gt;h"]</default>
+      <summary>Shrink focused window's width</summary>
+      <description>Keyboard shortcut to shrink the focused window horizontally by adjusting the nearest vertical ancestor split's ratio (i3-style: H/L act on width, sign chosen so the focused tile shrinks)</description>
+    </key>
+
+    <key type="as" name="keybinding-resize-down">
+      <default>["&lt;Super&gt;&lt;Ctrl&gt;j"]</default>
+      <summary>Grow focused window's height</summary>
+      <description>Keyboard shortcut to grow the focused window vertically by adjusting the nearest horizontal ancestor split's ratio (i3-style: J/K act on height, sign chosen so the focused tile grows)</description>
+    </key>
+
+    <key type="as" name="keybinding-resize-up">
+      <default>["&lt;Super&gt;&lt;Ctrl&gt;k"]</default>
+      <summary>Shrink focused window's height</summary>
+      <description>Keyboard shortcut to shrink the focused window vertically by adjusting the nearest horizontal ancestor split's ratio (i3-style: J/K act on height, sign chosen so the focused tile shrinks)</description>
+    </key>
+
+    <key type="as" name="keybinding-resize-right">
+      <default>["&lt;Super&gt;&lt;Ctrl&gt;l"]</default>
+      <summary>Grow focused window's width</summary>
+      <description>Keyboard shortcut to grow the focused window horizontally by adjusting the nearest vertical ancestor split's ratio (i3-style: H/L act on width, sign chosen so the focused tile grows)</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>
@@ -116,6 +140,14 @@
       <default>"dwindle"</default>
       <summary>Default layout strategy</summary>
       <description>Default LayoutStrategy id for new workspaces</description>
+    </key>
+
+    <!-- Resize -->
+    <key type="d" name="resize-step">
+      <range min="0.01" max="0.5"/>
+      <default>0.05</default>
+      <summary>Resize step (ratio delta per keypress)</summary>
+      <description>Fraction by which a SplitNode's ratio changes on each resize keypress; clamped to [0.1, 0.9]</description>
     </key>
 
     <!-- Gaps -->

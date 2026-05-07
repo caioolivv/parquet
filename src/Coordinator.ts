@@ -4,7 +4,7 @@ import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { extractWindows, findLeaf, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
-import type { Direction, TreeNode } from "./LayoutTree.js";
+import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
@@ -97,6 +97,10 @@ export class Coordinator {
     this.keybindings.register("move-up",     "keybinding-move-up",     () => this.moveInDirection("up"));
     this.keybindings.register("move-down",   "keybinding-move-down",   () => this.moveInDirection("down"));
     this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.toggleSplitOrientation());
+    this.keybindings.register("resize-left",  "keybinding-resize-left",  () => this.resizeInDirection("left"));
+    this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
+    this.keybindings.register("resize-up",    "keybinding-resize-up",    () => this.resizeInDirection("up"));
+    this.keybindings.register("resize-down",  "keybinding-resize-down",  () => this.resizeInDirection("down"));
   }
 
   start(): void {
@@ -383,6 +387,45 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  private resizeInDirection(direction: Direction): void {
+    const focused = this.tracker.getFocused();
+    if (!focused) return;
+    if (this.floating.isFloating(focused)) return;
+
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    if (!tree) return;
+
+    const focusedLeaf = findLeaf(tree, focused);
+    if (!focusedLeaf) return;
+
+    // i3-style grow/shrink-axis semantics: H/L act on the nearest vertical
+    // ancestor split (horizontal axis), J/K on the nearest horizontal one.
+    // Sign of the ratio delta depends on which side of that split focused
+    // descends from: growing focused means ratio++ if focused is on `first`,
+    // ratio-- if on `second` (and vice-versa for shrink).
+    const wantedAxis = directionAxis(direction);
+    const grows = direction === "right" || direction === "down";
+
+    let node: TreeNode = focusedLeaf;
+    let split: SplitNode | null = focusedLeaf.parent;
+    while (split) {
+      if (split.axis === wantedAxis) {
+        const cameFromFirst = split.first === node;
+        const step = this.settings?.resizeStep ?? 0.05;
+        const delta = (grows ? step : -step) * (cameFromFirst ? 1 : -1);
+        const next = Math.min(0.9, Math.max(0.1, split.ratio + delta));
+        if (next === split.ratio) return;
+        split.ratio = next;
+        this.requestRelayout();
+        return;
+      }
+      node = split;
+      split = split.parent;
+    }
   }
 
   private toggleSplitOrientation(): void {
