@@ -88,26 +88,26 @@
 
     <key type="as" name="keybinding-resize-left">
       <default>["&lt;Super&gt;&lt;Ctrl&gt;h"]</default>
-      <summary>Grow focused window's tile leftward</summary>
-      <description>Keyboard shortcut to grow the focused window's tile toward the left by adjusting the nearest qualifying ancestor split's ratio</description>
+      <summary>Shrink focused window's width</summary>
+      <description>Keyboard shortcut to shrink the focused window horizontally by adjusting the nearest vertical ancestor split's ratio (i3-style: H/L act on width, sign chosen so the focused tile shrinks)</description>
     </key>
 
     <key type="as" name="keybinding-resize-down">
       <default>["&lt;Super&gt;&lt;Ctrl&gt;j"]</default>
-      <summary>Grow focused window's tile downward</summary>
-      <description>Keyboard shortcut to grow the focused window's tile toward the bottom by adjusting the nearest qualifying ancestor split's ratio</description>
+      <summary>Grow focused window's height</summary>
+      <description>Keyboard shortcut to grow the focused window vertically by adjusting the nearest horizontal ancestor split's ratio (i3-style: J/K act on height, sign chosen so the focused tile grows)</description>
     </key>
 
     <key type="as" name="keybinding-resize-up">
       <default>["&lt;Super&gt;&lt;Ctrl&gt;k"]</default>
-      <summary>Grow focused window's tile upward</summary>
-      <description>Keyboard shortcut to grow the focused window's tile toward the top by adjusting the nearest qualifying ancestor split's ratio</description>
+      <summary>Shrink focused window's height</summary>
+      <description>Keyboard shortcut to shrink the focused window vertically by adjusting the nearest horizontal ancestor split's ratio (i3-style: J/K act on height, sign chosen so the focused tile shrinks)</description>
     </key>
 
     <key type="as" name="keybinding-resize-right">
       <default>["&lt;Super&gt;&lt;Ctrl&gt;l"]</default>
-      <summary>Grow focused window's tile rightward</summary>
-      <description>Keyboard shortcut to grow the focused window's tile toward the right by adjusting the nearest qualifying ancestor split's ratio</description>
+      <summary>Grow focused window's width</summary>
+      <description>Keyboard shortcut to grow the focused window horizontally by adjusting the nearest vertical ancestor split's ratio (i3-style: H/L act on width, sign chosen so the focused tile grows)</description>
     </key>
 
     <key type="as" name="keybinding-cycle-layout">
