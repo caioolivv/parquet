@@ -3,6 +3,7 @@ import Gio from "gi://Gio";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import { Coordinate } from "./Coordinate.js";
 import type { Coordinator } from "./Coordinator.js";
 import {
   findLeaf,
@@ -40,6 +41,10 @@ type DragSession = {
   sourceFrame: Rect | null;
   wasFloating: boolean;
   resolved: DropResolution;
+  // Hit-test cache valid for the duration of a drag: while DragController owns
+  // grab-op state, the BSP model is not mutated, so per-monitor frame lists
+  // can be cached and reused across ticks instead of rebuilt every 16ms.
+  framesByMonitor: Map<number, WindowFrame[]>;
 };
 
 const TICK_INTERVAL_MS = 16;
@@ -189,6 +194,7 @@ export class DragController {
       sourceFrame,
       wasFloating,
       resolved: { kind: "none" },
+      framesByMonitor: new Map(),
     };
 
     ctx.markDragging(window);
@@ -362,7 +368,11 @@ export class DragController {
       return;
     }
 
-    const frames = flattenToFrames(tree, workArea);
+    let frames = session.framesByMonitor.get(cursorMon);
+    if (!frames) {
+      frames = flattenToFrames(tree, workArea);
+      session.framesByMonitor.set(cursorMon, frames);
+    }
     let hit: WindowFrame | null = null;
     for (const f of frames) {
       // Skip the dragged window itself; it should not be a drop target.
@@ -407,13 +417,9 @@ export class DragController {
       zone = dists[0].z;
     }
 
-    // Source tile self-hit (only for tiled drags): collapse to snap-back.
-    const isSourceTile = !session.wasFloating && hit.window === session.window;
-    if (isSourceTile) {
-      session.resolved = { kind: "snap-back", previewRect: { x: hit.x, y: hit.y, width: hit.width, height: hit.height } };
-      this.showOverlay(session.resolved.previewRect);
-      return;
-    }
+    // (Self-hit is impossible — the loop above skips session.window. Snap-back
+     // for cursor-over-source-tile is handled by the no-hit branch above using
+     // session.sourceFrame.)
 
     if (zone === "center") {
       if (session.wasFloating) {
@@ -433,31 +439,35 @@ export class DragController {
       return;
     }
 
-    // Edge zone: split-insert.
+    // Edge zone: split-insert. Preview uses the same integer split math as
+    // the layout engine so the overlay is pixel-perfect against the final
+    // tile placement (Coordinate.splitByRatio truncates to ints).
     let axis: SplitAxis;
     let place: "before" | "after";
+    const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
+    const [firstHalf, secondHalf] = Coordinate.fromRect(hit).splitByRatio(splitAxis, 0.5);
     let previewRect: Rect;
     switch (zone) {
       case "left":
         axis = "vertical";
         place = "before";
-        previewRect = { x: hit.x, y: hit.y, width: hit.width / 2, height: hit.height };
+        previewRect = firstHalf.toRect();
         break;
       case "right":
         axis = "vertical";
         place = "after";
-        previewRect = { x: hit.x + hit.width / 2, y: hit.y, width: hit.width / 2, height: hit.height };
+        previewRect = secondHalf.toRect();
         break;
       case "top":
         axis = "horizontal";
         place = "before";
-        previewRect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height / 2 };
+        previewRect = firstHalf.toRect();
         break;
       case "bottom":
       default:
         axis = "horizontal";
         place = "after";
-        previewRect = { x: hit.x, y: hit.y + hit.height / 2, width: hit.width, height: hit.height / 2 };
+        previewRect = secondHalf.toRect();
         break;
     }
 
