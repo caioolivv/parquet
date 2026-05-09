@@ -67,7 +67,6 @@ type ResizeLocked = {
   workspaceId: number;
   monitorIndex: number;
   targetSplit: SplitNode;
-  splitAxis: SplitAxis;
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
   splitLineTotal: number;  // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
@@ -628,14 +627,25 @@ export class DragController {
     if (!focusedLeaf) return null;
 
     const wantedAxis = axisForEdge(edge);
+    // The dragged edge corresponds to a split line only when the focused leaf
+    // sits on the correct side of that split: e/s edges → leaf descended via
+    // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
+    // descended via `second` (split line is to the left/top). Without this
+    // check we'd lock onto the nearest matching-axis ancestor regardless of
+    // which side the leaf is on, which produces wrong ratios (the dragged
+    // edge would be at the SplitNode's outer boundary, not its split line).
+    const wantsFirst = edge === "e" || edge === "s";
 
-    // Walk ancestors to find nearest SplitNode on wantedAxis (same as PR-11).
+    let node: TreeNode = focusedLeaf;
     let split: SplitNode | null = focusedLeaf.parent;
     while (split) {
-      if (split.axis === wantedAxis) break;
+      if (split.axis === wantedAxis && (split.first === node) === wantsFirst) {
+        break;
+      }
+      node = split;
       split = split.parent;
     }
-    if (!split) return null; // window spans full monitor on this axis — no-op
+    if (!split) return null; // no ancestor where this edge is a split line — no-op
 
     const workArea = ctx.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const splitRect = splitNodeRect(tree, split, workArea);
@@ -647,7 +657,6 @@ export class DragController {
       workspaceId,
       monitorIndex,
       targetSplit: split,
-      splitAxis: wantedAxis,
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
       splitLineTotal: wantedAxis === "vertical" ? splitRect.width : splitRect.height,
       edge,
