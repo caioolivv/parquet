@@ -11,9 +11,10 @@ import {
   insertNextTo,
   leafRect,
   makeLeaf,
+  splitNodeRect,
   swapWindowsInTrees,
 } from "./LayoutTree.js";
-import type { TreeNode } from "./LayoutTree.js";
+import type { SplitNode, TreeNode } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
@@ -47,11 +48,82 @@ type DragSession = {
   framesByMonitor: Map<number, WindowFrame[]>;
 };
 
+// Resize grab-op received but cursor hasn't moved enough to lock an axis yet
+// (only happens for diagonal corner grabs).
+type ResizePendingCorner = {
+  kind: "pending-corner";
+  window: MetaWindow;
+  workspaceId: number;
+  monitorIndex: number;
+  corner: Corner;
+  startX: number;
+  startY: number;
+};
+
+// Axis determined; actively adjusting the target split's ratio.
+type ResizeLocked = {
+  kind: "locked";
+  window: MetaWindow;
+  workspaceId: number;
+  monitorIndex: number;
+  targetSplit: SplitNode;
+  splitAxis: SplitAxis;
+  splitLineOrigin: number; // x for vertical axis, y for horizontal axis
+  splitLineTotal: number;  // width for vertical, height for horizontal
+  edge: Edge; // window edge being dragged; defines where the split line lives
+};
+
+type ResizeSession = ResizePendingCorner | ResizeLocked;
+
 const TICK_INTERVAL_MS = 16;
 const OVERLAY_BORDER_RADIUS_PX = 12;
+// Minimum pixel dominance gap before a corner drag locks to one axis.
+const CORNER_LOCK_THRESHOLD_PX = 10;
+// Smallest ratio change worth a relayout — below this the cursor moved less
+// than a pixel for typical splits, so the layout would be identical.
+const RATIO_EPSILON = 1 / 4096;
 // Clutter.ModifierType.CONTROL_MASK — matches the third return of
 // global.get_pointer(). Floating windows only auto-tile while this is held.
 const CTRL_MASK = 1 << 2;
+
+type Edge = "n" | "s" | "e" | "w";
+type Corner = "ne" | "nw" | "se" | "sw";
+
+function cornerForOp(op: number): Corner | null {
+  const { RESIZING_NE, RESIZING_NW, RESIZING_SE, RESIZING_SW } = Meta.GrabOp;
+  if (op === RESIZING_NE) return "ne";
+  if (op === RESIZING_NW) return "nw";
+  if (op === RESIZING_SE) return "se";
+  if (op === RESIZING_SW) return "sw";
+  return null;
+}
+
+function edgeForOp(op: number): Edge | null {
+  const { RESIZING_N, RESIZING_S, RESIZING_E, RESIZING_W } = Meta.GrabOp;
+  if (op === RESIZING_N) return "n";
+  if (op === RESIZING_S) return "s";
+  if (op === RESIZING_E) return "e";
+  if (op === RESIZING_W) return "w";
+  return null;
+}
+
+function edgeForCorner(corner: Corner, axis: SplitAxis): Edge {
+  if (axis === "vertical") return (corner === "ne" || corner === "se") ? "e" : "w";
+  return (corner === "ne" || corner === "nw") ? "n" : "s";
+}
+
+function axisForEdge(edge: Edge): SplitAxis {
+  return (edge === "e" || edge === "w") ? "vertical" : "horizontal";
+}
+
+function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
+  switch (edge) {
+    case "n": return frame.y;
+    case "s": return frame.y + frame.height;
+    case "w": return frame.x;
+    case "e": return frame.x + frame.width;
+  }
+}
 
 // GNOME 47+ accent palette (Adwaita named colors).
 const ACCENT_HEX: Record<string, string> = {
@@ -100,6 +172,7 @@ export class DragController {
   private timerId: number | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
+  private resizeSession: ResizeSession | null = null;
 
   constructor(coordinator: Coordinator) {
     this.coordinator = coordinator;
@@ -150,16 +223,30 @@ export class DragController {
     this.stopTick();
     this.tearDownOverlay();
     this.session = null;
+    this.resizeSession = null;
   }
 
   private onGrabBegin(window: MetaWindow, op: number): void {
+    const {
+      MOVING, MOVING_UNCONSTRAINED,
+      RESIZING_N, RESIZING_S, RESIZING_E, RESIZING_W,
+      RESIZING_NE, RESIZING_NW, RESIZING_SE, RESIZING_SW,
+    } = Meta.GrabOp;
+
+    const isMove = op === MOVING || op === MOVING_UNCONSTRAINED;
+    const isCardinal = op === RESIZING_N || op === RESIZING_S || op === RESIZING_E || op === RESIZING_W;
+    const isCorner = op === RESIZING_NE || op === RESIZING_NW || op === RESIZING_SE || op === RESIZING_SW;
+
+    if (isCardinal || isCorner) {
+      this.onResizeGrabBegin(window, op, isCorner);
+      return;
+    }
+
     // Explicit allowlist: only pointer-driven move ops. A bitmask test against
     // MOVING is too permissive — depending on Mutter version it can match
     // resize ops that share the WINDOW_BASE bit. Plain titlebar drag is
     // MOVING; Super+drag is MOVING_UNCONSTRAINED.
-    const MOVING = Meta.GrabOp.MOVING;
-    const MOVING_UNCONSTRAINED = Meta.GrabOp.MOVING_UNCONSTRAINED;
-    if (op !== MOVING && op !== MOVING_UNCONSTRAINED) {
+    if (!isMove) {
       return;
     }
 
@@ -207,6 +294,11 @@ export class DragController {
   }
 
   private onGrabEnd(window: MetaWindow): void {
+    if (this.resizeSession && this.resizeSession.window === window) {
+      this.finalizeResize();
+      return;
+    }
+
     const session = this.session;
     if (!session || session.window !== window) return;
 
@@ -323,6 +415,11 @@ export class DragController {
   }
 
   private tick(): void {
+    if (this.resizeSession) {
+      this.tickResize();
+      return;
+    }
+
     const session = this.session;
     if (!session) return;
     const ctx = this.coordinator.dragContext();
@@ -480,6 +577,135 @@ export class DragController {
       previewRect,
     };
     this.showOverlay(previewRect);
+  }
+
+  private onResizeGrabBegin(window: MetaWindow, op: number, isCorner: boolean): void {
+    const ctx = this.coordinator.dragContext();
+    if (!ctx.tracker.isManaged(window)) return;
+    if (ctx.floating.isFloating(window)) return; // pass through to native Mutter resize
+
+    const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = ctx.workspaceManager.getMonitorIndexForWindow(window);
+
+    if (isCorner) {
+      const corner = cornerForOp(op);
+      if (!corner) return;
+      const [px, py] = global.get_pointer();
+      ctx.markDragging(window);
+      this.resizeSession = {
+        kind: "pending-corner",
+        window,
+        workspaceId,
+        monitorIndex,
+        corner,
+        startX: px,
+        startY: py,
+      };
+    } else {
+      const edge = edgeForOp(op);
+      if (!edge) return;
+      const locked = this.buildLockedSession(ctx, window, workspaceId, monitorIndex, edge);
+      if (!locked) return; // no matching ancestor split → let Mutter resize freely (no-op for us)
+      ctx.markDragging(window);
+      this.resizeSession = locked;
+    }
+
+    this.startTick();
+    this.log.debug("resize begin (%s): %s", isCorner ? "corner" : "cardinal", window.get_title?.() ?? "?");
+  }
+
+  private buildLockedSession(
+    ctx: ReturnType<Coordinator["dragContext"]>,
+    window: MetaWindow,
+    workspaceId: number,
+    monitorIndex: number,
+    edge: Edge,
+  ): ResizeLocked | null {
+    const tree = ctx.model.treeFor(workspaceId, monitorIndex);
+    if (!tree) return null;
+
+    const focusedLeaf = findLeaf(tree, window);
+    if (!focusedLeaf) return null;
+
+    const wantedAxis = axisForEdge(edge);
+
+    // Walk ancestors to find nearest SplitNode on wantedAxis (same as PR-11).
+    let split: SplitNode | null = focusedLeaf.parent;
+    while (split) {
+      if (split.axis === wantedAxis) break;
+      split = split.parent;
+    }
+    if (!split) return null; // window spans full monitor on this axis — no-op
+
+    const workArea = ctx.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const splitRect = splitNodeRect(tree, split, workArea);
+    if (!splitRect) return null;
+
+    return {
+      kind: "locked",
+      window,
+      workspaceId,
+      monitorIndex,
+      targetSplit: split,
+      splitAxis: wantedAxis,
+      splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
+      splitLineTotal: wantedAxis === "vertical" ? splitRect.width : splitRect.height,
+      edge,
+    };
+  }
+
+  private tickResize(): void {
+    const session = this.resizeSession;
+    if (!session) return;
+    const ctx = this.coordinator.dragContext();
+
+    if (session.kind === "pending-corner") {
+      const [px, py] = global.get_pointer();
+      const dx = Math.abs(px - session.startX);
+      const dy = Math.abs(py - session.startY);
+      // Wait until one axis clearly dominates before locking.
+      if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
+      const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
+      const lockedEdge = edgeForCorner(session.corner, wantedAxis);
+      const locked = this.buildLockedSession(ctx, session.window, session.workspaceId, session.monitorIndex, lockedEdge);
+      if (!locked) {
+        this.finalizeResize();
+        return;
+      }
+      this.resizeSession = locked;
+      return; // next tick applies ratio with locked session
+    }
+
+    // Read the dragged window's actual frame — Mutter's truth — and derive the
+    // ratio from where the dragged edge has landed. Because we compute the
+    // ratio FROM the window's frame, our subsequent relayout produces the
+    // exact same frame for this window, and LayoutApplier's isEqual check
+    // skips the move_resize_frame call. No fight, no jitter on the dragged
+    // window. Only the sibling subtree gets repositioned.
+    const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
+    if (!frame) return;
+    const edgePos = edgeCoord(frame, session.edge);
+    const computed = (edgePos - session.splitLineOrigin) / session.splitLineTotal;
+    // At hard boundaries: stop following Mutter (would otherwise fight at the
+    // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
+    // final relayout snaps the layout to that ratio.
+    if (computed < 0.1 || computed > 0.9) return;
+    if (Math.abs(computed - session.targetSplit.ratio) < RATIO_EPSILON) return;
+    session.targetSplit.ratio = computed;
+    ctx.requestRelayout();
+  }
+
+  private finalizeResize(): void {
+    const session = this.resizeSession;
+    if (!session) return;
+    this.resizeSession = null;
+    this.stopTick();
+    const ctx = this.coordinator.dragContext();
+    ctx.unmarkDragging(session.window);
+    if (session.kind === "locked") {
+      ctx.requestRelayout();
+    }
+    this.log.debug("resize end: %s", session.window.get_title?.() ?? "?");
   }
 
   private showOverlay(rect: Rect): void {
