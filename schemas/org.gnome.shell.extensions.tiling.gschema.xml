@@ -142,6 +142,21 @@
       <description>Default LayoutStrategy id for new workspaces</description>
     </key>
 
+    <!-- Drag-to-move -->
+    <key type="d" name="drag-preview-opacity">
+      <range min="0.0" max="1.0"/>
+      <default>0.4</default>
+      <summary>Drag preview overlay opacity</summary>
+      <description>Opacity (0–1) of the translucent drop-preview overlay shown during drag-to-move</description>
+    </key>
+
+    <key type="d" name="drag-zone-edge-fraction">
+      <range min="0.05" max="0.49"/>
+      <default>0.25</default>
+      <summary>Drag-zone edge fraction</summary>
+      <description>Fraction of a tile's width/height reserved for each edge zone when classifying a drop. Center zone is the inner (1 - 2*fraction) box and means swap; edges mean split-insert</description>
+    </key>
+
     <!-- Resize -->
     <key type="d" name="resize-step">
       <range min="0.01" max="0.5"/>

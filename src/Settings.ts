@@ -71,6 +71,14 @@ export class Settings {
     return this.gsettings.get_double("resize-step");
   }
 
+  get dragPreviewOpacity(): number {
+    return this.gsettings.get_double("drag-preview-opacity");
+  }
+
+  get dragZoneEdgeFraction(): number {
+    return this.gsettings.get_double("drag-zone-edge-fraction");
+  }
+
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }

@@ -1,0 +1,534 @@
+import GLib from "gi://GLib";
+import Gio from "gi://Gio";
+import Meta from "gi://Meta";
+import St from "gi://St";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import type { Coordinator } from "./Coordinator.js";
+import {
+  findLeaf,
+  flattenToFrames,
+  insertNextTo,
+  leafRect,
+  makeLeaf,
+  swapWindowsInTrees,
+} from "./LayoutTree.js";
+import type { TreeNode } from "./LayoutTree.js";
+import { Logger } from "./Logger.js";
+import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
+
+type Rect = WorkAreaRect;
+type Zone = "center" | "left" | "right" | "top" | "bottom";
+
+type DropResolution =
+  | { kind: "none" }
+  | { kind: "snap-back"; previewRect: Rect }
+  | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
+  | { kind: "swap"; targetMon: number; target: MetaWindow; previewRect: Rect }
+  | {
+      kind: "split-insert";
+      targetMon: number;
+      target: MetaWindow;
+      axis: SplitAxis;
+      place: "before" | "after";
+      previewRect: Rect;
+    };
+
+type DragSession = {
+  window: MetaWindow;
+  workspaceId: number;
+  sourceMon: number;
+  sourceFrame: Rect | null;
+  wasFloating: boolean;
+  resolved: DropResolution;
+};
+
+const TICK_INTERVAL_MS = 16;
+const OVERLAY_BORDER_RADIUS_PX = 12;
+// Clutter.ModifierType.CONTROL_MASK — matches the third return of
+// global.get_pointer(). Floating windows only auto-tile while this is held.
+const CTRL_MASK = 1 << 2;
+
+// GNOME 47+ accent palette (Adwaita named colors).
+const ACCENT_HEX: Record<string, string> = {
+  blue:   "#3584e4",
+  teal:   "#2190a4",
+  green:  "#3a944a",
+  yellow: "#c88800",
+  orange: "#ed5b00",
+  red:    "#e62d42",
+  pink:   "#d56199",
+  purple: "#9141ac",
+  slate:  "#6f8396",
+};
+
+function readAccentHex(): string {
+  try {
+    const s = new Gio.Settings({ schema_id: "org.gnome.desktop.interface" });
+    const name = s.get_string("accent-color");
+    return ACCENT_HEX[name] ?? ACCENT_HEX.blue;
+  } catch {
+    return ACCENT_HEX.blue;
+  }
+}
+
+function overlayStyle(accentHex: string): string {
+  // 2 px solid border at full alpha + translucent fill.
+  // Fill alpha is fixed at ~30% in the style; the widget's set_opacity
+  // multiplies on top, so the user-controlled `drag-preview-opacity`
+  // dims the whole overlay (border + fill) uniformly.
+  const r = parseInt(accentHex.slice(1, 3), 16);
+  const g = parseInt(accentHex.slice(3, 5), 16);
+  const b = parseInt(accentHex.slice(5, 7), 16);
+  return (
+    `background-color: rgba(${r}, ${g}, ${b}, 0.30);` +
+    `border: 2px solid ${accentHex};` +
+    `border-radius: ${OVERLAY_BORDER_RADIUS_PX}px;`
+  );
+}
+
+export class DragController {
+  private readonly log = new Logger("DragController");
+  private readonly coordinator: Coordinator;
+
+  private grabBeginId: number | null = null;
+  private grabEndId: number | null = null;
+  private timerId: number | null = null;
+  private overlay: ReturnType<typeof makeOverlay> | null = null;
+  private session: DragSession | null = null;
+
+  constructor(coordinator: Coordinator) {
+    this.coordinator = coordinator;
+  }
+
+  start(): void {
+    if (this.grabBeginId !== null) return;
+    this.grabBeginId = global.display.connect(
+      "grab-op-begin",
+      (...args: unknown[]) => {
+        // Mutter's signal arity has shifted between versions:
+        // (display, window, op) on newer; (display, screen, window, op) on older.
+        // Pick the last MetaWindow-like arg as `window` and the last numeric as `op`.
+        let window: MetaWindow | null = null;
+        let op = -1;
+        for (const a of args) {
+          if (typeof a === "number") op = a;
+          else if (a && typeof (a as MetaWindow).get_workspace === "function") {
+            window = a as MetaWindow;
+          }
+        }
+        if (window) this.onGrabBegin(window, op);
+      },
+    );
+    this.grabEndId = global.display.connect(
+      "grab-op-end",
+      (...args: unknown[]) => {
+        let window: MetaWindow | null = null;
+        for (const a of args) {
+          if (a && typeof (a as MetaWindow).get_workspace === "function") {
+            window = a as MetaWindow;
+          }
+        }
+        if (window) this.onGrabEnd(window);
+      },
+    );
+  }
+
+  destroy(): void {
+    if (this.grabBeginId !== null) {
+      global.display.disconnect(this.grabBeginId);
+      this.grabBeginId = null;
+    }
+    if (this.grabEndId !== null) {
+      global.display.disconnect(this.grabEndId);
+      this.grabEndId = null;
+    }
+    this.stopTick();
+    this.tearDownOverlay();
+    this.session = null;
+  }
+
+  private onGrabBegin(window: MetaWindow, op: number): void {
+    // Explicit allowlist: only pointer-driven move ops. A bitmask test against
+    // MOVING is too permissive — depending on Mutter version it can match
+    // resize ops that share the WINDOW_BASE bit. Plain titlebar drag is
+    // MOVING; Super+drag is MOVING_UNCONSTRAINED.
+    const MOVING = Meta.GrabOp.MOVING;
+    const MOVING_UNCONSTRAINED = Meta.GrabOp.MOVING_UNCONSTRAINED;
+    if (op !== MOVING && op !== MOVING_UNCONSTRAINED) {
+      return;
+    }
+
+    const ctx = this.coordinator.dragContext();
+    if (!ctx.tracker.isManaged(window)) return;
+
+    const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
+    const sourceMon = ctx.workspaceManager.getMonitorIndexForWindow(window);
+    const wasFloating = ctx.floating.isFloating(window);
+
+    let sourceFrame: Rect | null = null;
+    if (!wasFloating) {
+      const tree = ctx.model.treeFor(workspaceId, sourceMon);
+      const leaf = tree ? findLeaf(tree, window) : null;
+      if (tree && leaf) {
+        const workArea = ctx.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+        const r = leafRect(tree, leaf, workArea);
+        if (r) {
+          const rr = r.toRect();
+          sourceFrame = { x: rr.x, y: rr.y, width: rr.width, height: rr.height };
+        }
+      }
+    } else {
+      const fr = window.get_frame_rect?.() ?? window.get_frame?.() ?? null;
+      if (fr) sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
+    }
+
+    this.session = {
+      window,
+      workspaceId,
+      sourceMon,
+      sourceFrame,
+      wasFloating,
+      resolved: { kind: "none" },
+    };
+
+    ctx.markDragging(window);
+    this.overlay = makeOverlay(
+      ctx.settings?.dragPreviewOpacity ?? 0.4,
+      overlayStyle(readAccentHex()),
+    );
+    this.startTick();
+    this.log.debug("drag begin: %s (floating=%s)", window.get_title?.() ?? "?", wasFloating);
+  }
+
+  private onGrabEnd(window: MetaWindow): void {
+    const session = this.session;
+    if (!session || session.window !== window) return;
+
+    this.stopTick();
+    this.tearDownOverlay();
+    this.session = null;
+
+    const ctx = this.coordinator.dragContext();
+    ctx.unmarkDragging(window);
+    const resolved = session.resolved;
+    this.log.debug("drag end: %s -> %s", window.get_title?.() ?? "?", resolved.kind);
+
+    switch (resolved.kind) {
+      case "none":
+      case "snap-back":
+        ctx.requestRelayout();
+        return;
+
+      case "swap": {
+        // Re-validate: both windows must still live in trees on this workspace.
+        const monitorCount = ctx.workspaceManager.getMonitorCount();
+        const trees: Array<TreeNode | null> = [];
+        for (let m = 0; m < monitorCount; m += 1) {
+          trees.push(ctx.model.treeFor(session.workspaceId, m));
+        }
+        if (!swapWindowsInTrees(trees, session.window, resolved.target)) {
+          ctx.requestRelayout();
+          return;
+        }
+        if (resolved.targetMon !== session.sourceMon) {
+          ctx.markPendingCrossMonitor(session.window);
+          ctx.markPendingCrossMonitor(resolved.target);
+        }
+        ctx.requestRelayout();
+        return;
+      }
+
+      case "empty-monitor": {
+        if (session.wasFloating) {
+          ctx.floating.restore(session.window);
+        } else {
+          ctx.model.removeWindow(session.window);
+        }
+        ctx.model.setTree(
+          session.workspaceId,
+          resolved.targetMon,
+          makeLeaf(session.window),
+        );
+        if (resolved.targetMon !== session.sourceMon) {
+          ctx.markPendingCrossMonitor(session.window);
+        }
+        ctx.requestRelayout();
+        return;
+      }
+
+      case "split-insert": {
+        // Re-resolve target leaf at end-time.
+        const targetTreeBefore = ctx.model.treeFor(session.workspaceId, resolved.targetMon);
+        if (!targetTreeBefore) {
+          ctx.requestRelayout();
+          return;
+        }
+        const targetLeaf = findLeaf(targetTreeBefore, resolved.target);
+        if (!targetLeaf) {
+          ctx.requestRelayout();
+          return;
+        }
+
+        if (session.wasFloating) {
+          // Un-float: drop saved frame, then insert.
+          ctx.floating.restore(session.window);
+        } else {
+          ctx.model.removeWindow(session.window);
+        }
+
+        const targetTree = ctx.model.treeFor(session.workspaceId, resolved.targetMon);
+        if (!targetTree) {
+          // Edge case: target tree vanished between remove and re-fetch.
+          ctx.requestRelayout();
+          return;
+        }
+        const newRoot = insertNextTo(
+          targetTree,
+          targetLeaf,
+          makeLeaf(session.window),
+          resolved.axis,
+          0.5,
+          resolved.place,
+        );
+        ctx.model.setTree(session.workspaceId, resolved.targetMon, newRoot);
+
+        if (resolved.targetMon !== session.sourceMon) {
+          ctx.markPendingCrossMonitor(session.window);
+        }
+        ctx.requestRelayout();
+        return;
+      }
+    }
+  }
+
+  private startTick(): void {
+    if (this.timerId !== null) return;
+    this.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_INTERVAL_MS, () => {
+      this.tick();
+      return true;
+    });
+  }
+
+  private stopTick(): void {
+    if (this.timerId !== null) {
+      GLib.source_remove(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  private tick(): void {
+    const session = this.session;
+    if (!session) return;
+    const ctx = this.coordinator.dragContext();
+
+    const [px, py, mods] = global.get_pointer();
+
+    // Floating windows drag freely by default. Only engage drop-preview /
+    // auto-tile when the user is explicitly holding Ctrl. Tiled drags are
+    // always live (the user already opted into tiling for those windows).
+    if (session.wasFloating && (mods & CTRL_MASK) === 0) {
+      session.resolved = { kind: "none" };
+      this.hideOverlay();
+      return;
+    }
+
+    // Find which monitor the cursor is over (work-area hit test).
+    const monitorCount = ctx.workspaceManager.getMonitorCount();
+    let cursorMon = -1;
+    let workArea: WorkAreaRect | null = null;
+    for (let m = 0; m < monitorCount; m += 1) {
+      const wa = ctx.workspaceManager.getWorkAreaForMonitor(session.workspaceId, m);
+      if (px >= wa.x && px < wa.x + wa.width && py >= wa.y && py < wa.y + wa.height) {
+        cursorMon = m;
+        workArea = wa;
+        break;
+      }
+    }
+
+    if (cursorMon < 0 || !workArea) {
+      session.resolved = { kind: "none" };
+      this.hideOverlay();
+      return;
+    }
+
+    const tree = ctx.model.treeFor(session.workspaceId, cursorMon);
+    if (!tree) {
+      // Empty monitor: the entire work area is the drop zone. Dragged window
+      // becomes the root tile on this monitor. No edge classification — there
+      // is nothing to split against.
+      const fullArea: Rect = { ...workArea };
+      session.resolved = { kind: "empty-monitor", targetMon: cursorMon, previewRect: fullArea };
+      this.showOverlay(fullArea);
+      return;
+    }
+
+    const frames = flattenToFrames(tree, workArea);
+    let hit: WindowFrame | null = null;
+    for (const f of frames) {
+      // Skip the dragged window itself; it should not be a drop target.
+      if (f.window === session.window) continue;
+      if (px >= f.x && px < f.x + f.width && py >= f.y && py < f.y + f.height) {
+        hit = f;
+        break;
+      }
+    }
+
+    if (!hit) {
+      // Cursor over our own source tile? That's snap-back.
+      // For floating sources there's no source tile to compare against.
+      if (!session.wasFloating && session.sourceFrame) {
+        const sf = session.sourceFrame;
+        if (px >= sf.x && px < sf.x + sf.width && py >= sf.y && py < sf.y + sf.height) {
+          session.resolved = { kind: "snap-back", previewRect: sf };
+          this.showOverlay(sf);
+          return;
+        }
+      }
+      session.resolved = { kind: "none" };
+      this.hideOverlay();
+      return;
+    }
+
+    const f = ctx.settings?.dragZoneEdgeFraction ?? 0.25;
+    const dx = (px - hit.x) / hit.width;
+    const dy = (py - hit.y) / hit.height;
+
+    let zone: Zone;
+    if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
+      zone = "center";
+    } else {
+      const dists = [
+        { z: "left" as Zone, d: dx },
+        { z: "right" as Zone, d: 1 - dx },
+        { z: "top" as Zone, d: dy },
+        { z: "bottom" as Zone, d: 1 - dy },
+      ];
+      dists.sort((a, b) => a.d - b.d);
+      zone = dists[0].z;
+    }
+
+    // Source tile self-hit (only for tiled drags): collapse to snap-back.
+    const isSourceTile = !session.wasFloating && hit.window === session.window;
+    if (isSourceTile) {
+      session.resolved = { kind: "snap-back", previewRect: { x: hit.x, y: hit.y, width: hit.width, height: hit.height } };
+      this.showOverlay(session.resolved.previewRect);
+      return;
+    }
+
+    if (zone === "center") {
+      if (session.wasFloating) {
+        // Per design: floating-on-center drops are ignored.
+        session.resolved = { kind: "none" };
+        this.hideOverlay();
+        return;
+      }
+      const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
+      session.resolved = {
+        kind: "swap",
+        targetMon: cursorMon,
+        target: hit.window,
+        previewRect: fullRect,
+      };
+      this.showOverlay(fullRect);
+      return;
+    }
+
+    // Edge zone: split-insert.
+    let axis: SplitAxis;
+    let place: "before" | "after";
+    let previewRect: Rect;
+    switch (zone) {
+      case "left":
+        axis = "vertical";
+        place = "before";
+        previewRect = { x: hit.x, y: hit.y, width: hit.width / 2, height: hit.height };
+        break;
+      case "right":
+        axis = "vertical";
+        place = "after";
+        previewRect = { x: hit.x + hit.width / 2, y: hit.y, width: hit.width / 2, height: hit.height };
+        break;
+      case "top":
+        axis = "horizontal";
+        place = "before";
+        previewRect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height / 2 };
+        break;
+      case "bottom":
+      default:
+        axis = "horizontal";
+        place = "after";
+        previewRect = { x: hit.x, y: hit.y + hit.height / 2, width: hit.width, height: hit.height / 2 };
+        break;
+    }
+
+    session.resolved = {
+      kind: "split-insert",
+      targetMon: cursorMon,
+      target: hit.window,
+      axis,
+      place,
+      previewRect,
+    };
+    this.showOverlay(previewRect);
+  }
+
+  private showOverlay(rect: Rect): void {
+    if (!this.overlay) return;
+    this.overlay.show(rect);
+  }
+
+  private hideOverlay(): void {
+    if (!this.overlay) return;
+    this.overlay.hide();
+  }
+
+  private tearDownOverlay(): void {
+    if (this.overlay) {
+      this.overlay.destroy();
+      this.overlay = null;
+    }
+  }
+}
+
+function makeOverlay(opacity: number, style: string): {
+  show: (rect: Rect) => void;
+  hide: () => void;
+  destroy: () => void;
+} {
+  const widget = new St.Widget({ reactive: false });
+  widget.set_style(style);
+  widget.set_opacity(Math.max(0, Math.min(255, Math.round(opacity * 255))));
+  widget.hide();
+  Main.uiGroup.add_child(widget);
+
+  let lastRect: Rect | null = null;
+
+  return {
+    show(rect: Rect) {
+      if (
+        !lastRect ||
+        lastRect.x !== rect.x ||
+        lastRect.y !== rect.y ||
+        lastRect.width !== rect.width ||
+        lastRect.height !== rect.height
+      ) {
+        widget.set_position(rect.x, rect.y);
+        widget.set_size(rect.width, rect.height);
+        lastRect = { ...rect };
+      }
+      widget.show();
+    },
+    hide() {
+      widget.hide();
+      lastRect = null;
+    },
+    destroy() {
+      try {
+        Main.uiGroup.remove_child(widget);
+      } catch {
+        // ignore
+      }
+      widget.destroy();
+    },
+  };
+}
