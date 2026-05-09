@@ -12,8 +12,31 @@ declare module "gi://Meta" {
     KeyBindingFlags: {
       NONE: number;
     };
+    GrabOp: {
+      MOVING: number;
+      MOVING_UNCONSTRAINED: number;
+    };
   };
   export default Meta;
+}
+
+declare module "gi://St" {
+  export interface StWidget {
+    set_position(x: number, y: number): void;
+    set_size(width: number, height: number): void;
+    set_opacity(opacity: number): void;
+    set_style(style: string): void;
+    add_style_class_name(name: string): void;
+    show(): void;
+    hide(): void;
+    destroy(): void;
+    reactive: boolean;
+    visible: boolean;
+  }
+  const St: {
+    Widget: new (params?: { reactive?: boolean; style_class?: string }) => StWidget;
+  };
+  export default St;
 }
 
 declare module "gi://Shell" {
@@ -52,7 +75,10 @@ declare module "gi://Gio" {
     disconnect(id: number): void;
   }
   const Gio: {
-    Settings: new (schemaId: string) => GioSettings;
+    Settings: {
+      // GJS GObject construction takes a properties object.
+      new (props: { schema_id: string }): GioSettings;
+    };
   };
   export default Gio;
 }
@@ -82,6 +108,10 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     ): number;
     removeKeybinding(name: string): void;
   };
+  export const uiGroup: {
+    add_child(actor: unknown): void;
+    remove_child(actor: unknown): void;
+  };
 }
 
 declare const console: {
@@ -93,6 +123,7 @@ declare const console: {
 
 declare const global: {
   get_current_time(): number;
+  get_pointer(): [number, number, number];
   display: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;

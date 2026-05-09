@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import { DragController } from "./DragController.js";
 import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
@@ -74,6 +75,8 @@ export class Coordinator {
   private started = false;
   private applying = false;
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
+  private readonly draggingWindows = new Set<MetaWindow>();
+  private readonly dragController: DragController;
 
   constructor(settings?: Settings) {
     this.settings = settings;
@@ -101,6 +104,28 @@ export class Coordinator {
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
     this.keybindings.register("resize-up",    "keybinding-resize-up",    () => this.resizeInDirection("up"));
     this.keybindings.register("resize-down",  "keybinding-resize-down",  () => this.resizeInDirection("down"));
+    this.dragController = new DragController(this);
+  }
+
+  /** Narrow context exposed to DragController; do not depend on this elsewhere. */
+  dragContext() {
+    return {
+      model: this.model,
+      tracker: this.tracker,
+      workspaceManager: this.workspaceManager,
+      floating: this.floating,
+      settings: this.settings,
+      requestRelayout: () => this.requestRelayout(),
+      markPendingCrossMonitor: (w: MetaWindow) => {
+        this.pendingCrossMonitorSwap.add(w);
+      },
+      markDragging: (w: MetaWindow) => {
+        this.draggingWindows.add(w);
+      },
+      unmarkDragging: (w: MetaWindow) => {
+        this.draggingWindows.delete(w);
+      },
+    };
   }
 
   start(): void {
@@ -147,6 +172,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
         this.pendingCrossMonitorSwap.delete(window);
+        this.draggingWindows.delete(window);
         this.model.removeWindow(window);
         this.requestRelayout();
       }),
@@ -154,6 +180,11 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
+        // Suppress mid-drag monitor-transition events; DragController owns
+        // the model mutation and will request a relayout on grab-op-end.
+        if (this.draggingWindows.has(window)) {
+          return;
+        }
         if (this.pendingCrossMonitorSwap.delete(window)) {
           return;
         }
@@ -194,6 +225,8 @@ export class Coordinator {
       );
     }
 
+    this.dragController.start();
+
     this.requestRelayout();
   }
 
@@ -205,6 +238,7 @@ export class Coordinator {
     this.started = false;
     this.log.info("stopping");
 
+    this.dragController.destroy();
     this.keybindings.disable();
 
     if (this.relayoutSourceId !== null) {
@@ -224,6 +258,7 @@ export class Coordinator {
     this.model.clear();
     this.floating.clear();
     this.pendingCrossMonitorSwap.clear();
+    this.draggingWindows.clear();
   }
 
   toggleFloat(window: MetaWindow): void {
@@ -325,10 +360,22 @@ export class Coordinator {
     const sourceTree = this.model.treeFor(workspaceId, sourceMon);
     const focusedLeaf = sourceTree ? findLeaf(sourceTree, focused) : null;
 
-    // Boundary: no neighbor. If focused has a sibling, rotate the parent split
-    // so its axis matches the move direction and place focused on the
-    // direction-side child slot.
+    // Boundary: no neighbor. First, try moving to an adjacent empty monitor
+    // in the requested direction; otherwise rotate parent split (sibling case).
     if (!target) {
+      const srcTile = frames.find((f) => f.window === focused);
+      const emptyMon = srcTile
+        ? this.findEmptyMonitorInDirection(workspaceId, sourceMon, srcTile, direction)
+        : null;
+      if (emptyMon !== null) {
+        this.model.removeWindow(focused);
+        this.model.setTree(workspaceId, emptyMon, makeLeaf(focused));
+        if (emptyMon !== sourceMon) {
+          this.pendingCrossMonitorSwap.add(focused);
+        }
+        this.requestRelayout();
+        return;
+      }
       if (!focusedLeaf || !focusedLeaf.parent) return;
       const parent = focusedLeaf.parent;
       const wantedAxis = directionAxis(direction);
@@ -387,6 +434,70 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  // Returns the nearest empty monitor that the source tile actually shares a
+  // border with in the requested direction, or null. Two conditions must
+  // hold: (1) the source tile's outward edge sits flush against the source
+  // monitor's edge in `direction` (so the tile is on the edge of its
+  // monitor); (2) the candidate monitor lies on that side and its
+  // perpendicular range overlaps the source tile's. Without (1) we'd let an
+  // interior tile (e.g. top-left of a 2×2 grid) escape to a side monitor by
+  // moving up — there is no shared border between them.
+  private findEmptyMonitorInDirection(
+    workspaceId: number,
+    srcMon: number,
+    srcTile: { x: number; y: number; width: number; height: number },
+    direction: Direction,
+  ): number | null {
+    const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, srcMon);
+    const TOL = 4;
+
+    const flush = (() => {
+      switch (direction) {
+        case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= TOL;
+        case "left":  return Math.abs(srcTile.x - srcArea.x) <= TOL;
+        case "down":  return Math.abs((srcTile.y + srcTile.height) - (srcArea.y + srcArea.height)) <= TOL;
+        case "up":    return Math.abs(srcTile.y - srcArea.y) <= TOL;
+      }
+    })();
+    if (!flush) return null;
+
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    let best: { mon: number; dist: number } | null = null;
+    for (let m = 0; m < monitorCount; m += 1) {
+      if (m === srcMon) continue;
+      if (this.model.treeFor(workspaceId, m)) continue;
+      const area = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
+      let inDir = false;
+      let perpOverlap = false;
+      let dist = 0;
+      switch (direction) {
+        case "right":
+          inDir = area.x + TOL >= srcArea.x + srcArea.width;
+          perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
+          dist = area.x - (srcArea.x + srcArea.width);
+          break;
+        case "left":
+          inDir = area.x + area.width <= srcArea.x + TOL;
+          perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
+          dist = srcArea.x - (area.x + area.width);
+          break;
+        case "down":
+          inDir = area.y + TOL >= srcArea.y + srcArea.height;
+          perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
+          dist = area.y - (srcArea.y + srcArea.height);
+          break;
+        case "up":
+          inDir = area.y + area.height <= srcArea.y + TOL;
+          perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
+          dist = srcArea.y - (area.y + area.height);
+          break;
+      }
+      if (!inDir || !perpOverlap) continue;
+      if (best === null || dist < best.dist) best = { mon: m, dist };
+    }
+    return best ? best.mon : null;
   }
 
   private resizeInDirection(direction: Direction): void {
