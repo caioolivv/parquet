@@ -27,7 +27,14 @@ export class Coordinate {
   }
 
   splitByRatio(axis: SplitAxis, ratio: number): [Coordinate, Coordinate] {
-    return this.splitByCounts(axis, Math.round(ratio * 1000), 1000);
+    // Use the actual span as the count denominator so quantization is
+    // pixel-exact: count = round(ratio * span) and the round-trip through
+    // splitByCounts produces firstSpan = count for any (ratio, span) pair.
+    // A fixed granularity (e.g. 1000) introduces sub-pixel shifts that
+    // misalign drag-resize from Mutter's pixel-aligned native resize, causing
+    // visible jitter at the dragged edge.
+    const totalSpan = axis === "vertical" ? this.width : this.height;
+    return this.splitByCounts(axis, Math.round(ratio * totalSpan), totalSpan);
   }
 
   splitByCounts(
