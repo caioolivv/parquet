@@ -112,6 +112,22 @@ export function removeWindow(root: TreeNode, window: MetaWindow): TreeNode | nul
   return root;
 }
 
+// Traverses from root to find the rect occupied by a target SplitNode.
+// Returns the full rect that the split node governs (both halves combined).
+export function splitNodeRect(
+  root: TreeNode,
+  target: SplitNode,
+  workArea: WorkAreaRect,
+): Coordinate | null {
+  const search = (node: TreeNode, rect: Coordinate): Coordinate | null => {
+    if (node === target) return rect;
+    if (node.kind === "leaf") return null;
+    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    return search(node.first, firstRect) ?? search(node.second, secondRect);
+  };
+  return search(root, Coordinate.fromRect(workArea));
+}
+
 // Traverses from root to find the rect occupied by target leaf.
 export function leafRect(
   root: TreeNode,

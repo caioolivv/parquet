@@ -15,6 +15,14 @@ declare module "gi://Meta" {
     GrabOp: {
       MOVING: number;
       MOVING_UNCONSTRAINED: number;
+      RESIZING_N: number;
+      RESIZING_S: number;
+      RESIZING_E: number;
+      RESIZING_W: number;
+      RESIZING_NE: number;
+      RESIZING_NW: number;
+      RESIZING_SE: number;
+      RESIZING_SW: number;
     };
   };
   export default Meta;
@@ -130,6 +138,7 @@ declare const global: {
     get_primary_monitor?: () => number;
     get_n_monitors?: () => number;
     focus_window?: unknown;
+    end_grab_op?: (time: number) => void;
   };
   workspace_manager: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
