@@ -667,6 +667,12 @@ export class DragController {
     const splitRect = splitNodeRect(tree, split, workArea);
     if (!splitRect) return null;
 
+    const splitLineTotal = wantedAxis === "vertical" ? splitRect.width : splitRect.height;
+    // Degenerate span would make ratio derivation produce ±Infinity or NaN
+    // and corrupt SplitNode.ratio for all subsequent layouts. Reject and let
+    // the caller fall through to snap-back.
+    if (splitLineTotal <= 0) return null;
+
     return {
       kind: "locked",
       window,
@@ -674,7 +680,7 @@ export class DragController {
       monitorIndex,
       targetSplit: split,
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
-      splitLineTotal: wantedAxis === "vertical" ? splitRect.width : splitRect.height,
+      splitLineTotal,
       edge,
     };
   }
