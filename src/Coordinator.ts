@@ -4,6 +4,7 @@ import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
+import { applyGaps } from "./LayoutEngine.js";
 import { extractWindows, findLeaf, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
@@ -223,6 +224,8 @@ export class Coordinator {
           }
         }),
       );
+      this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.requestRelayout()));
+      this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.requestRelayout()));
     }
 
     this.dragController.start();
@@ -599,9 +602,12 @@ export class Coordinator {
       // when locked to a vertical-axis split) and produce visible flicker.
       // finalizeResize / drag finalize unmark before requesting the snap-back
       // relayout, so the dragged window is included in that final pass.
-      const frames = strategy.flatten(tree, workArea).filter(
+      let frames = strategy.flatten(tree, workArea).filter(
         (f) => this.tracker.isManaged(f.window) && !this.draggingWindows.has(f.window),
       );
+      if (this.settings) {
+        frames = applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
+      }
       allFrames.push(...frames);
     }
 
