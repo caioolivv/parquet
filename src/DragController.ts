@@ -5,6 +5,7 @@ import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Coordinate } from "./Coordinate.js";
 import type { Coordinator } from "./Coordinator.js";
+import { applyGaps } from "./LayoutEngine.js";
 import {
   findLeaf,
   flattenToFrames,
@@ -273,7 +274,10 @@ export class DragController {
         const r = leafRect(tree, leaf, workArea);
         if (r) {
           const rr = r.toRect();
-          sourceFrame = { x: rr.x, y: rr.y, width: rr.width, height: rr.height };
+          const gapInner = ctx.settings?.gapInner ?? 0;
+          const gapOuter = ctx.settings?.gapOuter ?? 0;
+          const [gapped] = applyGaps([{ window, ...rr }], workArea, gapInner, gapOuter);
+          sourceFrame = { x: gapped.x, y: gapped.y, width: gapped.width, height: gapped.height };
         }
       }
     } else {
@@ -474,7 +478,9 @@ export class DragController {
 
     let frames = session.framesByMonitor.get(cursorMon);
     if (!frames) {
-      frames = flattenToFrames(tree, workArea);
+      const gapInner = ctx.settings?.gapInner ?? 0;
+      const gapOuter = ctx.settings?.gapOuter ?? 0;
+      frames = applyGaps(flattenToFrames(tree, workArea), workArea, gapInner, gapOuter);
       session.framesByMonitor.set(cursorMon, frames);
     }
     let hit: WindowFrame | null = null;
@@ -721,7 +727,13 @@ export class DragController {
     const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
     if (!frame) return;
     const edgePos = edgeCoord(frame, session.edge);
-    const computed = (edgePos - session.splitLineOrigin) / session.splitLineTotal;
+    // The gapped window edge sits floor(gapInner/2) px inside the un-gapped
+    // split line. E/S edges are inset inward (add half to recover split line);
+    // N/W edges are inset the other way (subtract half).
+    const half = Math.floor((ctx.settings?.gapInner ?? 0) / 2);
+    const wantsFirst = session.edge === "e" || session.edge === "s";
+    const splitEdge = edgePos + (wantsFirst ? half : -half);
+    const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
     // At hard boundaries: stop following Mutter (would otherwise fight at the
     // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
     // final relayout snaps the layout to that ratio.
