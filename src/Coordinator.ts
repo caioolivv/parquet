@@ -593,8 +593,14 @@ export class Coordinator {
 
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
+      // Skip windows currently being drag-resized (or drag-moved): Mutter
+      // owns their geometry during the grab. Calling move_resize_frame on
+      // them mid-drag would fight Mutter on the unlocked axis (e.g. height
+      // when locked to a vertical-axis split) and produce visible flicker.
+      // finalizeResize / drag finalize unmark before requesting the snap-back
+      // relayout, so the dragged window is included in that final pass.
       const frames = strategy.flatten(tree, workArea).filter(
-        (f) => this.tracker.isManaged(f.window),
+        (f) => this.tracker.isManaged(f.window) && !this.draggingWindows.has(f.window),
       );
       allFrames.push(...frames);
     }
