@@ -6,6 +6,40 @@ import type {
   WorkAreaRect,
 } from "./types.js";
 
+export function applyGaps(
+  frames: WindowFrame[],
+  workArea: WorkAreaRect,
+  gapInner: number,
+  gapOuter: number,
+): WindowFrame[] {
+  if (gapInner <= 0 && gapOuter <= 0) return frames;
+  const half = Math.floor(gapInner / 2);
+  const extra = gapOuter - half;
+  const TOL = 1;
+  const waRight = workArea.x + workArea.width;
+  const waBottom = workArea.y + workArea.height;
+
+  return frames.map((f) => {
+    const flushL = Math.abs(f.x - workArea.x) <= TOL;
+    const flushT = Math.abs(f.y - workArea.y) <= TOL;
+    const flushR = Math.abs((f.x + f.width) - waRight) <= TOL;
+    const flushB = Math.abs((f.y + f.height) - waBottom) <= TOL;
+
+    const insetL = half + (flushL ? extra : 0);
+    const insetT = half + (flushT ? extra : 0);
+    const insetR = half + (flushR ? extra : 0);
+    const insetB = half + (flushB ? extra : 0);
+
+    return {
+      window: f.window,
+      x: Math.trunc(f.x + insetL),
+      y: Math.trunc(f.y + insetT),
+      width: Math.max(0, Math.trunc(f.width - insetL - insetR)),
+      height: Math.max(0, Math.trunc(f.height - insetT - insetB)),
+    };
+  });
+}
+
 export type AxisStrategy = (
   rect: Coordinate,
   depth: number,
