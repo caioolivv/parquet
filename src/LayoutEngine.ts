@@ -13,8 +13,10 @@ export function applyGaps(
   gapOuter: number,
 ): WindowFrame[] {
   if (gapInner <= 0 && gapOuter <= 0) return frames;
-  const half = Math.floor(gapInner / 2);
-  const extra = gapOuter - half;
+  // Left/top sides get floor(gapInner/2); right/bottom get ceil. Across any
+  // internal boundary: floor + ceil = gapInner exactly, even for odd values.
+  const floorHalf = Math.floor(gapInner / 2);
+  const ceilHalf = gapInner - floorHalf;
   const TOL = 1;
   const waRight = workArea.x + workArea.width;
   const waBottom = workArea.y + workArea.height;
@@ -25,10 +27,10 @@ export function applyGaps(
     const flushR = Math.abs((f.x + f.width) - waRight) <= TOL;
     const flushB = Math.abs((f.y + f.height) - waBottom) <= TOL;
 
-    const insetL = half + (flushL ? extra : 0);
-    const insetT = half + (flushT ? extra : 0);
-    const insetR = half + (flushR ? extra : 0);
-    const insetB = half + (flushB ? extra : 0);
+    const insetL = flushL ? gapOuter : floorHalf;
+    const insetT = flushT ? gapOuter : floorHalf;
+    const insetR = flushR ? gapOuter : ceilHalf;
+    const insetB = flushB ? gapOuter : ceilHalf;
 
     return {
       window: f.window,

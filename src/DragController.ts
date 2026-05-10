@@ -46,7 +46,8 @@ type DragSession = {
   // Hit-test cache valid for the duration of a drag: while DragController owns
   // grab-op state, the BSP model is not mutated, so per-monitor frame lists
   // can be cached and reused across ticks instead of rebuilt every 16ms.
-  framesByMonitor: Map<number, WindowFrame[]>;
+  framesByMonitor: Map<number, WindowFrame[]>;    // gapped — used for hit-testing
+  rawFramesByMonitor: Map<number, WindowFrame[]>; // un-gapped — used for split-preview math
 };
 
 // Resize grab-op received but cursor hasn't moved enough to lock an axis yet
@@ -293,6 +294,7 @@ export class DragController {
       wasFloating,
       resolved: { kind: "none" },
       framesByMonitor: new Map(),
+      rawFramesByMonitor: new Map(),
     };
 
     ctx.markDragging(window);
@@ -465,23 +467,27 @@ export class DragController {
       return;
     }
 
+    const gapInner = ctx.settings?.gapInner ?? 0;
+    const gapOuter = ctx.settings?.gapOuter ?? 0;
+
     const tree = ctx.model.treeFor(session.workspaceId, cursorMon);
     if (!tree) {
-      // Empty monitor: the entire work area is the drop zone. Dragged window
-      // becomes the root tile on this monitor. No edge classification — there
-      // is nothing to split against.
-      const fullArea: Rect = { ...workArea };
-      session.resolved = { kind: "empty-monitor", targetMon: cursorMon, previewRect: fullArea };
-      this.showOverlay(fullArea);
+      // Empty monitor: dragged window becomes the root tile. Preview matches
+      // the actual post-relayout position (single tile → all sides flush → gapOuter).
+      const [gappedArea] = applyGaps([{ window: session.window, ...workArea }], workArea, gapInner, gapOuter);
+      const previewRect: Rect = { x: gappedArea.x, y: gappedArea.y, width: gappedArea.width, height: gappedArea.height };
+      session.resolved = { kind: "empty-monitor", targetMon: cursorMon, previewRect };
+      this.showOverlay(previewRect);
       return;
     }
 
     let frames = session.framesByMonitor.get(cursorMon);
-    if (!frames) {
-      const gapInner = ctx.settings?.gapInner ?? 0;
-      const gapOuter = ctx.settings?.gapOuter ?? 0;
-      frames = applyGaps(flattenToFrames(tree, workArea), workArea, gapInner, gapOuter);
+    let rawFrames = session.rawFramesByMonitor.get(cursorMon);
+    if (!frames || !rawFrames) {
+      rawFrames = flattenToFrames(tree, workArea);
+      frames = applyGaps(rawFrames, workArea, gapInner, gapOuter);
       session.framesByMonitor.set(cursorMon, frames);
+      session.rawFramesByMonitor.set(cursorMon, rawFrames);
     }
     let hit: WindowFrame | null = null;
     for (const f of frames) {
@@ -549,35 +555,39 @@ export class DragController {
       return;
     }
 
-    // Edge zone: split-insert. Preview uses the same integer split math as
-    // the layout engine so the overlay is pixel-perfect against the final
-    // tile placement (Coordinate.splitByRatio truncates to ints).
+    // Edge zone: split-insert. Derive preview from the un-gapped tile rect so
+    // the split math matches the BSP tree, then apply gaps to the halves so the
+    // overlay reflects the final post-relayout positions (not the gapped hit rect
+    // divided by 2, which would be too small).
     let axis: SplitAxis;
     let place: "before" | "after";
     const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
-    const [firstHalf, secondHalf] = Coordinate.fromRect(hit).splitByRatio(splitAxis, 0.5);
+    const rawHit = rawFrames!.find((f) => f.window === hit.window) ?? hit;
+    const [rawFirst, rawSecond] = Coordinate.fromRect(rawHit).splitByRatio(splitAxis, 0.5);
+    const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst.toRect() }], workArea!, gapInner, gapOuter);
+    const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond.toRect() }], workArea!, gapInner, gapOuter);
     let previewRect: Rect;
     switch (zone) {
       case "left":
         axis = "vertical";
         place = "before";
-        previewRect = firstHalf.toRect();
+        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
         break;
       case "right":
         axis = "vertical";
         place = "after";
-        previewRect = secondHalf.toRect();
+        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
         break;
       case "top":
         axis = "horizontal";
         place = "before";
-        previewRect = firstHalf.toRect();
+        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
         break;
       case "bottom":
       default:
         axis = "horizontal";
         place = "after";
-        previewRect = secondHalf.toRect();
+        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
         break;
     }
 
@@ -727,12 +737,14 @@ export class DragController {
     const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
     if (!frame) return;
     const edgePos = edgeCoord(frame, session.edge);
-    // The gapped window edge sits floor(gapInner/2) px inside the un-gapped
-    // split line. E/S edges are inset inward (add half to recover split line);
-    // N/W edges are inset the other way (subtract half).
-    const half = Math.floor((ctx.settings?.gapInner ?? 0) / 2);
+    // The gapped window edge sits inside the un-gapped split line by the same
+    // amount applyGaps applied: ceilHalf for right/bottom (E/S) sides,
+    // floorHalf for left/top (N/W) sides. Add it back to recover the split line.
+    const gapInner = ctx.settings?.gapInner ?? 0;
+    const floorHalf = Math.floor(gapInner / 2);
+    const ceilHalf = gapInner - floorHalf;
     const wantsFirst = session.edge === "e" || session.edge === "s";
-    const splitEdge = edgePos + (wantsFirst ? half : -half);
+    const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
     // At hard boundaries: stop following Mutter (would otherwise fight at the
     // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
