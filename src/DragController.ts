@@ -72,7 +72,15 @@ type ResizeLocked = {
   edge: Edge; // window edge being dragged; defines where the split line lives
 };
 
-type ResizeSession = ResizePendingCorner | ResizeLocked;
+// No matching ancestor split for the dragged edge (or corner lock failed).
+// Mutter handles the resize freely on both axes; on grab-op-end we relayout
+// to snap the window back to its tile rect. No tick is needed.
+type ResizeSnapBack = {
+  kind: "snap-back";
+  window: MetaWindow;
+};
+
+type ResizeSession = ResizePendingCorner | ResizeLocked | ResizeSnapBack;
 
 const TICK_INTERVAL_MS = 16;
 const OVERLAY_BORDER_RADIUS_PX = 12;
@@ -586,12 +594,13 @@ export class DragController {
     const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = ctx.workspaceManager.getMonitorIndexForWindow(window);
 
+    let session: ResizeSession;
+    let needsTick = true;
     if (isCorner) {
       const corner = cornerForOp(op);
       if (!corner) return;
       const [px, py] = global.get_pointer();
-      ctx.markDragging(window);
-      this.resizeSession = {
+      session = {
         kind: "pending-corner",
         window,
         workspaceId,
@@ -604,13 +613,20 @@ export class DragController {
       const edge = edgeForOp(op);
       if (!edge) return;
       const locked = this.buildLockedSession(ctx, window, workspaceId, monitorIndex, edge);
-      if (!locked) return; // no matching ancestor split → let Mutter resize freely (no-op for us)
-      ctx.markDragging(window);
-      this.resizeSession = locked;
+      if (locked) {
+        session = locked;
+      } else {
+        // No matching ancestor split — Mutter resizes freely; finalizeResize
+        // on grab-op-end will snap the window back to its tile rect.
+        session = { kind: "snap-back", window };
+        needsTick = false;
+      }
     }
 
-    this.startTick();
-    this.log.debug("resize begin (%s): %s", isCorner ? "corner" : "cardinal", window.get_title?.() ?? "?");
+    ctx.markDragging(window);
+    this.resizeSession = session;
+    if (needsTick) this.startTick();
+    this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title?.() ?? "?");
   }
 
   private buildLockedSession(
@@ -666,6 +682,7 @@ export class DragController {
   private tickResize(): void {
     const session = this.resizeSession;
     if (!session) return;
+    if (session.kind === "snap-back") return; // no work until grab-op-end
     const ctx = this.coordinator.dragContext();
 
     if (session.kind === "pending-corner") {
@@ -678,7 +695,11 @@ export class DragController {
       const lockedEdge = edgeForCorner(session.corner, wantedAxis);
       const locked = this.buildLockedSession(ctx, session.window, session.workspaceId, session.monitorIndex, lockedEdge);
       if (!locked) {
-        this.finalizeResize();
+        // Locked axis has no matching ancestor — keep dragging marked so
+        // Mutter's free resize doesn't trigger relayout fights, and snap back
+        // on grab-op-end.
+        this.resizeSession = { kind: "snap-back", window: session.window };
+        this.stopTick();
         return;
       }
       this.resizeSession = locked;
@@ -710,11 +731,12 @@ export class DragController {
     this.resizeSession = null;
     this.stopTick();
     const ctx = this.coordinator.dragContext();
+    // Order matters: unmark before relayout so the dragged window is included
+    // in the final frames and snapped back to its tile rect (the relayout
+    // filter in performRelayout otherwise excludes it).
     ctx.unmarkDragging(session.window);
-    if (session.kind === "locked") {
-      ctx.requestRelayout();
-    }
-    this.log.debug("resize end: %s", session.window.get_title?.() ?? "?");
+    ctx.requestRelayout();
+    this.log.debug("resize end (%s): %s", session.kind, session.window.get_title?.() ?? "?");
   }
 
   private showOverlay(rect: Rect): void {
