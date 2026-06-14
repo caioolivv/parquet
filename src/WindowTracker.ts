@@ -18,12 +18,15 @@ type WindowSignals = {
 
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
-  private readonly filter: WindowFilter | undefined;
+  private readonly filter: WindowFilter;
   private readonly floating: FloatingState | undefined;
   private readonly tracked = new Set<MetaWindow>();
 
   constructor(filter?: WindowFilter, floating?: FloatingState) {
-    this.filter = filter;
+    // WindowFilter is the single authority on whether a window may ever tile.
+    // Default-construct one so tileability checks never silently no-op when a
+    // caller omits the filter.
+    this.filter = filter ?? new WindowFilter();
     this.floating = floating;
   }
   private readonly displaySignalIds: number[] = [];
@@ -196,9 +199,7 @@ export class WindowTracker {
         : null;
 
     if (!actor) {
-      const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
-      this.pendingFocusAtCreation.delete(window);
-      this.emitAdded(window, focusAtCreation);
+      this.emitAddedIfStillTileable(window);
       return;
     }
 
@@ -209,9 +210,7 @@ export class WindowTracker {
         stored.firstFrame = undefined;
       }
       if (this.tracked.has(window)) {
-        const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
-        this.pendingFocusAtCreation.delete(window);
-        this.emitAdded(window, focusAtCreation);
+        this.emitAddedIfStillTileable(window);
       }
     });
 
@@ -227,6 +226,10 @@ export class WindowTracker {
     this.tracked.delete(window);
     this.floating?.remove(window);
     this.lastKnownMonitor.delete(window);
+    // Also drop any pending focus snapshot so windows untracked before
+    // first-frame (rejected dialogs, or windows destroyed mid-creation) don't
+    // leak Map entries holding window/focus-window refs.
+    this.pendingFocusAtCreation.delete(window);
 
     if (this.lastFocused === window) {
       this.lastFocused = null;
@@ -272,6 +275,24 @@ export class WindowTracker {
     return 0;
   }
 
+  // Re-evaluate tileability at the moment the window is about to be tiled
+  // (first-frame). A window that was tileable at window-created may have since
+  // become a transient dialog / picker, so reject it here before it ever
+  // enters the layout. It was never tiled, so untrack without emitting removed.
+  private emitAddedIfStillTileable(window: MetaWindow): void {
+    if (!this.isTileable(window)) {
+      this.log.debug(
+        "no longer tileable at first-frame, dropping: %s",
+        window.get_title?.() ?? "unknown",
+      );
+      this.untrackWindow(window, false);
+      return;
+    }
+    const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
+    this.pendingFocusAtCreation.delete(window);
+    this.emitAdded(window, focusAtCreation);
+  }
+
   private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
     const ctx: WindowAddedContext = { focusAtCreation };
     for (const listener of this.addedListeners) {
@@ -295,37 +316,13 @@ export class WindowTracker {
     return Boolean(window.maximized_horizontally || window.maximized_vertically);
   }
 
+  // WindowFilter owns all "should this window ever tile" decisions (window
+  // type, parentage, attached-dialog, skip-taskbar, override-redirect, and the
+  // app_id/wm_class blacklist). This must be re-evaluated at first-frame, not
+  // only at window-created: transient dialogs and pickers often establish their
+  // transient_for link / final window type a beat after creation.
   private isTileable(window: MetaWindow): boolean {
-    if (window.get_window_type() !== Meta.WindowType.NORMAL) {
-      return false;
-    }
-
-    if (
-      typeof window.is_skip_taskbar === "function" &&
-      window.is_skip_taskbar()
-    ) {
-      return false;
-    }
-
-    if (
-      typeof window.is_override_redirect === "function" &&
-      window.is_override_redirect()
-    ) {
-      return false;
-    }
-
-    if (
-      typeof window.get_transient_for === "function" &&
-      window.get_transient_for() !== null
-    ) {
-      return false;
-    }
-
-    if (this.filter && !this.filter.shouldTile(window)) {
-      return false;
-    }
-
-    return true;
+    return this.filter.shouldTile(window);
   }
 
   private safeDisconnectWindow(window: MetaWindow, signalId: number): void {
