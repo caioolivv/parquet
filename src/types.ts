@@ -17,6 +17,7 @@ export type MetaWindow = {
   is_skip_taskbar?(): boolean;
   is_override_redirect?(): boolean;
   get_transient_for?(): MetaWindow | null;
+  is_attached_dialog?(): boolean;
   get_workspace(): unknown;
   get_monitor?(): number;
   get_frame_rect?(): WorkAreaRect;
