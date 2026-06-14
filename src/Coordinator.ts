@@ -83,7 +83,7 @@ export class Coordinator {
     this.settings = settings;
     this.filter = new WindowFilter(settings);
     this.tracker = new WindowTracker(this.filter, this.floating);
-    this.applier = new LayoutApplier(this.floating);
+    this.applier = new LayoutApplier(this.floating, settings);
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
       const focused = this.tracker.getFocused();
       if (focused) this.toggleFloat(focused);
@@ -174,6 +174,7 @@ export class Coordinator {
       this.tracker.onRemoved((window) => {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
+        this.applier.forgetWindow(window);
         this.model.removeWindow(window);
         this.requestRelayout();
       }),
@@ -620,7 +621,7 @@ export class Coordinator {
 
     this.applying = true;
     try {
-      this.applier.apply(allFrames);
+      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
     } finally {
       this.applying = false;
     }
