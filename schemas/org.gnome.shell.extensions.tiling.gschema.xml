@@ -9,7 +9,7 @@
     </key>
 
     <key type="as" name="keybinding-focus-left">
-      <default>["&lt;Super&gt;h"]</default>
+      <default>["&lt;Super&gt;Left"]</default>
       <summary>Focus window to the left</summary>
       <description>Keyboard shortcut to move focus to the nearest tile to the left</description>
     </key>
@@ -205,6 +205,13 @@
       <default>"{}"</default>
       <summary>Per-workspace layout configuration</summary>
       <description>JSON object mapping workspace index to strategy id: {"0":"dwindle","1":"bsp"}</description>
+    </key>
+
+    <!-- Animations -->
+    <key type="b" name="animations-enabled">
+      <default>true</default>
+      <summary>Enable layout animations</summary>
+      <description>Animate tiled windows sliding to their new positions when the layout changes. Disable for instant snap-back.</description>
     </key>
 
     <!-- Logging -->
