@@ -9,7 +9,7 @@
     </key>
 
     <key type="as" name="keybinding-focus-left">
-      <default>["&lt;Super&gt;Left"]</default>
+      <default>["&lt;Super&gt;h"]</default>
       <summary>Focus window to the left</summary>
       <description>Keyboard shortcut to move focus to the nearest tile to the left</description>
     </key>
