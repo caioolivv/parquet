@@ -79,6 +79,8 @@ declare module "gi://Gio" {
     set_strv(key: string, value: string[]): void;
     get_double(key: string): number;
     set_double(key: string, value: number): void;
+    get_boolean(key: string): boolean;
+    set_boolean(key: string, value: boolean): void;
     connect(signal: string, cb: () => void): number;
     disconnect(id: number): void;
   }
@@ -128,6 +130,15 @@ declare const console: {
   error(...args: unknown[]): void;
   debug(...args: unknown[]): void;
 };
+
+declare module "gi://Clutter" {
+  const Clutter: {
+    AnimationMode: {
+      EASE_OUT_QUAD: number;
+    };
+  };
+  export default Clutter;
+}
 
 declare const global: {
   get_current_time(): number;

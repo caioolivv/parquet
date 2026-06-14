@@ -79,6 +79,10 @@ export class Settings {
     return this.gsettings.get_double("drag-zone-edge-fraction");
   }
 
+  get animationsEnabled(): boolean {
+    return this.gsettings.get_boolean("animations-enabled");
+  }
+
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }
@@ -134,6 +138,10 @@ export class Settings {
 
   set keybindingSwapFocusMaster(value: string[]) {
     this.gsettings.set_strv("keybinding-swap-focus-master", value);
+  }
+
+  set animationsEnabled(value: boolean) {
+    this.gsettings.set_boolean("animations-enabled", value);
   }
 
   set logLevel(value: LogLevel) {

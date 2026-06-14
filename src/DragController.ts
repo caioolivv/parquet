@@ -72,6 +72,12 @@ type ResizeLocked = {
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
   splitLineTotal: number;  // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
+  // When the node subtree containing the dragged window is itself a SplitNode
+  // with the same axis, we adjust its ratio in tandem so the "far" child (the
+  // window at the opposite end) stays stationary. This prevents W3 from
+  // shifting when only the W1|W2 boundary is being dragged.
+  companionSplit?: SplitNode;
+  companionFarWidth?: number; // original pixel span of the far child (stays fixed)
 };
 
 // No matching ancestor split for the dragged edge (or corner lock failed).
@@ -689,6 +695,31 @@ export class DragController {
     // the caller fall through to snap-back.
     if (splitLineTotal <= 0) return null;
 
+    // If the subtree that contains the dragged window (node) is itself a
+    // SplitNode on the same axis, track it as a "companion". When the outer
+    // split ratio changes, the companion's ratio is also updated to keep the
+    // far child (the window at the opposite end of the companion) stationary.
+    // Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
+    // onto Root; Inner is the companion and W3 is the far child that stays put.
+    let companionSplit: SplitNode | undefined;
+    let companionFarWidth: number | undefined;
+    if (node.kind === "split" && node.axis === wantedAxis) {
+      const companionRect = splitNodeRect(tree, node, workArea);
+      if (companionRect) {
+        const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
+        // Far child = opposite end from the dragged edge.
+        // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
+        // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
+        const firstSpan = Math.round(node.ratio * totalSpan);
+        const secondSpan = totalSpan - firstSpan;
+        const farSpan = wantsFirst ? firstSpan : secondSpan;
+        if (farSpan > 0 && farSpan < totalSpan) {
+          companionSplit = node;
+          companionFarWidth = farSpan;
+        }
+      }
+    }
+
     return {
       kind: "locked",
       window,
@@ -698,6 +729,8 @@ export class DragController {
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
       splitLineTotal,
       edge,
+      companionSplit,
+      companionFarWidth,
     };
   }
 
@@ -752,6 +785,24 @@ export class DragController {
     if (computed < 0.1 || computed > 0.9) return;
     if (Math.abs(computed - session.targetSplit.ratio) < RATIO_EPSILON) return;
     session.targetSplit.ratio = computed;
+
+    // Adjust companion split to keep its far child stationary. The companion's
+    // new total span is derived from the same integer-split formula that
+    // flattenToFrames will use, so companion.ratio stays in sync.
+    if (session.companionSplit !== undefined && session.companionFarWidth !== undefined) {
+      const firstSpan = Math.round(computed * session.splitLineTotal);
+      const secondSpan = session.splitLineTotal - firstSpan;
+      const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
+      if (companionNewTotal > 0) {
+        // wantsFirst=true: far = companion.first → ratio = farWidth / total
+        // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
+        const raw = wantsFirst
+          ? session.companionFarWidth / companionNewTotal
+          : 1 - session.companionFarWidth / companionNewTotal;
+        session.companionSplit.ratio = Math.max(0.1, Math.min(0.9, raw));
+      }
+    }
+
     ctx.requestRelayout();
   }
 

@@ -207,6 +207,13 @@
       <description>JSON object mapping workspace index to strategy id: {"0":"dwindle","1":"bsp"}</description>
     </key>
 
+    <!-- Animations -->
+    <key type="b" name="animations-enabled">
+      <default>true</default>
+      <summary>Enable layout animations</summary>
+      <description>Animate tiled windows sliding to their new positions when the layout changes. Disable for instant snap-back.</description>
+    </key>
+
     <!-- Logging -->
     <key type="s" name="log-level">
       <choices>
