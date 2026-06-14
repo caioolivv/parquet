@@ -13,6 +13,8 @@ type WindowSignals = {
   workspaceChanged: number;
   monitorChanged: number;
   positionChanged: number;
+  maximizedH: number;
+  maximizedV: number;
   firstFrame?: { actor: MetaWindowActor; id: number };
 };
 
@@ -21,6 +23,11 @@ export class WindowTracker {
   private readonly filter: WindowFilter;
   private readonly floating: FloatingState | undefined;
   private readonly tracked = new Set<MetaWindow>();
+  // Windows that have completed their add (passed first-frame and entered the
+  // layout). A window only becomes a maximize-keep candidate once added, so
+  // apps that spawn maximized are tiled normally instead of being kept
+  // full-screen forever.
+  private readonly addedWindows = new Set<MetaWindow>();
 
   constructor(filter?: WindowFilter, floating?: FloatingState) {
     // WindowFilter is the single authority on whether a window may ever tile.
@@ -34,6 +41,8 @@ export class WindowTracker {
   private readonly addedListeners = new Set<WindowAddedCallback>();
   private readonly removedListeners = new Set<WindowCallback>();
   private readonly movedListeners = new Set<WindowCallback>();
+  private readonly focusChangedListeners = new Set<WindowCallback>();
+  private readonly maximizeClearedListeners = new Set<WindowCallback>();
 
   // Focus at window-created time, keyed by window, until first-frame fires.
   private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
@@ -41,6 +50,11 @@ export class WindowTracker {
   // and detect inter-monitor moves regardless of which signal fires first.
   private readonly lastKnownMonitor = new Map<MetaWindow, number>();
   private lastFocused: MetaWindow | null = null;
+  // The window the user has maximized. Maximize is tied to window identity, not
+  // workspace: this window stays maximized (and is excluded from relayout by the
+  // Coordinator) until focus moves to a different window on the same workspace,
+  // it is moved, or it is manually un-maximized.
+  private lastMaximizedWindow: MetaWindow | null = null;
 
   start(initialWindows: MetaWindow[]): void {
     if (this.displaySignalIds.length === 0) {
@@ -50,6 +64,10 @@ export class WindowTracker {
           const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
           if (focused && this.tracked.has(focused)) {
             this.lastFocused = focused;
+            // Gating on `tracked` is deliberate: it lets the maximize policy
+            // react to real window focus changes while ignoring transient
+            // dialogs/popups that briefly grab focus.
+            this.emitFocusChanged(focused);
           }
         },
       );
@@ -89,12 +107,16 @@ export class WindowTracker {
 
     this.windowSignals.clear();
     this.tracked.clear();
+    this.addedWindows.clear();
     this.addedListeners.clear();
     this.removedListeners.clear();
     this.movedListeners.clear();
+    this.focusChangedListeners.clear();
+    this.maximizeClearedListeners.clear();
     this.pendingFocusAtCreation.clear();
     this.lastKnownMonitor.clear();
     this.lastFocused = null;
+    this.lastMaximizedWindow = null;
   }
 
   onAdded(callback: WindowAddedCallback): () => void {
@@ -118,8 +140,34 @@ export class WindowTracker {
     };
   }
 
+  // Fires when focus moves to a tracked window (transient dialogs/popups that
+  // grab focus are filtered out). Drives the maximize-on-focus-change policy.
+  onFocusChanged(callback: WindowCallback): () => void {
+    this.focusChangedListeners.add(callback);
+    return () => {
+      this.focusChangedListeners.delete(callback);
+    };
+  }
+
+  // Fires when the tracked maximized window transitions to un-maximized on its
+  // own (e.g. Super+Down / titlebar), so the Coordinator can re-tile it.
+  onMaximizeCleared(callback: WindowCallback): () => void {
+    this.maximizeClearedListeners.add(callback);
+    return () => {
+      this.maximizeClearedListeners.delete(callback);
+    };
+  }
+
   getFocused(): MetaWindow | null {
     return this.lastFocused;
+  }
+
+  getLastMaximized(): MetaWindow | null {
+    return this.lastMaximizedWindow;
+  }
+
+  clearLastMaximized(): void {
+    this.lastMaximizedWindow = null;
   }
 
   release(window: MetaWindow): void {
@@ -171,6 +219,13 @@ export class WindowTracker {
       this.maybeEmitMonitorMove(window);
     });
 
+    // Track user-driven maximize so the Coordinator can keep the window
+    // full-screen across relayouts. Connected after the line-191 new-window
+    // unmaximize so a window that spawned maximized never sets the field.
+    const onMaximizeNotify = () => this.handleMaximizeNotify(window);
+    const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
+    const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
+
     this.lastKnownMonitor.set(window, this.readMonitor(window));
 
     const signals: WindowSignals = {
@@ -178,6 +233,8 @@ export class WindowTracker {
       workspaceChanged: workspaceChangedId,
       monitorChanged: monitorChangedId,
       positionChanged: positionChangedId,
+      maximizedH: maximizedHId,
+      maximizedV: maximizedVId,
     };
     this.windowSignals.set(window, signals);
 
@@ -224,6 +281,7 @@ export class WindowTracker {
 
     this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
     this.tracked.delete(window);
+    this.addedWindows.delete(window);
     this.floating?.remove(window);
     this.lastKnownMonitor.delete(window);
     // Also drop any pending focus snapshot so windows untracked before
@@ -233,6 +291,10 @@ export class WindowTracker {
 
     if (this.lastFocused === window) {
       this.lastFocused = null;
+    }
+
+    if (this.lastMaximizedWindow === window) {
+      this.lastMaximizedWindow = null;
     }
 
     const signals = this.windowSignals.get(window);
@@ -254,6 +316,8 @@ export class WindowTracker {
     this.safeDisconnectWindow(window, signals.workspaceChanged);
     this.safeDisconnectWindow(window, signals.monitorChanged);
     this.safeDisconnectWindow(window, signals.positionChanged);
+    this.safeDisconnectWindow(window, signals.maximizedH);
+    this.safeDisconnectWindow(window, signals.maximizedV);
     if (signals.firstFrame) {
       this.safeDisconnectActor(signals.firstFrame.actor, signals.firstFrame.id);
     }
@@ -294,6 +358,7 @@ export class WindowTracker {
   }
 
   private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
+    this.addedWindows.add(window);
     const ctx: WindowAddedContext = { focusAtCreation };
     for (const listener of this.addedListeners) {
       listener(window, ctx);
@@ -309,6 +374,38 @@ export class WindowTracker {
   private emitMoved(window: MetaWindow): void {
     for (const listener of this.movedListeners) {
       listener(window);
+    }
+  }
+
+  private emitFocusChanged(window: MetaWindow): void {
+    for (const listener of this.focusChangedListeners) {
+      listener(window);
+    }
+  }
+
+  private emitMaximizeCleared(window: MetaWindow): void {
+    for (const listener of this.maximizeClearedListeners) {
+      listener(window);
+    }
+  }
+
+  private handleMaximizeNotify(window: MetaWindow): void {
+    if (!this.tracked.has(window)) return;
+    if (this.isWindowMaximized(window)) {
+      // Only honor maximize once the window is a settled tile. A window that
+      // maximizes during its initial mapping (apps that spawn maximized) is
+      // left for LayoutApplier to un-maximize and tile, not kept full-screen.
+      if (this.addedWindows.has(window)) {
+        this.lastMaximizedWindow = window;
+      }
+      return;
+    }
+    // Transitioned to un-maximized. If it was the tracked maximized window,
+    // drop the identity and ask the Coordinator to re-tile it (its restored
+    // geometry may be stale if the tree changed while it was maximized).
+    if (this.lastMaximizedWindow === window) {
+      this.lastMaximizedWindow = null;
+      this.emitMaximizeCleared(window);
     }
   }
 
