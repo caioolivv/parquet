@@ -49,6 +49,10 @@ export class WindowTracker {
   // Last-known monitor index per window, used to debounce position-changed
   // and detect inter-monitor moves regardless of which signal fires first.
   private readonly lastKnownMonitor = new Map<MetaWindow, number>();
+  // Last-known maximized (H||V) state per window, used for edge detection in
+  // handleMaximizeNotify so a single-axis intermediate notify during
+  // unmaximize() can't re-arm lastMaximizedWindow.
+  private readonly maximizedState = new Map<MetaWindow, boolean>();
   private lastFocused: MetaWindow | null = null;
   // The window the user has maximized. Maximize is tied to window identity, not
   // workspace: this window stays maximized (and is excluded from relayout by the
@@ -108,6 +112,7 @@ export class WindowTracker {
     this.windowSignals.clear();
     this.tracked.clear();
     this.addedWindows.clear();
+    this.maximizedState.clear();
     this.addedListeners.clear();
     this.removedListeners.clear();
     this.movedListeners.clear();
@@ -227,6 +232,7 @@ export class WindowTracker {
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
 
     this.lastKnownMonitor.set(window, this.readMonitor(window));
+    this.maximizedState.set(window, this.isWindowMaximized(window));
 
     const signals: WindowSignals = {
       unmanaged: unmanagedId,
@@ -282,6 +288,7 @@ export class WindowTracker {
     this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
     this.tracked.delete(window);
     this.addedWindows.delete(window);
+    this.maximizedState.delete(window);
     this.floating?.remove(window);
     this.lastKnownMonitor.delete(window);
     // Also drop any pending focus snapshot so windows untracked before
@@ -391,18 +398,35 @@ export class WindowTracker {
 
   private handleMaximizeNotify(window: MetaWindow): void {
     if (!this.tracked.has(window)) return;
-    if (this.isWindowMaximized(window)) {
-      // Only honor maximize once the window is a settled tile. A window that
-      // maximizes during its initial mapping (apps that spawn maximized) is
-      // left for LayoutApplier to un-maximize and tile, not kept full-screen.
+
+    // Act only on genuine maximize transitions. unmaximize() clears the
+    // horizontal and vertical properties separately, and on Wayland those
+    // notifies can land in different main-loop iterations (the client must ack
+    // first — same reason LayoutApplier defers its resize). Treating "maximized"
+    // as H||V on every notify would let the intermediate single-axis state
+    // re-arm lastMaximizedWindow mid-unmaximize, and an interleaved relayout
+    // could then wrongly re-exclude the window. Edge detection avoids that.
+    const now = this.isWindowMaximized(window);
+    const prev = this.maximizedState.get(window) ?? false;
+    if (now === prev) return;
+    this.maximizedState.set(window, now);
+
+    if (now) {
+      // Rising edge — user maximized the window. Only honor it once the window
+      // is a settled tile; apps that spawn maximized (maximize during initial
+      // mapping, before emitAdded) are left for LayoutApplier to un-maximize
+      // and tile, not kept full-screen.
       if (this.addedWindows.has(window)) {
         this.lastMaximizedWindow = window;
       }
       return;
     }
-    // Transitioned to un-maximized. If it was the tracked maximized window,
-    // drop the identity and ask the Coordinator to re-tile it (its restored
-    // geometry may be stale if the tree changed while it was maximized).
+
+    // Falling edge — window un-maximized. If it was the tracked maximized
+    // window (i.e. a manual un-maximize, not a policy-driven one where the
+    // identity was already cleared), drop the identity and ask the Coordinator
+    // to re-tile it; its restored geometry may be stale if the tree changed
+    // while it was maximized.
     if (this.lastMaximizedWindow === window) {
       this.lastMaximizedWindow = null;
       this.emitMaximizeCleared(window);

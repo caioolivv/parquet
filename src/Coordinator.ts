@@ -318,6 +318,10 @@ export class Coordinator {
   // window. A workspace switch refocuses a window on another workspace (fails
   // the same-workspace guard) and a round-trip refocuses the same window
   // (newFocus === km) — both keep it maximized.
+  //
+  // The guard is per-workspace, not per-monitor (by design): focusing a window
+  // on a different monitor of the *same* workspace does un-maximize the kept
+  // window. This matches the stated "same workspace" policy.
   private handleFocusChanged(newFocus: MetaWindow): void {
     const km = this.tracker.getLastMaximized();
     if (!km || km === newFocus) return;
