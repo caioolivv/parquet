@@ -166,7 +166,11 @@ export class Coordinator {
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
         const strategy = this.registry.getFor(workspaceId, monitorIndex);
         this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
-        this.requestRelayout();
+        // Apply synchronously (not via idle): we're inside the first-frame
+        // handler, and the idle path runs *after* the compositor redraw, so the
+        // window would paint at its native size for a frame before snapping to
+        // its tile. Placing it now closes that gap.
+        this.requestRelayout({ immediate: true });
       }),
     );
 
@@ -565,8 +569,25 @@ export class Coordinator {
     return this.floating.getFloatingWindows();
   }
 
-  private requestRelayout(): void {
-    if (!this.started || this.relayoutSourceId !== null) {
+  private requestRelayout(options?: { immediate?: boolean }): void {
+    if (!this.started) {
+      return;
+    }
+
+    // Immediate path: apply right now instead of on the next idle. Used for new
+    // window placement (from inside the first-frame handler) so the tile lands
+    // before the redraw that would otherwise show the window's native size.
+    // Cancel any pending idle relayout so we don't redundantly apply twice.
+    if (options?.immediate) {
+      if (this.relayoutSourceId !== null) {
+        GLib.source_remove(this.relayoutSourceId);
+        this.relayoutSourceId = null;
+      }
+      this.performRelayout();
+      return;
+    }
+
+    if (this.relayoutSourceId !== null) {
       return;
     }
 
