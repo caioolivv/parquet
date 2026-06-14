@@ -1,6 +1,13 @@
 export type MetaWindowActor = {
   connect(signal: string, cb: (...args: unknown[]) => void): number;
   disconnect(id: number): void;
+  translation_x: number;
+  translation_y: number;
+  scale_x: number;
+  scale_y: number;
+  set_pivot_point?(x: number, y: number): void;
+  ease(props: Record<string, unknown>): void;
+  remove_all_transitions?(): void;
 };
 
 export type MetaWindow = {
