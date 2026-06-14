@@ -194,6 +194,12 @@ export class Coordinator {
         if (this.pendingCrossMonitorSwap.delete(window)) {
           return;
         }
+        // A moved maximized window should re-tile in its new location. Drop the
+        // kept-maximized identity so it is no longer excluded from relayout;
+        // LayoutApplier.apply then un-maximizes and places it.
+        if (window === this.tracker.getLastMaximized()) {
+          this.tracker.clearLastMaximized();
+        }
         this.model.removeWindow(window);
         if (!this.floating.isFloating(window)) {
           const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -203,6 +209,20 @@ export class Coordinator {
           const focused = this.tracker.getFocused();
           this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
         }
+        this.requestRelayout();
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.tracker.onFocusChanged((newFocus) => {
+        this.handleFocusChanged(newFocus);
+      }),
+    );
+
+    this.unsubscribers.push(
+      this.tracker.onMaximizeCleared(() => {
+        // The window un-maximized itself (Super+Down / titlebar); re-tile so it
+        // lands in the current layout instead of Mutter's stale restored frame.
         this.requestRelayout();
       }),
     );
@@ -291,6 +311,41 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  // Maximize is tied to window identity, not workspace. When focus moves to a
+  // different window on the same workspace, un-maximize the previously-maximized
+  // window. A workspace switch refocuses a window on another workspace (fails
+  // the same-workspace guard) and a round-trip refocuses the same window
+  // (newFocus === km) — both keep it maximized.
+  //
+  // The guard is per-workspace, not per-monitor (by design): focusing a window
+  // on a different monitor of the *same* workspace does un-maximize the kept
+  // window. This matches the stated "same workspace" policy.
+  private handleFocusChanged(newFocus: MetaWindow): void {
+    const km = this.tracker.getLastMaximized();
+    if (!km || km === newFocus) return;
+    if (this.floating.isFloating(km)) return;
+    if (
+      this.workspaceManager.getWorkspaceIdForWindow(km) !==
+      this.workspaceManager.getWorkspaceIdForWindow(newFocus)
+    ) {
+      return;
+    }
+    // Drop the kept-maximized identity and relayout. We deliberately do NOT
+    // call unmaximize() here: mutating window state synchronously inside the
+    // notify::focus-window emission can re-enter Mutter. Clearing the identity
+    // lets the (idle) relayout include km again, and LayoutApplier.apply
+    // un-maximizes + tiles it — the same path used for a moved window.
+    this.tracker.clearLastMaximized();
+    this.requestRelayout();
+  }
+
+  private isMaximizedNonFloating(window: MetaWindow): boolean {
+    return (
+      Boolean(window.maximized_horizontally || window.maximized_vertically) &&
+      !this.floating.isFloating(window)
+    );
   }
 
   private focusInDirection(direction: Direction): void {
@@ -624,8 +679,15 @@ export class Coordinator {
       // when locked to a vertical-axis split) and produce visible flicker.
       // finalizeResize / drag finalize unmark before requesting the snap-back
       // relayout, so the dragged window is included in that final pass.
+      // Exclude the kept-maximized window: it stays full-screen across
+      // relayouts (incl. workspace round-trips) until focus moves to a
+      // different same-workspace window, it is moved, or it is un-maximized.
+      const keptMaximized = this.tracker.getLastMaximized();
       let frames = strategy.flatten(tree, workArea).filter(
-        (f) => this.tracker.isManaged(f.window) && !this.draggingWindows.has(f.window),
+        (f) =>
+          this.tracker.isManaged(f.window) &&
+          !this.draggingWindows.has(f.window) &&
+          !(f.window === keptMaximized && this.isMaximizedNonFloating(f.window)),
       );
       if (this.settings) {
         frames = applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
