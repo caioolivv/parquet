@@ -70,14 +70,28 @@ export function computeFloatFrame(inputs: FloatFrameInputs): FloatFrameResult {
   };
 }
 
-// True when two rects are the same to within a couple of pixels. Used to decide
-// whether the user has moved a floating window away from where we placed it.
-export function rectsRoughlyEqual(a: WorkAreaRect, b: WorkAreaRect): boolean {
+// True when the window still sits where we put it, i.e. the user has not
+// dragged it since.
+//
+// Position only, deliberately: plenty of clients adjust the *size* we hand
+// them (terminals round to a character grid, anything with a minimum size
+// clamps), and comparing width/height would report those windows as "moved"
+// the instant they were floated — which is exactly what broke the
+// float/un-float round trip. Nothing but a move changes x/y.
+export function isStillAtPlacement(placed: WorkAreaRect, live: WorkAreaRect): boolean {
   return (
-    Math.abs(a.x - b.x) <= MOVED_TOLERANCE_PX &&
-    Math.abs(a.y - b.y) <= MOVED_TOLERANCE_PX &&
-    Math.abs(a.width - b.width) <= MOVED_TOLERANCE_PX &&
-    Math.abs(a.height - b.height) <= MOVED_TOLERANCE_PX
+    Math.abs(placed.x - live.x) <= MOVED_TOLERANCE_PX &&
+    Math.abs(placed.y - live.y) <= MOVED_TOLERANCE_PX
+  );
+}
+
+// True when a rect covers most of the work area — a maximized or
+// near-full-screen window. Such a frame carries no positional intent: its
+// centre is just the centre of the screen.
+export function coversMostOfWorkArea(rect: WorkAreaRect, workArea: WorkAreaRect): boolean {
+  return (
+    rect.width >= workArea.width * NATURAL_MAX_FRACTION &&
+    rect.height >= workArea.height * NATURAL_MAX_FRACTION
   );
 }
 

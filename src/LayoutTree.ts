@@ -283,6 +283,16 @@ export function findNearestWindow(
   floatFrame: WorkAreaRect,
   workArea: WorkAreaRect,
 ): MetaWindow | null {
+  return findNearestFrame(root, floatFrame, workArea)?.window ?? null;
+}
+
+// Like findNearestWindow, but returns the whole tile so the caller can compare
+// geometry against it (e.g. to decide which side of that tile to insert on).
+export function findNearestFrame(
+  root: TreeNode,
+  floatFrame: WorkAreaRect,
+  workArea: WorkAreaRect,
+): WindowFrame | null {
   const frames = flattenToFrames(root, workArea);
   if (frames.length === 0) return null;
   const cx = floatFrame.x + floatFrame.width / 2;
@@ -298,7 +308,7 @@ export function findNearestWindow(
       nearest = frame;
     }
   }
-  return nearest.window;
+  return nearest;
 }
 
 // Extracts all window leaves in depth-first left-then-right order.

@@ -1,13 +1,13 @@
 import GLib from "gi://GLib";
 import { DragController } from "./DragController.js";
-import { computeFloatFrame, rectsRoughlyEqual } from "./FloatGeometry.js";
+import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { extractWindows, findLeaf, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
+import { extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -19,6 +19,26 @@ import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
+
+// Which side of `tile` the rect `frame` sits on, as a split to insert with.
+// Offsets are normalized by the tile's own extent so the comparison is about
+// which edge the window is nearer, not which axis happens to be longer in
+// pixels: a third of the way off-centre in a narrow tile beats the same
+// pixel offset in a wide one.
+function chooseSideOfTile(
+  frame: WorkAreaRect,
+  tile: WorkAreaRect,
+): { axis: SplitAxis; place: "before" | "after" } {
+  const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);
+  const dy = (frame.y + frame.height / 2) - (tile.y + tile.height / 2);
+  const nx = tile.width > 0 ? dx / tile.width : 0;
+  const ny = tile.height > 0 ? dy / tile.height : 0;
+
+  if (Math.abs(nx) >= Math.abs(ny)) {
+    return { axis: "vertical", place: nx < 0 ? "before" : "after" };
+  }
+  return { axis: "horizontal", place: ny < 0 ? "before" : "after" };
+}
 
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).
@@ -395,21 +415,25 @@ export class Coordinator {
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
       const liveFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
-      // Anchor the re-tile on where the window *is*, unless it is still
-      // sitting exactly where we centred it on float — in that case its live
-      // position carries no intent (it is just the middle of the screen), so
-      // anchor on the tile it came from instead and make float/un-float a
-      // round trip. A float the user has dragged somewhere re-tiles there.
+      // Re-tile where the window *is*, unless it is still sitting exactly
+      // where we centred it on float — that position carries no intent (it is
+      // just the middle of the screen), so fall back to the tile it came from
+      // and make float/un-float a round trip. A float the user has dragged
+      // somewhere re-tiles there instead.
+      //
+      // A window that was maximized when floated has no usable pre-float tile
+      // (its saved frame is the whole work area), so it re-tiles from its
+      // live position like a moved one.
       const placed = this.floatPlacements.get(window);
-      const untouched = placed !== undefined && rectsRoughlyEqual(placed, liveFrame);
-      const floatFrame = untouched && saved ? saved : liveFrame;
+      const untouched = placed !== undefined && isStillAtPlacement(placed, liveFrame);
+      const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
+      const usePreFloat = untouched && savedIsUsable;
+      const floatFrame = usePreFloat && saved ? saved : liveFrame;
       this.floatPlacements.delete(window);
-      const currentTree = this.model.treeFor(workspaceId, monitorIndex);
-      const anchor = currentTree ? findNearestWindow(currentTree, floatFrame, workArea) : null;
-      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
+      this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea, strategy);
       this.log.info(
         "re-tiled: %s (anchored on %s frame)",
-        window.get_title?.() ?? "unknown", untouched ? "pre-float" : "live",
+        window.get_title?.() ?? "unknown", usePreFloat ? "pre-float" : "live",
       );
     } else {
       const frame = window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
@@ -420,6 +444,42 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  // Inserts `window` into the (workspace, monitor) tree at the position
+  // `frame` describes, splitting the tile that frame sits over on the side it
+  // sits on.
+  //
+  // model.insertWindow() cannot do this: it only takes an *anchor window* and
+  // lets the strategy pick the side, so an un-float always landed on whatever
+  // half dwindle happened to hand out — a window dragged to the top-right
+  // corner re-tiled into the bottom-right one. This mirrors DragController's
+  // "split-insert" drop, which already resolves the same question from a
+  // pointer position.
+  private insertAtFrame(
+    workspaceId: number,
+    monitorIndex: number,
+    window: MetaWindow,
+    frame: WorkAreaRect,
+    workArea: WorkAreaRect,
+    strategy: ReturnType<StrategyRegistry["getFor"]>,
+  ): void {
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    const nearest = tree ? findNearestFrame(tree, frame, workArea) : null;
+    const targetLeaf = tree && nearest ? findLeaf(tree, nearest.window) : null;
+    if (!tree || !nearest || !targetLeaf) {
+      // Empty monitor, or the tile vanished under us: let the strategy place it.
+      const anchor = tree ? findNearestWindow(tree, frame, workArea) : null;
+      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
+      return;
+    }
+
+    const { axis, place } = chooseSideOfTile(frame, nearest);
+    this.model.setTree(
+      workspaceId,
+      monitorIndex,
+      insertNextTo(tree, targetLeaf, makeLeaf(window), axis, 0.5, place),
+    );
   }
 
   // Centres a just-floated window on its own monitor and gives it a sensible
