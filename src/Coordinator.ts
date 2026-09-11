@@ -539,7 +539,20 @@ export class Coordinator {
     }
 
     const target = findWindowInDirection(frames, focused, direction);
-    if (target) target.focus(global.get_current_time());
+    if (!target) return;
+
+    // Focus alone does not restack, so a floating or self-raising window
+    // covering the target would leave the newly focused window buried.
+    //
+    // Known interaction, deferred to PR-43: when focus leaves a maximized
+    // window, this raise lands synchronously while that window's un-maximize
+    // is still queued on an idle (scheduleUnmaximize), so its stretch
+    // animation plays *underneath* the newly raised window. Sequencing the
+    // raise after the animation needs the client's real size-change commit —
+    // maximized_* flips synchronously on unmaximize() (PR-33), so
+    // maximize-cleared fires as the animation starts, not when it ends.
+    target.raise?.();
+    target.focus(global.get_current_time());
   }
 
   private swapInDirection(direction: Direction): void {
