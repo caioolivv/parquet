@@ -1,5 +1,5 @@
 import GLib from "gi://GLib";
-import { animateCascade, animateGrow, animateResize } from "./Animations.js";
+import { animateCascade, animateGrowThenCommit, animateResize } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
@@ -37,6 +37,10 @@ export class LayoutApplier {
   // and resize one window at once, leave their neighbours' ordinary cascades
   // alone (see Coordinator.toggleFloat).
   private readonly growNext = new Set<MetaWindow>();
+  // Generation counter per window for in-flight grow animations, so the
+  // geometry commit at the end of one is dropped if a newer placement for the
+  // same window has started since.
+  private readonly growTokens = new Map<MetaWindow, number>();
 
   constructor(
     floating?: FloatingState,
@@ -89,7 +93,7 @@ export class LayoutApplier {
       // animation handle it, same as the non-maximized branch below.
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating, grow);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
       return;
     }
 
@@ -105,7 +109,7 @@ export class LayoutApplier {
     if (this.pendingResizes.has(frame.window)) {
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating, grow);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
       return;
     }
 
@@ -125,10 +129,32 @@ export class LayoutApplier {
     const newW = Math.max(1, Math.trunc(frame.width));
     const newH = Math.max(1, Math.trunc(frame.height));
 
+    const target = { x: newX, y: newY, width: newW, height: newH };
+    const actor = frame.window.get_compositor_private?.();
+    if (grow && animate && !isFirstPlacement && actor) {
+      // Animate from the geometry the window actually has, then apply the real
+      // frame on the last tick. Every other path here resizes first and
+      // animates after, which cannot represent a large simultaneous move and
+      // resize — see animateGrowThenCommit.
+      const token = (this.growTokens.get(frame.window) ?? 0) + 1;
+      this.growTokens.set(frame.window, token);
+      const started = animateGrowThenCommit(actor, current, target, () => {
+        // A newer placement for this window superseded us mid-animation; it
+        // owns the geometry now.
+        if (this.growTokens.get(frame.window) !== token) return;
+        this.growTokens.delete(frame.window);
+        if (!allowFloating && this.floating?.isFloating(frame.window)) return;
+        if (this.isManaged && !this.isManaged(frame.window)) return;
+        frame.window.move_resize_frame(false, newX, newY, newW, newH);
+      });
+      if (started) return;
+      this.growTokens.delete(frame.window);
+    }
+
     frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
     if (animate && !isFirstPlacement) {
-      this.animateTo(frame.window, current, newX, newY, newW, newH, grow);
+      this.animateTo(frame.window, current, newX, newY, newW, newH);
     }
   }
 
@@ -143,16 +169,9 @@ export class LayoutApplier {
     y: number,
     width: number,
     height: number,
-    grow = false,
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
-
-    if (grow) {
-      // Position and size both changed meaningfully: slide and scale together.
-      animateGrow(actor, current, { x, y, width, height });
-      return;
-    }
 
     const dx = current.x - x;
     const dy = current.y - y;
@@ -177,6 +196,8 @@ export class LayoutApplier {
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
     this.growNext.delete(window);
+    // Invalidates any in-flight grow animation's pending commit.
+    this.growTokens.delete(window);
     this.cancelPendingResize(window);
   }
 
@@ -188,14 +209,10 @@ export class LayoutApplier {
     this.pendingResizes.clear();
     this.placedWindows.clear();
     this.growNext.clear();
+    this.growTokens.clear();
   }
 
-  private deferResize(
-    frame: WindowFrame,
-    animate: boolean,
-    allowFloating: boolean,
-    grow = false,
-  ): void {
+  private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
@@ -256,7 +273,7 @@ export class LayoutApplier {
       // animation is the only one that runs — Mutter animated to the old frame.
       window.move_resize_frame(false, x, y, w, h);
       if (animate) {
-        this.animateTo(window, current, x, y, w, h, grow);
+        this.animateTo(window, current, x, y, w, h);
       }
       return GLib.SOURCE_REMOVE;
     });

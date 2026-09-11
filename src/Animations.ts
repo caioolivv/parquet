@@ -84,51 +84,63 @@ export function animateResize(
   });
 }
 
-// Slide *and* scale the actor from one rect to another, anchored at the
-// top-left. Call immediately after move_resize_frame: the actor is already at
-// the target geometry, so setting translation and scale together puts it back
-// exactly over `from`, and easing both to identity grows it into place.
+// Animates the actor from `from` to `to` and only then applies the real
+// geometry, via `commit`. Returns false if the change is too small to animate,
+// in which case the caller should just apply the geometry itself.
 //
-// animateCascade and animateResize each handle one axis of change and reset
-// the other, which is right for a tile that moves *or* resizes. A transition
-// that does both at once — floating a tile to the centre of the screen, or
-// un-floating it back — needs them combined: sliding alone drags the window at
-// the wrong size and reads as a flash into the corner rather than as motion.
-export function animateGrow(
+// Every other helper here is called *after* move_resize_frame, on the
+// assumption that the actor is already at its new size — so scaling it by
+// old/new lands on the old size. That assumption does not hold across a large
+// change: a Wayland client commits its new buffer a few frames later, so the
+// scale multiplies content that is still the old size. Un-floating a 684x381
+// float into a 428x477 tile scaled the old content by (1.6, 0.8) and painted
+// it at roughly 1094x305 — wider than either rect, which reads as the window
+// flashing bigger before it settles.
+//
+// Animating first avoids the question entirely: the actor is transformed from
+// geometry it genuinely has, and the resize lands on the last frame, when the
+// actor is already visually at the target. The swap from scaled-old to real-new
+// content happens at identical geometry.
+export function animateGrowThenCommit(
   actor: MetaWindowActor,
   from: { x: number; y: number; width: number; height: number },
   to: { x: number; y: number; width: number; height: number },
-): void {
-  const dx = from.x - to.x;
-  const dy = from.y - to.y;
-  const sx = from.width / Math.max(1, to.width);
-  const sy = from.height / Math.max(1, to.height);
+  commit: () => void,
+): boolean {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const sx = to.width / Math.max(1, from.width);
+  const sy = to.height / Math.max(1, from.height);
   const moved = dx !== 0 || dy !== 0;
   const scaled = Math.abs(sx - 1) >= 0.001 || Math.abs(sy - 1) >= 0.001;
-  if (!moved && !scaled) return;
+  if (!moved && !scaled) return false;
 
   actor.remove_all_transitions?.();
   // Pivot at the top-left so scale and translation compose predictably: the
-  // actor scales about its own origin, then the translation carries that
-  // origin to where the window used to be.
+  // actor scales about its own origin, and the translation carries that origin
+  // to the target position.
   actor.set_pivot_point?.(0, 0);
-  actor.translation_x = dx;
-  actor.translation_y = dy;
-  actor.scale_x = sx;
-  actor.scale_y = sy;
+  actor.translation_x = 0;
+  actor.translation_y = 0;
+  actor.scale_x = 1.0;
+  actor.scale_y = 1.0;
   actor.ease({
-    translation_x: 0,
-    translation_y: 0,
-    scale_x: 1.0,
-    scale_y: 1.0,
+    translation_x: dx,
+    translation_y: dy,
+    scale_x: sx,
+    scale_y: sy,
     duration: CASCADE_DURATION_MS,
     mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     onComplete: () => {
-      // Snap to exact identity so a later isEqual-skip can't inherit drift.
+      // Reset before committing: the actor must be back at identity by the
+      // time it is painted at its real new geometry, or the transform would
+      // apply on top of it.
       actor.translation_x = 0;
       actor.translation_y = 0;
       actor.scale_x = 1.0;
       actor.scale_y = 1.0;
+      commit();
     },
   });
+  return true;
 }
