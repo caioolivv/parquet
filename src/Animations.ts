@@ -83,3 +83,52 @@ export function animateResize(
     },
   });
 }
+
+// Slide *and* scale the actor from one rect to another, anchored at the
+// top-left. Call immediately after move_resize_frame: the actor is already at
+// the target geometry, so setting translation and scale together puts it back
+// exactly over `from`, and easing both to identity grows it into place.
+//
+// animateCascade and animateResize each handle one axis of change and reset
+// the other, which is right for a tile that moves *or* resizes. A transition
+// that does both at once — floating a tile to the centre of the screen, or
+// un-floating it back — needs them combined: sliding alone drags the window at
+// the wrong size and reads as a flash into the corner rather than as motion.
+export function animateGrow(
+  actor: MetaWindowActor,
+  from: { x: number; y: number; width: number; height: number },
+  to: { x: number; y: number; width: number; height: number },
+): void {
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
+  const sx = from.width / Math.max(1, to.width);
+  const sy = from.height / Math.max(1, to.height);
+  const moved = dx !== 0 || dy !== 0;
+  const scaled = Math.abs(sx - 1) >= 0.001 || Math.abs(sy - 1) >= 0.001;
+  if (!moved && !scaled) return;
+
+  actor.remove_all_transitions?.();
+  // Pivot at the top-left so scale and translation compose predictably: the
+  // actor scales about its own origin, then the translation carries that
+  // origin to where the window used to be.
+  actor.set_pivot_point?.(0, 0);
+  actor.translation_x = dx;
+  actor.translation_y = dy;
+  actor.scale_x = sx;
+  actor.scale_y = sy;
+  actor.ease({
+    translation_x: 0,
+    translation_y: 0,
+    scale_x: 1.0,
+    scale_y: 1.0,
+    duration: CASCADE_DURATION_MS,
+    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    onComplete: () => {
+      // Snap to exact identity so a later isEqual-skip can't inherit drift.
+      actor.translation_x = 0;
+      actor.translation_y = 0;
+      actor.scale_x = 1.0;
+      actor.scale_y = 1.0;
+    },
+  });
+}

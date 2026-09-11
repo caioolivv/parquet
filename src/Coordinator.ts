@@ -453,13 +453,12 @@ export class Coordinator {
         usePreFloat ? "pre-float" : "live",
       );
       this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea, strategy);
-      // The un-float geometry change is large in both axes at once, and
-      // animateTo can only slide *or* scale (position wins). Sliding a window
-      // that is still rendered at its small float size across to a full tile
-      // reads as a flash into the corner, not as motion — so snap this one
-      // window through. Its neighbours are making ordinary tile moves and
-      // still animate.
-      this.applier.skipNextAnimation(window);
+      // Un-float moves and resizes the window at once. The default cascade
+      // can only do one of the two, so it slid the window at its small float
+      // size to the corner of its new tile and let it grow there — a flash,
+      // not motion. Ask for the combined slide+scale instead. Neighbours
+      // making ordinary tile moves keep the plain cascade.
+      this.applier.growNextPlacement(window);
       this.log.info(
         "re-tiled: %s (anchored on %s frame)",
         window.get_title?.() ?? "unknown", usePreFloat ? "pre-float" : "live",
@@ -578,6 +577,10 @@ export class Coordinator {
     if (options?.rememberPlacement !== false) {
       this.floatPlacements.set(window, rect);
     }
+    // Same combined animation as un-float, in the other direction. (A window
+    // that floats from birth has never been placed, so this is a no-op for it:
+    // LayoutApplier leaves first placements to the native open animation.)
+    this.applier.growNextPlacement(window);
     this.applier.placeFloating({ window, ...rect });
   }
 

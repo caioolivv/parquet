@@ -1,5 +1,5 @@
 import GLib from "gi://GLib";
-import { animateCascade, animateResize } from "./Animations.js";
+import { animateCascade, animateGrow, animateResize } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
@@ -31,11 +31,12 @@ export class LayoutApplier {
   // along because the timer's fire-time floating re-check must not drop a
   // placement that was *deliberately* aimed at a floating window.
   private readonly pendingResizes = new Map<MetaWindow, PendingResize>();
-  // Windows whose *next* placement must not animate, consumed one placement at
-  // a time. Per-window rather than per-relayout so a transition that only one
-  // window should snap through (see Coordinator.toggleFloat) leaves its
-  // neighbours' cascades alone.
-  private readonly animationSuppressed = new Set<MetaWindow>();
+  // Windows whose *next* placement should animate as a combined slide+scale
+  // rather than the usual one-or-the-other, consumed one placement at a time.
+  // Per-window rather than per-relayout so that float and un-float, which move
+  // and resize one window at once, leave their neighbours' ordinary cascades
+  // alone (see Coordinator.toggleFloat).
+  private readonly growNext = new Set<MetaWindow>();
 
   constructor(
     floating?: FloatingState,
@@ -77,7 +78,8 @@ export class LayoutApplier {
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
   // guards — the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
-    const animate = animationsOn && !this.animationSuppressed.delete(frame.window);
+    const grow = this.growNext.delete(frame.window);
+    const animate = animationsOn;
     if (this.isMaximized(frame.window)) {
       frame.window.unmaximize?.();
       // Mark placed even though the resize itself is deferred: once this
@@ -87,7 +89,7 @@ export class LayoutApplier {
       // animation handle it, same as the non-maximized branch below.
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating, grow);
       return;
     }
 
@@ -103,7 +105,7 @@ export class LayoutApplier {
     if (this.pendingResizes.has(frame.window)) {
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating, grow);
       return;
     }
 
@@ -126,7 +128,7 @@ export class LayoutApplier {
     frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
     if (animate && !isFirstPlacement) {
-      this.animateTo(frame.window, current, newX, newY, newW, newH);
+      this.animateTo(frame.window, current, newX, newY, newW, newH, grow);
     }
   }
 
@@ -141,9 +143,16 @@ export class LayoutApplier {
     y: number,
     width: number,
     height: number,
+    grow = false,
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
+
+    if (grow) {
+      // Position and size both changed meaningfully: slide and scale together.
+      animateGrow(actor, current, { x, y, width, height });
+      return;
+    }
 
     const dx = current.x - x;
     const dy = current.y - y;
@@ -156,17 +165,18 @@ export class LayoutApplier {
     }
   }
 
-  // Suppresses the animation on this window's next placement only. Used for
-  // transitions the cascade cannot represent — see Coordinator.toggleFloat.
-  skipNextAnimation(window: MetaWindow): void {
-    this.animationSuppressed.add(window);
+  // Makes this window's next placement animate as a combined slide+scale.
+  // Used for transitions the cascade alone cannot represent — see
+  // Coordinator.toggleFloat.
+  growNextPlacement(window: MetaWindow): void {
+    this.growNext.add(window);
   }
 
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
-    this.animationSuppressed.delete(window);
+    this.growNext.delete(window);
     this.cancelPendingResize(window);
   }
 
@@ -177,10 +187,15 @@ export class LayoutApplier {
     }
     this.pendingResizes.clear();
     this.placedWindows.clear();
-    this.animationSuppressed.clear();
+    this.growNext.clear();
   }
 
-  private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
+  private deferResize(
+    frame: WindowFrame,
+    animate: boolean,
+    allowFloating: boolean,
+    grow = false,
+  ): void {
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
@@ -241,7 +256,7 @@ export class LayoutApplier {
       // animation is the only one that runs — Mutter animated to the old frame.
       window.move_resize_frame(false, x, y, w, h);
       if (animate) {
-        this.animateTo(window, current, x, y, w, h);
+        this.animateTo(window, current, x, y, w, h, grow);
       }
       return GLib.SOURCE_REMOVE;
     });
