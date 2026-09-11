@@ -34,6 +34,9 @@ export type MetaWindow = {
   // any caller that still supplies one.
   unmaximize?(flags?: number): void;
   focus(timestamp: number): void;
+  // Raise to the top of the stack. Optional because availability varies by
+  // Mutter version; callers must tolerate its absence.
+  raise?(): void;
   move_resize_frame(
     userOp: boolean,
     x: number,
