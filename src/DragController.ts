@@ -43,6 +43,12 @@ type DragSession = {
   sourceFrame: Rect | null;
   wasFloating: boolean;
   resolved: DropResolution;
+  // Pointer position at grab-begin, and whether the pointer has since travelled
+  // far enough for this grab to count as a drag. Until it has, the grab is
+  // treated as a plain click: no overlay, no drop resolution.
+  startX: number;
+  startY: number;
+  engaged: boolean;
   // Hit-test cache valid for the duration of a drag: while DragController owns
   // grab-op state, the BSP model is not mutated, so per-monitor frame lists
   // can be cached and reused across ticks instead of rebuilt every 16ms.
@@ -94,6 +100,11 @@ const TICK_INTERVAL_MS = 16;
 const OVERLAY_BORDER_RADIUS_PX = 12;
 // Minimum pixel dominance gap before a corner drag locks to one axis.
 const CORNER_LOCK_THRESHOLD_PX = 10;
+// Pointer travel required before a move grab engages the drop preview. Below
+// this, merely holding a click on a titlebar would paint a full drop-zone
+// preview and could resolve to a swap/split on release. Mirrors
+// CORNER_LOCK_THRESHOLD_PX on the resize path.
+const DRAG_ENGAGE_THRESHOLD_PX = 8;
 // Smallest ratio change worth a relayout — below this the cursor moved less
 // than a pixel for typical splits, so the layout would be identical.
 const RATIO_EPSILON = 1 / 4096;
@@ -292,6 +303,8 @@ export class DragController {
       if (fr) sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
     }
 
+    const [startX, startY] = global.get_pointer();
+
     this.session = {
       window,
       workspaceId,
@@ -301,13 +314,18 @@ export class DragController {
       resolved: { kind: "none" },
       framesByMonitor: new Map(),
       rawFramesByMonitor: new Map(),
+      startX,
+      startY,
+      engaged: false,
     };
 
+    // Marked unconditionally, threshold or not: the window is under a real
+    // Mutter grab even during a sub-threshold hold, and a relayout landing
+    // there would fight it. A never-engaged grab ends as "none", whose
+    // requestRelayout() hits LayoutApplier's isEqual short-circuit.
     ctx.markDragging(window);
-    this.overlay = makeOverlay(
-      ctx.settings?.dragPreviewOpacity ?? 0.4,
-      overlayStyle(readAccentHex()),
-    );
+    // The overlay is built lazily on first engagement (see tick), so a plain
+    // click costs no St.Widget and no accent-colour Gio.Settings read.
     this.startTick();
     this.log.debug("drag begin: %s (floating=%s)", window.get_title?.() ?? "?", wasFloating);
   }
@@ -444,6 +462,23 @@ export class DragController {
     const ctx = this.coordinator.dragContext();
 
     const [px, py, mods] = global.get_pointer();
+
+    // Require real pointer travel before the drop preview engages, so that
+    // merely holding a click is not a drag. Engagement is sticky for the life
+    // of the grab — re-testing the distance every tick would make the overlay
+    // flicker off whenever the cursor wandered back toward the press point.
+    if (!session.engaged) {
+      if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
+        session.resolved = { kind: "none" };
+        return;
+      }
+      session.engaged = true;
+      this.overlay ??= makeOverlay(
+        ctx.settings?.dragPreviewOpacity ?? 0.4,
+        overlayStyle(readAccentHex()),
+      );
+      this.log.debug("drag engaged: %s", session.window.get_title?.() ?? "?");
+    }
 
     // Floating windows drag freely by default. Only engage drop-preview /
     // auto-tile when the user is explicitly holding Ctrl. Tiled drags are
