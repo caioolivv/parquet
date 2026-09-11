@@ -3,7 +3,16 @@ import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
 
-export type WindowAddedContext = { focusAtCreation: MetaWindow | null };
+export type WindowAddedContext = {
+  focusAtCreation: MetaWindow | null;
+  // How this window reached the layout. "first-frame" is a window that was
+  // just created and is about to be tiled for the first time, so its frame
+  // still holds the size the app asked for. "adopted" is a window that already
+  // existed when the extension was enabled: its frame is whatever the previous
+  // session left it at, which says nothing about the app's preference.
+  timing: AddedTiming;
+};
+export type AddedTiming = "first-frame" | "adopted";
 type WindowAddedCallback = (window: MetaWindow, ctx: WindowAddedContext) => void;
 type WindowCallback = (window: MetaWindow) => void;
 
@@ -246,7 +255,7 @@ export class WindowTracker {
     this.windowSignals.set(window, signals);
 
     if (addedTiming === "immediate") {
-      this.emitAdded(window, null);
+      this.emitAdded(window, null, "adopted");
       return;
     }
 
@@ -360,12 +369,16 @@ export class WindowTracker {
     }
     const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
     this.pendingFocusAtCreation.delete(window);
-    this.emitAdded(window, focusAtCreation);
+    this.emitAdded(window, focusAtCreation, "first-frame");
   }
 
-  private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
+  private emitAdded(
+    window: MetaWindow,
+    focusAtCreation: MetaWindow | null,
+    timing: AddedTiming,
+  ): void {
     this.addedWindows.add(window);
-    const ctx: WindowAddedContext = { focusAtCreation };
+    const ctx: WindowAddedContext = { focusAtCreation, timing };
     for (const listener of this.addedListeners) {
       listener(window, ctx);
     }

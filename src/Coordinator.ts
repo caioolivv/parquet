@@ -12,9 +12,10 @@ import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
-import type { MetaWindow, WindowFrame } from "./types.js";
+import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
 import { WindowTracker } from "./WindowTracker.js";
+import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 
@@ -81,6 +82,12 @@ export class Coordinator {
   // spawn burst). Retried via the coalescing idle path once the in-flight
   // apply finishes, instead of being silently dropped.
   private relayoutMissed = false;
+  // Each window's frame as captured the moment before we first tiled it —
+  // i.e. the size the app asked for. Used to give a floated window its
+  // "natural" size rather than whatever tile it happened to occupy. Holds
+  // strong MetaWindow refs, so entries are dropped on onRemoved and cleared
+  // in stop().
+  private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -176,6 +183,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
+        this.captureNaturalSize(window, ctx.timing);
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
@@ -194,6 +202,7 @@ export class Coordinator {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
+        this.naturalSizes.delete(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
         this.requestRelayout();
@@ -329,6 +338,7 @@ export class Coordinator {
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();
+    this.naturalSizes.clear();
     this.pendingCrossMonitorSwap.clear();
     this.draggingWindows.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
@@ -336,6 +346,32 @@ export class Coordinator {
     }
     this.pendingUnmaximize.clear();
     this.applier.destroy();
+  }
+
+  // Records the window's frame as the app asked for it, before the first
+  // relayout overwrites it with a tile. This is the closest thing we have to a
+  // preferred size: Mutter exposes no size hints to us here, and the frame at
+  // first-frame is what the app itself chose.
+  //
+  // Two cases must not be captured:
+  //   - "adopted" windows (already open when the extension was enabled) carry
+  //     whatever geometry the previous session left them at — often a tile.
+  //   - windows that spawn maximized, whose frame is the whole work area.
+  // Both fall through to the fraction default at float time.
+  private captureNaturalSize(window: MetaWindow, timing: AddedTiming): void {
+    if (timing !== "first-frame") return;
+    if (window.maximized_horizontally || window.maximized_vertically) return;
+
+    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!frame || frame.width <= 0 || frame.height <= 0) return;
+
+    this.naturalSizes.set(window, {
+      x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+    });
+    this.log.debug(
+      "float-geometry: captured natural size for %s: %dx%d",
+      window.get_title?.() ?? "unknown", frame.width, frame.height,
+    );
   }
 
   toggleFloat(window: MetaWindow): void {
