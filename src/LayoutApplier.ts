@@ -48,9 +48,12 @@ export class LayoutApplier {
         frame.window.unmaximize?.();
         // Mark placed even though the resize itself is deferred: once this
         // window's frame does land, it should animate like any other move,
-        // not be treated as a fresh first placement.
+        // not be treated as a fresh first placement. A window that spawns
+        // maximized *is* a first placement though — let the native open
+        // animation handle it, same as the non-maximized branch below.
+        const isFirstPlacement = !this.placedWindows.has(frame.window);
         this.placedWindows.add(frame.window);
-        this.deferResize(frame);
+        this.deferResize(frame, animationsOn && !isFirstPlacement);
         continue;
       }
 
@@ -78,19 +81,34 @@ export class LayoutApplier {
       frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
       if (animationsOn && !isFirstPlacement) {
-        const actor = frame.window.get_compositor_private?.();
-        if (actor) {
-          const dx = current.x - newX;
-          const dy = current.y - newY;
-          if (dx !== 0 || dy !== 0) {
-            // Position changed: slide from old position.
-            animateCascade(actor, current.x, current.y, newX, newY);
-          } else {
-            // Size changed but position is the same: scale from old size.
-            animateResize(actor, current.width, current.height, newW, newH);
-          }
-        }
+        this.animateTo(frame.window, current, newX, newY, newW, newH);
       }
+    }
+  }
+
+  // Dispatches the right animation for a frame change that has *already* been
+  // applied via move_resize_frame: slide from the old position if the window
+  // moved, otherwise scale from the old size. `current` must be the frame the
+  // window occupied immediately before the move_resize_frame call.
+  private animateTo(
+    window: MetaWindow,
+    current: WorkAreaRect,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void {
+    const actor = window.get_compositor_private?.();
+    if (!actor) return;
+
+    const dx = current.x - x;
+    const dy = current.y - y;
+    if (dx !== 0 || dy !== 0) {
+      // Position changed: slide from old position.
+      animateCascade(actor, current.x, current.y, x, y);
+    } else {
+      // Size changed but position is the same: scale from old size.
+      animateResize(actor, current.width, current.height, width, height);
     }
   }
 
@@ -110,7 +128,7 @@ export class LayoutApplier {
     this.placedWindows.clear();
   }
 
-  private deferResize(frame: WindowFrame): void {
+  private deferResize(frame: WindowFrame, animate: boolean): void {
     this.log.debug("deferred resize for %s (was maximized)", frame.window.get_title?.() ?? "unknown");
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
@@ -135,7 +153,30 @@ export class LayoutApplier {
       if (this.isManaged && !this.isManaged(window)) {
         return GLib.SOURCE_REMOVE;
       }
+      const current = this.readFrame(window);
+      if (this.isEqual(current, { x, y, width: w, height: h })) {
+        // Already home: a window we tiled and the user then maximized has the
+        // tile as its *pre-maximize* geometry, so unmaximize() restores it
+        // right back to this frame on its own. Touching it here is worse than
+        // useless — Mutter's native unmaximize animation is still in flight at
+        // this point (GNOME's window size-change animation outlasts our 200ms
+        // settle), and animateTo's remove_all_transitions would cut it short,
+        // turning a smooth un-maximize into a snap. Leave the actor alone and
+        // let that animation finish.
+        this.log.debug(
+          "deferred resize skipped for %s (already at tile; native unmaximize animation owns it)",
+          window.get_title?.() ?? "unknown",
+        );
+        return GLib.SOURCE_REMOVE;
+      }
+
+      // The tile genuinely moved while the window was maximized (the layout
+      // changed under it), so the restore landed somewhere stale. Here our own
+      // animation is the only one that runs — Mutter animated to the old frame.
       window.move_resize_frame(false, x, y, w, h);
+      if (animate) {
+        this.animateTo(window, current, x, y, w, h);
+      }
       return GLib.SOURCE_REMOVE;
     });
     this.pendingResizes.set(window, sourceId);
@@ -165,7 +206,7 @@ export class LayoutApplier {
     return { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  private isEqual(current: WorkAreaRect, next: WindowFrame): boolean {
+  private isEqual(current: WorkAreaRect, next: WorkAreaRect): boolean {
     // Allow ±1px tolerance: Mutter's get_frame_rect occasionally reports a
     // value 1px off from what we set via move_resize_frame (client min/max
     // size clamping, decoration insets, gap-rounding asymmetry). Without this
