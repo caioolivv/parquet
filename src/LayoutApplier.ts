@@ -160,6 +160,14 @@ export class LayoutApplier {
     // Wait for the client to acknowledge and commit the unmaximize before
     // resizing — move_resize_frame is silently dropped if sent while the
     // client still has a pending maximize configure in flight.
+    //
+    // Deliberately not lock-gated (see Coordinator's LockGuard suppression):
+    // unlike scheduleUnmaximize, this timer doesn't decide *whether* to act on
+    // the lock screen, only *when* to apply a target already computed before
+    // the settle began. The frame is a plain move_resize_frame to a
+    // pre-computed target, not a state-mutating decision like unmaximize() --
+    // so firing mid-lock is harmless: the geometry lands correctly and is
+    // invisible until unlock either way.
     const sourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, UNMAXIMIZE_SETTLE_MS, () => {
       this.pendingResizes.delete(window);
       // The window may have been closed, released to floating, or dropped

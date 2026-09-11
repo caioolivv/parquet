@@ -215,7 +215,14 @@ export class Coordinator {
         // kept-maximized state and re-inserts into a different tree -- not
         // safe to run against a state the user cannot see. handleUnlocked()
         // repairs any real drift via handleMonitorsChanged()'s Phase 2 once
-        // the session unlocks.
+        // the session unlocks, via Phase 2's model.contains() drift check,
+        // which re-homes the window into its new (workspace, monitor) tree.
+        // Deliberate side effect: because this handler (and its
+        // clearMaximized() call below) never ran, a window actually moved to
+        // another monitor while locked keeps its kept-maximized membership
+        // across the drain and stays excluded from frames until focus policy
+        // or a manual un-maximize releases it -- arguably preferable to
+        // surprise-un-maximizing it the instant the user unlocks.
         if (this.lockGuard.isLocked()) {
           this.pendingRelayoutWhileLocked = true;
           return;
@@ -462,8 +469,12 @@ export class Coordinator {
       if (!this.started) return GLib.SOURCE_REMOVE;
       // This idle was armed before the session locked and is not routed
       // through performRelayout()'s gate — re-check here so an unmaximize()
-      // never fires against a screen the user cannot see. Re-arm so the
-      // policy still runs once we're back, in case focus is still elsewhere.
+      // never fires against a screen the user cannot see. We don't re-arm
+      // this idle directly; setting the pending flag routes through
+      // handleUnlocked() -> handleMonitorsChanged() -> performRelayout() on
+      // unlock, and reconcileMaximizePolicy() re-evaluates the predicate and
+      // calls scheduleUnmaximize() again from there if focus is still
+      // elsewhere — the same choke point that arms it in the first place.
       if (this.lockGuard.isLocked()) {
         this.pendingRelayoutWhileLocked = true;
         return GLib.SOURCE_REMOVE;
@@ -1004,6 +1015,17 @@ export class Coordinator {
   // Phase 2 drift catch-all is what repairs that. Phase 1 is a no-op when no
   // monitor was actually removed, and the function already ends in a
   // requestRelayout().
+  //
+  // No re-check of the monitor count against what triggered
+  // pendingMonitorsChanged: the read here is live, taken *after* the unlock
+  // edge fires, so it already reflects reality at drain time -- there's
+  // nothing stale to re-check. The remaining risk is a race between this
+  // drain and DPMS restoring the outputs: if the drain ran first, Phase 1
+  // would collapse trees onto monitor 0 with the later "outputs restored"
+  // monitors-changed having nothing left to un-merge. In practice DPMS wakes
+  // on first input, well before the password is typed, so the restore lands
+  // while sessionMode is still locked -- suppressed and merged into this
+  // same drain -- not after it.
   private handleUnlocked(): void {
     if (!this.pendingRelayoutWhileLocked && !this.pendingMonitorsChanged) {
       return;
