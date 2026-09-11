@@ -54,6 +54,11 @@ export class LayoutApplier {
         continue;
       }
 
+      // This apply() is taking a non-maximized path for the window — any
+      // post-unmaximize resize still pending from an earlier apply() targets
+      // a now-stale frame and must not be allowed to land after this one.
+      this.cancelPendingResize(frame.window);
+
       const current = this.readFrame(frame.window);
       if (this.isEqual(current, frame)) {
         // Even if the frame is unchanged, mark the window as placed so that

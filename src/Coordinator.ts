@@ -722,6 +722,11 @@ export class Coordinator {
       this.relayoutMissed = false;
       // Coalescing idle path only — never immediate, or a burst of missed
       // relayouts could recurse straight back into the re-entrancy guard.
+      // Tradeoff: if the dropped request was itself {immediate: true} (new-
+      // window placement landing mid-apply), the window can still show one
+      // frame at its native size before this idle pass snaps it to its tile
+      // — strictly better than staying untiled, but not a full fix for that
+      // specific overlap.
       this.requestRelayout();
     }
   }
