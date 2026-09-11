@@ -6,6 +6,14 @@
   (e.g. `pr-33-spawn-placement-fix`).
 - One PR per ROADMAP item. Commit only when the user has explicitly approved
   the work after testing.
+- Break each PR into logically separated commits — one per distinct defect or
+  concern, each type-checking on its own so the history stays bisectable. When
+  a PR fixes several bugs found across testing rounds, each bug gets its own
+  commit with its own root-cause explanation; don't squash them into one
+  "address review feedback" blob. Keep unrelated work (docs, tooling,
+  drive-by fixes) in separate commits rather than folding it into a feature
+  commit: a reviewer should be able to read the commit list and see the shape
+  of the change.
 - Tick the ROADMAP checkbox and add a Changelog entry in the same commit as
   the feature.
 - Use the `gh` CLI for all GitHub operations — never `curl` against the API.
@@ -40,13 +48,45 @@ a nested GNOME Shell session:
 
 ```bash
 npm run type-check && ./scripts/install.sh
-TILING_LOG_LEVEL=debug dbus-run-session -- gnome-shell --devkit --wayland 2>&1 | tee /tmp/session.log
+
+G_MESSAGES_DEBUG=all GNOME_TILING_LOG_LEVEL=debug \
+  dbus-run-session -- gnome-shell --devkit --wayland 2>&1 \
+  | tee /tmp/gnome-tiling-session.log
 # in another terminal:
-tail -f /tmp/gnome-tiling-session.log | grep '\[tiling\]'
+tail -f /tmp/gnome-tiling-session.log | grep '\[gnome-tiling\]'
+```
+
+`GNOME_TILING_LOG_LEVEL` outranks the `log-level` GSettings key for the whole
+session. To change the level without the env var (e.g. in your real session),
+set the key instead — on the host, *before* launching:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/tiling@archlinux.local/schemas \
+  set org.gnome.shell.extensions.tiling log-level debug
 ```
 
 Enable inside the nested session with
 `gnome-extensions enable tiling@archlinux.local`.
+
+### Logging gotchas
+
+Each of these silently produces **no output at all** rather than an error, so
+check them before concluding the code isn't logging:
+
+- **Grep for `\[gnome-tiling\]`, not `\[tiling\]`.** `Logger` prefixes every
+  line with `[gnome-tiling][Subsystem]` (`src/Logger.ts`), which does not
+  contain the substring `[tiling]`.
+- **The env var wins over the GSettings key, by design.** `Logger` reads
+  `GNOME_TILING_LOG_LEVEL` once at module load and pins the level for the
+  session, so `Settings` cannot reset it to the key's value on `enable()`.
+  If you set the key and nothing changes, check whether the variable is
+  exported — `Settings` logs an `info` line saying the key was ignored. An
+  unrecognized value in the variable logs a warning and falls back to the key.
+- **`G_MESSAGES_DEBUG=all` is required for `debug()` lines.** `Logger.debug`
+  uses `console.debug`, which GJS maps to `G_LOG_LEVEL_DEBUG`; GLib's default
+  writer drops that level unless the domain is named. `info()` uses
+  `console.log` (MESSAGE level) and is never filtered — so seeing info lines
+  but no debug lines points here.
 
 ## Reviewing a PR
 

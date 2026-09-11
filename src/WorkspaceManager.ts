@@ -53,20 +53,34 @@ export class WorkspaceManager {
     return 0;
   }
 
-  getWorkspaceIdForWindow(window: MetaWindow): number {
+  // Strict variants: null when the window's workspace/monitor can't be
+  // determined, instead of guessing. Callers whose decision would be *wrong*
+  // under a guess want these -- the maximize policy compares a window against
+  // the focused one, and the fallbacks below resolve to the active workspace
+  // and monitor 0, which is exactly what the focused window almost always is,
+  // so an indeterminate read would silently compare equal.
+  getWorkspaceIdForWindowStrict(window: MetaWindow): number | null {
     const workspace = window.get_workspace() as MetaWorkspace | null;
     if (workspace && typeof workspace.index === "function") {
       return workspace.index();
     }
-    return this.getActiveWorkspaceId();
+    return null;
+  }
+
+  getMonitorIndexForWindowStrict(window: MetaWindow): number | null {
+    if (typeof window.get_monitor === "function") {
+      const idx = window.get_monitor();
+      return typeof idx === "number" && idx >= 0 ? idx : null;
+    }
+    return null;
+  }
+
+  getWorkspaceIdForWindow(window: MetaWindow): number {
+    return this.getWorkspaceIdForWindowStrict(window) ?? this.getActiveWorkspaceId();
   }
 
   getMonitorIndexForWindow(window: MetaWindow): number {
-    if (typeof window.get_monitor === "function") {
-      const idx = window.get_monitor();
-      return typeof idx === "number" && idx >= 0 ? idx : 0;
-    }
-    return 0;
+    return this.getMonitorIndexForWindowStrict(window) ?? 0;
   }
 
   getMonitorCount(): number {

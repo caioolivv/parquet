@@ -11,21 +11,42 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 
 const DEFAULT_LEVEL: LogLevel = "info";
 
-function resolveInitialLevel(): LogLevel {
+// Level requested via GNOME_TILING_LOG_LEVEL, or null when unset. Read once,
+// at module load.
+function resolveEnvLevel(): LogLevel | null {
   const env = GLib.getenv("GNOME_TILING_LOG_LEVEL");
-  if (env) {
-    const normalized = env.toLowerCase() as LogLevel;
-    if (Object.hasOwn(LEVEL_RANK, normalized)) {
-      return normalized;
-    }
+  if (!env) return null;
+
+  const normalized = env.toLowerCase() as LogLevel;
+  if (Object.hasOwn(LEVEL_RANK, normalized)) {
+    return normalized;
   }
-  return DEFAULT_LEVEL;
+
+  // Don't fail silently: a typo here is otherwise indistinguishable from the
+  // variable having no effect at all.
+  console.warn(
+    `[gnome-tiling][Logger] ignoring GNOME_TILING_LOG_LEVEL="${env}": ` +
+      `expected one of ${Object.keys(LEVEL_RANK).join(", ")}`,
+  );
+  return null;
 }
 
-let currentLevel: LogLevel = resolveInitialLevel();
+// When set, the env var pins the level for the whole session. It is the
+// debugging escape hatch, so setLogLevel() must not be able to clobber it —
+// Settings calls that from the log-level GSettings key on every enable(),
+// which used to silently reset the level to "info" and made the variable
+// dead on arrival.
+const envLevel = resolveEnvLevel();
+
+let currentLevel: LogLevel = envLevel ?? DEFAULT_LEVEL;
 
 export function setLogLevel(level: LogLevel): void {
+  if (envLevel !== null) return;
   currentLevel = level;
+}
+
+export function isLogLevelPinnedByEnv(): boolean {
+  return envLevel !== null;
 }
 
 export function getLogLevel(): LogLevel {

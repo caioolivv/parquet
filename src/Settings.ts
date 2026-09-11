@@ -1,5 +1,5 @@
 import type { GioSettings } from "gi://Gio";
-import { Logger, setLogLevel, type LogLevel } from "./Logger.js";
+import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 
 export class Settings {
   private readonly gsettings: GioSettings;
@@ -172,5 +172,16 @@ export class Settings {
 
   private applyLogLevel(): void {
     setLogLevel(this.logLevel);
+    if (isLogLevelPinnedByEnv()) {
+      // warn, not info: this explains why the key appears to do nothing, so it
+      // must survive the very levels someone would pin to silence the logs.
+      // At info it is filtered out by exactly the "warn"/"error" pins that
+      // make the key look most broken.
+      this.log.warn(
+        "log-level setting (%s) ignored; GNOME_TILING_LOG_LEVEL pins the level to %s",
+        this.logLevel,
+        getLogLevel(),
+      );
+    }
   }
 }
