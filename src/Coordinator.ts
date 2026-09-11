@@ -375,10 +375,10 @@ export class Coordinator {
     if (km === newFocus) return false;
     if (this.floating.isFloating(km)) return false;
 
-    const kmWorkspace = this.strictWorkspaceId(km);
-    const kmMonitor = this.strictMonitorIndex(km);
-    const newFocusWorkspace = this.strictWorkspaceId(newFocus);
-    const newFocusMonitor = this.strictMonitorIndex(newFocus);
+    const kmWorkspace = this.workspaceManager.getWorkspaceIdForWindowStrict(km);
+    const kmMonitor = this.workspaceManager.getMonitorIndexForWindowStrict(km);
+    const newFocusWorkspace = this.workspaceManager.getWorkspaceIdForWindowStrict(newFocus);
+    const newFocusMonitor = this.workspaceManager.getMonitorIndexForWindowStrict(newFocus);
 
     if (kmWorkspace === null || newFocusWorkspace === null || kmMonitor === null || newFocusMonitor === null) {
       this.log.debug(
@@ -471,26 +471,6 @@ export class Coordinator {
       GLib.source_remove(sourceId);
       this.pendingUnmaximize.delete(window);
     }
-  }
-
-  // Strict (non-fallback) workspace/monitor resolution for the maximize
-  // policy above. Returns null when the window's workspace/monitor can't be
-  // determined, so the caller can fail closed instead of comparing against
-  // WorkspaceManager's active-workspace / monitor-0 fallback.
-  private strictWorkspaceId(window: MetaWindow): number | null {
-    const workspace = window.get_workspace() as { index?: () => number } | null;
-    if (workspace && typeof workspace.index === "function") {
-      return workspace.index();
-    }
-    return null;
-  }
-
-  private strictMonitorIndex(window: MetaWindow): number | null {
-    if (typeof window.get_monitor === "function") {
-      const idx = window.get_monitor();
-      return typeof idx === "number" && idx >= 0 ? idx : null;
-    }
-    return null;
   }
 
   private isMaximizedNonFloating(window: MetaWindow): boolean {

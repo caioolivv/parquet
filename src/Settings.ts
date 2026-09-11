@@ -173,9 +173,11 @@ export class Settings {
   private applyLogLevel(): void {
     setLogLevel(this.logLevel);
     if (isLogLevelPinnedByEnv()) {
-      // Say so rather than letting the key look broken: GNOME_TILING_LOG_LEVEL
-      // deliberately outranks the setting for the whole session.
-      this.log.info(
+      // warn, not info: this explains why the key appears to do nothing, so it
+      // must survive the very levels someone would pin to silence the logs.
+      // At info it is filtered out by exactly the "warn"/"error" pins that
+      // make the key look most broken.
+      this.log.warn(
         "log-level setting (%s) ignored; GNOME_TILING_LOG_LEVEL pins the level to %s",
         this.logLevel,
         getLogLevel(),
