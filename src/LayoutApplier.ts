@@ -11,6 +11,11 @@ export interface ApplyOptions {
   skipAnimation?: boolean;
 }
 
+interface PendingResize {
+  sourceId: number;
+  allowFloating: boolean;
+}
+
 export class LayoutApplier {
   private readonly log = new Logger("LayoutApplier");
   private readonly floating: FloatingState | undefined;
@@ -22,8 +27,10 @@ export class LayoutApplier {
   private readonly placedWindows = new Set<MetaWindow>();
   // One in-flight deferred (post-unmaximize) resize per window, so a second
   // apply() targeting the same window cancels and replaces it rather than
-  // leaving two timeouts racing to move the window.
-  private readonly pendingResizes = new Map<MetaWindow, number>();
+  // leaving two timeouts racing to move the window. `allowFloating` rides
+  // along because the timer's fire-time floating re-check must not drop a
+  // placement that was *deliberately* aimed at a floating window.
+  private readonly pendingResizes = new Map<MetaWindow, PendingResize>();
 
   constructor(
     floating?: FloatingState,
@@ -44,56 +51,76 @@ export class LayoutApplier {
       if (this.floating?.isFloating(frame.window)) {
         continue;
       }
-      if (this.isMaximized(frame.window)) {
-        frame.window.unmaximize?.();
-        // Mark placed even though the resize itself is deferred: once this
-        // window's frame does land, it should animate like any other move,
-        // not be treated as a fresh first placement. A window that spawns
-        // maximized *is* a first placement though — let the native open
-        // animation handle it, same as the non-maximized branch below.
-        const isFirstPlacement = !this.placedWindows.has(frame.window);
-        this.placedWindows.add(frame.window);
-        this.deferResize(frame, animationsOn && !isFirstPlacement);
-        continue;
-      }
+      this.place(frame, animationsOn, false);
+    }
+  }
 
-      // A deferred resize is still pending, so we are inside the settle window
-      // of an unmaximize issued by an earlier apply() — the flags flip
-      // synchronously, so this branch is reached while the client's configure
-      // is very much still in flight, and a move_resize_frame here is silently
-      // dropped (PR-33). Re-arm the deferred resize against this newer target
-      // instead: that still discards the stale frame, which is all the
-      // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
-      // scheduled. Cancelling outright left nothing to place the window, so it
-      // stayed wherever the unmaximize had restored it.
-      if (this.pendingResizes.has(frame.window)) {
-        const isFirstPlacement = !this.placedWindows.has(frame.window);
-        this.placedWindows.add(frame.window);
-        this.deferResize(frame, animationsOn && !isFirstPlacement);
-        continue;
-      }
+  // Places a single *floating* window. Floating windows are invisible to
+  // apply() by design (nothing in the layout owns their geometry), so this is
+  // the one way geometry is written for them: the Coordinator calls it when a
+  // window is floated, to centre and size it.
+  //
+  // Deliberately shares apply()'s per-frame body rather than calling
+  // move_resize_frame directly: a window can be maximized at the moment it is
+  // floated, and only that path knows to unmaximize first and defer the resize
+  // past the client's in-flight configure (PR-33).
+  placeFloating(frame: WindowFrame): void {
+    const animationsOn = this.settings?.animationsEnabled !== false;
+    this.place(frame, animationsOn, true);
+  }
 
-      const current = this.readFrame(frame.window);
-      if (this.isEqual(current, frame)) {
-        // Even if the frame is unchanged, mark the window as placed so that
-        // if it later moves we use the cascade animation (not the skip path).
-        this.placedWindows.add(frame.window);
-        continue;
-      }
-
+  // The per-frame body of apply(). `allowFloating` opts out of the two floating
+  // guards — the caller has already decided this floating window should move.
+  private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
+    if (this.isMaximized(frame.window)) {
+      frame.window.unmaximize?.();
+      // Mark placed even though the resize itself is deferred: once this
+      // window's frame does land, it should animate like any other move,
+      // not be treated as a fresh first placement. A window that spawns
+      // maximized *is* a first placement though — let the native open
+      // animation handle it, same as the non-maximized branch below.
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
+      this.deferResize(frame, animationsOn && !isFirstPlacement, allowFloating);
+      return;
+    }
 
-      const newX = Math.trunc(frame.x);
-      const newY = Math.trunc(frame.y);
-      const newW = Math.max(1, Math.trunc(frame.width));
-      const newH = Math.max(1, Math.trunc(frame.height));
+    // A deferred resize is still pending, so we are inside the settle window
+    // of an unmaximize issued by an earlier apply() — the flags flip
+    // synchronously, so this branch is reached while the client's configure
+    // is very much still in flight, and a move_resize_frame here is silently
+    // dropped (PR-33). Re-arm the deferred resize against this newer target
+    // instead: that still discards the stale frame, which is all the
+    // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
+    // scheduled. Cancelling outright left nothing to place the window, so it
+    // stayed wherever the unmaximize had restored it.
+    if (this.pendingResizes.has(frame.window)) {
+      const isFirstPlacement = !this.placedWindows.has(frame.window);
+      this.placedWindows.add(frame.window);
+      this.deferResize(frame, animationsOn && !isFirstPlacement, allowFloating);
+      return;
+    }
 
-      frame.window.move_resize_frame(false, newX, newY, newW, newH);
+    const current = this.readFrame(frame.window);
+    if (this.isEqual(current, frame)) {
+      // Even if the frame is unchanged, mark the window as placed so that
+      // if it later moves we use the cascade animation (not the skip path).
+      this.placedWindows.add(frame.window);
+      return;
+    }
 
-      if (animationsOn && !isFirstPlacement) {
-        this.animateTo(frame.window, current, newX, newY, newW, newH);
-      }
+    const isFirstPlacement = !this.placedWindows.has(frame.window);
+    this.placedWindows.add(frame.window);
+
+    const newX = Math.trunc(frame.x);
+    const newY = Math.trunc(frame.y);
+    const newW = Math.max(1, Math.trunc(frame.width));
+    const newH = Math.max(1, Math.trunc(frame.height));
+
+    frame.window.move_resize_frame(false, newX, newY, newW, newH);
+
+    if (animationsOn && !isFirstPlacement) {
+      this.animateTo(frame.window, current, newX, newY, newW, newH);
     }
   }
 
@@ -132,14 +159,14 @@ export class LayoutApplier {
 
   // Call on extension disable so no deferred resize fires after teardown.
   destroy(): void {
-    for (const sourceId of this.pendingResizes.values()) {
-      GLib.source_remove(sourceId);
+    for (const pending of this.pendingResizes.values()) {
+      GLib.source_remove(pending.sourceId);
     }
     this.pendingResizes.clear();
     this.placedWindows.clear();
   }
 
-  private deferResize(frame: WindowFrame, animate: boolean): void {
+  private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
@@ -172,7 +199,7 @@ export class LayoutApplier {
       this.pendingResizes.delete(window);
       // The window may have been closed, released to floating, or dropped
       // from tracking during the settle window — re-check before touching it.
-      if (this.floating?.isFloating(window)) {
+      if (!allowFloating && this.floating?.isFloating(window)) {
         return GLib.SOURCE_REMOVE;
       }
       if (this.isManaged && !this.isManaged(window)) {
@@ -204,13 +231,13 @@ export class LayoutApplier {
       }
       return GLib.SOURCE_REMOVE;
     });
-    this.pendingResizes.set(window, sourceId);
+    this.pendingResizes.set(window, { sourceId, allowFloating });
   }
 
   private cancelPendingResize(window: MetaWindow): void {
     const existing = this.pendingResizes.get(window);
     if (existing !== undefined) {
-      GLib.source_remove(existing);
+      GLib.source_remove(existing.sourceId);
       this.pendingResizes.delete(window);
     }
   }
