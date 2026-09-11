@@ -5,6 +5,7 @@ import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
+import { LockGuard } from "./LockGuard.js";
 import { extractWindows, findLeaf, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
@@ -86,6 +87,12 @@ export class Coordinator {
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
   private readonly dragController: DragController;
+  private readonly lockGuard = new LockGuard();
+  // Set instead of acting when a relayout / monitors-changed lands while the
+  // session is locked; drained once by handleUnlocked() on the locked ->
+  // unlocked edge. See LockGuard.
+  private pendingRelayoutWhileLocked = false;
+  private pendingMonitorsChanged = false;
 
   constructor(settings?: Settings) {
     this.settings = settings;
@@ -203,6 +210,16 @@ export class Coordinator {
         if (this.pendingCrossMonitorSwap.delete(window)) {
           return;
         }
+        // Suppress while locked: DPMS/monitor blanking during a long lock can
+        // fire spurious monitor/position events, and this handler destroys
+        // kept-maximized state and re-inserts into a different tree -- not
+        // safe to run against a state the user cannot see. handleUnlocked()
+        // repairs any real drift via handleMonitorsChanged()'s Phase 2 once
+        // the session unlocks.
+        if (this.lockGuard.isLocked()) {
+          this.pendingRelayoutWhileLocked = true;
+          return;
+        }
         // A moved maximized window should re-tile in its new location. Drop its
         // kept-maximized membership so it is no longer excluded from relayout;
         // LayoutApplier.apply then un-maximizes and places it. This is a
@@ -264,6 +281,11 @@ export class Coordinator {
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.requestRelayout()));
     }
 
+    this.lockGuard.start();
+    this.unsubscribers.push(
+      this.lockGuard.onUnlocked(() => this.handleUnlocked()),
+    );
+
     this.dragController.start();
 
     this.requestRelayout();
@@ -279,6 +301,9 @@ export class Coordinator {
 
     this.dragController.destroy();
     this.keybindings.disable();
+    this.lockGuard.destroy();
+    this.pendingRelayoutWhileLocked = false;
+    this.pendingMonitorsChanged = false;
 
     if (this.relayoutSourceId !== null) {
       GLib.source_remove(this.relayoutSourceId);
@@ -435,6 +460,14 @@ export class Coordinator {
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
       this.pendingUnmaximize.delete(km);
       if (!this.started) return GLib.SOURCE_REMOVE;
+      // This idle was armed before the session locked and is not routed
+      // through performRelayout()'s gate — re-check here so an unmaximize()
+      // never fires against a screen the user cannot see. Re-arm so the
+      // policy still runs once we're back, in case focus is still elsewhere.
+      if (this.lockGuard.isLocked()) {
+        this.pendingRelayoutWhileLocked = true;
+        return GLib.SOURCE_REMOVE;
+      }
       // The window may have been closed, released, or re-focused during the
       // turn we waited — re-check before touching it.
       if (!this.tracker.isManaged(km) || !this.tracker.isKeptMaximized(km)) {
@@ -761,6 +794,16 @@ export class Coordinator {
       return;
     }
 
+    // Suppressed while locked: recorded and drained once on unlock by
+    // handleUnlocked(). This also blocks the {immediate: true} synchronous
+    // branch below. performRelayout() carries the same gate, since an idle
+    // armed just before the lock invokes it directly without going through
+    // this function.
+    if (this.lockGuard.isLocked()) {
+      this.pendingRelayoutWhileLocked = true;
+      return;
+    }
+
     // Immediate path: apply right now instead of on the next idle. Used for new
     // window placement (from inside the first-frame handler) so the tile lands
     // before the redraw that would otherwise show the window's native size.
@@ -787,6 +830,15 @@ export class Coordinator {
 
   private performRelayout(): void {
     if (!this.started) {
+      return;
+    }
+
+    // Load-bearing: an idle armed just before the lock (or the relayoutMissed
+    // retry) calls performRelayout() directly, never going through
+    // requestRelayout()'s gate above. Without this check that idle would run
+    // a full apply() pass against a screen the user cannot see.
+    if (this.lockGuard.isLocked()) {
+      this.pendingRelayoutWhileLocked = true;
       return;
     }
 
@@ -871,6 +923,15 @@ export class Coordinator {
   private handleMonitorsChanged(): void {
     if (!this.started) return;
 
+    // Defer rather than drop: a long lock can let DPMS blank outputs, firing
+    // a genuine monitors-changed whose orphan collection below would collapse
+    // every tree onto monitor 0 while the user cannot see it happen.
+    // handleUnlocked() re-runs this once on the locked -> unlocked edge.
+    if (this.lockGuard.isLocked()) {
+      this.pendingMonitorsChanged = true;
+      return;
+    }
+
     const monitorCount = this.workspaceManager.getMonitorCount();
     this.log.info("monitors-changed: %d monitors", monitorCount);
 
@@ -933,5 +994,23 @@ export class Coordinator {
     }
 
     this.requestRelayout();
+  }
+
+  // Runs once on the locked -> unlocked edge (LockGuard.onUnlocked), draining
+  // whatever was suppressed while locked. Always routes through
+  // handleMonitorsChanged() rather than a bare requestRelayout(): the
+  // suppressed onMoved handler above can leave the model disagreeing with a
+  // window's actual (workspace, monitor), and handleMonitorsChanged()'s
+  // Phase 2 drift catch-all is what repairs that. Phase 1 is a no-op when no
+  // monitor was actually removed, and the function already ends in a
+  // requestRelayout().
+  private handleUnlocked(): void {
+    if (!this.pendingRelayoutWhileLocked && !this.pendingMonitorsChanged) {
+      return;
+    }
+    this.pendingRelayoutWhileLocked = false;
+    this.pendingMonitorsChanged = false;
+    this.log.debug("unlocked - draining deferred layout work");
+    this.handleMonitorsChanged();
   }
 }

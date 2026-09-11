@@ -122,6 +122,11 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     add_child(actor: unknown): void;
     remove_child(actor: unknown): void;
   };
+  export const sessionMode: {
+    readonly isLocked: boolean;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
+  };
 }
 
 declare const console: {
