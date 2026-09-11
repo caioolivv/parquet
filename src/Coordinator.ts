@@ -318,13 +318,13 @@ export class Coordinator {
     this.requestRelayout();
   }
 
-  // Maximize is tied to window identity, not workspace. Any number of windows
-  // may be kept maximized concurrently — one per (workspace, monitor) in
-  // practice. When focus moves to a different window on the same workspace,
-  // un-maximize the kept windows on that workspace. A workspace switch
-  // refocuses a window on another workspace (fails the same-workspace guard)
-  // and a round-trip refocuses the same window (newFocus === km) — both keep
-  // it maximized.
+  // Maximize is tied to window identity, not workspace or monitor. Any number
+  // of windows may be kept maximized concurrently (one per (workspace,
+  // monitor) in practice). A kept window un-maximizes if and only if focus
+  // moves to a *different* window on its own workspace AND monitor. A
+  // workspace switch, a switch to another monitor of the same workspace, and
+  // a round-trip refocusing the same window (newFocus === km) all keep it
+  // maximized.
   private handleFocusChanged(newFocus: MetaWindow): void {
     const kept = this.tracker.getKeptMaximized();
     if (kept.size === 0) return;
@@ -332,20 +332,17 @@ export class Coordinator {
     let changed = false;
     // Snapshot: the loop mutates the same set via clearMaximized.
     for (const km of [...kept]) {
-      if (km === newFocus) continue;
-      if (this.floating.isFloating(km)) continue;
-      if (
-        this.workspaceManager.getWorkspaceIdForWindow(km) !==
-        this.workspaceManager.getWorkspaceIdForWindow(newFocus)
-      ) {
-        continue;
-      }
+      if (!this.shouldUnmaximize(km, newFocus)) continue;
       // Drop the kept-maximized membership. We deliberately do NOT call
       // unmaximize() here: mutating window state synchronously inside the
       // notify::focus-window emission can re-enter Mutter. Clearing the
       // membership lets the (idle) relayout include km again, and
       // LayoutApplier.apply un-maximizes + tiles it — the same path used for
       // a moved window.
+      this.log.debug(
+        "maximize-policy: cleared %s — focus moved to %s",
+        km.get_title?.() ?? "unknown", newFocus.get_title?.() ?? "unknown",
+      );
       this.tracker.clearMaximized(km);
       changed = true;
     }
@@ -353,6 +350,68 @@ export class Coordinator {
     if (changed) {
       this.requestRelayout();
     }
+  }
+
+  // The policy predicate for a single kept window.
+  //
+  // Resolution is deliberately strict (no active-workspace / monitor-0
+  // fallback): if either window's workspace or monitor can't be determined,
+  // the window is kept maximized rather than risk an indeterminate read
+  // comparing equal to the (almost always active) workspace/monitor of
+  // newFocus and wrongly un-maximizing it. WorkspaceManager's getters fall
+  // back for other callers that need a best-effort answer; this policy can't
+  // afford to fail open.
+  private shouldUnmaximize(km: MetaWindow, newFocus: MetaWindow): boolean {
+    if (km === newFocus) return false;
+    if (this.floating.isFloating(km)) return false;
+
+    const kmWorkspace = this.strictWorkspaceId(km);
+    const kmMonitor = this.strictMonitorIndex(km);
+    const newFocusWorkspace = this.strictWorkspaceId(newFocus);
+    const newFocusMonitor = this.strictMonitorIndex(newFocus);
+
+    if (kmWorkspace === null || newFocusWorkspace === null || kmMonitor === null || newFocusMonitor === null) {
+      this.log.debug(
+        "maximize-policy: kept %s — indeterminate workspace/monitor",
+        km.get_title?.() ?? "unknown",
+      );
+      return false;
+    }
+    if (kmWorkspace !== newFocusWorkspace) {
+      this.log.debug(
+        "maximize-policy: kept %s (ws=%d mon=%d) — focus on ws=%d mon=%d (workspace mismatch)",
+        km.get_title?.() ?? "unknown", kmWorkspace, kmMonitor, newFocusWorkspace, newFocusMonitor,
+      );
+      return false;
+    }
+    if (kmMonitor !== newFocusMonitor) {
+      this.log.debug(
+        "maximize-policy: kept %s — monitor mismatch (mon=%d vs mon=%d)",
+        km.get_title?.() ?? "unknown", kmMonitor, newFocusMonitor,
+      );
+      return false;
+    }
+    return true;
+  }
+
+  // Strict (non-fallback) workspace/monitor resolution for the maximize
+  // policy above. Returns null when the window's workspace/monitor can't be
+  // determined, so the caller can fail closed instead of comparing against
+  // WorkspaceManager's active-workspace / monitor-0 fallback.
+  private strictWorkspaceId(window: MetaWindow): number | null {
+    const workspace = window.get_workspace() as { index?: () => number } | null;
+    if (workspace && typeof workspace.index === "function") {
+      return workspace.index();
+    }
+    return null;
+  }
+
+  private strictMonitorIndex(window: MetaWindow): number | null {
+    if (typeof window.get_monitor === "function") {
+      const idx = window.get_monitor();
+      return typeof idx === "number" && idx >= 0 ? idx : null;
+    }
+    return null;
   }
 
   private isMaximizedNonFloating(window: MetaWindow): boolean {
