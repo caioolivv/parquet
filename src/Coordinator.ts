@@ -20,6 +20,10 @@ import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 
+function rectToString(rect: WorkAreaRect): string {
+  return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
+}
+
 // Which side of `tile` the rect `frame` sits on, as a split to insert with.
 // Offsets are normalized by the tile's own extent so the comparison is about
 // which edge the window is nearer, not which axis happens to be longer in
@@ -117,6 +121,9 @@ export class Coordinator {
   // window the user has since moved from one still sitting where we put it.
   // Same strong-ref discipline as naturalSizes.
   private readonly floatPlacements = new Map<MetaWindow, WorkAreaRect>();
+  // Set for the next relayout only, by transitions whose geometry change is
+  // too large for the cascade animation to read as motion (see toggleFloat).
+  private skipAnimationOnce = false;
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -430,7 +437,21 @@ export class Coordinator {
       const usePreFloat = untouched && savedIsUsable;
       const floatFrame = usePreFloat && saved ? saved : liveFrame;
       this.floatPlacements.delete(window);
+      this.log.debug(
+        "float-geometry: un-float %s — placed=%s live=%s saved=%s untouched=%s savedUsable=%s -> %s",
+        window.get_title?.() ?? "unknown",
+        placed ? rectToString(placed) : "none",
+        rectToString(liveFrame),
+        saved ? rectToString(saved) : "none",
+        String(untouched), String(savedIsUsable),
+        usePreFloat ? "pre-float" : "live",
+      );
       this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea, strategy);
+      // The un-float geometry change is large in both axes at once, and
+      // animateTo can only slide *or* scale (position wins). Sliding a window
+      // that is still rendered at its small float size across to a full tile
+      // reads as a flash into the corner, not as motion — so snap instead.
+      this.skipAnimationOnce = true;
       this.log.info(
         "re-tiled: %s (anchored on %s frame)",
         window.get_title?.() ?? "unknown", usePreFloat ? "pre-float" : "live",
@@ -475,6 +496,12 @@ export class Coordinator {
     }
 
     const { axis, place } = chooseSideOfTile(frame, nearest);
+    this.log.debug(
+      "float-geometry: insert %s at %s — nearest tile %s (%s) -> split %s/%s",
+      window.get_title?.() ?? "unknown", rectToString(frame),
+      rectToString(nearest), nearest.window.get_title?.() ?? "unknown",
+      axis, place,
+    );
     this.model.setTree(
       workspaceId,
       monitorIndex,
@@ -1080,7 +1107,9 @@ export class Coordinator {
 
     this.applying = true;
     try {
-      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
+      const skipAnimation = this.draggingWindows.size > 0 || this.skipAnimationOnce;
+      this.skipAnimationOnce = false;
+      this.applier.apply(allFrames, { skipAnimation });
     } finally {
       this.applying = false;
     }
