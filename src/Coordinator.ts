@@ -326,8 +326,24 @@ export class Coordinator {
   // a round-trip refocusing the same window (newFocus === km) all keep it
   // maximized.
   private handleFocusChanged(newFocus: MetaWindow): void {
+    if (this.reconcileMaximizePolicy(newFocus)) {
+      this.requestRelayout();
+    }
+  }
+
+  // Evaluates the policy above against `newFocus` and clears the membership of
+  // every kept window it no longer holds for. Returns whether anything
+  // changed; the caller decides whether a relayout is needed (performRelayout
+  // calls this inline and is already about to lay out).
+  //
+  // This is a state predicate, not an event handler: it can become true
+  // without any focus change — the focused window can be *moved* onto a kept
+  // window's monitor (keyboard move, drag, cross-monitor swap), or a monitor
+  // hot-plug can merge the two onto one monitor. That is why performRelayout
+  // re-runs it rather than relying on the focus signal alone.
+  private reconcileMaximizePolicy(newFocus: MetaWindow | null): boolean {
     const kept = this.tracker.getKeptMaximized();
-    if (kept.size === 0) return;
+    if (kept.size === 0 || !newFocus) return false;
 
     let changed = false;
     // Snapshot: the loop mutates the same set via clearMaximized.
@@ -347,9 +363,7 @@ export class Coordinator {
       changed = true;
     }
 
-    if (changed) {
-      this.requestRelayout();
-    }
+    return changed;
   }
 
   // The policy predicate for a single kept window.
@@ -736,6 +750,18 @@ export class Coordinator {
       this.log.debug("relayout re-entered while applying - deferred");
       this.relayoutMissed = true;
       return;
+    }
+
+    // Re-evaluate the maximize policy against the current focus before
+    // computing frames: a kept window must also un-maximize when the *focused*
+    // window moves onto its workspace+monitor (keyboard move, drag drop,
+    // cross-monitor swap, hot-plug merge), none of which emit a focus change.
+    // Every one of those paths ends in a relayout, so this is the single choke
+    // point that catches them all. Skipped mid-drag — DragController unmarks
+    // the dragged window before its final relayout, so the drop still
+    // reconciles without churning the layout on every 16ms drag tick.
+    if (this.draggingWindows.size === 0) {
+      this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
 
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
