@@ -457,14 +457,35 @@ export class Coordinator {
         window.get_title?.() ?? "unknown", usePreFloat ? "pre-float" : "live",
       );
     } else {
-      const frame = window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
-      this.floating.save(window, frame);
+      // Save the tile to come back to, not necessarily the window's current
+      // frame: a maximized window's frame is the whole work area, whose centre
+      // is just the centre of the screen and tells us nothing about where it
+      // belongs. Its tile is still in the tree at this point, so read that
+      // instead — which is what makes maximize -> float -> un-float a round
+      // trip like any other.
+      this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
       this.model.removeWindow(window);
       this.log.info("floating: %s", window.get_title?.() ?? "unknown");
       this.placeOnFloat(window);
     }
 
     this.requestRelayout();
+  }
+
+  // The tile the layout currently gives `window`, or null when it is not in a
+  // tree. Gaps are not applied: this is used as a position, not as geometry.
+  private tileFrameOf(window: MetaWindow): WorkAreaRect | null {
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    if (!tree) return null;
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const frame = flattenToFrames(tree, workArea).find((f) => f.window === window);
+    return frame ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height } : null;
+  }
+
+  private readFrame(window: MetaWindow): WorkAreaRect {
+    return window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
   }
 
   // Inserts `window` into the (workspace, monitor) tree at the position
