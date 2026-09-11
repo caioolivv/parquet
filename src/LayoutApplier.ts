@@ -57,10 +57,21 @@ export class LayoutApplier {
         continue;
       }
 
-      // This apply() is taking a non-maximized path for the window — any
-      // post-unmaximize resize still pending from an earlier apply() targets
-      // a now-stale frame and must not be allowed to land after this one.
-      this.cancelPendingResize(frame.window);
+      // A deferred resize is still pending, so we are inside the settle window
+      // of an unmaximize issued by an earlier apply() — the flags flip
+      // synchronously, so this branch is reached while the client's configure
+      // is very much still in flight, and a move_resize_frame here is silently
+      // dropped (PR-33). Re-arm the deferred resize against this newer target
+      // instead: that still discards the stale frame, which is all the
+      // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
+      // scheduled. Cancelling outright left nothing to place the window, so it
+      // stayed wherever the unmaximize had restored it.
+      if (this.pendingResizes.has(frame.window)) {
+        const isFirstPlacement = !this.placedWindows.has(frame.window);
+        this.placedWindows.add(frame.window);
+        this.deferResize(frame, animationsOn && !isFirstPlacement);
+        continue;
+      }
 
       const current = this.readFrame(frame.window);
       if (this.isEqual(current, frame)) {
@@ -129,12 +140,18 @@ export class LayoutApplier {
   }
 
   private deferResize(frame: WindowFrame, animate: boolean): void {
-    this.log.debug("deferred resize for %s (was maximized)", frame.window.get_title?.() ?? "unknown");
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
     const h = Math.max(1, Math.trunc(frame.height));
     const window = frame.window;
+
+    this.log.debug(
+      "deferred resize for %s -> %dx%d+%d+%d (%s)",
+      window.get_title?.() ?? "unknown",
+      w, h, x, y,
+      this.pendingResizes.has(window) ? "re-armed, still settling" : "was maximized",
+    );
 
     // A newer apply() targeting the same window supersedes any resize it is
     // already waiting on — cancel that one so only the latest target lands.
