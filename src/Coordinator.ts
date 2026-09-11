@@ -413,8 +413,18 @@ export class Coordinator {
   // turn and leave the window in the kept set until Mutter's falling-edge
   // notify arrives. WindowTracker then emits maximize-cleared and the
   // Coordinator re-tiles from there — byte for byte the manual path, which is
-  // known to animate correctly. Keeping the window in the kept set until then
-  // also keeps performRelayout from touching it mid-animation.
+  // known to animate correctly.
+  //
+  // Note this does NOT keep performRelayout off the window mid-animation, and
+  // must not be read as doing so: the relayout filter needs both set
+  // membership and maximized_*, and those flags flip synchronously on
+  // unmaximize() (PR-33), so the window is back in the frames on the very
+  // next pass. What actually protects the animation is LayoutApplier's
+  // isEqual short-circuit — in the common case the tile *is* the
+  // pre-maximize geometry, so the restore lands on target and apply() does
+  // nothing. When the tile went stale while the window was maximized, apply()
+  // does move it, and that move is synchronous rather than settle-protected.
+  // Empirically it lands; PR-43's event-driven settle is the real fix.
   //
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
