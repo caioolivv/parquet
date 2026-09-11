@@ -121,9 +121,6 @@ export class Coordinator {
   // window the user has since moved from one still sitting where we put it.
   // Same strong-ref discipline as naturalSizes.
   private readonly floatPlacements = new Map<MetaWindow, WorkAreaRect>();
-  // Set for the next relayout only, by transitions whose geometry change is
-  // too large for the cascade animation to read as motion (see toggleFloat).
-  private skipAnimationOnce = false;
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -450,8 +447,10 @@ export class Coordinator {
       // The un-float geometry change is large in both axes at once, and
       // animateTo can only slide *or* scale (position wins). Sliding a window
       // that is still rendered at its small float size across to a full tile
-      // reads as a flash into the corner, not as motion — so snap instead.
-      this.skipAnimationOnce = true;
+      // reads as a flash into the corner, not as motion — so snap this one
+      // window through. Its neighbours are making ordinary tile moves and
+      // still animate.
+      this.applier.skipNextAnimation(window);
       this.log.info(
         "re-tiled: %s (anchored on %s frame)",
         window.get_title?.() ?? "unknown", usePreFloat ? "pre-float" : "live",
@@ -1128,9 +1127,7 @@ export class Coordinator {
 
     this.applying = true;
     try {
-      const skipAnimation = this.draggingWindows.size > 0 || this.skipAnimationOnce;
-      this.skipAnimationOnce = false;
-      this.applier.apply(allFrames, { skipAnimation });
+      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
     } finally {
       this.applying = false;
     }
