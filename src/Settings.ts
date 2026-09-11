@@ -1,5 +1,5 @@
 import type { GioSettings } from "gi://Gio";
-import { Logger, setLogLevel, type LogLevel } from "./Logger.js";
+import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 
 export class Settings {
   private readonly gsettings: GioSettings;
@@ -172,5 +172,14 @@ export class Settings {
 
   private applyLogLevel(): void {
     setLogLevel(this.logLevel);
+    if (isLogLevelPinnedByEnv()) {
+      // Say so rather than letting the key look broken: GNOME_TILING_LOG_LEVEL
+      // deliberately outranks the setting for the whole session.
+      this.log.info(
+        "log-level setting (%s) ignored; GNOME_TILING_LOG_LEVEL pins the level to %s",
+        this.logLevel,
+        getLogLevel(),
+      );
+    }
   }
 }

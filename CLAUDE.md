@@ -49,15 +49,20 @@ a nested GNOME Shell session:
 ```bash
 npm run type-check && ./scripts/install.sh
 
-# Debug logging is a GSettings key, not the env var — see the caveats below.
-# Set it on the host *before* launching the nested session.
-gsettings --schemadir ~/.local/share/gnome-shell/extensions/tiling@archlinux.local/schemas \
-  set org.gnome.shell.extensions.tiling log-level debug
-
-G_MESSAGES_DEBUG=all dbus-run-session -- gnome-shell --devkit --wayland 2>&1 \
+G_MESSAGES_DEBUG=all GNOME_TILING_LOG_LEVEL=debug \
+  dbus-run-session -- gnome-shell --devkit --wayland 2>&1 \
   | tee /tmp/gnome-tiling-session.log
 # in another terminal:
 tail -f /tmp/gnome-tiling-session.log | grep '\[gnome-tiling\]'
+```
+
+`GNOME_TILING_LOG_LEVEL` outranks the `log-level` GSettings key for the whole
+session. To change the level without the env var (e.g. in your real session),
+set the key instead — on the host, *before* launching:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/tiling@archlinux.local/schemas \
+  set org.gnome.shell.extensions.tiling log-level debug
 ```
 
 Enable inside the nested session with
@@ -71,12 +76,12 @@ check them before concluding the code isn't logging:
 - **Grep for `\[gnome-tiling\]`, not `\[tiling\]`.** `Logger` prefixes every
   line with `[gnome-tiling][Subsystem]` (`src/Logger.ts`), which does not
   contain the substring `[tiling]`.
-- **`GNOME_TILING_LOG_LEVEL=debug` does not work today.** `Logger` reads it at
-  module load, but `Settings`'s constructor then unconditionally calls
-  `setLogLevel(this.logLevel)` from the `log-level` GSettings key (default
-  `info`), clobbering it on every `enable()`. Use the GSettings key above.
-  (The env var is meant to be the escape hatch; making it win when set is an
-  open fix.)
+- **The env var wins over the GSettings key, by design.** `Logger` reads
+  `GNOME_TILING_LOG_LEVEL` once at module load and pins the level for the
+  session, so `Settings` cannot reset it to the key's value on `enable()`.
+  If you set the key and nothing changes, check whether the variable is
+  exported — `Settings` logs an `info` line saying the key was ignored. An
+  unrecognized value in the variable logs a warning and falls back to the key.
 - **`G_MESSAGES_DEBUG=all` is required for `debug()` lines.** `Logger.debug`
   uses `console.debug`, which GJS maps to `G_LOG_LEVEL_DEBUG`; GLib's default
   writer drops that level unless the domain is named. `info()` uses
