@@ -82,6 +82,9 @@ export class Coordinator {
   private relayoutMissed = false;
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
+  // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
+  // Cancelled on window removal and on disable so no idle fires after teardown.
+  private readonly pendingUnmaximize = new Map<MetaWindow, number>();
   private readonly dragController: DragController;
 
   constructor(settings?: Settings) {
@@ -183,6 +186,7 @@ export class Coordinator {
       this.tracker.onRemoved((window) => {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
+        this.cancelPendingUnmaximize(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
         this.requestRelayout();
@@ -201,7 +205,11 @@ export class Coordinator {
         }
         // A moved maximized window should re-tile in its new location. Drop its
         // kept-maximized membership so it is no longer excluded from relayout;
-        // LayoutApplier.apply then un-maximizes and places it.
+        // LayoutApplier.apply then un-maximizes and places it. This is a
+        // deliberate exception to the focus-driven "iff" policy below: a
+        // window landing on a new workspace/monitor needs to re-tile there
+        // regardless of what has focus.
+        this.cancelPendingUnmaximize(window);
         this.tracker.clearMaximized(window);
         this.model.removeWindow(window);
         if (!this.floating.isFloating(window)) {
@@ -291,6 +299,10 @@ export class Coordinator {
     this.floating.clear();
     this.pendingCrossMonitorSwap.clear();
     this.draggingWindows.clear();
+    for (const sourceId of this.pendingUnmaximize.values()) {
+      GLib.source_remove(sourceId);
+    }
+    this.pendingUnmaximize.clear();
     this.applier.destroy();
   }
 
@@ -325,56 +337,40 @@ export class Coordinator {
   // workspace switch, a switch to another monitor of the same workspace, and
   // a round-trip refocusing the same window (newFocus === km) all keep it
   // maximized.
-  private handleFocusChanged(newFocus: MetaWindow): void {
-    if (this.reconcileMaximizePolicy(newFocus)) {
-      this.requestRelayout();
-    }
-  }
-
-  // Evaluates the policy above against `newFocus` and clears the membership of
-  // every kept window it no longer holds for. Returns whether anything
-  // changed; the caller decides whether a relayout is needed (performRelayout
-  // calls this inline and is already about to lay out).
   //
-  // This is a state predicate, not an event handler: it can become true
-  // without any focus change — the focused window can be *moved* onto a kept
-  // window's monitor (keyboard move, drag, cross-monitor swap), or a monitor
-  // hot-plug can merge the two onto one monitor. That is why performRelayout
-  // re-runs it rather than relying on the focus signal alone.
-  private reconcileMaximizePolicy(newFocus: MetaWindow | null): boolean {
-    const kept = this.tracker.getKeptMaximized();
-    if (kept.size === 0 || !newFocus) return false;
-
-    let changed = false;
-    // Snapshot: the loop mutates the same set via clearMaximized.
-    for (const km of [...kept]) {
-      if (!this.shouldUnmaximize(km, newFocus)) continue;
-      // Drop the kept-maximized membership. We deliberately do NOT call
-      // unmaximize() here: mutating window state synchronously inside the
-      // notify::focus-window emission can re-enter Mutter. Clearing the
-      // membership lets the (idle) relayout include km again, and
-      // LayoutApplier.apply un-maximizes + tiles it — the same path used for
-      // a moved window.
-      this.log.debug(
-        "maximize-policy: cleared %s — focus moved to %s",
-        km.get_title?.() ?? "unknown", newFocus.get_title?.() ?? "unknown",
-      );
-      this.tracker.clearMaximized(km);
-      changed = true;
-    }
-
-    return changed;
-  }
-
-  // The policy predicate for a single kept window.
-  //
-  // Resolution is deliberately strict (no active-workspace / monitor-0
+  // Resolution here is deliberately strict (no active-workspace / monitor-0
   // fallback): if either window's workspace or monitor can't be determined,
   // the window is kept maximized rather than risk an indeterminate read
   // comparing equal to the (almost always active) workspace/monitor of
   // newFocus and wrongly un-maximizing it. WorkspaceManager's getters fall
   // back for other callers that need a best-effort answer; this policy can't
   // afford to fail open.
+  private handleFocusChanged(newFocus: MetaWindow): void {
+    this.reconcileMaximizePolicy(newFocus);
+  }
+
+  // Evaluates the policy above against `newFocus` and schedules an
+  // un-maximize for every kept window it no longer holds for.
+  //
+  // This is a state predicate, not an event handler: it can become true
+  // without any focus change — the focused window can be *moved* onto a kept
+  // window's monitor (keyboard move, drag, cross-monitor swap), or a monitor
+  // hot-plug can merge the two onto one monitor. That is why performRelayout
+  // re-runs it rather than relying on the focus signal alone.
+  private reconcileMaximizePolicy(newFocus: MetaWindow | null): void {
+    const kept = this.tracker.getKeptMaximized();
+    if (kept.size === 0 || !newFocus) return;
+
+    for (const km of [...kept]) {
+      if (this.shouldUnmaximize(km, newFocus)) {
+        this.scheduleUnmaximize(km);
+      }
+    }
+  }
+
+  // The policy predicate for a single kept window, factored out so the
+  // deferred un-maximize can re-check it at fire time (focus may have moved
+  // back, or the window may have moved, in the intervening turn).
   private shouldUnmaximize(km: MetaWindow, newFocus: MetaWindow): boolean {
     if (km === newFocus) return false;
     if (this.floating.isFloating(km)) return false;
@@ -406,6 +402,65 @@ export class Coordinator {
       return false;
     }
     return true;
+  }
+
+  // Un-maximizes a kept window the way the *user* does it, because that is the
+  // only way GNOME plays its geometric un-maximize animation.
+  //
+  // Calling unmaximize() from inside LayoutApplier.apply() — i.e. from within
+  // the idle relayout pass — produces only a crossfade, not the stretch you
+  // get from Super+Down. So instead we call unmaximize() on its own main-loop
+  // turn and leave the window in the kept set until Mutter's falling-edge
+  // notify arrives. WindowTracker then emits maximize-cleared and the
+  // Coordinator re-tiles from there — byte for byte the manual path, which is
+  // known to animate correctly. Keeping the window in the kept set until then
+  // also keeps performRelayout from touching it mid-animation.
+  //
+  // Deferring to an idle also sidesteps the re-entrancy hazard the old code
+  // documented: on the focus path this runs inside the notify::focus-window
+  // emission, where mutating window state synchronously can re-enter Mutter.
+  private scheduleUnmaximize(km: MetaWindow): void {
+    if (this.pendingUnmaximize.has(km)) return;
+
+    const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      this.pendingUnmaximize.delete(km);
+      if (!this.started) return GLib.SOURCE_REMOVE;
+      // The window may have been closed, released, or re-focused during the
+      // turn we waited — re-check before touching it.
+      if (!this.tracker.isManaged(km) || !this.tracker.isKeptMaximized(km)) {
+        return GLib.SOURCE_REMOVE;
+      }
+      const focused = this.tracker.getFocused();
+      if (!focused || !this.shouldUnmaximize(km, focused)) {
+        return GLib.SOURCE_REMOVE;
+      }
+      // Already un-maximized by some other path while we waited: drop the
+      // membership ourselves, since no falling edge is coming.
+      if (!this.isMaximizedNonFloating(km)) {
+        this.tracker.clearMaximized(km);
+        this.requestRelayout();
+        return GLib.SOURCE_REMOVE;
+      }
+
+      this.log.debug(
+        "maximize-policy: un-maximizing %s — focus moved to %s",
+        km.get_title?.() ?? "unknown", focused.get_title?.() ?? "unknown",
+      );
+      // Mutter's falling-edge notify clears the kept membership and emits
+      // maximize-cleared, which requests the re-tile. Nothing to do here.
+      km.unmaximize?.();
+      return GLib.SOURCE_REMOVE;
+    });
+
+    this.pendingUnmaximize.set(km, sourceId);
+  }
+
+  private cancelPendingUnmaximize(window: MetaWindow): void {
+    const sourceId = this.pendingUnmaximize.get(window);
+    if (sourceId !== undefined) {
+      GLib.source_remove(sourceId);
+      this.pendingUnmaximize.delete(window);
+    }
   }
 
   // Strict (non-fallback) workspace/monitor resolution for the maximize
@@ -782,7 +837,8 @@ export class Coordinator {
       // relayout, so the dragged window is included in that final pass.
       // Exclude every kept-maximized window: each stays full-screen across
       // relayouts (incl. workspace round-trips) until focus moves to a
-      // different same-workspace window, it is moved, or it is un-maximized.
+      // different window on its own workspace and monitor, it is moved, or
+      // it is un-maximized.
       let frames = strategy.flatten(tree, workArea).filter(
         (f) =>
           this.tracker.isManaged(f.window) &&
