@@ -79,6 +79,14 @@ export class Settings {
     return this.gsettings.get_double("drag-zone-edge-fraction");
   }
 
+  get floatCenterEnabled(): boolean {
+    return this.gsettings.get_boolean("float-center-enabled");
+  }
+
+  get floatDefaultFraction(): number {
+    return this.gsettings.get_double("float-default-fraction");
+  }
+
   get animationsEnabled(): boolean {
     return this.gsettings.get_boolean("animations-enabled");
   }
@@ -138,6 +146,14 @@ export class Settings {
 
   set keybindingSwapFocusMaster(value: string[]) {
     this.gsettings.set_strv("keybinding-swap-focus-master", value);
+  }
+
+  set floatCenterEnabled(value: boolean) {
+    this.gsettings.set_boolean("float-center-enabled", value);
+  }
+
+  set floatDefaultFraction(value: number) {
+    this.gsettings.set_double("float-default-fraction", value);
   }
 
   set animationsEnabled(value: boolean) {
