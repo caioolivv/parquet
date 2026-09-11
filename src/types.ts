@@ -29,7 +29,10 @@ export type MetaWindow = {
   get_gtk_application_id?(): string | null;
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;
-  unmaximize?(flags: number): void;
+  // GNOME Shell 50's Meta.Window.unmaximize() takes zero arguments; callers
+  // pass none. flags is accepted (and ignored) here for backward-compat with
+  // any caller that still supplies one.
+  unmaximize?(flags?: number): void;
   focus(timestamp: number): void;
   move_resize_frame(
     userOp: boolean,

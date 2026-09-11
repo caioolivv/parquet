@@ -75,6 +75,11 @@ export class Coordinator {
   private relayoutSourceId: number | null = null;
   private started = false;
   private applying = false;
+  // Set when a relayout is requested while performRelayout is already running
+  // (e.g. an {immediate: true} new-window placement landing mid-apply during a
+  // spawn burst). Retried via the coalescing idle path once the in-flight
+  // apply finishes, instead of being silently dropped.
+  private relayoutMissed = false;
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   private readonly dragController: DragController;
@@ -83,7 +88,7 @@ export class Coordinator {
     this.settings = settings;
     this.filter = new WindowFilter(settings);
     this.tracker = new WindowTracker(this.filter, this.floating);
-    this.applier = new LayoutApplier(this.floating, settings);
+    this.applier = new LayoutApplier(this.floating, settings, (window) => this.tracker.isManaged(window));
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
       const focused = this.tracker.getFocused();
       if (focused) this.toggleFloat(focused);
@@ -273,6 +278,7 @@ export class Coordinator {
       GLib.source_remove(this.relayoutSourceId);
       this.relayoutSourceId = null;
     }
+    this.relayoutMissed = false;
 
     while (this.unsubscribers.length > 0) {
       const unsubscribe = this.unsubscribers.pop();
@@ -287,6 +293,7 @@ export class Coordinator {
     this.floating.clear();
     this.pendingCrossMonitorSwap.clear();
     this.draggingWindows.clear();
+    this.applier.destroy();
   }
 
   toggleFloat(window: MetaWindow): void {
@@ -659,7 +666,9 @@ export class Coordinator {
     }
 
     if (this.applying) {
-      this.log.warn("relayout re-entered while applying - skipped");
+      // Retried below once the in-flight apply() finishes, rather than lost.
+      this.log.debug("relayout re-entered while applying - deferred");
+      this.relayoutMissed = true;
       return;
     }
 
@@ -707,6 +716,18 @@ export class Coordinator {
       this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
     } finally {
       this.applying = false;
+    }
+
+    if (this.relayoutMissed) {
+      this.relayoutMissed = false;
+      // Coalescing idle path only — never immediate, or a burst of missed
+      // relayouts could recurse straight back into the re-entrancy guard.
+      // Tradeoff: if the dropped request was itself {immediate: true} (new-
+      // window placement landing mid-apply), the window can still show one
+      // frame at its native size before this idle pass snaps it to its tile
+      // — strictly better than staying untiled, but not a full fix for that
+      // specific overlap.
+      this.requestRelayout();
     }
   }
 

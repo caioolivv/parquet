@@ -1,4 +1,3 @@
-import Meta from "gi://Meta";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
@@ -197,12 +196,6 @@ export class WindowTracker {
       return;
     }
 
-    // For newly-created windows, prevent the maximize state from ever
-    // painting — unmaximize before first-frame fires.
-    if (addedTiming === "deferred" && this.isWindowMaximized(window)) {
-      window.unmaximize?.(Meta.MaximizeFlags.BOTH);
-    }
-
     this.tracked.add(window);
     this.log.debug("tracking: %s (%s)", window.get_title?.() ?? "unknown", addedTiming);
 
@@ -225,8 +218,10 @@ export class WindowTracker {
     });
 
     // Track user-driven maximize so the Coordinator can keep the window
-    // full-screen across relayouts. Connected after the line-191 new-window
-    // unmaximize so a window that spawned maximized never sets the field.
+    // full-screen across relayouts. A window that spawns maximized never
+    // arms lastMaximizedWindow because handleMaximizeNotify only honors a
+    // rising edge once the window is in addedWindows (past first-frame) —
+    // see the addedWindows comment below.
     const onMaximizeNotify = () => this.handleMaximizeNotify(window);
     const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
