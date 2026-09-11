@@ -130,9 +130,9 @@
     </key>
 
     <key type="as" name="float-list-wm-classes">
-      <default>["Gnome-calculator"]</default>
-      <summary>Float-by-default WM_CLASS values</summary>
-      <description>Windows with these WM_CLASS values will float by default</description>
+      <default>["org.gnome.Calculator", "Gnome-calculator"]</default>
+      <summary>Float-by-default application identifiers</summary>
+      <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterwards. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are.</description>
     </key>
 
     <!-- Layout Strategy -->

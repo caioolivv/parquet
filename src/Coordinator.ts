@@ -217,6 +217,15 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
         this.captureNaturalSize(window, ctx.timing);
+        if (this.filter.shouldFloatByDefault(window)) {
+          // Managed, but never entered the layout: it is floating from birth,
+          // so there is no tile to come back to and nothing to re-tile around.
+          // Super+G still works on it and inserts it into the layout.
+          this.floating.save(window, this.readFrame(window));
+          this.placeOnFloat(window, { rememberPlacement: false });
+          this.log.info("floating by default: %s", window.get_title?.() ?? "unknown");
+          return;
+        }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
@@ -536,7 +545,10 @@ export class Coordinator {
   //
   // Gaps are deliberately not applied: they are a tiling concern, and a
   // centred window has no neighbours to be spaced from.
-  private placeOnFloat(window: MetaWindow): void {
+  private placeOnFloat(
+    window: MetaWindow,
+    options?: { rememberPlacement?: boolean },
+  ): void {
     if (this.settings?.floatCenterEnabled === false) return;
 
     // The window is leaving the layout, so it must also leave the maximize
@@ -559,7 +571,13 @@ export class Coordinator {
       window.get_title?.() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
     );
 
-    this.floatPlacements.set(window, rect);
+    // Remembering the placement is what lets un-float tell "still where we put
+    // it" (anchor on the pre-float tile) from "the user moved it" (anchor
+    // where it sits). A window that floated from birth has no pre-float tile,
+    // so it must always take the second branch.
+    if (options?.rememberPlacement !== false) {
+      this.floatPlacements.set(window, rect);
+    }
     this.applier.placeFloating({ window, ...rect });
   }
 
