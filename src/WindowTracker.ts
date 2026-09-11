@@ -177,6 +177,19 @@ export class WindowTracker {
     return this.lastFocused;
   }
 
+  // The window that has keyboard focus *right now*, but only if we manage it.
+  //
+  // Deliberately different from getFocused(), which returns the last *tracked*
+  // window to hold focus and is sticky by design (the maximize policy needs
+  // that). Sticky is wrong for a user command: when focus sits on a window we
+  // do not manage — a dialog, or an app the blacklist keeps out of the layout
+  // — a keybinding must do nothing rather than act on whichever tiled window
+  // happened to be focused before it.
+  getFocusedManaged(): MetaWindow | null {
+    const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
+    return focused && this.tracked.has(focused) ? focused : null;
+  }
+
   isKeptMaximized(window: MetaWindow): boolean {
     return this.maximizedWindows.has(window);
   }

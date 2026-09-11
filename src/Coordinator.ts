@@ -136,7 +136,7 @@ export class Coordinator {
     this.tracker = new WindowTracker(this.filter, this.floating);
     this.applier = new LayoutApplier(this.floating, settings, (window) => this.tracker.isManaged(window));
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
-      const focused = this.tracker.getFocused();
+      const focused = this.tracker.getFocusedManaged();
       if (focused) this.toggleFloat(focused);
     });
     this.keybindings.register("focus-left",  "keybinding-focus-left",  () => this.focusInDirection("left"));
@@ -679,7 +679,7 @@ export class Coordinator {
   }
 
   private focusInDirection(direction: Direction): void {
-    const focused = this.tracker.getFocused();
+    const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
     const monitorCount = this.workspaceManager.getMonitorCount();
@@ -710,7 +710,7 @@ export class Coordinator {
   }
 
   private swapInDirection(direction: Direction): void {
-    const focused = this.tracker.getFocused();
+    const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
     const monitorCount = this.workspaceManager.getMonitorCount();
@@ -744,7 +744,7 @@ export class Coordinator {
   }
 
   private moveInDirection(direction: Direction): void {
-    const focused = this.tracker.getFocused();
+    const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     if (this.floating.isFloating(focused)) return;
 
@@ -907,7 +907,7 @@ export class Coordinator {
   }
 
   private resizeInDirection(direction: Direction): void {
-    const focused = this.tracker.getFocused();
+    const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     if (this.floating.isFloating(focused)) return;
 
@@ -946,7 +946,7 @@ export class Coordinator {
   }
 
   private toggleSplitOrientation(): void {
-    const focused = this.tracker.getFocused();
+    const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     if (this.floating.isFloating(focused)) return;
 
