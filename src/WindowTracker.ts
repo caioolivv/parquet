@@ -50,14 +50,16 @@ export class WindowTracker {
   private readonly lastKnownMonitor = new Map<MetaWindow, number>();
   // Last-known maximized (H||V) state per window, used for edge detection in
   // handleMaximizeNotify so a single-axis intermediate notify during
-  // unmaximize() can't re-arm lastMaximizedWindow.
+  // unmaximize() can't re-arm a window's kept-maximized membership.
   private readonly maximizedState = new Map<MetaWindow, boolean>();
   private lastFocused: MetaWindow | null = null;
-  // The window the user has maximized. Maximize is tied to window identity, not
-  // workspace: this window stays maximized (and is excluded from relayout by the
-  // Coordinator) until focus moves to a different window on the same workspace,
-  // it is moved, or it is manually un-maximized.
-  private lastMaximizedWindow: MetaWindow | null = null;
+  // Windows the user has maximized. Maximize is tied to window identity, not
+  // workspace: a window in this set stays maximized (and is excluded from
+  // relayout by the Coordinator) until focus moves to a different window on
+  // its own workspace and monitor, it is moved, or it is manually
+  // un-maximized. Any number of windows can be kept concurrently — one per
+  // (workspace, monitor) in practice, though nothing enforces that here.
+  private readonly maximizedWindows = new Set<MetaWindow>();
 
   start(initialWindows: MetaWindow[]): void {
     if (this.displaySignalIds.length === 0) {
@@ -120,7 +122,7 @@ export class WindowTracker {
     this.pendingFocusAtCreation.clear();
     this.lastKnownMonitor.clear();
     this.lastFocused = null;
-    this.lastMaximizedWindow = null;
+    this.maximizedWindows.clear();
   }
 
   onAdded(callback: WindowAddedCallback): () => void {
@@ -166,12 +168,16 @@ export class WindowTracker {
     return this.lastFocused;
   }
 
-  getLastMaximized(): MetaWindow | null {
-    return this.lastMaximizedWindow;
+  isKeptMaximized(window: MetaWindow): boolean {
+    return this.maximizedWindows.has(window);
   }
 
-  clearLastMaximized(): void {
-    this.lastMaximizedWindow = null;
+  clearMaximized(window: MetaWindow): void {
+    this.maximizedWindows.delete(window);
+  }
+
+  getKeptMaximized(): ReadonlySet<MetaWindow> {
+    return this.maximizedWindows;
   }
 
   release(window: MetaWindow): void {
@@ -219,7 +225,7 @@ export class WindowTracker {
 
     // Track user-driven maximize so the Coordinator can keep the window
     // full-screen across relayouts. A window that spawns maximized never
-    // arms lastMaximizedWindow because handleMaximizeNotify only honors a
+    // joins maximizedWindows because handleMaximizeNotify only honors a
     // rising edge once the window is in addedWindows (past first-frame) —
     // see the addedWindows comment below.
     const onMaximizeNotify = () => this.handleMaximizeNotify(window);
@@ -295,9 +301,7 @@ export class WindowTracker {
       this.lastFocused = null;
     }
 
-    if (this.lastMaximizedWindow === window) {
-      this.lastMaximizedWindow = null;
-    }
+    this.maximizedWindows.delete(window);
 
     const signals = this.windowSignals.get(window);
     if (signals) {
@@ -399,8 +403,9 @@ export class WindowTracker {
     // notifies can land in different main-loop iterations (the client must ack
     // first — same reason LayoutApplier defers its resize). Treating "maximized"
     // as H||V on every notify would let the intermediate single-axis state
-    // re-arm lastMaximizedWindow mid-unmaximize, and an interleaved relayout
-    // could then wrongly re-exclude the window. Edge detection avoids that.
+    // re-arm the window's kept-maximized membership mid-unmaximize, and an
+    // interleaved relayout could then wrongly re-exclude the window. Edge
+    // detection avoids that.
     const now = this.isWindowMaximized(window);
     const prev = this.maximizedState.get(window) ?? false;
     if (now === prev) return;
@@ -412,18 +417,17 @@ export class WindowTracker {
       // mapping, before emitAdded) are left for LayoutApplier to un-maximize
       // and tile, not kept full-screen.
       if (this.addedWindows.has(window)) {
-        this.lastMaximizedWindow = window;
+        this.maximizedWindows.add(window);
       }
       return;
     }
 
-    // Falling edge — window un-maximized. If it was the tracked maximized
-    // window (i.e. a manual un-maximize, not a policy-driven one where the
-    // identity was already cleared), drop the identity and ask the Coordinator
-    // to re-tile it; its restored geometry may be stale if the tree changed
+    // Falling edge — window un-maximized. If it was a kept-maximized window
+    // (i.e. a manual un-maximize, not a policy-driven one where the
+    // membership was already cleared), drop it and ask the Coordinator to
+    // re-tile it; its restored geometry may be stale if the tree changed
     // while it was maximized.
-    if (this.lastMaximizedWindow === window) {
-      this.lastMaximizedWindow = null;
+    if (this.maximizedWindows.delete(window)) {
       this.emitMaximizeCleared(window);
     }
   }
