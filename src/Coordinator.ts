@@ -1,5 +1,6 @@
 import GLib from "gi://GLib";
 import { DragController } from "./DragController.js";
+import { computeFloatFrame, rectsRoughlyEqual } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
@@ -18,6 +19,10 @@ import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
+
+// Mirrors the gschema default for float-default-fraction; only reached when
+// the Coordinator was constructed without Settings (tests / bare embedding).
+const DEFAULT_FLOAT_FRACTION = 0.4;
 
 function directionAxis(direction: Direction): SplitAxis {
   return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
@@ -88,6 +93,10 @@ export class Coordinator {
   // strong MetaWindow refs, so entries are dropped on onRemoved and cleared
   // in stop().
   private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
+  // The frame we centred each floating window to, kept so un-float can tell a
+  // window the user has since moved from one still sitting where we put it.
+  // Same strong-ref discipline as naturalSizes.
+  private readonly floatPlacements = new Map<MetaWindow, WorkAreaRect>();
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -203,6 +212,7 @@ export class Coordinator {
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
         this.naturalSizes.delete(window);
+        this.floatPlacements.delete(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
         this.requestRelayout();
@@ -339,6 +349,7 @@ export class Coordinator {
     this.model.clear();
     this.floating.clear();
     this.naturalSizes.clear();
+    this.floatPlacements.clear();
     this.pendingCrossMonitorSwap.clear();
     this.draggingWindows.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
@@ -383,19 +394,66 @@ export class Coordinator {
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
-      const floatFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      const liveFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      // Anchor the re-tile on where the window *is*, unless it is still
+      // sitting exactly where we centred it on float — in that case its live
+      // position carries no intent (it is just the middle of the screen), so
+      // anchor on the tile it came from instead and make float/un-float a
+      // round trip. A float the user has dragged somewhere re-tiles there.
+      const placed = this.floatPlacements.get(window);
+      const untouched = placed !== undefined && rectsRoughlyEqual(placed, liveFrame);
+      const floatFrame = untouched && saved ? saved : liveFrame;
+      this.floatPlacements.delete(window);
       const currentTree = this.model.treeFor(workspaceId, monitorIndex);
       const anchor = currentTree ? findNearestWindow(currentTree, floatFrame, workArea) : null;
       this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
-      this.log.info("re-tiled: %s (saved frame: %dx%d)", window.get_title?.() ?? "unknown", saved?.width ?? 0, saved?.height ?? 0);
+      this.log.info(
+        "re-tiled: %s (anchored on %s frame)",
+        window.get_title?.() ?? "unknown", untouched ? "pre-float" : "live",
+      );
     } else {
       const frame = window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
       this.floating.save(window, frame);
       this.model.removeWindow(window);
       this.log.info("floating: %s", window.get_title?.() ?? "unknown");
+      this.placeOnFloat(window);
     }
 
     this.requestRelayout();
+  }
+
+  // Centres a just-floated window on its own monitor and gives it a sensible
+  // size: the size the app spawned at when we captured one, otherwise a
+  // fraction of the work area. Without this a float keeps its tile geometry,
+  // which almost always needs a manual move and resize straight afterwards.
+  //
+  // Gaps are deliberately not applied: they are a tiling concern, and a
+  // centred window has no neighbours to be spaced from.
+  private placeOnFloat(window: MetaWindow): void {
+    if (this.settings?.floatCenterEnabled === false) return;
+
+    // The window is leaving the layout, so it must also leave the maximize
+    // policy's state — otherwise it stays in the kept set and a later focus
+    // change tries to un-maximize a window the policy no longer governs.
+    this.cancelPendingUnmaximize(window);
+    this.tracker.clearMaximized(window);
+
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const { rect, source } = computeFloatFrame({
+      workArea,
+      natural: this.naturalSizes.get(window) ?? null,
+      fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+    });
+
+    this.log.debug(
+      "float-geometry: %s -> %dx%d+%d+%d (%s)",
+      window.get_title?.() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
+    );
+
+    this.floatPlacements.set(window, rect);
+    this.applier.placeFloating({ window, ...rect });
   }
 
   // Maximize is tied to window identity, not workspace or monitor. Any number
