@@ -18,6 +18,14 @@ const COMMIT_TIMEOUT_MS = 200;
 // many in flight, callers fall back to the plain cascade.
 const MAX_CONCURRENT = 8;
 
+// Minimum size delta, per axis, that counts as the client having committed the
+// resize. Matches LayoutApplier's threshold for taking this path at all.
+const SIZE_LANDED_EPSILON_PX = 8;
+
+// What let the crossfade start, for logging: a scale of (1.00, 1.00) against a
+// "position-changed" trigger would mean the size never landed.
+type CommitTrigger = "size-changed" | "position-changed" | "timeout";
+
 interface Transition {
   window: MetaWindow;
   actor: MetaWindowActor;
@@ -110,9 +118,10 @@ export class WindowTransitions {
       }
     });
 
-    const onCommit = (): void => this.beginCrossfade(window);
-    transition.sizeChangedId = window.connect("size-changed", onCommit);
-    transition.positionChangedId = window.connect("position-changed", onCommit);
+    const onCommit = (trigger: CommitTrigger) => (): void =>
+      this.beginCrossfade(window, trigger, false);
+    transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
+    transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
     transition.timeoutId = GLib.timeout_add(
       GLib.PRIORITY_DEFAULT,
       COMMIT_TIMEOUT_MS,
@@ -125,7 +134,7 @@ export class WindowTransitions {
             window.get_title?.() ?? "unknown",
           );
         }
-        this.beginCrossfade(window);
+        this.beginCrossfade(window, "timeout", true);
         return GLib.SOURCE_REMOVE;
       },
     );
@@ -184,14 +193,9 @@ export class WindowTransitions {
 
   // The client has committed (or we gave up waiting): superimpose the two
   // layers and ease them apart.
-  private beginCrossfade(window: MetaWindow): void {
+  private beginCrossfade(window: MetaWindow, trigger: CommitTrigger, forced: boolean): void {
     const transition = this.active.get(window);
     if (!transition || transition.animating) return;
-    transition.animating = true;
-
-    // Stop listening: further size/position changes belong to whatever happens
-    // next, not to this transition.
-    this.disconnectSignals(transition);
 
     const { actor, clone, from } = transition;
     // Animate to where the window *actually* landed, not to what we asked for.
@@ -203,8 +207,28 @@ export class WindowTransitions {
       return;
     }
 
+    // Mutter can move a window before the client acks the resize, so a signal
+    // alone does not prove the size landed. Starting on a position-only change
+    // would compute scale 1 and animate nothing, and the window would jump
+    // when the real size arrived — the very failure this class exists to fix.
+    // Keep waiting instead; the timeout fires forced and animates regardless.
+    if (!forced && !this.sizeLanded(from, to)) return;
+
+    transition.animating = true;
+    // Stop listening: further size/position changes belong to whatever happens
+    // next, not to this transition.
+    this.disconnectSignals(transition);
+
     const scaleX = to.width / from.width;
     const scaleY = to.height / from.height;
+
+    this.log.debug(
+      "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s",
+      window.get_title?.() ?? "unknown",
+      from.width, from.height, from.x, from.y,
+      to.width, to.height, to.x, to.y,
+      scaleX.toFixed(2), scaleY.toFixed(2), trigger,
+    );
 
     actor.opacity = transition.originalOpacity;
     // Default pivot (top-left) is what makes these deltas correct: they are
@@ -260,12 +284,27 @@ export class WindowTransitions {
     if (!options.restoreActor) return;
 
     const { actor } = transition;
+    // The window may have been closed while this transition was in flight. The
+    // actor's own destroy handler covers the case where it fires first, but
+    // teardown can also arrive via WindowTracker's unmanaged -> forgetWindow
+    // path, and writing to a finalized GObject throws.
+    if (actor.is_destroyed?.() === true) return;
+
     actor.remove_all_transitions?.();
     actor.translation_x = 0;
     actor.translation_y = 0;
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
     actor.opacity = transition.originalOpacity;
+  }
+
+  // Whether the window's size has actually changed from where the transition
+  // started, i.e. whether the client has committed what we asked for.
+  private sizeLanded(from: WorkAreaRect, to: WorkAreaRect): boolean {
+    return (
+      Math.abs(to.width - from.width) > SIZE_LANDED_EPSILON_PX ||
+      Math.abs(to.height - from.height) > SIZE_LANDED_EPSILON_PX
+    );
   }
 
   private disconnectSignals(transition: Transition): void {

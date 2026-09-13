@@ -9,6 +9,9 @@ export type MetaWindowActor = {
   set_pivot_point?(x: number, y: number): void;
   ease(props: Record<string, unknown>): void;
   remove_all_transitions?(): void;
+  // True once the underlying GObject is finalized; writing to such an actor
+  // throws, so every deferred restore has to check first.
+  is_destroyed?(): boolean;
   // Snapshots the actor's current pixels as a ClutterContent. Throws on
   // failure (the GIR marks it throws="1") and may return null, so callers
   // must both catch and null-check. Optional here like every other
