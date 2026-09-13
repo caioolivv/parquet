@@ -91,7 +91,7 @@ export class WindowTransitions {
       window,
       actor,
       clone,
-      from: { ...from },
+      from: copyRect(from),
       originalOpacity: actor.opacity ?? 255,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -187,6 +187,7 @@ export class WindowTransitions {
     clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
     clone.set_position(from.x, from.y);
     clone.set_size(from.width, from.height);
+
     Main.uiGroup.add_child(clone);
     return clone;
   }
@@ -201,8 +202,9 @@ export class WindowTransitions {
     // Animate to where the window *actually* landed, not to what we asked for.
     // A client that clamped to a minimum size is already at its final geometry
     // and should be animated to that, not to a rect it refused.
-    const to = window.get_frame_rect?.() ?? window.get_frame?.();
-    if (!to || to.width <= 0 || to.height <= 0 || from.width <= 0 || from.height <= 0) {
+    const live = window.get_frame_rect?.() ?? window.get_frame?.();
+    const to = live ? copyRect(live) : null;
+    if (!to || to.width <= 0 || to.height <= 0 || !(from.width > 0) || !(from.height > 0)) {
       this.finish(transition, { restoreActor: true });
       return;
     }
@@ -321,4 +323,13 @@ export class WindowTransitions {
       transition.timeoutId = null;
     }
   }
+}
+
+// Copies field by field. A rect straight from Mutter is an Mtk.Rectangle whose
+// x/y/width/height are GObject property getters on the prototype, so
+// `{ ...rect }` yields an empty object — and undefined fields here poison every
+// comparison downstream into NaN, which compares false and silently disables
+// the animation rather than failing.
+function copyRect(rect: WorkAreaRect): WorkAreaRect {
+  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }

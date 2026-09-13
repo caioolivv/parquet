@@ -276,16 +276,15 @@ export class LayoutApplier {
     return Boolean(window.maximized_horizontally || window.maximized_vertically);
   }
 
+  // Always returns a plain object, never the Mtk.Rectangle Mutter hands back.
+  // That rectangle's x/y/width/height are GObject property getters on the
+  // prototype, so anything that copies it structurally — `{ ...rect }`, and
+  // every helper that does so downstream — silently produces an empty object.
+  // Copying here keeps that trap at the boundary instead of at each caller.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    if (typeof window.get_frame_rect === "function") {
-      return window.get_frame_rect();
-    }
-
-    if (typeof window.get_frame === "function") {
-      return window.get_frame();
-    }
-
-    return { x: 0, y: 0, width: 0, height: 0 };
+    const rect = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
   private isEqual(current: WorkAreaRect, next: WorkAreaRect): boolean {
