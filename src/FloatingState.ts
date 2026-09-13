@@ -10,7 +10,7 @@ export class FloatingState {
   }
 
   save(window: MetaWindow, frame: WorkAreaRect): void {
-    this.windows.set(window, { ...frame });
+    this.windows.set(window, copyRect(frame));
     this.log.debug("save: %s (%dx%d @ %d,%d)", window.get_title?.() ?? "unknown", frame.width, frame.height, frame.x, frame.y);
   }
 
@@ -31,7 +31,7 @@ export class FloatingState {
   getFloatingWindows(): Map<MetaWindow, WorkAreaRect> {
     const copy = new Map<MetaWindow, WorkAreaRect>();
     for (const [window, frame] of this.windows) {
-      copy.set(window, { ...frame });
+      copy.set(window, copyRect(frame));
     }
     return copy;
   }
@@ -39,4 +39,14 @@ export class FloatingState {
   clear(): void {
     this.windows.clear();
   }
+}
+
+// Copies field by field rather than spreading. A frame handed to us straight
+// from Mutter is a Meta.Rectangle, whose x/y/width/height live on the
+// prototype as GObject property getters, not as own enumerable properties —
+// so `{ ...frame }` yields an empty object and every saved frame came back
+// undefined. Reading the fields explicitly works for both a Meta.Rectangle and
+// a plain rect we computed ourselves.
+function copyRect(frame: WorkAreaRect): WorkAreaRect {
+  return { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
 }

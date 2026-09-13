@@ -376,6 +376,7 @@ export class DragController {
       case "empty-monitor": {
         if (session.wasFloating) {
           ctx.floating.restore(session.window);
+          ctx.forgetFloatOrigin(session.window);
         } else {
           ctx.model.removeWindow(session.window);
         }
@@ -407,6 +408,7 @@ export class DragController {
         if (session.wasFloating) {
           // Un-float: drop saved frame, then insert.
           ctx.floating.restore(session.window);
+          ctx.forgetFloatOrigin(session.window);
         } else {
           ctx.model.removeWindow(session.window);
         }

@@ -29,14 +29,30 @@ export function findLeaf(root: TreeNode, window: MetaWindow): LeafNode | null {
   return findLeaf(root.first, window) ?? findLeaf(root.second, window);
 }
 
+// Whether `node` is still part of this tree. Node references held across a
+// removal can be left dangling — the subtree they point into stays internally
+// consistent but is no longer reachable from any root — so anything that
+// stores a node and uses it later has to ask first.
+export function containsNode(root: TreeNode, node: TreeNode): boolean {
+  if (root === node) return true;
+  if (root.kind === "leaf") return false;
+  return containsNode(root.first, node) || containsNode(root.second, node);
+}
+
 // Replaces `target` with a split holding `target` and `newLeaf`. With
 // place="after" (default), `first` is `target` and `second` is `newLeaf` —
 // for axis="vertical" newLeaf lands on the right, for "horizontal" on the
 // bottom. With place="before", the order is flipped (newLeaf left/top).
 // Mutates parent pointers in place. Returns the (possibly new) root.
+//
+// `target` is any node, not just a leaf: splitting an interior node puts
+// newLeaf beside that whole subtree. That is what makes an exact inverse of
+// removeWindow possible — removing a leaf promotes its sibling, which may be
+// a split, so putting it back means splitting that subtree rather than any
+// single leaf inside it.
 export function insertNextTo(
   root: TreeNode | null,
-  target: LeafNode,
+  target: TreeNode,
   newLeaf: LeafNode,
   axis: SplitAxis,
   ratio = 0.5,
@@ -283,6 +299,16 @@ export function findNearestWindow(
   floatFrame: WorkAreaRect,
   workArea: WorkAreaRect,
 ): MetaWindow | null {
+  return findNearestFrame(root, floatFrame, workArea)?.window ?? null;
+}
+
+// Like findNearestWindow, but returns the whole tile so the caller can compare
+// geometry against it (e.g. to decide which side of that tile to insert on).
+export function findNearestFrame(
+  root: TreeNode,
+  floatFrame: WorkAreaRect,
+  workArea: WorkAreaRect,
+): WindowFrame | null {
   const frames = flattenToFrames(root, workArea);
   if (frames.length === 0) return null;
   const cx = floatFrame.x + floatFrame.width / 2;
@@ -298,7 +324,7 @@ export function findNearestWindow(
       nearest = frame;
     }
   }
-  return nearest.window;
+  return nearest;
 }
 
 // Extracts all window leaves in depth-first left-then-right order.

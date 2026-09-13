@@ -5,9 +5,22 @@ export type MetaWindowActor = {
   translation_y: number;
   scale_x: number;
   scale_y: number;
+  opacity: number;
   set_pivot_point?(x: number, y: number): void;
   ease(props: Record<string, unknown>): void;
   remove_all_transitions?(): void;
+  // True once the underlying GObject is finalized; writing to such an actor
+  // throws, so every deferred restore has to check first.
+  is_destroyed?(): boolean;
+  get_parent?(): {
+    add_child(child: unknown): void;
+    set_child_above_sibling(child: unknown, sibling: unknown | null): void;
+  } | null;
+  // Snapshots the actor's current pixels as a ClutterContent. Throws on
+  // failure (the GIR marks it throws="1") and may return null, so callers
+  // must both catch and null-check. Optional here like every other
+  // version-varying Mutter accessor.
+  paint_to_content?(clip: unknown): unknown;
 };
 
 export type MetaWindow = {
@@ -37,6 +50,9 @@ export type MetaWindow = {
   // Raise to the top of the stack. Optional because availability varies by
   // Mutter version; callers must tolerate its absence.
   raise?(): void;
+  // Mutter's record of the client's minimum size, as [known, width, height];
+  // known is false (and the sizes 0) when the client never declared one.
+  get_min_size?(): [boolean, number, number];
   move_resize_frame(
     userOp: boolean,
     x: number,

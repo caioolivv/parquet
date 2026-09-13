@@ -38,11 +38,25 @@ declare module "gi://St" {
     show(): void;
     hide(): void;
     destroy(): void;
+    set_offscreen_redirect(redirect: number): void;
+    ease(props: Record<string, unknown>): void;
     reactive: boolean;
     visible: boolean;
+    opacity: number;
+    x: number;
+    y: number;
+    scale_x: number;
+    scale_y: number;
   }
   const St: {
-    Widget: new (params?: { reactive?: boolean; style_class?: string }) => StWidget;
+    // `content` is a writable Clutter.Actor property, not a construct-only
+    // one, which is why GJS accepts it in the constructor dict (the shell
+    // does the same in windowManager.js).
+    Widget: new (params?: {
+      reactive?: boolean;
+      style_class?: string;
+      content?: unknown;
+    }) => StWidget;
   };
   export default St;
 }
@@ -141,12 +155,20 @@ declare module "gi://Clutter" {
     AnimationMode: {
       EASE_OUT_QUAD: number;
     };
+    OffscreenRedirect: {
+      ALWAYS: number;
+    };
   };
   export default Clutter;
 }
 
 declare const global: {
   get_current_time(): number;
+  window_group: {
+    add_child(actor: unknown): void;
+    remove_child(actor: unknown): void;
+    set_child_above_sibling(child: unknown, sibling: unknown | null): void;
+  };
   get_pointer(): [number, number, number];
   display: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;

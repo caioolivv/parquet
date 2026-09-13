@@ -48,36 +48,64 @@ export class WindowFilter {
       return false;
     }
 
-    // Collect all available identifiers, trying each Wayland and X11 source.
-    // get_sandboxed_app_id: sandboxed (Flatpak) apps
-    // get_gtk_application_id: native GTK/Wayland apps
-    // get_wm_class: XWayland / X11 apps
-    const identifiers = [
-      window.get_sandboxed_app_id?.(),
-      window.get_gtk_application_id?.(),
-      window.get_wm_class?.(),
-    ].filter((id): id is string => id !== null && id !== undefined && id !== "");
-
+    const identifiers = identifiersOf(window);
     if (identifiers.length === 0) return true;
 
-    for (const id of identifiers) {
-      for (const entry of BUILTIN_BLACKLIST) {
-        if (id.toLowerCase() === entry.toLowerCase()) {
-          this.log.debug("builtin blacklist match: %s", id);
-          return false;
-        }
-      }
+    const builtin = matchIn(identifiers, BUILTIN_BLACKLIST);
+    if (builtin) {
+      this.log.debug("builtin blacklist match: %s", builtin);
+      return false;
     }
 
-    for (const entry of this.settings?.blacklist ?? []) {
-      for (const id of identifiers) {
-        if (id.toLowerCase() === entry.toLowerCase()) {
-          this.log.debug("user blacklist match '%s': %s", entry, id);
-          return false;
-        }
-      }
+    const user = matchIn(identifiers, this.settings?.blacklist ?? []);
+    if (user) {
+      this.log.debug("user blacklist match: %s", user);
+      return false;
     }
 
     return true;
   }
+
+  // Whether this window should start out floating rather than tiled. Unlike
+  // the blacklist, these windows are fully managed: they are tracked, they can
+  // be un-floated onto the layout with the float keybinding, and they re-tile
+  // like anything else. The blacklist is "never manage"; this is "manage, but
+  // do not tile it to begin with".
+  //
+  // Only consulted when the window is first added, so adding an entry does not
+  // yank open windows out of the layout.
+  shouldFloatByDefault(window: MetaWindow): boolean {
+    const identifiers = identifiersOf(window);
+    if (identifiers.length === 0) return false;
+
+    const match = matchIn(identifiers, this.settings?.floatList ?? []);
+    if (match) {
+      this.log.debug("float-by-default match: %s", match);
+      return true;
+    }
+    return false;
+  }
+}
+
+// All available identifiers for a window, trying each Wayland and X11 source.
+// get_sandboxed_app_id: sandboxed (Flatpak) apps
+// get_gtk_application_id: native GTK/Wayland apps
+// get_wm_class: XWayland / X11 apps
+function identifiersOf(window: MetaWindow): string[] {
+  return [
+    window.get_sandboxed_app_id?.(),
+    window.get_gtk_application_id?.(),
+    window.get_wm_class?.(),
+  ].filter((id): id is string => id !== null && id !== undefined && id !== "");
+}
+
+// The matching identifier, or null. Literal and case-insensitive, not a
+// pattern match — see PR-04.
+function matchIn(identifiers: string[], entries: string[]): string | null {
+  for (const entry of entries) {
+    for (const id of identifiers) {
+      if (id.toLowerCase() === entry.toLowerCase()) return id;
+    }
+  }
+  return null;
 }

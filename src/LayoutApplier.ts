@@ -1,14 +1,24 @@
 import GLib from "gi://GLib";
-import { animateCascade, animateResize } from "./Animations.js";
+import { animateCascade } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { WindowTransitions } from "./WindowTransition.js";
 
 const UNMAXIMIZE_SETTLE_MS = 200;
 
+// Minimum size change, in pixels on either axis, worth animating with a
+// snapshot transition rather than a plain slide.
+const TRANSITION_MIN_DELTA_PX = 8;
+
 export interface ApplyOptions {
   skipAnimation?: boolean;
+}
+
+interface PendingResize {
+  sourceId: number;
+  allowFloating: boolean;
 }
 
 export class LayoutApplier {
@@ -22,8 +32,13 @@ export class LayoutApplier {
   private readonly placedWindows = new Set<MetaWindow>();
   // One in-flight deferred (post-unmaximize) resize per window, so a second
   // apply() targeting the same window cancels and replaces it rather than
-  // leaving two timeouts racing to move the window.
-  private readonly pendingResizes = new Map<MetaWindow, number>();
+  // leaving two timeouts racing to move the window. `allowFloating` rides
+  // along because the timer's fire-time floating re-check must not drop a
+  // placement that was *deliberately* aimed at a floating window.
+  private readonly pendingResizes = new Map<MetaWindow, PendingResize>();
+  // Owns every in-flight size-change animation. Placements that only move a
+  // window never reach it.
+  private readonly transitions = new WindowTransitions();
 
   constructor(
     floating?: FloatingState,
@@ -44,63 +59,154 @@ export class LayoutApplier {
       if (this.floating?.isFloating(frame.window)) {
         continue;
       }
-      if (this.isMaximized(frame.window)) {
-        frame.window.unmaximize?.();
-        // Mark placed even though the resize itself is deferred: once this
-        // window's frame does land, it should animate like any other move,
-        // not be treated as a fresh first placement. A window that spawns
-        // maximized *is* a first placement though — let the native open
-        // animation handle it, same as the non-maximized branch below.
-        const isFirstPlacement = !this.placedWindows.has(frame.window);
-        this.placedWindows.add(frame.window);
-        this.deferResize(frame, animationsOn && !isFirstPlacement);
-        continue;
-      }
-
-      // A deferred resize is still pending, so we are inside the settle window
-      // of an unmaximize issued by an earlier apply() — the flags flip
-      // synchronously, so this branch is reached while the client's configure
-      // is very much still in flight, and a move_resize_frame here is silently
-      // dropped (PR-33). Re-arm the deferred resize against this newer target
-      // instead: that still discards the stale frame, which is all the
-      // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
-      // scheduled. Cancelling outright left nothing to place the window, so it
-      // stayed wherever the unmaximize had restored it.
-      if (this.pendingResizes.has(frame.window)) {
-        const isFirstPlacement = !this.placedWindows.has(frame.window);
-        this.placedWindows.add(frame.window);
-        this.deferResize(frame, animationsOn && !isFirstPlacement);
-        continue;
-      }
-
-      const current = this.readFrame(frame.window);
-      if (this.isEqual(current, frame)) {
-        // Even if the frame is unchanged, mark the window as placed so that
-        // if it later moves we use the cascade animation (not the skip path).
-        this.placedWindows.add(frame.window);
-        continue;
-      }
-
-      const isFirstPlacement = !this.placedWindows.has(frame.window);
-      this.placedWindows.add(frame.window);
-
-      const newX = Math.trunc(frame.x);
-      const newY = Math.trunc(frame.y);
-      const newW = Math.max(1, Math.trunc(frame.width));
-      const newH = Math.max(1, Math.trunc(frame.height));
-
-      frame.window.move_resize_frame(false, newX, newY, newW, newH);
-
-      if (animationsOn && !isFirstPlacement) {
-        this.animateTo(frame.window, current, newX, newY, newW, newH);
-      }
+      this.place(frame, animationsOn, false);
     }
   }
 
-  // Dispatches the right animation for a frame change that has *already* been
-  // applied via move_resize_frame: slide from the old position if the window
-  // moved, otherwise scale from the old size. `current` must be the frame the
-  // window occupied immediately before the move_resize_frame call.
+  // Places a single *floating* window. Floating windows are invisible to
+  // apply() by design (nothing in the layout owns their geometry), so this is
+  // the one way geometry is written for them: the Coordinator calls it when a
+  // window is floated, to centre and size it.
+  //
+  // Deliberately shares apply()'s per-frame body rather than calling
+  // move_resize_frame directly: a window can be maximized at the moment it is
+  // floated, and only that path knows to unmaximize first and defer the resize
+  // past the client's in-flight configure (PR-33).
+  placeFloating(frame: WindowFrame): void {
+    const animationsOn = this.settings?.animationsEnabled !== false;
+    this.place(frame, animationsOn, true);
+  }
+
+  // The per-frame body of apply(). `allowFloating` opts out of the two floating
+  // guards — the caller has already decided this floating window should move.
+  private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
+    const animate = animationsOn;
+    if (this.isMaximized(frame.window)) {
+      // Any transition in flight is superseded by this placement, and its
+      // actor is mid-counter-scale: cancel it or the window animates out of
+      // its tile under a stale clone. Same below on every path that writes
+      // geometry without starting a new transition. (The isEqual short-circuit
+      // is deliberately not one of them — it writes nothing, and a transition
+      // running there is animating toward this very frame.)
+      this.transitions.cancel(frame.window);
+      frame.window.unmaximize?.();
+      // Mark placed even though the resize itself is deferred: once this
+      // window's frame does land, it should animate like any other move,
+      // not be treated as a fresh first placement. A window that spawns
+      // maximized *is* a first placement though — let the native open
+      // animation handle it, same as the non-maximized branch below.
+      const isFirstPlacement = !this.placedWindows.has(frame.window);
+      this.placedWindows.add(frame.window);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
+      return;
+    }
+
+    // A deferred resize is still pending, so we are inside the settle window
+    // of an unmaximize issued by an earlier apply() — the flags flip
+    // synchronously, so this branch is reached while the client's configure
+    // is very much still in flight, and a move_resize_frame here is silently
+    // dropped (PR-33). Re-arm the deferred resize against this newer target
+    // instead: that still discards the stale frame, which is all the
+    // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
+    // scheduled. Cancelling outright left nothing to place the window, so it
+    // stayed wherever the unmaximize had restored it.
+    if (this.pendingResizes.has(frame.window)) {
+      this.transitions.cancel(frame.window);
+      const isFirstPlacement = !this.placedWindows.has(frame.window);
+      this.placedWindows.add(frame.window);
+      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
+      return;
+    }
+
+    const current = this.readFrame(frame.window);
+    if (this.isEqual(current, frame)) {
+      // Even if the frame is unchanged, mark the window as placed so that
+      // if it later moves we use the cascade animation (not the skip path).
+      this.placedWindows.add(frame.window);
+      return;
+    }
+
+    const isFirstPlacement = !this.placedWindows.has(frame.window);
+    this.placedWindows.add(frame.window);
+
+    const newX = Math.trunc(frame.x);
+    const newY = Math.trunc(frame.y);
+    const newW = Math.max(1, Math.trunc(frame.width));
+    const newH = Math.max(1, Math.trunc(frame.height));
+
+    const target = { x: newX, y: newY, width: newW, height: newH };
+    const applyGeometry = (): void =>
+      frame.window.move_resize_frame(false, newX, newY, newW, newH);
+
+    // What the window will actually end up at. A client that has declared a
+    // minimum size will refuse anything smaller, so asking for it produces no
+    // size change at all — and treating that as a resize means waiting for a
+    // commit that never comes, then crossfading a window that never changed.
+    // Deciding on the clamped rect instead turns those into what they really
+    // are: plain moves, which the cascade animates without a snapshot.
+    //
+    // The real move_resize_frame keeps the unclamped rect; Mutter applies the
+    // same limit itself, and the layout should keep asking for the tile it
+    // computed rather than quietly recording a different one.
+    //
+    // get_min_size reports the *client's* minimum while everything here works
+    // in frame coordinates, so for a server-side-decorated X11 window this
+    // under-estimates the achievable frame by the decoration insets. Bounded by
+    // the decoration size, mostly absorbed by TRANSITION_MIN_DELTA_PX, and nil
+    // under CSD/Wayland; erring low only costs an occasional extra snapshot.
+    const reachable = this.clampToMinSize(frame.window, target);
+
+    // A size change of any size needs the two-layer transition: the actor
+    // cannot be animated across one on its own without showing the wrong
+    // pixels at the wrong size for part of the flight (see WindowTransition).
+    // A pure move has no such problem — the pixels stay valid — so it keeps
+    // the cheaper cascade, which is also what spares the common relayout a
+    // snapshot per window.
+    if (
+      animate && !isFirstPlacement &&
+      this.isSizeChange(current, reachable) &&
+      this.transitions.start(frame.window, current, reachable, applyGeometry)
+    ) {
+      return;
+    }
+
+    this.transitions.cancel(frame.window);
+    applyGeometry();
+
+    if (animate && !isFirstPlacement) {
+      this.animateTo(frame.window, current, newX, newY, newW, newH);
+    }
+  }
+
+  // `target` with its width and height raised to whatever minimum the client
+  // has declared, so callers reason about the geometry the window can actually
+  // take. Returns the target unchanged when Mutter has no minimum on record.
+  private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+    const limits = window.get_min_size?.();
+    if (!limits || limits[0] !== true) return target;
+    const [, minWidth, minHeight] = limits;
+    return {
+      x: target.x,
+      y: target.y,
+      width: Math.max(target.width, minWidth > 0 ? minWidth : 0),
+      height: Math.max(target.height, minHeight > 0 ? minHeight : 0),
+    };
+  }
+
+  // Whether the size change is worth a snapshot. isEqual already discards
+  // anything within 1px, but every relayout reaches here, and a few pixels of
+  // gap rounding should not buy a GPU snapshot for every window on the monitor.
+  private isSizeChange(current: WorkAreaRect, next: { width: number; height: number }): boolean {
+    return (
+      Math.abs(current.width - next.width) > TRANSITION_MIN_DELTA_PX ||
+      Math.abs(current.height - next.height) > TRANSITION_MIN_DELTA_PX
+    );
+  }
+
+  // Slides the actor from its old position for a change that has *already*
+  // been applied via move_resize_frame. `current` must be the frame the window
+  // occupied immediately before that call. Only for moves: a size change goes
+  // through WindowTransitions instead.
   private animateTo(
     window: MetaWindow,
     current: WorkAreaRect,
@@ -112,34 +218,28 @@ export class LayoutApplier {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
 
-    const dx = current.x - x;
-    const dy = current.y - y;
-    if (dx !== 0 || dy !== 0) {
-      // Position changed: slide from old position.
-      animateCascade(actor, current.x, current.y, x, y);
-    } else {
-      // Size changed but position is the same: scale from old size.
-      animateResize(actor, current.width, current.height, width, height);
-    }
+    animateCascade(actor, current.x, current.y, x, y);
   }
 
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
+    this.transitions.cancel(window);
     this.cancelPendingResize(window);
   }
 
   // Call on extension disable so no deferred resize fires after teardown.
   destroy(): void {
-    for (const sourceId of this.pendingResizes.values()) {
-      GLib.source_remove(sourceId);
+    for (const pending of this.pendingResizes.values()) {
+      GLib.source_remove(pending.sourceId);
     }
     this.pendingResizes.clear();
     this.placedWindows.clear();
+    this.transitions.destroy();
   }
 
-  private deferResize(frame: WindowFrame, animate: boolean): void {
+  private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     const x = Math.trunc(frame.x);
     const y = Math.trunc(frame.y);
     const w = Math.max(1, Math.trunc(frame.width));
@@ -172,7 +272,7 @@ export class LayoutApplier {
       this.pendingResizes.delete(window);
       // The window may have been closed, released to floating, or dropped
       // from tracking during the settle window — re-check before touching it.
-      if (this.floating?.isFloating(window)) {
+      if (!allowFloating && this.floating?.isFloating(window)) {
         return GLib.SOURCE_REMOVE;
       }
       if (this.isManaged && !this.isManaged(window)) {
@@ -204,13 +304,13 @@ export class LayoutApplier {
       }
       return GLib.SOURCE_REMOVE;
     });
-    this.pendingResizes.set(window, sourceId);
+    this.pendingResizes.set(window, { sourceId, allowFloating });
   }
 
   private cancelPendingResize(window: MetaWindow): void {
     const existing = this.pendingResizes.get(window);
     if (existing !== undefined) {
-      GLib.source_remove(existing);
+      GLib.source_remove(existing.sourceId);
       this.pendingResizes.delete(window);
     }
   }
@@ -219,16 +319,15 @@ export class LayoutApplier {
     return Boolean(window.maximized_horizontally || window.maximized_vertically);
   }
 
+  // Always returns a plain object, never the Mtk.Rectangle Mutter hands back.
+  // That rectangle's x/y/width/height are GObject property getters on the
+  // prototype, so anything that copies it structurally — `{ ...rect }`, and
+  // every helper that does so downstream — silently produces an empty object.
+  // Copying here keeps that trap at the boundary instead of at each caller.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    if (typeof window.get_frame_rect === "function") {
-      return window.get_frame_rect();
-    }
-
-    if (typeof window.get_frame === "function") {
-      return window.get_frame();
-    }
-
-    return { x: 0, y: 0, width: 0, height: 0 };
+    const rect = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
   private isEqual(current: WorkAreaRect, next: WorkAreaRect): boolean {

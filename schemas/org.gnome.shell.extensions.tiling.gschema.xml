@@ -130,9 +130,9 @@
     </key>
 
     <key type="as" name="float-list-wm-classes">
-      <default>["Gnome-calculator"]</default>
-      <summary>Float-by-default WM_CLASS values</summary>
-      <description>Windows with these WM_CLASS values will float by default</description>
+      <default>["org.gnome.Calculator", "Gnome-calculator"]</default>
+      <summary>Float-by-default application identifiers</summary>
+      <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterwards. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are.</description>
     </key>
 
     <!-- Layout Strategy -->
@@ -205,6 +205,20 @@
       <default>"{}"</default>
       <summary>Per-workspace layout configuration</summary>
       <description>JSON object mapping workspace index to strategy id: {"0":"dwindle","1":"bsp"}</description>
+    </key>
+
+    <!-- Floating Windows -->
+    <key type="b" name="float-center-enabled">
+      <default>true</default>
+      <summary>Center and resize windows when floated</summary>
+      <description>When a tiled window is floated, move it to the center of its monitor and give it a sensible size instead of leaving it at its tile geometry. Disable to keep the tile geometry.</description>
+    </key>
+
+    <key type="d" name="float-default-fraction">
+      <range min="0.1" max="1.0"/>
+      <default>0.4</default>
+      <summary>Default floating size, as a fraction of the work area</summary>
+      <description>Size given to a floated window when its own spawn size is unknown or unusable, as a fraction of the monitor work area in each axis.</description>
     </key>
 
     <!-- Animations -->
