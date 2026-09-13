@@ -82,6 +82,13 @@ export class LayoutApplier {
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
     const animate = animationsOn;
     if (this.isMaximized(frame.window)) {
+      // Any transition in flight is superseded by this placement, and its
+      // actor is mid-counter-scale: cancel it or the window animates out of
+      // its tile under a stale clone. Same below on every path that writes
+      // geometry without starting a new transition. (The isEqual short-circuit
+      // is deliberately not one of them — it writes nothing, and a transition
+      // running there is animating toward this very frame.)
+      this.transitions.cancel(frame.window);
       frame.window.unmaximize?.();
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
@@ -104,6 +111,7 @@ export class LayoutApplier {
     // scheduled. Cancelling outright left nothing to place the window, so it
     // stayed wherever the unmaximize had restored it.
     if (this.pendingResizes.has(frame.window)) {
+      this.transitions.cancel(frame.window);
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
       this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
@@ -144,6 +152,7 @@ export class LayoutApplier {
       return;
     }
 
+    this.transitions.cancel(frame.window);
     applyGeometry();
 
     if (animate && !isFirstPlacement) {

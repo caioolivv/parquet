@@ -280,9 +280,14 @@ export class WindowTransitions {
       scale_y: 1.0,
       duration: TRANSITION_DURATION_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-      onComplete: () => {
+      // onStopped, not onComplete: a transition removed from the actor by
+      // anything else — animateCascade's remove_all_transitions, say — never
+      // fires onComplete, which would strand the clone on screen forever and
+      // leak the map entry. onStopped fires either way.
+      onStopped: () => {
         // Only finish the transition this ease belongs to: a newer one may
-        // have replaced it in the map already.
+        // have replaced it in the map already, and finish() has already
+        // removed the entry for one that ended normally.
         if (this.active.get(window) === transition) {
           this.finish(transition, { restoreActor: true });
         }
