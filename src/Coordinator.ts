@@ -651,13 +651,15 @@ export class Coordinator {
     window: MetaWindow,
     options?: { rememberPlacement?: boolean },
   ): void {
-    if (this.settings?.floatCenterEnabled === false) return;
-
     // The window is leaving the layout, so it must also leave the maximize
     // policy's state — otherwise it stays in the kept set and a later focus
     // change tries to un-maximize a window the policy no longer governs.
+    // Above the kill switch, not below it: the window leaves the layout either
+    // way, and float-center-enabled only decides whether we re-place it.
     this.cancelPendingUnmaximize(window);
     this.tracker.clearMaximized(window);
+
+    if (this.settings?.floatCenterEnabled === false) return;
 
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
