@@ -148,6 +148,12 @@ export class LayoutApplier {
     // The real move_resize_frame keeps the unclamped rect; Mutter applies the
     // same limit itself, and the layout should keep asking for the tile it
     // computed rather than quietly recording a different one.
+    //
+    // get_min_size reports the *client's* minimum while everything here works
+    // in frame coordinates, so for a server-side-decorated X11 window this
+    // under-estimates the achievable frame by the decoration insets. Bounded by
+    // the decoration size, mostly absorbed by TRANSITION_MIN_DELTA_PX, and nil
+    // under CSD/Wayland; erring low only costs an occasional extra snapshot.
     const reachable = this.clampToMinSize(frame.window, target);
 
     // A size change of any size needs the two-layer transition: the actor

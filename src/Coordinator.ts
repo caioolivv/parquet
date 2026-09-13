@@ -518,9 +518,13 @@ export class Coordinator {
   // Drops any float origin whose recorded subtree contains `window`. A closing
   // window is spliced out of the live tree, but a detached subtree recorded
   // here is not, so without this the record would keep pointing at a leaf for a
-  // window that no longer exists — and keep that MetaWindow alive. The record
-  // is only ever consulted after a reachability test, so dropping it early is
-  // never a behaviour change, only a smaller leak.
+  // window that no longer exists — and keep that MetaWindow alive.
+  //
+  // This is deliberately conservative rather than exact: a window closing two
+  // or more levels down collapses an interior split without detaching the
+  // recorded sibling itself, so that record would still have been usable, and
+  // dropping it sends the un-float down the insertAtFrame fallback instead.
+  // Releasing the reference is worth more than the last few exact restores.
   private forgetFloatOriginsContaining(window: MetaWindow): void {
     for (const [floated, origin] of this.floatOrigins) {
       if (findLeaf(origin.sibling, window)) {
