@@ -30,6 +30,10 @@ interface Transition {
   actor: MetaWindowActor;
   clone: StWidget;
   from: WorkAreaRect;
+  // What we asked for. A client that refuses the resize never produces a size
+  // delta, so "the frame matches what we requested" is the other way to know
+  // the geometry has landed.
+  target: WorkAreaRect;
   // Restored on every exit path: an actor left at 0 is an invisible window.
   originalOpacity: number;
   sizeChangedId: number;
@@ -70,7 +74,12 @@ export class WindowTransitions {
   // `from` to wherever the window actually lands. Returns false without
   // applying anything if the transition cannot be set up, in which case the
   // caller should apply the geometry itself and animate however it likes.
-  start(window: MetaWindow, from: WorkAreaRect, applyGeometry: () => void): boolean {
+  start(
+    window: MetaWindow,
+    from: WorkAreaRect,
+    target: WorkAreaRect,
+    applyGeometry: () => void,
+  ): boolean {
     if (this.active.size >= MAX_CONCURRENT && !this.active.has(window)) {
       return false;
     }
@@ -91,6 +100,7 @@ export class WindowTransitions {
       actor,
       clone,
       from: copyRect(from),
+      target: copyRect(target),
       originalOpacity: actor.opacity ?? 255,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -187,14 +197,20 @@ export class WindowTransitions {
     clone.set_position(from.x, from.y);
     clone.set_size(from.width, from.height);
 
-    // Into the window group, directly above this window's own actor — not
-    // Main.uiGroup, which is where the shell puts its clone. uiGroup sits above
-    // every window, which is invisible when one window animates alone (the
-    // shell's case) but not when a relayout animates several: each clone would
-    // paint over windows stacked above its own actor, and the focused window
-    // appears to sink beneath its neighbours.
-    global.window_group.add_child(clone);
-    global.window_group.set_child_above_sibling(clone, actor);
+    // Directly above this window's own actor, in whatever group that actor
+    // currently lives in — not Main.uiGroup, where the shell puts its clone.
+    // uiGroup sits above every window, which is invisible when one window
+    // animates alone (the shell's case) but not when a relayout animates
+    // several: each clone would paint over windows stacked above its own
+    // actor, and the focused window appears to sink beneath its neighbours.
+    //
+    // Asking the actor for its parent rather than assuming global.window_group
+    // matters during a workspace switch, when the shell reparents window
+    // actors into per-workspace groups: stacking against the wrong parent is a
+    // Clutter critical, and leaves the clone on top of everything again.
+    const parent = actor.get_parent?.() ?? global.window_group;
+    parent.add_child(clone);
+    parent.set_child_above_sibling(clone, actor);
     return clone;
   }
 
@@ -220,7 +236,7 @@ export class WindowTransitions {
     // would compute scale 1 and animate nothing, and the window would jump
     // when the real size arrived — the very failure this class exists to fix.
     // Keep waiting instead; the timeout fires forced and animates regardless.
-    if (!forced && !this.sizeLanded(from, to)) return;
+    if (!forced && !this.geometryLanded(transition, to)) return;
 
     transition.animating = true;
     // Stop listening: further size/position changes belong to whatever happens
@@ -306,13 +322,24 @@ export class WindowTransitions {
     actor.opacity = transition.originalOpacity;
   }
 
-  // Whether the window's size has actually changed from where the transition
-  // started, i.e. whether the client has committed what we asked for.
-  private sizeLanded(from: WorkAreaRect, to: WorkAreaRect): boolean {
-    return (
+  // Whether the client has finished responding to the resize, by either
+  // measure: the size visibly changed, or the frame is now what we asked for.
+  //
+  // The second test is not redundant. A client can refuse to shrink past its
+  // minimum size, which leaves the size delta at roughly zero forever — and a
+  // layout with narrow tiles produces exactly that. Without it such a window
+  // waits out the whole timeout on every relayout.
+  private geometryLanded(transition: Transition, to: WorkAreaRect): boolean {
+    const { from, target } = transition;
+    const changed =
       Math.abs(to.width - from.width) > SIZE_LANDED_EPSILON_PX ||
-      Math.abs(to.height - from.height) > SIZE_LANDED_EPSILON_PX
-    );
+      Math.abs(to.height - from.height) > SIZE_LANDED_EPSILON_PX;
+    const arrived =
+      Math.abs(to.width - target.width) <= SIZE_LANDED_EPSILON_PX &&
+      Math.abs(to.height - target.height) <= SIZE_LANDED_EPSILON_PX &&
+      Math.abs(to.x - target.x) <= SIZE_LANDED_EPSILON_PX &&
+      Math.abs(to.y - target.y) <= SIZE_LANDED_EPSILON_PX;
+    return changed || arrived;
   }
 
   private disconnectSignals(transition: Transition): void {

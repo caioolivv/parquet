@@ -485,8 +485,13 @@ export class Coordinator {
     return frame ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height } : null;
   }
 
+  // Copies field by field: Mutter hands back an Mtk.Rectangle whose fields are
+  // prototype getters, so anything that later spreads it gets an empty object.
+  // That has already caused two silent bugs on this branch.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    return window.get_frame_rect?.() ?? window.get_frame?.() ?? { x: 0, y: 0, width: 0, height: 0 };
+    const rect = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
   // Inserts `window` into the (workspace, monitor) tree at the position

@@ -126,6 +126,7 @@ export class LayoutApplier {
     const newW = Math.max(1, Math.trunc(frame.width));
     const newH = Math.max(1, Math.trunc(frame.height));
 
+    const target = { x: newX, y: newY, width: newW, height: newH };
     const applyGeometry = (): void =>
       frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
@@ -137,8 +138,8 @@ export class LayoutApplier {
     // snapshot per window.
     if (
       animate && !isFirstPlacement &&
-      this.isSizeChange(current, { width: newW, height: newH }) &&
-      this.transitions.start(frame.window, current, applyGeometry)
+      this.isSizeChange(current, target) &&
+      this.transitions.start(frame.window, current, target, applyGeometry)
     ) {
       return;
     }
