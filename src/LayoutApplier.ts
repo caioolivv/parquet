@@ -1,11 +1,16 @@
 import GLib from "gi://GLib";
-import { animateCascade, animateGrowThenCommit, animateResize } from "./Animations.js";
+import { animateCascade } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { WindowTransitions } from "./WindowTransition.js";
 
 const UNMAXIMIZE_SETTLE_MS = 200;
+
+// Minimum size change, in pixels on either axis, worth animating with a
+// snapshot transition rather than a plain slide.
+const TRANSITION_MIN_DELTA_PX = 8;
 
 export interface ApplyOptions {
   skipAnimation?: boolean;
@@ -31,16 +36,9 @@ export class LayoutApplier {
   // along because the timer's fire-time floating re-check must not drop a
   // placement that was *deliberately* aimed at a floating window.
   private readonly pendingResizes = new Map<MetaWindow, PendingResize>();
-  // Windows whose *next* placement should animate as a combined slide+scale
-  // rather than the usual one-or-the-other, consumed one placement at a time.
-  // Per-window rather than per-relayout so that float and un-float, which move
-  // and resize one window at once, leave their neighbours' ordinary cascades
-  // alone (see Coordinator.toggleFloat).
-  private readonly growNext = new Set<MetaWindow>();
-  // Generation counter per window for in-flight grow animations, so the
-  // geometry commit at the end of one is dropped if a newer placement for the
-  // same window has started since.
-  private readonly growTokens = new Map<MetaWindow, number>();
+  // Owns every in-flight size-change animation. Placements that only move a
+  // window never reach it.
+  private readonly transitions = new WindowTransitions();
 
   constructor(
     floating?: FloatingState,
@@ -82,7 +80,6 @@ export class LayoutApplier {
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
   // guards — the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
-    const grow = this.growNext.delete(frame.window);
     const animate = animationsOn;
     if (this.isMaximized(frame.window)) {
       frame.window.unmaximize?.();
@@ -129,39 +126,44 @@ export class LayoutApplier {
     const newW = Math.max(1, Math.trunc(frame.width));
     const newH = Math.max(1, Math.trunc(frame.height));
 
-    const target = { x: newX, y: newY, width: newW, height: newH };
-    const actor = frame.window.get_compositor_private?.();
-    if (grow && animate && !isFirstPlacement && actor) {
-      // Animate from the geometry the window actually has, then apply the real
-      // frame on the last tick. Every other path here resizes first and
-      // animates after, which cannot represent a large simultaneous move and
-      // resize — see animateGrowThenCommit.
-      const token = (this.growTokens.get(frame.window) ?? 0) + 1;
-      this.growTokens.set(frame.window, token);
-      const started = animateGrowThenCommit(actor, current, target, () => {
-        // A newer placement for this window superseded us mid-animation; it
-        // owns the geometry now.
-        if (this.growTokens.get(frame.window) !== token) return;
-        this.growTokens.delete(frame.window);
-        if (!allowFloating && this.floating?.isFloating(frame.window)) return;
-        if (this.isManaged && !this.isManaged(frame.window)) return;
-        frame.window.move_resize_frame(false, newX, newY, newW, newH);
-      });
-      if (started) return;
-      this.growTokens.delete(frame.window);
+    const applyGeometry = (): void =>
+      frame.window.move_resize_frame(false, newX, newY, newW, newH);
+
+    // A size change of any size needs the two-layer transition: the actor
+    // cannot be animated across one on its own without showing the wrong
+    // pixels at the wrong size for part of the flight (see WindowTransition).
+    // A pure move has no such problem — the pixels stay valid — so it keeps
+    // the cheaper cascade, which is also what spares the common relayout a
+    // snapshot per window.
+    if (
+      animate && !isFirstPlacement &&
+      this.isSizeChange(current, { width: newW, height: newH }) &&
+      this.transitions.start(frame.window, current, applyGeometry)
+    ) {
+      return;
     }
 
-    frame.window.move_resize_frame(false, newX, newY, newW, newH);
+    applyGeometry();
 
     if (animate && !isFirstPlacement) {
       this.animateTo(frame.window, current, newX, newY, newW, newH);
     }
   }
 
-  // Dispatches the right animation for a frame change that has *already* been
-  // applied via move_resize_frame: slide from the old position if the window
-  // moved, otherwise scale from the old size. `current` must be the frame the
-  // window occupied immediately before the move_resize_frame call.
+  // Whether the size change is worth a snapshot. isEqual already discards
+  // anything within 1px, but every relayout reaches here, and a few pixels of
+  // gap rounding should not buy a GPU snapshot for every window on the monitor.
+  private isSizeChange(current: WorkAreaRect, next: { width: number; height: number }): boolean {
+    return (
+      Math.abs(current.width - next.width) > TRANSITION_MIN_DELTA_PX ||
+      Math.abs(current.height - next.height) > TRANSITION_MIN_DELTA_PX
+    );
+  }
+
+  // Slides the actor from its old position for a change that has *already*
+  // been applied via move_resize_frame. `current` must be the frame the window
+  // occupied immediately before that call. Only for moves: a size change goes
+  // through WindowTransitions instead.
   private animateTo(
     window: MetaWindow,
     current: WorkAreaRect,
@@ -173,31 +175,14 @@ export class LayoutApplier {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
 
-    const dx = current.x - x;
-    const dy = current.y - y;
-    if (dx !== 0 || dy !== 0) {
-      // Position changed: slide from old position.
-      animateCascade(actor, current.x, current.y, x, y);
-    } else {
-      // Size changed but position is the same: scale from old size.
-      animateResize(actor, current.width, current.height, width, height);
-    }
-  }
-
-  // Makes this window's next placement animate as a combined slide+scale.
-  // Used for transitions the cascade alone cannot represent — see
-  // Coordinator.toggleFloat.
-  growNextPlacement(window: MetaWindow): void {
-    this.growNext.add(window);
+    animateCascade(actor, current.x, current.y, x, y);
   }
 
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
-    this.growNext.delete(window);
-    // Invalidates any in-flight grow animation's pending commit.
-    this.growTokens.delete(window);
+    this.transitions.cancel(window);
     this.cancelPendingResize(window);
   }
 
@@ -208,8 +193,7 @@ export class LayoutApplier {
     }
     this.pendingResizes.clear();
     this.placedWindows.clear();
-    this.growNext.clear();
-    this.growTokens.clear();
+    this.transitions.destroy();
   }
 
   private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
