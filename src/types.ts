@@ -50,6 +50,9 @@ export type MetaWindow = {
   // Raise to the top of the stack. Optional because availability varies by
   // Mutter version; callers must tolerate its absence.
   raise?(): void;
+  // Mutter's record of the client's minimum size, as [known, width, height];
+  // known is false (and the sizes 0) when the client never declared one.
+  get_min_size?(): [boolean, number, number];
   move_resize_frame(
     userOp: boolean,
     x: number,

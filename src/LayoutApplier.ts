@@ -138,6 +138,18 @@ export class LayoutApplier {
     const applyGeometry = (): void =>
       frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
+    // What the window will actually end up at. A client that has declared a
+    // minimum size will refuse anything smaller, so asking for it produces no
+    // size change at all — and treating that as a resize means waiting for a
+    // commit that never comes, then crossfading a window that never changed.
+    // Deciding on the clamped rect instead turns those into what they really
+    // are: plain moves, which the cascade animates without a snapshot.
+    //
+    // The real move_resize_frame keeps the unclamped rect; Mutter applies the
+    // same limit itself, and the layout should keep asking for the tile it
+    // computed rather than quietly recording a different one.
+    const reachable = this.clampToMinSize(frame.window, target);
+
     // A size change of any size needs the two-layer transition: the actor
     // cannot be animated across one on its own without showing the wrong
     // pixels at the wrong size for part of the flight (see WindowTransition).
@@ -146,8 +158,8 @@ export class LayoutApplier {
     // snapshot per window.
     if (
       animate && !isFirstPlacement &&
-      this.isSizeChange(current, target) &&
-      this.transitions.start(frame.window, current, target, applyGeometry)
+      this.isSizeChange(current, reachable) &&
+      this.transitions.start(frame.window, current, reachable, applyGeometry)
     ) {
       return;
     }
@@ -158,6 +170,21 @@ export class LayoutApplier {
     if (animate && !isFirstPlacement) {
       this.animateTo(frame.window, current, newX, newY, newW, newH);
     }
+  }
+
+  // `target` with its width and height raised to whatever minimum the client
+  // has declared, so callers reason about the geometry the window can actually
+  // take. Returns the target unchanged when Mutter has no minimum on record.
+  private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+    const limits = window.get_min_size?.();
+    if (!limits || limits[0] !== true) return target;
+    const [, minWidth, minHeight] = limits;
+    return {
+      x: target.x,
+      y: target.y,
+      width: Math.max(target.width, minWidth > 0 ? minWidth : 0),
+      height: Math.max(target.height, minHeight > 0 ? minHeight : 0),
+    };
   }
 
   // Whether the size change is worth a snapshot. isEqual already discards
