@@ -1,0 +1,285 @@
+import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
+import St from "gi://St";
+import type { StWidget } from "gi://St";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import { Logger } from "./Logger.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
+
+const TRANSITION_DURATION_MS = 250;
+
+// How long to wait for the client to commit the new size before animating
+// anyway. A client that never commits (it refused the resize, or it is wedged)
+// must not leave its window stuck behind a snapshot.
+const COMMIT_TIMEOUT_MS = 200;
+
+// A relayout can touch every window on a monitor at once — a spawn burst, a
+// monitor hot-plug merge — and each transition costs a GPU snapshot. Past this
+// many in flight, callers fall back to the plain cascade.
+const MAX_CONCURRENT = 8;
+
+interface Transition {
+  window: MetaWindow;
+  actor: MetaWindowActor;
+  clone: StWidget;
+  from: WorkAreaRect;
+  // Restored on every exit path: an actor left at 0 is an invisible window.
+  originalOpacity: number;
+  sizeChangedId: number;
+  positionChangedId: number;
+  actorDestroyId: number;
+  timeoutId: number | null;
+  // True once the crossfade has started, so a second commit signal (or the
+  // timeout racing it) cannot restart the animation.
+  animating: boolean;
+}
+
+// Animates a window from one geometry to another the way GNOME Shell animates
+// its own size changes (windowManager.js `_prepareAnimationInfo` /
+// `_sizeChangedWindow`): by crossfading two counter-scaling layers.
+//
+// The reason it takes two layers is that one is never enough. A window actor
+// shows either the old pixels or the new ones, and the swap between them
+// happens whenever the client feels like committing — so animating a single
+// actor across a size change always shows the wrong pixels at the wrong size
+// for part of the transition. Scaling the actor before the commit stretches
+// old content by the new ratio; scaling it after means the geometry has
+// already jumped. Both were tried, and both flashed.
+//
+// So: snapshot the old pixels into a clone, hide the real window, apply the
+// geometry, and once the client commits, counter-scale the two layers so they
+// are superimposed and ease them apart — clone fading out toward the new rect,
+// real window scaling up from the old one. Correct at both ends; the stretch
+// in between is the same one GNOME's own un-maximize shows.
+export class WindowTransitions {
+  private readonly log = new Logger("WindowTransition");
+  private readonly active = new Map<MetaWindow, Transition>();
+
+  get count(): number {
+    return this.active.size;
+  }
+
+  // Runs `applyGeometry` (the real move_resize_frame) behind an animation from
+  // `from` to wherever the window actually lands. Returns false without
+  // applying anything if the transition cannot be set up, in which case the
+  // caller should apply the geometry itself and animate however it likes.
+  start(window: MetaWindow, from: WorkAreaRect, applyGeometry: () => void): boolean {
+    if (this.active.size >= MAX_CONCURRENT && !this.active.has(window)) {
+      return false;
+    }
+
+    const actor = window.get_compositor_private?.();
+    if (!actor || typeof actor.paint_to_content !== "function") return false;
+
+    // A transition already running for this window is stale the moment a new
+    // target arrives: cancel it (restoring the actor) before snapshotting, or
+    // the snapshot would capture a half-faded frame.
+    this.cancel(window);
+
+    const clone = this.snapshot(window, actor, from);
+    if (!clone) return false;
+
+    const transition: Transition = {
+      window,
+      actor,
+      clone,
+      from: { ...from },
+      originalOpacity: actor.opacity ?? 255,
+      sizeChangedId: 0,
+      positionChangedId: 0,
+      actorDestroyId: 0,
+      timeoutId: null,
+      animating: false,
+    };
+
+    // Hide the real window until it has committed. The clone is already
+    // parented over its old footprint, so there is nothing to see change.
+    //
+    // The shell freezes the actor here instead. freeze()/thaw() is refcounted
+    // and a missed thaw leaves a window actor permanently frozen, which is a
+    // worse failure than anything opacity can do to us.
+    actor.opacity = 0;
+
+    transition.actorDestroyId = actor.connect("destroy", () => {
+      // The window went away mid-transition. Drop the clone and the handlers;
+      // there is no actor left to restore.
+      const live = this.active.get(window);
+      if (live) {
+        live.actorDestroyId = 0;
+        this.finish(live, { restoreActor: false });
+      }
+    });
+
+    const onCommit = (): void => this.beginCrossfade(window);
+    transition.sizeChangedId = window.connect("size-changed", onCommit);
+    transition.positionChangedId = window.connect("position-changed", onCommit);
+    transition.timeoutId = GLib.timeout_add(
+      GLib.PRIORITY_DEFAULT,
+      COMMIT_TIMEOUT_MS,
+      () => {
+        const live = this.active.get(window);
+        if (live) {
+          live.timeoutId = null;
+          this.log.debug(
+            "commit timeout for %s; animating from last known geometry",
+            window.get_title?.() ?? "unknown",
+          );
+        }
+        this.beginCrossfade(window);
+        return GLib.SOURCE_REMOVE;
+      },
+    );
+
+    this.active.set(window, transition);
+    applyGeometry();
+    return true;
+  }
+
+  // Restores the window and tears down its transition without finishing the
+  // animation. Safe to call for a window with nothing in flight.
+  cancel(window: MetaWindow): void {
+    const transition = this.active.get(window);
+    if (!transition) return;
+    this.finish(transition, { restoreActor: true });
+  }
+
+  destroy(): void {
+    for (const transition of [...this.active.values()]) {
+      this.finish(transition, { restoreActor: true });
+    }
+    this.active.clear();
+  }
+
+  // Builds the clone of the window's current pixels and parents it over the
+  // window's own footprint. Parented immediately, unlike the shell's (which can
+  // wait because freeze() keeps the real actor painting): with the actor hidden
+  // by opacity instead, anything later would leave a hole until the commit.
+  private snapshot(
+    window: MetaWindow,
+    actor: MetaWindowActor,
+    from: WorkAreaRect,
+  ): StWidget | null {
+    let content: unknown;
+    try {
+      // get_frame_rect() already returns the Mtk.Rectangle this wants, so the
+      // clip needs no construction. paint_to_content is throws=1 in the GIR,
+      // which the shell does not guard; we do, since a failure here only means
+      // falling back to the plain cascade.
+      content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
+    } catch (error) {
+      this.log.debug("paint_to_content failed for %s: %s", window.get_title?.() ?? "unknown", String(error));
+      return null;
+    }
+    if (!content) return null;
+
+    const clone = new St.Widget({ reactive: false, content });
+    // Composite the clone as one flat image so the opacity fade does not
+    // dissolve its parts separately.
+    clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
+    clone.set_position(from.x, from.y);
+    clone.set_size(from.width, from.height);
+    Main.uiGroup.add_child(clone);
+    return clone;
+  }
+
+  // The client has committed (or we gave up waiting): superimpose the two
+  // layers and ease them apart.
+  private beginCrossfade(window: MetaWindow): void {
+    const transition = this.active.get(window);
+    if (!transition || transition.animating) return;
+    transition.animating = true;
+
+    // Stop listening: further size/position changes belong to whatever happens
+    // next, not to this transition.
+    this.disconnectSignals(transition);
+
+    const { actor, clone, from } = transition;
+    // Animate to where the window *actually* landed, not to what we asked for.
+    // A client that clamped to a minimum size is already at its final geometry
+    // and should be animated to that, not to a rect it refused.
+    const to = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!to || to.width <= 0 || to.height <= 0 || from.width <= 0 || from.height <= 0) {
+      this.finish(transition, { restoreActor: true });
+      return;
+    }
+
+    const scaleX = to.width / from.width;
+    const scaleY = to.height / from.height;
+
+    actor.opacity = transition.originalOpacity;
+    // Default pivot (top-left) is what makes these deltas correct: they are
+    // pure corner offsets, so the scale must anchor at the same corner.
+    actor.set_pivot_point?.(0, 0);
+    actor.translation_x = from.x - to.x;
+    actor.translation_y = from.y - to.y;
+    actor.scale_x = 1 / scaleX;
+    actor.scale_y = 1 / scaleY;
+
+    clone.ease({
+      x: to.x,
+      y: to.y,
+      scale_x: scaleX,
+      scale_y: scaleY,
+      opacity: 0,
+      duration: TRANSITION_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    });
+
+    actor.ease({
+      translation_x: 0,
+      translation_y: 0,
+      scale_x: 1.0,
+      scale_y: 1.0,
+      duration: TRANSITION_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onComplete: () => {
+        // Only finish the transition this ease belongs to: a newer one may
+        // have replaced it in the map already.
+        if (this.active.get(window) === transition) {
+          this.finish(transition, { restoreActor: true });
+        }
+      },
+    });
+  }
+
+  // The single exit path. Every field that outlives a JS frame — the clone, the
+  // signal handlers, the timeout, the actor's opacity and transform — is
+  // released here, so nothing can fire against a torn-down extension or leave a
+  // window invisible.
+  private finish(transition: Transition, options: { restoreActor: boolean }): void {
+    this.active.delete(transition.window);
+    this.disconnectSignals(transition);
+
+    if (transition.actorDestroyId !== 0 && options.restoreActor) {
+      transition.actor.disconnect(transition.actorDestroyId);
+      transition.actorDestroyId = 0;
+    }
+
+    transition.clone.destroy();
+
+    if (!options.restoreActor) return;
+
+    const { actor } = transition;
+    actor.remove_all_transitions?.();
+    actor.translation_x = 0;
+    actor.translation_y = 0;
+    actor.scale_x = 1.0;
+    actor.scale_y = 1.0;
+    actor.opacity = transition.originalOpacity;
+  }
+
+  private disconnectSignals(transition: Transition): void {
+    if (transition.sizeChangedId !== 0) {
+      transition.window.disconnect(transition.sizeChangedId);
+      transition.sizeChangedId = 0;
+    }
+    if (transition.positionChangedId !== 0) {
+      transition.window.disconnect(transition.positionChangedId);
+      transition.positionChangedId = 0;
+    }
+    if (transition.timeoutId !== null) {
+      GLib.source_remove(transition.timeoutId);
+      transition.timeoutId = null;
+    }
+  }
+}

@@ -5,9 +5,15 @@ export type MetaWindowActor = {
   translation_y: number;
   scale_x: number;
   scale_y: number;
+  opacity: number;
   set_pivot_point?(x: number, y: number): void;
   ease(props: Record<string, unknown>): void;
   remove_all_transitions?(): void;
+  // Snapshots the actor's current pixels as a ClutterContent. Throws on
+  // failure (the GIR marks it throws="1") and may return null, so callers
+  // must both catch and null-check. Optional here like every other
+  // version-varying Mutter accessor.
+  paint_to_content?(clip: unknown): unknown;
 };
 
 export type MetaWindow = {
