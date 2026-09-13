@@ -7,10 +7,15 @@ import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
 const TRANSITION_DURATION_MS = 250;
 
-// How long to wait for the client to commit the new size before animating
-// anyway. A client that never commits (it refused the resize, or it is wedged)
-// must not leave its window stuck behind a snapshot.
-const COMMIT_TIMEOUT_MS = 200;
+// How long to wait for the client to commit the new size before giving up. A
+// client that never commits — it refused the resize, it is already at its
+// minimum size, or it is wedged — must not leave its window stuck behind a
+// snapshot for longer than necessary, because it is hidden for the whole wait.
+//
+// Measured in a nested session, clients that do respond commit within 8-35ms of
+// move_resize_frame, so this is roughly 3x the observed worst case rather than
+// the arbitrary 200ms it started as (borrowed from the unmaximize settle).
+const COMMIT_TIMEOUT_MS = 100;
 
 // A relayout can touch every window on a monitor at once — a spawn burst, a
 // monitor hot-plug merge — and each transition costs a GPU snapshot. Past this
@@ -245,6 +250,25 @@ export class WindowTransitions {
 
     const scaleX = to.width / from.width;
     const scaleY = to.height / from.height;
+    const dx = from.x - to.x;
+    const dy = from.y - to.y;
+
+    // Nothing moved and nothing resized: the client refused the geometry
+    // outright (a fixed-size dialog, or a window already at its minimum width
+    // — both show up in the logs as `scale (1.00, 1.00) via timeout`). There is
+    // no animation to play, and crossfading a snapshot against an identical
+    // window would just hide it for another 250ms. Put it back and stop.
+    if (
+      Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001 &&
+      dx === 0 && dy === 0
+    ) {
+      this.log.debug(
+        "transition %s: geometry unchanged (%s), nothing to animate",
+        window.get_title?.() ?? "unknown", trigger,
+      );
+      this.finish(transition, { restoreActor: true });
+      return;
+    }
 
     this.log.debug(
       "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s",
@@ -258,8 +282,8 @@ export class WindowTransitions {
     // Default pivot (top-left) is what makes these deltas correct: they are
     // pure corner offsets, so the scale must anchor at the same corner.
     actor.set_pivot_point?.(0, 0);
-    actor.translation_x = from.x - to.x;
-    actor.translation_y = from.y - to.y;
+    actor.translation_x = dx;
+    actor.translation_y = dy;
     actor.scale_x = 1 / scaleX;
     actor.scale_y = 1 / scaleY;
 
