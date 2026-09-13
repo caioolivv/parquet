@@ -2,7 +2,6 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
-import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
@@ -188,7 +187,14 @@ export class WindowTransitions {
     clone.set_position(from.x, from.y);
     clone.set_size(from.width, from.height);
 
-    Main.uiGroup.add_child(clone);
+    // Into the window group, directly above this window's own actor — not
+    // Main.uiGroup, which is where the shell puts its clone. uiGroup sits above
+    // every window, which is invisible when one window animates alone (the
+    // shell's case) but not when a relayout animates several: each clone would
+    // paint over windows stacked above its own actor, and the focused window
+    // appears to sink beneath its neighbours.
+    global.window_group.add_child(clone);
+    global.window_group.set_child_above_sibling(clone, actor);
     return clone;
   }
 

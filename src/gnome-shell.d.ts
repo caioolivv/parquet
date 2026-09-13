@@ -164,6 +164,11 @@ declare module "gi://Clutter" {
 
 declare const global: {
   get_current_time(): number;
+  window_group: {
+    add_child(actor: unknown): void;
+    remove_child(actor: unknown): void;
+    set_child_above_sibling(child: unknown, sibling: unknown | null): void;
+  };
   get_pointer(): [number, number, number];
   display: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
