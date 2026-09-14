@@ -380,18 +380,6 @@ export class WindowTracker {
       this.untrackWindow(window, false);
       return;
     }
-    // First point at which both the title and the identifiers are populated:
-    // on Wayland all four are null at window-created. This is therefore the
-    // only place that can print exactly what a blacklist / float-list entry
-    // needs to contain, which is how a user discovers the (localized) title of
-    // a window they want to exclude. See WindowFilter.
-    this.log.debug(
-      "tileable at first-frame: title=%s sandboxed=%s gtk=%s wm_class=%s",
-      window.get_title?.() ?? "(null)",
-      window.get_sandboxed_app_id?.() ?? "(null)",
-      window.get_gtk_application_id?.() ?? "(null)",
-      window.get_wm_class?.() ?? "(null)",
-    );
     const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
     this.pendingFocusAtCreation.delete(window);
     this.emitAdded(window, focusAtCreation, "first-frame");
@@ -402,6 +390,21 @@ export class WindowTracker {
     focusAtCreation: MetaWindow | null,
     timing: AddedTiming,
   ): void {
+    // The one place that can print what a blacklist / float-list entry needs to
+    // contain: on Wayland the title and all three identifiers are null at
+    // window-created, and both add paths funnel through here after they are
+    // populated. It must live here rather than on the first-frame path, because
+    // a window adopted at enable() reaches emitAdded directly — and that is
+    // exactly the window someone is looking at when they ask what to write to
+    // exclude it. Quoted because titles contain spaces, and titleOf trims.
+    this.log.debug(
+      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s',
+      timing,
+      window.get_title?.() ?? "(null)",
+      window.get_sandboxed_app_id?.() ?? "(null)",
+      window.get_gtk_application_id?.() ?? "(null)",
+      window.get_wm_class?.() ?? "(null)",
+    );
     this.addedWindows.add(window);
     const ctx: WindowAddedContext = { focusAtCreation, timing };
     for (const listener of this.addedListeners) {
