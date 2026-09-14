@@ -36,7 +36,10 @@ export type MetaWindow = {
   get_frame_rect?(): WorkAreaRect;
   get_frame?(): WorkAreaRect;
   get_compositor_private?(): MetaWindowActor | null;
-  get_title?(): string;
+  // Null until the client has set a title, which on Wayland is *after*
+  // window-created — the same window that reports a null wm_class there also
+  // reports a null title. Callers must handle it; see WindowFilter.
+  get_title?(): string | null;
   get_wm_class?(): string | null;
   get_sandboxed_app_id?(): string | null;
   get_gtk_application_id?(): string | null;
