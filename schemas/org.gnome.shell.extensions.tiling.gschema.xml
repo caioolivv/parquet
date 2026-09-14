@@ -125,8 +125,8 @@
     <!-- Window Classes -->
     <key type="as" name="blacklist-wm-classes">
       <default>[]</default>
-      <summary>Blacklisted WM_CLASS values</summary>
-      <description>Windows with these WM_CLASS values will never be tiled</description>
+      <summary>Never-tile application identifiers</summary>
+      <description>Windows from these applications are never tiled, and are not managed at all: the float keybinding cannot see them. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS.</description>
     </key>
 
     <key type="as" name="float-list-wm-classes">
