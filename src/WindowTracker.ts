@@ -380,6 +380,18 @@ export class WindowTracker {
       this.untrackWindow(window, false);
       return;
     }
+    // First point at which both the title and the identifiers are populated:
+    // on Wayland all four are null at window-created. This is therefore the
+    // only place that can print exactly what a blacklist / float-list entry
+    // needs to contain, which is how a user discovers the (localized) title of
+    // a window they want to exclude. See WindowFilter.
+    this.log.debug(
+      "tileable at first-frame: title=%s sandboxed=%s gtk=%s wm_class=%s",
+      window.get_title?.() ?? "(null)",
+      window.get_sandboxed_app_id?.() ?? "(null)",
+      window.get_gtk_application_id?.() ?? "(null)",
+      window.get_wm_class?.() ?? "(null)",
+    );
     const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
     this.pendingFocusAtCreation.delete(window);
     this.emitAdded(window, focusAtCreation, "first-frame");

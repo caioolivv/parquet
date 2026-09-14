@@ -4,6 +4,8 @@ import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow } from "./types.js";
 
+// Parsed by parseRule like any user entry, so these must not contain a colon:
+// one would be read as an identifier:title rule rather than an identifier.
 const BUILTIN_BLACKLIST: string[] = [
   "xdg-desktop-portal",
   "xdg-desktop-portal-gnome",
@@ -49,15 +51,15 @@ export class WindowFilter {
     }
 
     const identifiers = identifiersOf(window);
-    if (identifiers.length === 0) return true;
+    const title = titleOf(window);
 
-    const builtin = matchIn(identifiers, BUILTIN_BLACKLIST);
+    const builtin = findMatch(BUILTIN_BLACKLIST, identifiers, title);
     if (builtin) {
       this.log.debug("builtin blacklist match: %s", builtin);
       return false;
     }
 
-    const user = matchIn(identifiers, this.settings?.blacklist ?? []);
+    const user = findMatch(this.settings?.blacklist ?? [], identifiers, title);
     if (user) {
       this.log.debug("user blacklist match: %s", user);
       return false;
@@ -75,10 +77,11 @@ export class WindowFilter {
   // Only consulted when the window is first added, so adding an entry does not
   // yank open windows out of the layout.
   shouldFloatByDefault(window: MetaWindow): boolean {
-    const identifiers = identifiersOf(window);
-    if (identifiers.length === 0) return false;
-
-    const match = matchIn(identifiers, this.settings?.floatList ?? []);
+    const match = findMatch(
+      this.settings?.floatList ?? [],
+      identifiersOf(window),
+      titleOf(window),
+    );
     if (match) {
       this.log.debug("float-by-default match: %s", match);
       return true;
@@ -86,6 +89,10 @@ export class WindowFilter {
     return false;
   }
 }
+
+// A parsed list entry. A null half places no constraint on that half, so
+// "firefox" matches any title and ":Picture-in-Picture" matches any app.
+type Rule = { identifier: string | null; title: string | null };
 
 // All available identifiers for a window, trying each Wayland and X11 source.
 // get_sandboxed_app_id: sandboxed (Flatpak) apps
@@ -99,13 +106,68 @@ function identifiersOf(window: MetaWindow): string[] {
   ].filter((id): id is string => id !== null && id !== undefined && id !== "");
 }
 
-// The matching identifier, or null. Literal and case-insensitive, not a
-// pattern match — see PR-04.
-function matchIn(identifiers: string[], entries: string[]): string | null {
+// Null when the client has not set a title yet. On Wayland that is the case at
+// window-created, alongside a null wm_class; both land later in the same
+// main-loop turn. A title rule therefore cannot match at window-created and is
+// resolved by WindowTracker's existing first-frame re-check instead.
+//
+// Trimmed because parseRule trims the entry: trimming only one side turns a
+// padded title into a silent non-match, which is the failure this syntax is
+// least able to explain to the user.
+function titleOf(window: MetaWindow): string | null {
+  const title = window.get_title?.();
+  if (title === undefined || title === null) return null;
+  const trimmed = title.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+// Entries are "identifier", "identifier:title", or ":title". The split is on
+// the FIRST colon only: an application identifier never contains one, while
+// window titles routinely do ("iPhone Duo: What We Missed! - YouTube").
+//
+// An entry with nothing on either side of the colon constrains nothing and
+// would match every window, so it is discarded rather than honoured.
+function parseRule(entry: string): Rule | null {
+  const colon = entry.indexOf(":");
+  const identifier = (colon === -1 ? entry : entry.slice(0, colon)).trim();
+  const title = colon === -1 ? "" : entry.slice(colon + 1).trim();
+  if (identifier === "" && title === "") return null;
+  return {
+    identifier: identifier === "" ? null : identifier,
+    title: title === "" ? null : title,
+  };
+}
+
+function matchesRule(rule: Rule, identifiers: string[], title: string | null): boolean {
+  // Destructured to locals: narrowing a mutable property does not survive into
+  // the closure passed to some().
+  const { identifier, title: wantedTitle } = rule;
+
+  if (identifier !== null && !identifiers.some((id) => equalsIgnoringCase(id, identifier))) {
+    return false;
+  }
+
+  if (wantedTitle !== null && (title === null || !equalsIgnoringCase(title, wantedTitle))) {
+    return false;
+  }
+
+  return true;
+}
+
+// The matching entry, or null. Both halves are literal and case-insensitive,
+// not a pattern match — see PR-04.
+function findMatch(
+  entries: string[],
+  identifiers: string[],
+  title: string | null,
+): string | null {
   for (const entry of entries) {
-    for (const id of identifiers) {
-      if (id.toLowerCase() === entry.toLowerCase()) return id;
-    }
+    const rule = parseRule(entry);
+    if (rule !== null && matchesRule(rule, identifiers, title)) return entry;
   }
   return null;
+}
+
+function equalsIgnoringCase(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
 }
