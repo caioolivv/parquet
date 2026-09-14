@@ -6,6 +6,9 @@ import type { MetaWindow } from "./types.js";
 
 // Parsed by parseRule like any user entry, so these must not contain a colon:
 // one would be read as an identifier:title rule rather than an identifier.
+// Shared by the free helpers below, which have no instance to hang one on.
+const log = new Logger("WindowFilter");
+
 const BUILTIN_BLACKLIST: string[] = [
   "xdg-desktop-portal",
   "xdg-desktop-portal-gnome",
@@ -125,13 +128,34 @@ function titleOf(window: MetaWindow): string | null {
 // the FIRST colon only: an application identifier never contains one, while
 // window titles routinely do ("iPhone Duo: What We Missed! - YouTube").
 //
-// An entry with nothing on either side of the colon constrains nothing and
-// would match every window, so it is discarded rather than honoured.
+// An entry that carries a colon but no title is discarded rather than read as
+// identifier-only. Writing "firefox:" is reaching for a rule *narrower* than
+// "firefox" and stopping short, so honouring it would do the opposite of what
+// was asked and quietly stop tiling the entire application. Discarding costs
+// one window that fails to be excluded, which is the cheaper way to be wrong
+// and the one the user can diagnose. Bare ":" falls out of the same check: it
+// would otherwise constrain nothing at all and match every window on the
+// desktop.
+//
+// Discards are logged, since a rule that does nothing is otherwise invisible
+// until a prefs UI exists to validate entries as they are typed.
 function parseRule(entry: string): Rule | null {
   const colon = entry.indexOf(":");
   const identifier = (colon === -1 ? entry : entry.slice(0, colon)).trim();
   const title = colon === -1 ? "" : entry.slice(colon + 1).trim();
-  if (identifier === "" && title === "") return null;
+
+  if (colon !== -1 && title === "") {
+    log.debug("ignoring entry with a colon but no title: %s", JSON.stringify(entry));
+    return null;
+  }
+
+  // Only reachable with no colon at all, so this is an empty or blank entry —
+  // ":title" keeps its empty identifier half, which means "any application".
+  if (identifier === "" && title === "") {
+    log.debug("ignoring empty entry: %s", JSON.stringify(entry));
+    return null;
+  }
+
   return {
     identifier: identifier === "" ? null : identifier,
     title: title === "" ? null : title,
