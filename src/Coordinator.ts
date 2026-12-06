@@ -789,6 +789,13 @@ export class Coordinator {
   private shouldUnmaximize(km: MetaWindow, newFocus: MetaWindow): boolean {
     if (km === newFocus) return false;
     if (this.floating.isFloating(km)) return false;
+    if (this.isDescendantOf(newFocus, km)) {
+      this.log.debug(
+        "maximize-policy: kept %s — focus on its own child %s",
+        km.get_title?.() ?? "unknown", newFocus.get_title?.() ?? "unknown",
+      );
+      return false;
+    }
 
     const kmWorkspace = this.workspaceManager.getWorkspaceIdForWindowStrict(km);
     const kmMonitor = this.workspaceManager.getMonitorIndexForWindowStrict(km);
@@ -817,6 +824,28 @@ export class Coordinator {
       return false;
     }
     return true;
+  }
+
+  // Whether `window` is transient for `ancestor`, directly or through a chain
+  // of dialogs (a picker opened from a preferences dialog). Attached dialogs
+  // are transient for their parent too, so they are covered.
+  //
+  // A backstop, not the PR-45 fix: dialogs normally never reach the maximize
+  // policy at all, because WindowTracker only reports focus on windows past
+  // first-frame and WindowFilter rejects dialogs there. This catches a window
+  // that was accepted as a toplevel and only declared its parent afterwards.
+  // The walk is bounded, and tracks what it has visited, so a cycle in
+  // client-supplied parentage cannot hang the shell.
+  private isDescendantOf(window: MetaWindow, ancestor: MetaWindow): boolean {
+    const seen = new Set<MetaWindow>([window]);
+    let current = window.get_transient_for?.() ?? null;
+    for (let depth = 0; current && depth < 8; depth++) {
+      if (current === ancestor) return true;
+      if (seen.has(current)) return false;
+      seen.add(current);
+      current = current.get_transient_for?.() ?? null;
+    }
+    return false;
   }
 
   // Un-maximizes a kept window the way the *user* does it, because that is the
