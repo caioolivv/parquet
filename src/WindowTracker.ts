@@ -33,7 +33,8 @@ export class WindowTracker {
   // Windows that have completed their add (passed first-frame and entered the
   // layout). A window only becomes a maximize-keep candidate once added, so
   // apps that spawn maximized are tiled normally instead of being kept
-  // full-screen forever.
+  // full-screen forever. It is also what makes focus count: the focus
+  // handler and getFocused() only ever see added windows (PR-45).
   private readonly addedWindows = new Set<MetaWindow>();
 
   constructor(filter?: WindowFilter, floating?: FloatingState) {
@@ -189,7 +190,7 @@ export class WindowTracker {
 
   // The window that has keyboard focus *right now*, but only if we manage it.
   //
-  // Deliberately different from getFocused(), which returns the last *tracked*
+  // Deliberately different from getFocused(), which returns the last *added*
   // window to hold focus and is sticky by design (the maximize policy needs
   // that). Sticky is wrong for a user command: when focus sits on a window we
   // do not manage — a dialog, or an app the blacklist keeps out of the layout
