@@ -336,6 +336,13 @@ export class Coordinator {
               "onMoved %s: already in workspace %d monitor %d%s",
               title, ws, mon, hadPendingMove ? " (our own cross-monitor move)" : "",
             );
+            // Still re-apply the layout once it has landed. Mutter constrains
+            // a move_resize_frame against the monitor the window is on when
+            // asked, i.e. the one it is leaving, so a window moved from a
+            // monitor with a top bar arrives short by the bar's height (1048
+            // instead of 1064 here). This second pass is on the new monitor and
+            // stays there, so it cannot feed back into another move.
+            this.requestRelayout();
             return;
           }
           if (hadPendingMove) {
