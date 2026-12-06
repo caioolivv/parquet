@@ -169,8 +169,17 @@ export class LayoutApplier {
     // remove_all_transitions would cut the fade-in short. Checked here, before
     // either, so a transition already running for this window (which holds the
     // actor at 0 itself) is not mistaken for the shell's.
-    const animatable =
-      animate && !isFirstPlacement && !this.transitions.isMapping(frame.window);
+    const mapping =
+      animate && !isFirstPlacement && this.transitions.isMapping(frame.window);
+    if (mapping) {
+      // The only evidence the guard fired: start()'s own skip line is never
+      // reached from here, since this check runs first.
+      this.log.debug(
+        "placing %s without animation: shell map animation in flight",
+        frame.window.get_title?.() ?? "unknown",
+      );
+    }
+    const animatable = animate && !isFirstPlacement && !mapping;
     if (
       animatable &&
       this.isSizeChange(current, reachable) &&
@@ -310,7 +319,12 @@ export class LayoutApplier {
       window.move_resize_frame(false, x, y, w, h);
       // Same map-animation guard as place(): the cascade would cut a fade-in
       // short.
-      if (animate && !this.transitions.isMapping(window)) {
+      if (animate && this.transitions.isMapping(window)) {
+        this.log.debug(
+          "deferred resize for %s lands without animation: shell map animation in flight",
+          window.get_title?.() ?? "unknown",
+        );
+      } else if (animate) {
         this.animateTo(window, current, x, y, w, h);
       }
       return GLib.SOURCE_REMOVE;
