@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
@@ -157,6 +158,8 @@ export class Coordinator {
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
+  // A directional-focus raise waiting for an un-maximize animation to end.
+  private readonly deferredRaise = new DeferredRaise();
   private readonly dragController: DragController;
   private readonly lockGuard = new LockGuard();
   // Set instead of acting when a relayout / monitors-changed lands while the
@@ -282,6 +285,7 @@ export class Coordinator {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
+        this.deferredRaise.forget(window);
         this.naturalSizes.delete(window);
         this.floatPlacements.delete(window);
         this.floatOrigins.delete(window);
@@ -482,6 +486,7 @@ export class Coordinator {
       GLib.source_remove(sourceId);
     }
     this.pendingUnmaximize.clear();
+    this.deferredRaise.cancel();
     this.applier.destroy();
   }
 
@@ -959,14 +964,24 @@ export class Coordinator {
     // Focus alone does not restack, so a floating or self-raising window
     // covering the target would leave the newly focused window buried.
     //
-    // Known interaction, deferred to PR-43: when focus leaves a maximized
-    // window, this raise lands synchronously while that window's un-maximize
-    // is still queued on an idle (scheduleUnmaximize), so its stretch
-    // animation plays *underneath* the newly raised window. Sequencing the
-    // raise after the animation needs the client's real size-change commit —
-    // maximized_* flips synchronously on unmaximize() (PR-33), so
-    // maximize-cleared fires as the animation starts, not when it ends.
-    target.raise?.();
+    // When this focus change is about to un-maximize a kept window, the raise
+    // waits for that window's stretch animation to end; raised at once, the
+    // target would sit on top while the stretch played underneath it. Focus
+    // itself still moves now. Any other directional focus raises at once.
+    const unmaximizing = [...this.tracker.getKeptMaximized()].find(
+      (km) => this.isMaximizedNonFloating(km) && this.shouldUnmaximize(km, target),
+    );
+    if (unmaximizing) {
+      this.deferredRaise.schedule(
+        target,
+        unmaximizing,
+        (t) => this.tracker.isManaged(t) && global.display.focus_window === t,
+        (w) => this.applier.isAnimating(w),
+      );
+    } else {
+      this.deferredRaise.cancel();
+      target.raise?.();
+    }
     target.focus(global.get_current_time());
   }
 
