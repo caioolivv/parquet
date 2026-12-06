@@ -33,8 +33,9 @@ export interface ApplyOptions {
 // their restored size.
 interface Settle {
   window: MetaWindow;
-  // Where the window should end up.
-  target: WorkAreaRect;
+  // Where the window should end up, or null while nothing has asked yet (an
+  // un-maximize we did not issue, before the relayout it triggers).
+  target: WorkAreaRect | null;
   animate: boolean;
   // Lets the landing re-check skip its floating guard for a placement that
   // was *deliberately* aimed at a floating window (placeFloating).
@@ -312,6 +313,30 @@ export class LayoutApplier {
     this.unmaximizeTrace.destroy();
   }
 
+  // Called when a window we did not un-maximize ourselves has just been
+  // un-maximized (Super+Down, the titlebar, the maximize policy), before the
+  // relayout that re-tiles it. That relayout would otherwise send its move
+  // while the client is still answering the un-maximize, where it is dropped
+  // (PR-33), or start a size-change animation from a frame that is about to
+  // change under it. Opening a settle makes it wait for the commit like our
+  // own un-maximizes do.
+  //
+  // `maximizedRect` is the frame a maximized window has on its monitor. Only
+  // a window still showing it has a commit to wait for; one that has already
+  // committed (an X11 client can answer inside unmaximize() itself) would
+  // otherwise wait out the whole cap for a signal that already came.
+  awaitUnmaximizeCommit(window: MetaWindow, maximizedRect: WorkAreaRect): void {
+    if (this.settles.has(window)) return;
+    if (!this.isEqual(this.readFrame(window), maximizedRect)) return;
+    const settle = this.newSettle(window, null, false, false);
+    this.settles.set(window, settle);
+    this.armSettle(settle);
+    this.log.debug(
+      "settle for %s opened: un-maximized elsewhere, waiting for the client's commit",
+      window.get_title?.() ?? "unknown",
+    );
+  }
+
   // Un-maximizes `frame.window` and moves it to `frame` once the client has
   // committed the un-maximize.
   //
@@ -374,7 +399,7 @@ export class LayoutApplier {
 
   private newSettle(
     window: MetaWindow,
-    target: WorkAreaRect,
+    target: WorkAreaRect | null,
     animate: boolean,
     allowFloating: boolean,
   ): Settle {
@@ -436,6 +461,12 @@ export class LayoutApplier {
     if (reason === "commit") settle.committed = true;
 
     const target = settle.target;
+    if (!target) {
+      // Nothing has asked for a placement yet. Once committed, the next one
+      // goes through unhindered; at the cap there is nothing left to wait for.
+      if (reason === "cap") this.endSettle(window);
+      return;
+    }
 
     // The window may have been closed, released to floating, or dropped from
     // tracking during the settle — re-check before touching it.

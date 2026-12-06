@@ -389,9 +389,19 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.tracker.onMaximizeCleared(() => {
-        // The window un-maximized itself (Super+Down / titlebar); re-tile so it
-        // lands in the current layout instead of Mutter's stale restored frame.
+      this.tracker.onMaximizeCleared((window) => {
+        // The window un-maximized itself (Super+Down / titlebar), or the
+        // maximize policy un-maximized it; re-tile so it lands in the current
+        // layout instead of Mutter's stale restored frame. The flags flip
+        // before the client has answered, so the relayout must wait for its
+        // commit: without that it sent its move into the in-flight configure,
+        // and started a size-change animation from the maximized frame on top
+        // of the shell's own stretch (PR-43).
+        const workArea = this.workspaceManager.getWorkAreaForMonitor(
+          this.workspaceManager.getWorkspaceIdForWindow(window),
+          this.workspaceManager.getMonitorIndexForWindow(window),
+        );
+        this.applier.awaitUnmaximizeCommit(window, workArea);
         this.requestRelayout();
       }),
     );
@@ -863,12 +873,10 @@ export class Coordinator {
   // must not be read as doing so: the relayout filter needs both set
   // membership and maximized_*, and those flags flip synchronously on
   // unmaximize() (PR-33), so the window is back in the frames on the very
-  // next pass. What actually protects the animation is LayoutApplier's
-  // isEqual short-circuit — in the common case the tile *is* the
-  // pre-maximize geometry, so the restore lands on target and apply() does
-  // nothing. When the tile went stale while the window was maximized, apply()
-  // does move it, and that move is synchronous rather than settle-protected.
-  // Empirically it lands; PR-43's event-driven settle is the real fix.
+  // next pass, and that pass runs before the client has committed. What makes
+  // that safe is the settle LayoutApplier opens on maximize-cleared
+  // (awaitUnmaximizeCommit): the relayout only retargets it, and the move
+  // waits for the commit (PR-43).
   //
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
