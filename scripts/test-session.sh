@@ -6,7 +6,8 @@
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it);
 #                                        flatpak: let `app` run Flatpak apps
-#   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify)
+#   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
+#                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
@@ -192,7 +193,13 @@ app)
   # line: the argv is fixed here. Output goes to <dir>/app-<name>.log.
   case "${1:-}" in
   spotify) argv='["flatpak", "run", "com.spotify.Client"]' ;;
-  *) echo "unknown app: ${1:-} (known: spotify)" >&2; exit 2 ;;
+  # System packages, already visible through the read-only /usr. Both start
+  # with an empty profile in the tmpfs home and have no network. Launching
+  # either again while it runs opens a second window in the same process.
+  # Black Box's terminal runs a shell, which stays inside the sandbox.
+  firefox) argv='["firefox"]' ;;
+  blackbox) argv='["blackbox-terminal"]' ;;
+  *) echo "unknown app: ${1:-} (known: spotify, firefox, blackbox)" >&2; exit 2 ;;
   esac
   guard
   raw_eval "const Gio = imports.gi.Gio;

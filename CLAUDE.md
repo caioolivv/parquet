@@ -87,6 +87,7 @@ $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
+$T app   $D firefox                  # also blackbox; run again for a 2nd window
 $T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
 $T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
 $T shot  $D $D/shot.png              # must be inside $D; then read the PNG
@@ -129,7 +130,10 @@ Gotchas:
   they reach only the test session's Wayland and Xwayland displays.
   Their output goes to `$D/app-<name>.log`. Spotify runs XWayland with a
   fresh, logged-out profile and no network, and it remembers its window
-  position only until the session stops.
+  position only until the session stops. `firefox` and `blackbox` are the
+  system packages, visible through the read-only `/usr` without a Flatpak
+  bind, and likewise start with empty profiles and no network. Launching one
+  again while it runs opens a second window in the same process.
 - **`spawn --dialog MODE`** opens a parent, maximizes it from the client
   (which counts as a user maximize), then opens a child: `modal`, `nested`,
   `late` (parent set a turn after mapping), `filechooser`, or `toplevel`
