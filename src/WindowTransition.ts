@@ -75,6 +75,33 @@ export class WindowTransitions {
     return this.active.size;
   }
 
+  // Whether the shell's window-open (map) animation still owns this window's
+  // opacity, in which case nothing here may touch the actor.
+  //
+  // windowManager.js `_mapWindow` sets the actor to opacity 0, then `await`s
+  // `_waitForOverviewToHide()` before easing it to 255 over 150ms. So a
+  // mapping actor is either mid-ease (an opacity transition is running) or
+  // still waiting for it to start (opacity 0, no transition). The wait is at
+  // least one microtask even with the overview closed, and lasts for the
+  // whole close animation when a window maps while the overview is closing
+  // (launching an app from it). With the overview fully open the shell does
+  // not animate at all. A transition started in either state samples that
+  // opacity as the value to restore, and restores it *after* the shell's own
+  // `_mapWindowDone` has set 255, leaving the window translucent or invisible
+  // for good (PR-51). Our own geometry transitions also run `finish()`'s
+  // remove_all_transitions, which cuts the fade-in short.
+  //
+  // Opacity only, deliberately. Our own crossfade eases scale, so a scale
+  // test would match it, and our own hide is excluded explicitly: start()
+  // holds an actor at 0 until the client commits, and a superseding relayout
+  // in that window must still be able to cancel and restart.
+  isMapping(window: MetaWindow): boolean {
+    if (this.active.has(window)) return false;
+    const actor = window.get_compositor_private?.();
+    if (!actor) return false;
+    return actor.get_transition?.("opacity") != null || actor.opacity === 0;
+  }
+
   // Runs `applyGeometry` (the real move_resize_frame) behind an animation from
   // `from` to wherever the window actually lands. Returns false without
   // applying anything if the transition cannot be set up, in which case the
@@ -91,6 +118,16 @@ export class WindowTransitions {
 
     const actor = window.get_compositor_private?.();
     if (!actor || typeof actor.paint_to_content !== "function") return false;
+
+    // The opacity we would restore is the shell's, mid-animation. LayoutApplier
+    // checks this before calling, so this is the backstop for any other caller.
+    if (this.isMapping(window)) {
+      this.log.debug(
+        "map animation in flight for %s; skipping transition",
+        window.get_title?.() ?? "unknown",
+      );
+      return false;
+    }
 
     // A transition already running for this window is stale the moment a new
     // target arrives: cancel it (restoring the actor) before snapshotting, or
