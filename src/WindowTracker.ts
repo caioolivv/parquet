@@ -20,7 +20,6 @@ type WindowSignals = {
   unmanaged: number;
   workspaceChanged: number;
   monitorChanged: number;
-  positionChanged: number;
   maximizedH: number;
   maximizedV: number;
   firstFrame?: { actor: MetaWindowActor; id: number };
@@ -247,12 +246,23 @@ export class WindowTracker {
       }
     });
 
-    const monitorChangedId = window.connect("notify::monitor", () => {
-      this.maybeEmitMonitorMove(window, "notify::monitor");
-    });
-
-    const positionChangedId = window.connect("position-changed", () => {
-      this.maybeEmitMonitorMove(window, "position-changed");
+    // Mutter's property is `main-monitor`. There is no `monitor` property, and
+    // connecting to the notify of one that does not exist succeeds silently and
+    // never fires, which is what this used to do. That left position-changed
+    // as the only monitor signal, and position-changed is emitted *before*
+    // Mutter recomputes the main monitor: get_monitor() inside it still
+    // returns the monitor the window just left. Every cross-monitor move was
+    // read one step late, so a relayout that moved a window to monitor 1 was
+    // reported as a move to 0, re-homed it there, and the next relayout moved
+    // it back: an endless flip-flop (PR-52, PR-53). notify::main-monitor fires
+    // once the value is current, and only when it actually changes.
+    //
+    // position-changed stays only as a fallback for a Mutter without the
+    // property; GJS exposes GObject properties as accessors, so `in` detects it.
+    const monitorSignal =
+      "main_monitor" in window ? "notify::main-monitor" : "position-changed";
+    const monitorChangedId = window.connect(monitorSignal, () => {
+      this.maybeEmitMonitorMove(window, monitorSignal);
     });
 
     // Track user-driven maximize so the Coordinator can keep the window
@@ -271,7 +281,6 @@ export class WindowTracker {
       unmanaged: unmanagedId,
       workspaceChanged: workspaceChangedId,
       monitorChanged: monitorChangedId,
-      positionChanged: positionChangedId,
       maximizedH: maximizedHId,
       maximizedV: maximizedVId,
     };
@@ -353,7 +362,6 @@ export class WindowTracker {
     this.safeDisconnectWindow(window, signals.unmanaged);
     this.safeDisconnectWindow(window, signals.workspaceChanged);
     this.safeDisconnectWindow(window, signals.monitorChanged);
-    this.safeDisconnectWindow(window, signals.positionChanged);
     this.safeDisconnectWindow(window, signals.maximizedH);
     this.safeDisconnectWindow(window, signals.maximizedV);
     if (signals.firstFrame) {
