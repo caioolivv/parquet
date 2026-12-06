@@ -2,7 +2,11 @@
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #
-#   test-session.sh start <dir>          run the session (blocks; background it)
+#   test-session.sh start <dir> [n] [flatpak]
+#                                        run the session with n monitors (default
+#                                        1, at most 4; blocks; background it);
+#                                        flatpak: let `app` run Flatpak apps
+#   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
@@ -48,7 +52,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,9p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,13p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -73,6 +77,22 @@ guard() {
 
 case "$cmd" in
 start)
+  monitors="${1:-1}"
+  case "$monitors" in [1-4]) ;; *) echo "monitors must be 1-4: $monitors" >&2; exit 2 ;; esac
+  # Opt-in: the user's Flatpak installation (apps and runtimes), read-only, so
+  # `app` can run a real client inside the sandbox. Its permission store (db/)
+  # is hidden behind an empty tmpfs. App *data* (~/.var/app) is never bound:
+  # apps start with a fresh, logged-out profile in the tmpfs home.
+  opt="${2:-}"
+  set --
+  case "$opt" in
+  '') ;;
+  flatpak)
+    fp="$HOME/.local/share/flatpak"
+    [ -d "$fp" ] || { echo "no Flatpak installation at $fp" >&2; exit 1; }
+    set -- --ro-bind "$fp" "$fp" --tmpfs "$fp/db" ;;
+  *) echo "unknown start option: $opt" >&2; exit 2 ;;
+  esac
   command -v bwrap >/dev/null || { echo "bwrap is required" >&2; exit 1; }
   ext="$HOME/.local/share/gnome-shell/extensions/$UUID"
   [ -d "$ext" ] || { echo "extension not installed at $ext; run ./scripts/install.sh" >&2; exit 1; }
@@ -87,8 +107,10 @@ set -e
 dbus-daemon --session --address=unix:path=/run/dbus/system_bus_socket --fork --nopidfile
 dbus-daemon --session --address=unix:path=/out/bus.sock --fork --nopidfile
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/out/bus.sock
+set --
+i=0; while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
 exec stdbuf -oL -eL gnome-shell --headless --wayland --unsafe-mode --force-animations \
-  --virtual-monitor 1920x1080 --wayland-display "$TEST_DISPLAY"
+  "$@" --wayland-display "$TEST_DISPLAY"
 EOF
   chmod 700 "$dir/inner.sh"
   uid=$(id -u)
@@ -98,10 +120,10 @@ EOF
     --ro-bind /etc /etc --ro-bind /sys /sys --ro-bind-try /run/udev /run/udev \
     --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri \
     --tmpfs /tmp --tmpfs /home --dir "$HOME" --dir /run/dbus \
-    --ro-bind "$ext" "$ext" \
+    --ro-bind "$ext" "$ext" "$@" \
     --bind "$dir" /out --bind "$dir/run" "/run/user/$uid" \
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
-    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" \
+    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" \
     --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
@@ -124,6 +146,21 @@ EOF
   ;;
 eval)
   guard; raw_eval "$1"
+  ;;
+app)
+  # Started by the shell itself, so the client runs inside the sandbox and
+  # reaches only the sandbox's own Wayland and Xwayland displays (DISPLAY=:0
+  # there is the test Xwayland, not the user's). An allowlist, never a command
+  # line: the argv is fixed here. Output goes to <dir>/app-<name>.log.
+  case "${1:-}" in
+  spotify) argv='["flatpak", "run", "com.spotify.Client"]' ;;
+  *) echo "unknown app: ${1:-} (known: spotify)" >&2; exit 2 ;;
+  esac
+  guard
+  raw_eval "const Gio = imports.gi.Gio;
+    const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDERR_MERGE});
+    l.set_stdout_file_path('/out/app-$1.log');
+    l.spawnv($argv).get_identifier()"
   ;;
 shot)
   # The shell can only write inside the sandbox, where <dir> is /out.
@@ -163,6 +200,6 @@ spawn)
     gjs -m "$HERE/spawn-windows.js" "$@"
   ;;
 *)
-  sed -n '5,9p' "$0" >&2; exit 2
+  sed -n '5,13p' "$0" >&2; exit 2
   ;;
 esac
