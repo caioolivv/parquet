@@ -77,11 +77,18 @@ export class WindowTracker {
         "notify::focus-window",
         () => {
           const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
-          if (focused && this.tracked.has(focused)) {
+          // Gated on *added*, not merely tracked. A window is tracked from
+          // window-created, but on Wayland a dialog is indistinguishable from
+          // a toplevel until first-frame, where WindowFilter rejects it
+          // (PR-40) — and in practice Mutter focuses a new window *before*
+          // its first frame. Gating on `tracked` therefore let a child
+          // window, focused in that gap, count as "a different window on the
+          // same workspace and monitor" and un-maximize its own parent
+          // (PR-45). A window that has not reached first-frame is not in the
+          // layout and cannot compete for a tile, so it must not move
+          // lastFocused; emitAdded catches up for the windows that do make it.
+          if (focused && this.addedWindows.has(focused)) {
             this.lastFocused = focused;
-            // Gating on `tracked` is deliberate: it lets the maximize policy
-            // react to real window focus changes while ignoring transient
-            // dialogs/popups that briefly grab focus.
             this.emitFocusChanged(focused);
           }
         },
@@ -156,8 +163,10 @@ export class WindowTracker {
     };
   }
 
-  // Fires when focus moves to a tracked window (transient dialogs/popups that
-  // grab focus are filtered out). Drives the maximize-on-focus-change policy.
+  // Fires when focus moves to an *added* window (past first-frame, so in the
+  // layout or floating under our management), and once more at add time for a
+  // window that already held focus. Dialogs and popups never reach it. Drives
+  // the maximize-on-focus-change policy.
   onFocusChanged(callback: WindowCallback): () => void {
     this.focusChangedListeners.add(callback);
     return () => {
@@ -451,9 +460,27 @@ export class WindowTracker {
       this.readMonitor(window),
     );
     this.addedWindows.add(window);
+    // Focus catch-up. The focus handler ignores windows that are not added
+    // yet, and in practice a new window is focused before its first frame
+    // (measured for GTK on Wayland), so the notify that mattered has already
+    // come and gone. Correct in either order: if focus arrives after the add,
+    // the handler takes it as usual. Without this, a new window opened over a
+    // kept-maximized one would never un-maximize it.
+    // lastFocused is set *before* the added listeners because the Coordinator
+    // relays out from its add listener, and that relayout re-runs the maximize
+    // policy against getFocused(); the event itself follows, once the window
+    // is in the layout.
+    const focusedNow = global.display.focus_window as MetaWindow | null | undefined ?? null;
+    const caughtUpFocus = focusedNow === window;
+    if (caughtUpFocus) {
+      this.lastFocused = window;
+    }
     const ctx: WindowAddedContext = { focusAtCreation, timing };
     for (const listener of this.addedListeners) {
       listener(window, ctx);
+    }
+    if (caughtUpFocus && this.lastFocused === window) {
+      this.emitFocusChanged(window);
     }
   }
 
