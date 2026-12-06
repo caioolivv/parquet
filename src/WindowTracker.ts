@@ -451,6 +451,14 @@ export class WindowTracker {
   }
 
   private emitMoved(window: MetaWindow): void {
+    // A window that has not reached first-frame is not in the layout yet, so
+    // there is nothing to move: it is placed wherever it is at first-frame,
+    // and lastKnownMonitor (already updated by the caller) is current by then.
+    // Emitting anyway made the Coordinator insert it early, and first-frame
+    // then inserted it a second time: one window, two leaves. That is the
+    // phantom half-tile an XWayland client restoring its saved position on
+    // another monitor produced (PR-52).
+    if (!this.addedWindows.has(window)) return;
     for (const listener of this.movedListeners) {
       listener(window);
     }

@@ -1366,6 +1366,9 @@ export class Coordinator {
     // around hot-plug). Treat them as orphans too. Skip floating windows —
     // they are intentionally absent from the model and must not be re-inserted.
     for (const window of this.tracker.getManagedWindows()) {
+      // Not past first-frame: not in the model by design, not drift. onAdded
+      // inserts it, and merging it here as well would give it two leaves.
+      if (!this.tracker.isAdded(window)) continue;
       if (this.floating.isFloating(window)) continue;
       const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
       const mon = this.workspaceManager.getMonitorIndexForWindow(window);
