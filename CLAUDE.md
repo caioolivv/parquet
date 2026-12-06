@@ -135,6 +135,13 @@ Gotchas:
   `late` (parent set a turn after mapping), `filechooser`, or `toplevel`
   (an unrelated window, the control case that *should* un-maximize). Timing
   options and defaults are in `scripts/spawn-windows.js`'s header.
+- **The sandbox's buses can start only allowlisted services.** Both run from
+  a minimal config with no standard service directories, so a client calling
+  an activatable name gets `ServiceUnknown` instead of starting whatever is
+  installed under `/usr`. The GTK file chooser, for instance, would otherwise
+  start every cloud-provider client (Nextcloud included) inside the sandbox.
+  The allowlist is in `test-session.sh`'s `inner.sh`. If a test needs another
+  service, such as a portal, ask before adding it: it widens the sandbox.
 - **`--unsafe-mode` is a hidden Mutter option** that is not in `--help`. It is
   what lets Eval and Screenshot work: the shell's `DBusSenderChecker` waves
   every caller through in unsafe mode. It applies only to the test shell.

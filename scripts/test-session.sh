@@ -25,7 +25,8 @@
 #     an empty private one: logind, NetworkManager, BlueZ etc. are unreachable,
 #     not merely polkit-protected. The cost: screen lock is unavailable and
 #     anything else needing those services behaves differently; test those in
-#     a visible nested session instead.
+#     a visible nested session instead. Neither bus can start services from
+#     /usr beyond a short allowlist (see inner.sh below).
 #   - The environment is cleared; only what the shell needs is passed in.
 #   - GSETTINGS_BACKEND=memory: settings live in memory only, so the user's
 #     other extensions do not load and tests see schema-default keybindings.
@@ -104,8 +105,45 @@ start)
   cat > "$dir/inner.sh" <<'EOF'
 #!/bin/sh
 set -e
-dbus-daemon --session --address=unix:path=/run/dbus/system_bus_socket --fork --nopidfile
-dbus-daemon --session --address=unix:path=/out/bus.sock --fork --nopidfile
+# Both buses run from a minimal config instead of the stock session.conf,
+# whose <standard_session_servicedirs/> lets any client start any service
+# installed under /usr (the GTK file chooser, for instance, starts every
+# cloud-provider client it finds). Only an allowlist can be activated:
+#   org.a11y.Bus                  accessibility bus that GTK and the shell expect
+#   org.gnome.Shell.Notifications part of the shell itself
+#   org.gnome.Shell.Extensions    likewise; `start` enables the extension
+#                                 through it
+#   org.freedesktop.Flatpak       session helper used by `flatpak run` (`app`)
+# The stand-in system bus can activate nothing.
+mkdir -p /tmp/dbus/services /tmp/dbus/none
+for s in org.a11y.Bus org.gnome.Shell.Notifications org.gnome.Shell.Extensions \
+    org.freedesktop.Flatpak; do
+  # A service that is not installed (Flatpak, say) only breaks what needs it.
+  f="/usr/share/dbus-1/services/$s.service"
+  if [ -e "$f" ]; then cp "$f" /tmp/dbus/services/; fi
+done
+bus_conf() {
+  cat > "$1" <<CONF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <keep_umask/>
+  <listen>unix:path=$2</listen>
+  <auth>EXTERNAL</auth>
+  <servicedir>$3</servicedir>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+CONF
+}
+bus_conf /tmp/dbus/system.conf /run/dbus/system_bus_socket /tmp/dbus/none
+bus_conf /tmp/dbus/session.conf /out/bus.sock /tmp/dbus/services
+dbus-daemon --config-file=/tmp/dbus/system.conf --fork --nopidfile
+dbus-daemon --config-file=/tmp/dbus/session.conf --fork --nopidfile
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/out/bus.sock
 set --
 i=0; while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
