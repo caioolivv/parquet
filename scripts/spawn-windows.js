@@ -14,16 +14,40 @@
 //           any tile narrower than that, for overflow tests
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
+//
+// Child-window mode (PR-45), which replaces the rounds above:
+//
+//   ... spawn-windows.js --dialog MODE [--maximize-at MS] [--dialog-at MS]
+//                        [--close-after MS]
+//
+//   Opens one parent window, asks the compositor to maximize it at
+//   --maximize-at (default 800; 0 = never), then opens a child at --dialog-at
+//   (default 1800). With --close-after the child closes that many ms after it
+//   opened. MODE is one of:
+//     modal        a modal Gtk.Window, transient for the parent
+//     nested       as modal, which then opens its own modal grandchild
+//     late         a Gtk.Window presented with no parent, given transient_for
+//                  on a later turn
+//     filechooser  an in-process Gtk.FileChooserDialog (no portal needed)
+//     toplevel     an ordinary, unrelated second window of the same app: the
+//                  negative control, which *should* un-maximize the parent
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk?version=4.0";
 
 const args = [...ARGV];
-let minWidth = 0;
-const minAt = args.indexOf("--min-width");
-if (minAt >= 0) {
-  minWidth = Number.parseInt(args[minAt + 1], 10) || 0;
-  args.splice(minAt, 2);
+// Removes `--name value` from args and returns value, or undefined.
+function takeOption(name) {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const value = args[at + 1];
+  args.splice(at, 2);
+  return value;
 }
+const minWidth = Number.parseInt(takeOption("--min-width") ?? "0", 10) || 0;
+const dialogMode = takeOption("--dialog");
+const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
+const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
+const closeAfter = Number.parseInt(takeOption("--close-after") ?? "0", 10);
 const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] =
   args.map((a) => Number.parseInt(a, 10)).filter((n) => Number.isFinite(n));
 
@@ -67,5 +91,95 @@ function runRound(round) {
   });
 }
 
-runRound(1);
+function at(ms, fn) {
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+    fn();
+    return GLib.SOURCE_REMOVE;
+  });
+}
+
+function makeWindow(title, props = {}) {
+  const win = new Gtk.Window({ title, default_width: 480, default_height: 300, ...props });
+  win.set_child(new Gtk.Label({ label: title }));
+  return win;
+}
+
+function openChild(parent) {
+  switch (dialogMode) {
+    case "modal":
+    case "nested": {
+      const child = makeWindow("test-dialog child", { transient_for: parent, modal: true });
+      child.present();
+      print("opened child (modal)");
+      if (dialogMode === "nested") {
+        at(800, () => {
+          const grandchild = makeWindow("test-dialog grandchild", { transient_for: child, modal: true });
+          grandchild.present();
+          print("opened grandchild (modal)");
+        });
+      }
+      return child;
+    }
+    case "late": {
+      const child = makeWindow("test-dialog child (late parent)");
+      child.present();
+      print("opened child (no parent yet)");
+      // One main-loop turn later is enough for the parentless window to reach
+      // the compositor first, which is the case being probed.
+      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        child.set_transient_for(parent);
+        child.set_modal(true);
+        print("child given transient_for");
+        return GLib.SOURCE_REMOVE;
+      });
+      return child;
+    }
+    case "filechooser": {
+      const child = new Gtk.FileChooserDialog({
+        title: "test-dialog file chooser",
+        transient_for: parent,
+        modal: true,
+        action: Gtk.FileChooserAction.OPEN,
+      });
+      child.add_button("Cancel", Gtk.ResponseType.CANCEL);
+      child.present();
+      print("opened child (file chooser)");
+      return child;
+    }
+    case "toplevel": {
+      const child = makeWindow("test-dialog unrelated toplevel");
+      child.present();
+      print("opened unrelated toplevel");
+      return child;
+    }
+    default:
+      print(`unknown --dialog mode: ${dialogMode}`);
+      loop.quit();
+      return null;
+  }
+}
+
+function runDialog() {
+  const parent = makeWindow("test-dialog parent", { default_width: 640, default_height: 400 });
+  parent.present();
+  print("opened parent");
+  if (maximizeAt > 0) {
+    at(maximizeAt, () => {
+      parent.maximize();
+      print("parent maximize requested");
+    });
+  }
+  at(dialogAt, () => {
+    const child = openChild(parent);
+    if (child && closeAfter > 0) {
+      at(closeAfter, () => {
+        child.destroy();
+        print("child closed");
+      });
+    }
+  });
+}
+
+if (dialogMode !== undefined) runDialog();
+else runRound(1);
 loop.run();

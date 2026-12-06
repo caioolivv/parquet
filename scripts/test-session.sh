@@ -6,7 +6,8 @@
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it);
 #                                        flatpak: let `app` run Flatpak apps
-#   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify)
+#   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
+#                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
@@ -25,7 +26,8 @@
 #     an empty private one: logind, NetworkManager, BlueZ etc. are unreachable,
 #     not merely polkit-protected. The cost: screen lock is unavailable and
 #     anything else needing those services behaves differently; test those in
-#     a visible nested session instead.
+#     a visible nested session instead. Neither bus can start services from
+#     /usr beyond a short allowlist (see inner.sh below).
 #   - The environment is cleared; only what the shell needs is passed in.
 #   - GSETTINGS_BACKEND=memory: settings live in memory only, so the user's
 #     other extensions do not load and tests see schema-default keybindings.
@@ -104,8 +106,62 @@ start)
   cat > "$dir/inner.sh" <<'EOF'
 #!/bin/sh
 set -e
-dbus-daemon --session --address=unix:path=/run/dbus/system_bus_socket --fork --nopidfile
-dbus-daemon --session --address=unix:path=/out/bus.sock --fork --nopidfile
+# Both buses run from a minimal config instead of the stock session.conf,
+# whose <standard_session_servicedirs/> lets any client start any service
+# installed under /usr (the GTK file chooser, for instance, starts every
+# cloud-provider client it finds). Only an allowlist can be activated:
+#   org.a11y.Bus                  accessibility bus that GTK and the shell expect
+#   org.gnome.Shell.Notifications part of the shell itself
+#   org.gnome.Shell.Extensions    likewise; `start` enables the extension
+#                                 through it
+#   org.freedesktop.Flatpak       session helper used by `flatpak run` (`app`)
+# The stand-in system bus can activate nothing.
+mkdir -p /tmp/dbus/services /tmp/dbus/none
+for s in org.a11y.Bus org.gnome.Shell.Notifications org.gnome.Shell.Extensions \
+    org.freedesktop.Flatpak; do
+  # A service that is not installed (Flatpak, say) only breaks what needs it.
+  f="/usr/share/dbus-1/services/$s.service"
+  if [ -e "$f" ]; then cp "$f" /tmp/dbus/services/; fi
+done
+bus_conf() {
+  cat > "$1" <<CONF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <keep_umask/>
+  <listen>unix:path=$2</listen>
+  <auth>EXTERNAL</auth>
+  <servicedir>$3</servicedir>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+  <!-- The stock session.conf's limits: dbus-daemon's built-in ones are
+       lower, and a heavy client could hit them in the sandbox only. -->
+  <limit name="max_incoming_bytes">1000000000</limit>
+  <limit name="max_incoming_unix_fds">250000000</limit>
+  <limit name="max_outgoing_bytes">1000000000</limit>
+  <limit name="max_outgoing_unix_fds">250000000</limit>
+  <limit name="max_message_size">1000000000</limit>
+  <limit name="service_start_timeout">120000</limit>
+  <limit name="auth_timeout">240000</limit>
+  <limit name="pending_fd_timeout">150000</limit>
+  <limit name="max_completed_connections">100000</limit>
+  <limit name="max_incomplete_connections">10000</limit>
+  <limit name="max_connections_per_user">100000</limit>
+  <limit name="max_pending_service_starts">10000</limit>
+  <limit name="max_names_per_connection">50000</limit>
+  <limit name="max_match_rules_per_connection">50000</limit>
+  <limit name="max_replies_per_connection">50000</limit>
+</busconfig>
+CONF
+}
+bus_conf /tmp/dbus/system.conf /run/dbus/system_bus_socket /tmp/dbus/none
+bus_conf /tmp/dbus/session.conf /out/bus.sock /tmp/dbus/services
+dbus-daemon --config-file=/tmp/dbus/system.conf --fork --nopidfile
+dbus-daemon --config-file=/tmp/dbus/session.conf --fork --nopidfile
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/out/bus.sock
 set --
 i=0; while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
@@ -154,7 +210,13 @@ app)
   # line: the argv is fixed here. Output goes to <dir>/app-<name>.log.
   case "${1:-}" in
   spotify) argv='["flatpak", "run", "com.spotify.Client"]' ;;
-  *) echo "unknown app: ${1:-} (known: spotify)" >&2; exit 2 ;;
+  # System packages, already visible through the read-only /usr. Both start
+  # with an empty profile in the tmpfs home and have no network. Launching
+  # either again while it runs opens a second window in the same process.
+  # Black Box's terminal runs a shell, which stays inside the sandbox.
+  firefox) argv='["firefox"]' ;;
+  blackbox) argv='["blackbox-terminal"]' ;;
+  *) echo "unknown app: ${1:-} (known: spotify, firefox, blackbox)" >&2; exit 2 ;;
   esac
   guard
   raw_eval "const Gio = imports.gi.Gio;
