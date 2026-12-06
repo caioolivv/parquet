@@ -315,7 +315,7 @@ export class WindowTransitions {
       scaleX.toFixed(2), scaleY.toFixed(2), trigger,
     );
 
-    actor.opacity = transition.originalOpacity;
+    actor.opacity = restorableOpacity(transition.originalOpacity);
     // Default pivot (top-left) is what makes these deltas correct: they are
     // pure corner offsets, so the scale must anchor at the same corner.
     actor.set_pivot_point?.(0, 0);
@@ -385,7 +385,7 @@ export class WindowTransitions {
     actor.translation_y = 0;
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
-    actor.opacity = transition.originalOpacity;
+    actor.opacity = restorableOpacity(transition.originalOpacity);
   }
 
   // Whether the client has finished responding to the resize, by either
@@ -422,6 +422,15 @@ export class WindowTransitions {
       transition.timeoutId = null;
     }
   }
+}
+
+// The opacity finish() writes back. A recorded 0 is never a window's resting
+// state; it means the sample was taken while the actor was hidden (the shell's
+// pre-fade-in state, PR-51), and restoring it would leave the window invisible
+// for good. isMapping() keeps start() from sampling such an actor in the first
+// place; this is the backstop for anything that slips past it.
+function restorableOpacity(recorded: number): number {
+  return recorded > 0 ? recorded : 255;
 }
 
 // Copies field by field. A rect straight from Mutter is an Mtk.Rectangle whose
