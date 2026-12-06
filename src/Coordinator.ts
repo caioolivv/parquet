@@ -59,6 +59,11 @@ function chooseSideOfTile(
 // the Coordinator was constructed without Settings (tests / bare embedding).
 const DEFAULT_FLOAT_FRACTION = 0.4;
 
+// More relayouts than this within RELAYOUT_RATE_WINDOW_US is a feedback loop,
+// not user activity: a spawn burst or a hot-plug merge stays well under it.
+const RELAYOUT_RATE_LIMIT = 20;
+const RELAYOUT_RATE_WINDOW_US = 1_000_000;
+
 function directionAxis(direction: Direction): SplitAxis {
   return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
 }
@@ -122,6 +127,10 @@ export class Coordinator {
   // spawn burst). Retried via the coalescing idle path once the in-flight
   // apply finishes, instead of being silently dropped.
   private relayoutMissed = false;
+  // Monotonic timestamps of the relayouts in the last second, for the storm
+  // warning; relayoutRateWarned keeps it to one line per burst.
+  private relayoutTimes: number[] = [];
+  private relayoutRateWarned = false;
   // Each window's frame as captured the moment before we first tiled it —
   // i.e. the size the app asked for. Used to give a floated window its
   // "natural" size rather than whatever tile it happened to occupy. Holds
@@ -138,6 +147,11 @@ export class Coordinator {
   // time the saved rect can describe a tile that no longer exists.
   // Holds a subtree, so it pins every MetaWindow inside it until cleared.
   private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
+  // Windows our own commands (swap, keyboard move, drop) are about to move
+  // across monitors. Diagnostic only: onMoved clears the entry and uses it to
+  // label its log line, but no longer suppresses anything on it. What keeps
+  // those moves from being re-homed is that the model is updated first, so
+  // onMoved finds the window already in its tree (see onMoved).
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -280,14 +294,21 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
+        const title = window.get_title?.() ?? "unknown";
         // Suppress mid-drag monitor-transition events; DragController owns
         // the model mutation and will request a relayout on grab-op-end.
         if (this.draggingWindows.has(window)) {
+          this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
-        if (this.pendingCrossMonitorSwap.delete(window)) {
-          return;
-        }
+        // Marked by our own cross-monitor moves (swap, keyboard move, drop).
+        // It used to suppress this event outright, which was needed while
+        // moves were read one step late. Now the already-home check below
+        // recognises our own moves on its own, so the marker is only cleared
+        // here. Suppressing on it would let a marker whose move never came
+        // (the window was already on that monitor, as after a drag that
+        // crossed monitors mid-grab) swallow the window's next genuine move.
+        const hadPendingMove = this.pendingCrossMonitorSwap.delete(window);
         // Suppress while locked: DPMS/monitor blanking during a long lock can
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
@@ -302,6 +323,7 @@ export class Coordinator {
         // or a manual un-maximize releases it -- arguably preferable to
         // surprise-un-maximizing it the instant the user unlocks.
         if (this.lockGuard.isLocked()) {
+          this.log.debug("onMoved %s: deferred, locked", title);
           this.pendingRelayoutWhileLocked = true;
           return;
         }
@@ -310,9 +332,39 @@ export class Coordinator {
         // LayoutApplier.apply then un-maximizes and places it. This is a
         // deliberate exception to the focus-driven "iff" policy below: a
         // window landing on a new workspace/monitor needs to re-tile there
-        // regardless of what has focus.
+        // regardless of what has focus. Done before the already-home check
+        // below, so it also covers a window whose model entry moved before the
+        // window did: a hot-plug merge can re-home a kept-maximized window
+        // ahead of its notify::main-monitor.
         this.cancelPendingUnmaximize(window);
         this.tracker.clearMaximized(window);
+        // Already in the tree for where it now is: nothing moved as far as the
+        // layout is concerned. This is the normal case when our own layout
+        // moves a window across monitors (a keyboard move, a swap, a drop, a
+        // hot-plug merge), since the model is updated before the window
+        // moves. Removing and re-inserting would restructure that tree around
+        // the focused window for no reason, and re-run a relayout to undo it.
+        if (!this.floating.isFloating(window)) {
+          const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
+          const mon = this.workspaceManager.getMonitorIndexForWindow(window);
+          if (this.model.contains(window, ws, mon)) {
+            this.log.debug(
+              "onMoved %s: already in workspace %d monitor %d%s",
+              title, ws, mon, hadPendingMove ? " (our own cross-monitor move)" : "",
+            );
+            // Still re-apply the layout once it has landed. Mutter constrains
+            // a move_resize_frame against the monitor the window is on when
+            // asked, i.e. the one it is leaving, so a window moved from a
+            // monitor with a top bar arrives short by the bar's height (1048
+            // instead of 1064 here). This second pass is on the new monitor and
+            // stays there, so it cannot feed back into another move.
+            this.requestRelayout();
+            return;
+          }
+          if (hadPendingMove) {
+            this.log.debug("onMoved %s: pending cross-monitor marker was stale, re-homing", title);
+          }
+        }
         this.model.removeWindow(window);
         if (!this.floating.isFloating(window)) {
           const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -320,6 +372,10 @@ export class Coordinator {
           const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
           const strategy = this.registry.getFor(workspaceId, monitorIndex);
           const focused = this.tracker.getFocused();
+          this.log.debug(
+            "onMoved %s: re-homing into workspace %d monitor %d (added=%s)",
+            title, workspaceId, monitorIndex, this.tracker.isAdded(window),
+          );
           this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
         }
         this.requestRelayout();
@@ -904,8 +960,9 @@ export class Coordinator {
 
     // If the swap crosses monitors, each window will emit an onMoved event
     // (via the monitor-transition path in WindowTracker) after LayoutApplier
-    // moves it. Mark them so the onMoved listener ignores that next event —
-    // otherwise it would remove+reinsert and clobber the swap.
+    // moves it. The trees are already swapped, so onMoved finds each window in
+    // the tree for its new monitor and leaves the swap alone; the mark only
+    // labels that event as ours in the log.
     const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
     if (focusedMon !== targetMon) {
@@ -1250,6 +1307,8 @@ export class Coordinator {
       workspaceId,
       monitorCount,
     );
+    this.auditModel();
+    this.noteRelayoutRate();
 
     this.applying = true;
     try {
@@ -1268,6 +1327,45 @@ export class Coordinator {
       // — strictly better than staying untiled, but not a full fix for that
       // specific overlap.
       this.requestRelayout();
+    }
+  }
+
+  // Warns when the model breaks its one-leaf-per-managed-window invariant. A
+  // duplicate leaf hands one window two tiles (and, across monitors, a tug of
+  // war between them); an orphan leaf holds a tile no window will ever fill.
+  private auditModel(): void {
+    const { duplicates, orphans } = this.model.audit((w) => this.tracker.isManaged(w));
+    for (const { window, keys } of duplicates) {
+      this.log.warn(
+        "model invariant: %s has %d leaves (trees %s)",
+        window.get_title?.() ?? "unknown", keys.length, keys.join(", "),
+      );
+    }
+    for (const { window, key } of orphans) {
+      this.log.warn(
+        "model invariant: orphan leaf for unmanaged %s in tree %s",
+        window.get_title?.() ?? "unknown", key,
+      );
+    }
+  }
+
+  // Warns once per burst when relayouts run faster than any user could cause
+  // them: the signature of a feedback loop between placement and onMoved.
+  private noteRelayoutRate(): void {
+    const now = GLib.get_monotonic_time();
+    const windowStart = now - RELAYOUT_RATE_WINDOW_US;
+    this.relayoutTimes = this.relayoutTimes.filter((t) => t > windowStart);
+    this.relayoutTimes.push(now);
+    if (this.relayoutTimes.length > RELAYOUT_RATE_LIMIT) {
+      if (!this.relayoutRateWarned) {
+        this.relayoutRateWarned = true;
+        this.log.warn(
+          "relayout storm: %d relayouts in the last second (feedback loop?)",
+          this.relayoutTimes.length,
+        );
+      }
+    } else {
+      this.relayoutRateWarned = false;
     }
   }
 
@@ -1308,6 +1406,9 @@ export class Coordinator {
     // around hot-plug). Treat them as orphans too. Skip floating windows —
     // they are intentionally absent from the model and must not be re-inserted.
     for (const window of this.tracker.getManagedWindows()) {
+      // Not past first-frame: not in the model by design, not drift. onAdded
+      // inserts it, and merging it here as well would give it two leaves.
+      if (!this.tracker.isAdded(window)) continue;
       if (this.floating.isFloating(window)) continue;
       const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
       const mon = this.workspaceManager.getMonitorIndexForWindow(window);

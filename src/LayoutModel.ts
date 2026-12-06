@@ -1,11 +1,22 @@
+import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { TreeNode } from "./LayoutTree.js";
-import { findLeaf, removeWindow } from "./LayoutTree.js";
+import { extractWindows, findLeaf, removeWindow } from "./LayoutTree.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
+// What audit() found wrong with the model. Each window should own exactly one
+// leaf across all trees, and only windows the tracker manages should own any.
+export type ModelAudit = {
+  // Windows with more than one leaf, with the "ws:mon" key of every leaf.
+  duplicates: Array<{ window: MetaWindow; keys: string[] }>;
+  // Leaves whose window is no longer managed.
+  orphans: Array<{ window: MetaWindow; key: string }>;
+};
+
 export class LayoutModel {
+  private readonly log = new Logger("LayoutModel");
   private readonly trees = new Map<string, TreeNode | null>();
 
   insertWindow(
@@ -16,20 +27,40 @@ export class LayoutModel {
     strategy: LayoutStrategy,
     workArea: WorkAreaRect,
   ): void {
+    // One leaf per window. A second insert used to add a second leaf, which
+    // nothing could undo: removal stops at the first leaf it finds, so the
+    // window kept a tile in its old tree forever. Every caller is meant to
+    // remove first; this is the backstop for one that does not.
+    if (this.findKey(window) !== null) {
+      this.log.warn(
+        "insert of %s, which already has a leaf: moving it instead",
+        window.get_title?.() ?? "unknown",
+      );
+      this.removeWindow(window);
+    }
     const key = this.key(workspaceId, monitorIndex);
     const root = this.trees.get(key) ?? null;
     const newRoot = strategy.insert(root, window, focused, workArea);
     this.trees.set(key, newRoot);
   }
 
+  // Removes every leaf the window has, in every tree, so that a window that
+  // somehow got two (see insertWindow) is still removed cleanly.
   removeWindow(window: MetaWindow): void {
-    for (const [key, root] of this.trees) {
-      if (!root) continue;
-      if (findLeaf(root, window)) {
-        this.trees.set(key, removeWindow(root, window));
-        return;
+    for (const [key, start] of this.trees) {
+      let root = start;
+      while (root && findLeaf(root, window)) {
+        root = removeWindow(root, window);
       }
+      if (root !== start) this.trees.set(key, root);
     }
+  }
+
+  private findKey(window: MetaWindow): string | null {
+    for (const [key, root] of this.trees) {
+      if (root && findLeaf(root, window)) return key;
+    }
+    return null;
   }
 
   treeFor(workspaceId: number, monitorIndex: number): TreeNode | null {
@@ -39,6 +70,26 @@ export class LayoutModel {
   contains(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
     const root = this.trees.get(this.key(workspaceId, monitorIndex));
     return Boolean(root && findLeaf(root, window));
+  }
+
+  // Checks the one-leaf-per-managed-window invariant. Diagnostic only: it
+  // changes nothing.
+  audit(isManaged: (window: MetaWindow) => boolean): ModelAudit {
+    const seen = new Map<MetaWindow, string[]>();
+    const orphans: ModelAudit["orphans"] = [];
+    for (const [key, root] of this.trees) {
+      for (const window of extractWindows(root)) {
+        const keys = seen.get(window);
+        if (keys) keys.push(key);
+        else seen.set(window, [key]);
+        if (!isManaged(window)) orphans.push({ window, key });
+      }
+    }
+    const duplicates: ModelAudit["duplicates"] = [];
+    for (const [window, keys] of seen) {
+      if (keys.length > 1) duplicates.push({ window, keys });
+    }
+    return { duplicates, orphans };
   }
 
   pruneMonitors(monitorCount: number): void {

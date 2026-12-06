@@ -20,7 +20,6 @@ type WindowSignals = {
   unmanaged: number;
   workspaceChanged: number;
   monitorChanged: number;
-  positionChanged: number;
   maximizedH: number;
   maximizedV: number;
   firstFrame?: { actor: MetaWindowActor; id: number };
@@ -62,6 +61,8 @@ export class WindowTracker {
   // unmaximize() can't re-arm a window's kept-maximized membership.
   private readonly maximizedState = new Map<MetaWindow, boolean>();
   private lastFocused: MetaWindow | null = null;
+  // The position-changed fallback warning is logged once per enable.
+  private warnedMonitorFallback = false;
   // Windows the user has maximized. Maximize is tied to window identity, not
   // workspace: a window in this set stays maximized (and is excluded from
   // relayout by the Coordinator) until focus moves to a different window on
@@ -206,6 +207,12 @@ export class WindowTracker {
     this.untrackWindow(window, true);
   }
 
+  // Past first-frame (or adopted at enable): the window has been announced to
+  // listeners and is expected to have a place in the layout.
+  isAdded(window: MetaWindow): boolean {
+    return this.addedWindows.has(window);
+  }
+
   isManaged(window: MetaWindow): boolean {
     return this.tracked.has(window);
   }
@@ -233,16 +240,42 @@ export class WindowTracker {
 
     const workspaceChangedId = window.connect("workspace-changed", () => {
       if (this.tracked.has(window)) {
+        this.log.debug(
+          "moved: %s workspace changed (added=%s)",
+          window.get_title?.() ?? "unknown", this.addedWindows.has(window),
+        );
         this.emitMoved(window);
       }
     });
 
-    const monitorChangedId = window.connect("notify::monitor", () => {
-      this.maybeEmitMonitorMove(window);
-    });
-
-    const positionChangedId = window.connect("position-changed", () => {
-      this.maybeEmitMonitorMove(window);
+    // Mutter's property is `main-monitor`. There is no `monitor` property, and
+    // connecting to the notify of one that does not exist succeeds silently and
+    // never fires, which is what this used to do. That left position-changed
+    // as the only monitor signal, and position-changed is emitted *before*
+    // Mutter recomputes the main monitor: get_monitor() inside it still
+    // returns the monitor the window just left. Every cross-monitor move was
+    // read one step late, so a relayout that moved a window to monitor 1 was
+    // reported as a move to 0, re-homed it there, and the next relayout moved
+    // it back: an endless flip-flop (PR-52, PR-53). notify::main-monitor fires
+    // once the value is current, and only when it actually changes.
+    //
+    // position-changed stays only as a fallback for a Mutter without the
+    // property; GJS exposes GObject properties as accessors, so `in` detects it.
+    const hasMainMonitor = "main_monitor" in window;
+    const monitorSignal = hasMainMonitor ? "notify::main-monitor" : "position-changed";
+    if (!hasMainMonitor && !this.warnedMonitorFallback) {
+      // The fallback reads monitors one step late, which is exactly what made
+      // windows bounce between monitors; say so once, so a relayout storm on
+      // such a Mutter has an explanation in the journal.
+      this.warnedMonitorFallback = true;
+      this.log.warn(
+        "this Mutter has no main-monitor property; tracking monitor changes " +
+          "through position-changed, which reports them late and can make " +
+          "windows bounce between monitors",
+      );
+    }
+    const monitorChangedId = window.connect(monitorSignal, () => {
+      this.maybeEmitMonitorMove(window, monitorSignal);
     });
 
     // Track user-driven maximize so the Coordinator can keep the window
@@ -261,7 +294,6 @@ export class WindowTracker {
       unmanaged: unmanagedId,
       workspaceChanged: workspaceChangedId,
       monitorChanged: monitorChangedId,
-      positionChanged: positionChangedId,
       maximizedH: maximizedHId,
       maximizedV: maximizedVId,
     };
@@ -343,7 +375,6 @@ export class WindowTracker {
     this.safeDisconnectWindow(window, signals.unmanaged);
     this.safeDisconnectWindow(window, signals.workspaceChanged);
     this.safeDisconnectWindow(window, signals.monitorChanged);
-    this.safeDisconnectWindow(window, signals.positionChanged);
     this.safeDisconnectWindow(window, signals.maximizedH);
     this.safeDisconnectWindow(window, signals.maximizedV);
     if (signals.firstFrame) {
@@ -351,11 +382,22 @@ export class WindowTracker {
     }
   }
 
-  private maybeEmitMonitorMove(window: MetaWindow): void {
+  private maybeEmitMonitorMove(window: MetaWindow, source: string): void {
     if (!this.tracked.has(window)) return;
     const current = this.readMonitor(window);
-    if (this.lastKnownMonitor.get(window) === current) return;
+    const previous = this.lastKnownMonitor.get(window);
+    if (previous === current) return;
     this.lastKnownMonitor.set(window, current);
+    // The frame is what says *why* the monitor changed: a frame straddling a
+    // monitor edge (a client refusing a tile narrower than its minimum size)
+    // reads very differently from one sitting wholly on the new monitor.
+    const r = window.get_frame_rect?.();
+    this.log.debug(
+      "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
+      window.get_title?.() ?? "unknown", String(previous), current, source,
+      r ? `${r.width}x${r.height}+${r.x}+${r.y}` : "unknown",
+      this.addedWindows.has(window),
+    );
     this.emitMoved(window);
   }
 
@@ -398,12 +440,15 @@ export class WindowTracker {
     // exactly the window someone is looking at when they ask what to write to
     // exclude it. Quoted because titles contain spaces, and titleOf trims.
     this.log.debug(
-      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s',
+      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
       timing,
       window.get_title?.() ?? "(null)",
       window.get_sandboxed_app_id?.() ?? "(null)",
       window.get_gtk_application_id?.() ?? "(null)",
       window.get_wm_class?.() ?? "(null)",
+      window.get_client_type?.() === 1 ? "x11" : "wayland",
+      window.minimized === true,
+      this.readMonitor(window),
     );
     this.addedWindows.add(window);
     const ctx: WindowAddedContext = { focusAtCreation, timing };
@@ -419,6 +464,14 @@ export class WindowTracker {
   }
 
   private emitMoved(window: MetaWindow): void {
+    // A window that has not reached first-frame is not in the layout yet, so
+    // there is nothing to move: it is placed wherever it is at first-frame,
+    // and lastKnownMonitor (already updated by the caller) is current by then.
+    // Emitting anyway made the Coordinator insert it early, and first-frame
+    // then inserted it a second time: one window, two leaves. That is the
+    // phantom half-tile an XWayland client restoring its saved position on
+    // another monitor produced (PR-52).
+    if (!this.addedWindows.has(window)) return;
     for (const listener of this.movedListeners) {
       listener(window);
     }
