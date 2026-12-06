@@ -82,7 +82,10 @@ isolation measure. No root or setup is needed, only `bwrap`.
 ```bash
 T=scripts/test-session.sh; D=<absolute scratch dir>
 $T start $D                          # in the background; prints "ready" when up
+$T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
+$T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
+$T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
 $T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
 $T shot  $D $D/shot.png              # must be inside $D; then read the PNG
@@ -100,7 +103,7 @@ Gotchas:
   nested session instead. GTK apps use the default light theme.
 - **Settings are schema defaults, not the user's.** The session keeps settings
   in memory, so the keybindings are the schema's (`Super+Shift+H` swap,
-  `Super+Ctrl+H/J/K/L` move) even if the user has rebound them, and any
+  `Super+Alt+H/J/K/L` move, `Super+Ctrl+H/J/K/L` resize) even if the user has rebound them, and any
   setting changed during a test is gone when the session stops.
 - **Code changes need a session restart.** A Wayland shell cannot reload an
   extension's modules, so run `./scripts/install.sh`, then stop and start the
@@ -115,6 +118,17 @@ Gotchas:
 - **`metadata.json`'s `shell-version` must list the running major version,**
   or the shell refuses to load the extension. Check with
   `gnome-shell --version`.
+- **Monitors are side by side, 1920x1080 each.** Monitor 1's work area starts
+  at x=1920 and has no top bar. To simulate a monitor going away and coming
+  back (hot-plug, DPMS wake), call Mutter's `DisplayConfig`
+  `GetCurrentState` / `ApplyMonitorsConfig` from `eval` with the *async*
+  `Gio.DBus.session.call`: a synchronous call from the shell to its own
+  service deadlocks until the D-Bus timeout.
+- **`app` clients run inside the sandbox**, started by the shell itself, so
+  they reach only the test session's Wayland and Xwayland displays.
+  Their output goes to `$D/app-<name>.log`. Spotify runs XWayland with a
+  fresh, logged-out profile and no network, and it remembers its window
+  position only until the session stops.
 - **`--unsafe-mode` is a hidden Mutter option** that is not in `--help`. It is
   what lets Eval and Screenshot work: the shell's `DBusSenderChecker` waves
   every caller through in unsafe mode. It applies only to the test shell.
@@ -140,6 +154,13 @@ Safety rules:
   Unix user, and that user is in the `docker` group (root-equivalent). Keep
   Eval to inspecting and driving the test session, and never widen the
   sandbox's binds to "make something work" without asking.
+- **`start ... flatpak` is the one approved widening.** It binds the user's
+  Flatpak installation (`~/.local/share/flatpak`, apps and runtimes)
+  read-only, with an empty tmpfs over its `db/` permission store. App data
+  (`~/.var/app`) is never bound, so no account or profile data enters the
+  sandbox. `app` takes a name from a fixed allowlist, never a command line.
+  Adding network access (`--share-net`) or binding an app's profile needs
+  the user's approval first.
 - **Screenshots and logs leave the machine** as part of the conversation.
   The isolated session shows the default wallpaper and none of the user's
   extensions, so they carry little personal data, but don't capture anything
