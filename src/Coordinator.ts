@@ -147,6 +147,11 @@ export class Coordinator {
   // time the saved rect can describe a tile that no longer exists.
   // Holds a subtree, so it pins every MetaWindow inside it until cleared.
   private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
+  // Windows our own commands (swap, keyboard move, drop) are about to move
+  // across monitors. Diagnostic only: onMoved clears the entry and uses it to
+  // label its log line, but no longer suppresses anything on it. What keeps
+  // those moves from being re-homed is that the model is updated first, so
+  // onMoved finds the window already in its tree (see onMoved).
   private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
@@ -952,8 +957,9 @@ export class Coordinator {
 
     // If the swap crosses monitors, each window will emit an onMoved event
     // (via the monitor-transition path in WindowTracker) after LayoutApplier
-    // moves it. Mark them so the onMoved listener ignores that next event —
-    // otherwise it would remove+reinsert and clobber the swap.
+    // moves it. The trees are already swapped, so onMoved finds each window in
+    // the tree for its new monitor and leaves the swap alone; the mark only
+    // labels that event as ours in the log.
     const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
     if (focusedMon !== targetMon) {
