@@ -327,6 +327,17 @@ export class Coordinator {
           this.pendingRelayoutWhileLocked = true;
           return;
         }
+        // A moved maximized window should re-tile in its new location. Drop its
+        // kept-maximized membership so it is no longer excluded from relayout;
+        // LayoutApplier.apply then un-maximizes and places it. This is a
+        // deliberate exception to the focus-driven "iff" policy below: a
+        // window landing on a new workspace/monitor needs to re-tile there
+        // regardless of what has focus. Done before the already-home check
+        // below, so it also covers a window whose model entry moved before the
+        // window did: a hot-plug merge can re-home a kept-maximized window
+        // ahead of its notify::main-monitor.
+        this.cancelPendingUnmaximize(window);
+        this.tracker.clearMaximized(window);
         // Already in the tree for where it now is: nothing moved as far as the
         // layout is concerned. This is the normal case when our own layout
         // moves a window across monitors (a keyboard move, a swap, a drop, a
@@ -354,14 +365,6 @@ export class Coordinator {
             this.log.debug("onMoved %s: pending cross-monitor marker was stale, re-homing", title);
           }
         }
-        // A moved maximized window should re-tile in its new location. Drop its
-        // kept-maximized membership so it is no longer excluded from relayout;
-        // LayoutApplier.apply then un-maximizes and places it. This is a
-        // deliberate exception to the focus-driven "iff" policy below: a
-        // window landing on a new workspace/monitor needs to re-tile there
-        // regardless of what has focus.
-        this.cancelPendingUnmaximize(window);
-        this.tracker.clearMaximized(window);
         this.model.removeWindow(window);
         if (!this.floating.isFloating(window)) {
           const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
