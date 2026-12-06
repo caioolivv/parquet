@@ -85,6 +85,7 @@ $T start $D                          # in the background; prints "ready" when up
 $T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
+$T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
 $T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
@@ -129,6 +130,11 @@ Gotchas:
   Their output goes to `$D/app-<name>.log`. Spotify runs XWayland with a
   fresh, logged-out profile and no network, and it remembers its window
   position only until the session stops.
+- **`spawn --dialog MODE`** opens a parent, maximizes it from the client
+  (which counts as a user maximize), then opens a child: `modal`, `nested`,
+  `late` (parent set a turn after mapping), `filechooser`, or `toplevel`
+  (an unrelated window, the control case that *should* un-maximize). Timing
+  options and defaults are in `scripts/spawn-windows.js`'s header.
 - **`--unsafe-mode` is a hidden Mutter option** that is not in `--help`. It is
   what lets Eval and Screenshot work: the shell's `DBusSenderChecker` waves
   every caller through in unsafe mode. It applies only to the test shell.
