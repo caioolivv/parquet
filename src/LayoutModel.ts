@@ -1,3 +1,4 @@
+import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { TreeNode } from "./LayoutTree.js";
 import { extractWindows, findLeaf, removeWindow } from "./LayoutTree.js";
@@ -15,6 +16,7 @@ export type ModelAudit = {
 };
 
 export class LayoutModel {
+  private readonly log = new Logger("LayoutModel");
   private readonly trees = new Map<string, TreeNode | null>();
 
   insertWindow(
@@ -25,20 +27,40 @@ export class LayoutModel {
     strategy: LayoutStrategy,
     workArea: WorkAreaRect,
   ): void {
+    // One leaf per window. A second insert used to add a second leaf, which
+    // nothing could undo: removal stops at the first leaf it finds, so the
+    // window kept a tile in its old tree forever. Every caller is meant to
+    // remove first; this is the backstop for one that does not.
+    if (this.findKey(window) !== null) {
+      this.log.warn(
+        "insert of %s, which already has a leaf: moving it instead",
+        window.get_title?.() ?? "unknown",
+      );
+      this.removeWindow(window);
+    }
     const key = this.key(workspaceId, monitorIndex);
     const root = this.trees.get(key) ?? null;
     const newRoot = strategy.insert(root, window, focused, workArea);
     this.trees.set(key, newRoot);
   }
 
+  // Removes every leaf the window has, in every tree, so that a window that
+  // somehow got two (see insertWindow) is still removed cleanly.
   removeWindow(window: MetaWindow): void {
-    for (const [key, root] of this.trees) {
-      if (!root) continue;
-      if (findLeaf(root, window)) {
-        this.trees.set(key, removeWindow(root, window));
-        return;
+    for (const [key, start] of this.trees) {
+      let root = start;
+      while (root && findLeaf(root, window)) {
+        root = removeWindow(root, window);
       }
+      if (root !== start) this.trees.set(key, root);
     }
+  }
+
+  private findKey(window: MetaWindow): string | null {
+    for (const [key, root] of this.trees) {
+      if (root && findLeaf(root, window)) return key;
+    }
+    return null;
   }
 
   treeFor(workspaceId: number, monitorIndex: number): TreeNode | null {
