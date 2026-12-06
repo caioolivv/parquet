@@ -206,6 +206,12 @@ export class WindowTracker {
     this.untrackWindow(window, true);
   }
 
+  // Past first-frame (or adopted at enable): the window has been announced to
+  // listeners and is expected to have a place in the layout.
+  isAdded(window: MetaWindow): boolean {
+    return this.addedWindows.has(window);
+  }
+
   isManaged(window: MetaWindow): boolean {
     return this.tracked.has(window);
   }
@@ -233,16 +239,20 @@ export class WindowTracker {
 
     const workspaceChangedId = window.connect("workspace-changed", () => {
       if (this.tracked.has(window)) {
+        this.log.debug(
+          "moved: %s workspace changed (added=%s)",
+          window.get_title?.() ?? "unknown", this.addedWindows.has(window),
+        );
         this.emitMoved(window);
       }
     });
 
     const monitorChangedId = window.connect("notify::monitor", () => {
-      this.maybeEmitMonitorMove(window);
+      this.maybeEmitMonitorMove(window, "notify::monitor");
     });
 
     const positionChangedId = window.connect("position-changed", () => {
-      this.maybeEmitMonitorMove(window);
+      this.maybeEmitMonitorMove(window, "position-changed");
     });
 
     // Track user-driven maximize so the Coordinator can keep the window
@@ -351,11 +361,22 @@ export class WindowTracker {
     }
   }
 
-  private maybeEmitMonitorMove(window: MetaWindow): void {
+  private maybeEmitMonitorMove(window: MetaWindow, source: string): void {
     if (!this.tracked.has(window)) return;
     const current = this.readMonitor(window);
-    if (this.lastKnownMonitor.get(window) === current) return;
+    const previous = this.lastKnownMonitor.get(window);
+    if (previous === current) return;
     this.lastKnownMonitor.set(window, current);
+    // The frame is what says *why* the monitor changed: a frame straddling a
+    // monitor edge (a client refusing a tile narrower than its minimum size)
+    // reads very differently from one sitting wholly on the new monitor.
+    const r = window.get_frame_rect?.();
+    this.log.debug(
+      "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
+      window.get_title?.() ?? "unknown", String(previous), current, source,
+      r ? `${r.width}x${r.height}+${r.x}+${r.y}` : "unknown",
+      this.addedWindows.has(window),
+    );
     this.emitMoved(window);
   }
 
@@ -398,12 +419,15 @@ export class WindowTracker {
     // exactly the window someone is looking at when they ask what to write to
     // exclude it. Quoted because titles contain spaces, and titleOf trims.
     this.log.debug(
-      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s',
+      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
       timing,
       window.get_title?.() ?? "(null)",
       window.get_sandboxed_app_id?.() ?? "(null)",
       window.get_gtk_application_id?.() ?? "(null)",
       window.get_wm_class?.() ?? "(null)",
+      window.get_client_type?.() === 1 ? "x11" : "wayland",
+      window.minimized === true,
+      this.readMonitor(window),
     );
     this.addedWindows.add(window);
     const ctx: WindowAddedContext = { focusAtCreation, timing };

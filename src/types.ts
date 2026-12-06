@@ -46,6 +46,9 @@ export type MetaWindow = {
   get_title?(): string | null;
   get_wm_class?(): string | null;
   get_sandboxed_app_id?(): string | null;
+  // Meta.WindowClientType: 0 Wayland, 1 X11 (XWayland).
+  get_client_type?(): number;
+  minimized?: boolean;
   get_gtk_application_id?(): string | null;
   maximized_horizontally?: boolean;
   maximized_vertically?: boolean;

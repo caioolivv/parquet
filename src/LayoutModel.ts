@@ -1,9 +1,18 @@
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { TreeNode } from "./LayoutTree.js";
-import { findLeaf, removeWindow } from "./LayoutTree.js";
+import { extractWindows, findLeaf, removeWindow } from "./LayoutTree.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
+
+// What audit() found wrong with the model. Each window should own exactly one
+// leaf across all trees, and only windows the tracker manages should own any.
+export type ModelAudit = {
+  // Windows with more than one leaf, with the "ws:mon" key of every leaf.
+  duplicates: Array<{ window: MetaWindow; keys: string[] }>;
+  // Leaves whose window is no longer managed.
+  orphans: Array<{ window: MetaWindow; key: string }>;
+};
 
 export class LayoutModel {
   private readonly trees = new Map<string, TreeNode | null>();
@@ -39,6 +48,26 @@ export class LayoutModel {
   contains(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
     const root = this.trees.get(this.key(workspaceId, monitorIndex));
     return Boolean(root && findLeaf(root, window));
+  }
+
+  // Checks the one-leaf-per-managed-window invariant. Diagnostic only: it
+  // changes nothing.
+  audit(isManaged: (window: MetaWindow) => boolean): ModelAudit {
+    const seen = new Map<MetaWindow, string[]>();
+    const orphans: ModelAudit["orphans"] = [];
+    for (const [key, root] of this.trees) {
+      for (const window of extractWindows(root)) {
+        const keys = seen.get(window);
+        if (keys) keys.push(key);
+        else seen.set(window, [key]);
+        if (!isManaged(window)) orphans.push({ window, key });
+      }
+    }
+    const duplicates: ModelAudit["duplicates"] = [];
+    for (const [window, keys] of seen) {
+      if (keys.length > 1) duplicates.push({ window, keys });
+    }
+    return { duplicates, orphans };
   }
 
   pruneMonitors(monitorCount: number): void {

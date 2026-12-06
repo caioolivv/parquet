@@ -79,6 +79,7 @@ declare module "gi://GLib" {
     timeout_add(priority: number, intervalMs: number, fn: () => boolean): number;
     source_remove(id: number): void;
     getenv(name: string): string | null;
+    get_monotonic_time(): number;
   };
   export default GLib;
 }

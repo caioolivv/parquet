@@ -59,6 +59,11 @@ function chooseSideOfTile(
 // the Coordinator was constructed without Settings (tests / bare embedding).
 const DEFAULT_FLOAT_FRACTION = 0.4;
 
+// More relayouts than this within RELAYOUT_RATE_WINDOW_US is a feedback loop,
+// not user activity: a spawn burst or a hot-plug merge stays well under it.
+const RELAYOUT_RATE_LIMIT = 20;
+const RELAYOUT_RATE_WINDOW_US = 1_000_000;
+
 function directionAxis(direction: Direction): SplitAxis {
   return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
 }
@@ -122,6 +127,10 @@ export class Coordinator {
   // spawn burst). Retried via the coalescing idle path once the in-flight
   // apply finishes, instead of being silently dropped.
   private relayoutMissed = false;
+  // Monotonic timestamps of the relayouts in the last second, for the storm
+  // warning; relayoutRateWarned keeps it to one line per burst.
+  private relayoutTimes: number[] = [];
+  private relayoutRateWarned = false;
   // Each window's frame as captured the moment before we first tiled it —
   // i.e. the size the app asked for. Used to give a floated window its
   // "natural" size rather than whatever tile it happened to occupy. Holds
@@ -280,12 +289,15 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
+        const title = window.get_title?.() ?? "unknown";
         // Suppress mid-drag monitor-transition events; DragController owns
         // the model mutation and will request a relayout on grab-op-end.
         if (this.draggingWindows.has(window)) {
+          this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
         if (this.pendingCrossMonitorSwap.delete(window)) {
+          this.log.debug("onMoved %s: ignored, consumed pending cross-monitor swap", title);
           return;
         }
         // Suppress while locked: DPMS/monitor blanking during a long lock can
@@ -302,6 +314,7 @@ export class Coordinator {
         // or a manual un-maximize releases it -- arguably preferable to
         // surprise-un-maximizing it the instant the user unlocks.
         if (this.lockGuard.isLocked()) {
+          this.log.debug("onMoved %s: deferred, locked", title);
           this.pendingRelayoutWhileLocked = true;
           return;
         }
@@ -320,6 +333,10 @@ export class Coordinator {
           const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
           const strategy = this.registry.getFor(workspaceId, monitorIndex);
           const focused = this.tracker.getFocused();
+          this.log.debug(
+            "onMoved %s: re-homing into workspace %d monitor %d (added=%s)",
+            title, workspaceId, monitorIndex, this.tracker.isAdded(window),
+          );
           this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
         }
         this.requestRelayout();
@@ -1250,6 +1267,8 @@ export class Coordinator {
       workspaceId,
       monitorCount,
     );
+    this.auditModel();
+    this.noteRelayoutRate();
 
     this.applying = true;
     try {
@@ -1268,6 +1287,45 @@ export class Coordinator {
       // — strictly better than staying untiled, but not a full fix for that
       // specific overlap.
       this.requestRelayout();
+    }
+  }
+
+  // Warns when the model breaks its one-leaf-per-managed-window invariant. A
+  // duplicate leaf hands one window two tiles (and, across monitors, a tug of
+  // war between them); an orphan leaf holds a tile no window will ever fill.
+  private auditModel(): void {
+    const { duplicates, orphans } = this.model.audit((w) => this.tracker.isManaged(w));
+    for (const { window, keys } of duplicates) {
+      this.log.warn(
+        "model invariant: %s has %d leaves (trees %s)",
+        window.get_title?.() ?? "unknown", keys.length, keys.join(", "),
+      );
+    }
+    for (const { window, key } of orphans) {
+      this.log.warn(
+        "model invariant: orphan leaf for unmanaged %s in tree %s",
+        window.get_title?.() ?? "unknown", key,
+      );
+    }
+  }
+
+  // Warns once per burst when relayouts run faster than any user could cause
+  // them: the signature of a feedback loop between placement and onMoved.
+  private noteRelayoutRate(): void {
+    const now = GLib.get_monotonic_time();
+    const windowStart = now - RELAYOUT_RATE_WINDOW_US;
+    this.relayoutTimes = this.relayoutTimes.filter((t) => t > windowStart);
+    this.relayoutTimes.push(now);
+    if (this.relayoutTimes.length > RELAYOUT_RATE_LIMIT) {
+      if (!this.relayoutRateWarned) {
+        this.relayoutRateWarned = true;
+        this.log.warn(
+          "relayout storm: %d relayouts in the last second (feedback loop?)",
+          this.relayoutTimes.length,
+        );
+      }
+    } else {
+      this.relayoutRateWarned = false;
     }
   }
 
