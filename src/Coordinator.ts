@@ -858,25 +858,20 @@ export class Coordinator {
     return false;
   }
 
-  // Un-maximizes a kept window the way the *user* does it, because that is the
-  // only way GNOME plays its geometric un-maximize animation.
+  // Un-maximizes a kept window on its own main-loop turn, never from inside
+  // the relayout pass (PR-42), and leaves it in the kept set until Mutter's
+  // falling-edge notify arrives. WindowTracker then emits maximize-cleared and
+  // the Coordinator re-tiles from there, the same path a manual un-maximize
+  // takes.
   //
-  // Calling unmaximize() from inside LayoutApplier.apply() — i.e. from within
-  // the idle relayout pass — produces only a crossfade, not the stretch you
-  // get from Super+Down. So instead we call unmaximize() on its own main-loop
-  // turn and leave the window in the kept set until Mutter's falling-edge
-  // notify arrives. WindowTracker then emits maximize-cleared and the
-  // Coordinator re-tiles from there — byte for byte the manual path, which is
-  // known to animate correctly.
-  //
-  // Note this does NOT keep performRelayout off the window mid-animation, and
-  // must not be read as doing so: the relayout filter needs both set
-  // membership and maximized_*, and those flags flip synchronously on
-  // unmaximize() (PR-33), so the window is back in the frames on the very
-  // next pass, and that pass runs before the client has committed. What makes
-  // that safe is the settle LayoutApplier opens on maximize-cleared
-  // (awaitUnmaximizeCommit): the relayout only retargets it, and the move
-  // waits for the commit (PR-43).
+  // The un-maximize itself goes through LayoutApplier.unmaximizeForRetile,
+  // which animates the whole change as one transition from full screen to the
+  // tile, in place of the shell's stretch toward the restored frame (PR-43).
+  // That relayout does put the window back in the frames on the very next
+  // pass, since maximized_* flips synchronously on unmaximize() (PR-33), and
+  // it runs before the client has committed. The settle that
+  // unmaximizeForRetile opens is what makes that safe: the relayout only
+  // retargets it, and the move waits for the commit.
   //
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
@@ -922,8 +917,7 @@ export class Coordinator {
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
-      this.applier.unmaximizeTrace.begin(km, "policy");
-      km.unmaximize?.();
+      this.applier.unmaximizeForRetile(km, "policy");
       return GLib.SOURCE_REMOVE;
     });
 

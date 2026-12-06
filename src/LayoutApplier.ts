@@ -156,15 +156,14 @@ export class LayoutApplier {
       const target = this.truncRect(frame);
       const isFirstPlacement = !this.placedWindows.has(window);
       this.placedWindows.add(window);
-      // A transition waiting for this window to arrive at an older target
-      // would only time out: cancel it, and the settle lands the new target
-      // with the plain animation instead. (It may also have ended or been
-      // cancelled meanwhile.)
-      if (
-        settle.viaTransition &&
-        (!this.transitions.isActive(window) || !this.sameRect(settle.target, target))
-      ) {
-        this.transitions.cancel(window);
+      // A transition is waiting for this window to arrive: point it at the
+      // newest target. (It may have ended or been cancelled meanwhile, in
+      // which case the landing falls back to the plain animation.)
+      if (settle.viaTransition && this.transitions.isActive(window)) {
+        if (!this.sameRect(settle.target, target)) {
+          this.transitions.retarget(window, this.clampToMinSize(window, target));
+        }
+      } else {
         settle.viaTransition = false;
       }
       const retargeted = !this.sameRect(settle.target, target);
@@ -360,6 +359,66 @@ export class LayoutApplier {
       "settle for %s opened: un-maximized elsewhere, waiting for the client's commit",
       window.get_title?.() ?? "unknown",
     );
+  }
+
+  // Un-maximizes a kept-maximized window for the maximize policy
+  // (Coordinator.scheduleUnmaximize), so that the relayout re-tiling it lands
+  // through a settle, with one transition from full screen to the tile.
+  //
+  // The shell's own size-change effect would stretch the window toward the
+  // frame the client restores to. That is the tile only when the layout did
+  // not change while the window was maximized; when it did (a new window
+  // opened over it), the tile landing during the stretch rendered the window
+  // oversized for its whole length. So the effect is skipped, and a PR-47
+  // transition snapshots the maximized pixels now and animates to wherever
+  // the relayout places the window. Its target is not known yet: the
+  // relayout this un-maximize triggers supplies it (see place()).
+  //
+  // Must still be called on its own main-loop turn, outside any relayout, as
+  // scheduleUnmaximize does: un-maximizing from inside apply() is what PR-42
+  // moved away from.
+  unmaximizeForRetile(window: MetaWindow, label: string): void {
+    this.endSettle(window);
+    const settle = this.newSettle(window, null, false, false);
+    this.settles.set(window, settle);
+    this.armSettle(settle);
+
+    const unmaximize = (): void => {
+      this.unmaximizeTrace.begin(window, label);
+      window.unmaximize?.();
+    };
+    const title = window.get_title?.() ?? "unknown";
+    const animationsOn = this.settings?.animationsEnabled !== false;
+    let fallback = "animations off";
+    if (animationsOn) {
+      if (!this.placedWindows.has(window)) fallback = "never placed";
+      else if (this.transitions.isMapping(window)) fallback = "map animation in flight";
+      else if (!this.skipShellEffect(settle)) fallback = "shell effect cannot be skipped";
+      else if (
+        this.transitions.start(
+          window,
+          this.readFrame(window),
+          null,
+          unmaximize,
+          { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
+        )
+      ) {
+        settle.viaTransition = true;
+        this.log.debug("policy un-maximize for %s: own transition", title);
+        return;
+      } else {
+        fallback = "transition refused";
+        this.releaseSkip(settle);
+      }
+    }
+    this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    unmaximize();
+  }
+
+  // Whether one of our transitions is animating (or waiting to animate) this
+  // window.
+  isAnimating(window: MetaWindow): boolean {
+    return this.transitions.isActive(window);
   }
 
   // Un-maximizes `frame.window` and moves it to `frame` once the client has

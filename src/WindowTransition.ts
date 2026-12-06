@@ -28,7 +28,7 @@ const SIZE_LANDED_EPSILON_PX = 8;
 
 // What let the crossfade start, for logging: a scale of (1.00, 1.00) against a
 // "position-changed" trigger would mean the size never landed.
-type CommitTrigger = "size-changed" | "position-changed" | "timeout";
+type CommitTrigger = "size-changed" | "position-changed" | "timeout" | "retarget";
 
 export interface TransitionOptions {
   // Start the crossfade only once the window has reached `target`, not on the
@@ -48,8 +48,9 @@ interface Transition {
   from: WorkAreaRect;
   // What we asked for. A client that refuses the resize never produces a size
   // delta, so "the frame matches what we requested" is the other way to know
-  // the geometry has landed.
-  target: WorkAreaRect;
+  // the geometry has landed. Null while the caller does not know it yet (see
+  // retarget); a transition with no target cannot arrive.
+  target: WorkAreaRect | null;
   // See TransitionOptions.awaitArrival.
   awaitArrival: boolean;
   // Restored on every exit path: an actor left at 0 is an invisible window.
@@ -137,7 +138,7 @@ export class WindowTransitions {
   start(
     window: MetaWindow,
     from: WorkAreaRect,
-    target: WorkAreaRect,
+    target: WorkAreaRect | null,
     applyGeometry: () => void,
     options?: TransitionOptions,
   ): boolean {
@@ -171,7 +172,7 @@ export class WindowTransitions {
       actor,
       clone,
       from: copyRect(from),
-      target: copyRect(target),
+      target: target ? copyRect(target) : null,
       awaitArrival: options?.awaitArrival ?? false,
       originalOpacity: actor.opacity ?? 255,
       sizeChangedId: 0,
@@ -223,6 +224,20 @@ export class WindowTransitions {
     this.active.set(window, transition);
     applyGeometry();
     return true;
+  }
+
+  // Gives a transition that has not started its crossfade a new target, for a
+  // caller that learned where the window is going only after start(). The
+  // window may already be there (an un-maximize that restored it straight to
+  // its tile), so arrival is checked at once: no later signal would report it.
+  retarget(window: MetaWindow, target: WorkAreaRect): void {
+    const transition = this.active.get(window);
+    if (!transition || transition.animating) return;
+    transition.target = copyRect(target);
+    const live = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (live && this.geometryLanded(transition, copyRect(live))) {
+      this.beginCrossfade(window, "retarget", false);
+    }
   }
 
   // Restores the window and tears down its transition without finishing the
@@ -433,6 +448,7 @@ export class WindowTransitions {
       Math.abs(to.width - from.width) > SIZE_LANDED_EPSILON_PX ||
       Math.abs(to.height - from.height) > SIZE_LANDED_EPSILON_PX;
     const arrived =
+      target !== null &&
       Math.abs(to.width - target.width) <= SIZE_LANDED_EPSILON_PX &&
       Math.abs(to.height - target.height) <= SIZE_LANDED_EPSILON_PX &&
       Math.abs(to.x - target.x) <= SIZE_LANDED_EPSILON_PX &&
