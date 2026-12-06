@@ -296,10 +296,14 @@ export class Coordinator {
           this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
-        if (this.pendingCrossMonitorSwap.delete(window)) {
-          this.log.debug("onMoved %s: ignored, consumed pending cross-monitor swap", title);
-          return;
-        }
+        // Marked by our own cross-monitor moves (swap, keyboard move, drop).
+        // It used to suppress this event outright, which was needed while
+        // moves were read one step late. Now the already-home check below
+        // recognises our own moves on its own, so the marker is only cleared
+        // here. Suppressing on it would let a marker whose move never came
+        // (the window was already on that monitor, as after a drag that
+        // crossed monitors mid-grab) swallow the window's next genuine move.
+        const hadPendingMove = this.pendingCrossMonitorSwap.delete(window);
         // Suppress while locked: DPMS/monitor blanking during a long lock can
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
@@ -317,6 +321,26 @@ export class Coordinator {
           this.log.debug("onMoved %s: deferred, locked", title);
           this.pendingRelayoutWhileLocked = true;
           return;
+        }
+        // Already in the tree for where it now is: nothing moved as far as the
+        // layout is concerned. This is the normal case when our own layout
+        // moves a window across monitors (a keyboard move, a swap, a drop, a
+        // hot-plug merge), since the model is updated before the window
+        // moves. Removing and re-inserting would restructure that tree around
+        // the focused window for no reason, and re-run a relayout to undo it.
+        if (!this.floating.isFloating(window)) {
+          const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
+          const mon = this.workspaceManager.getMonitorIndexForWindow(window);
+          if (this.model.contains(window, ws, mon)) {
+            this.log.debug(
+              "onMoved %s: already in workspace %d monitor %d%s",
+              title, ws, mon, hadPendingMove ? " (our own cross-monitor move)" : "",
+            );
+            return;
+          }
+          if (hadPendingMove) {
+            this.log.debug("onMoved %s: pending cross-monitor marker was stale, re-homing", title);
+          }
         }
         // A moved maximized window should re-tile in its new location. Drop its
         // kept-maximized membership so it is no longer excluded from relayout;
