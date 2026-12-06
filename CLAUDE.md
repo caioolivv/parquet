@@ -14,8 +14,9 @@
   drive-by fixes) in separate commits rather than folding it into a feature
   commit: a reviewer should be able to read the commit list and see the shape
   of the change.
-- Tick the ROADMAP checkbox and add a Changelog entry in the same commit as
-  the feature.
+- Tick the ROADMAP checkbox and add a Changelog entry in the same PR as the
+  feature, either in the feature commit or in a commit of their own. A
+  separate commit is often clearer when the fix spans several commits.
 - Use the `gh` CLI for all GitHub operations — never `curl` against the API.
   `gh` is installed and authenticated.
 - Open the PR with `gh pr create --base main`.
