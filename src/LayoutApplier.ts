@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
@@ -43,6 +44,9 @@ interface Settle {
   committed: boolean;
   // The move has been sent; from here on the settle only checks it arrived.
   moved: boolean;
+  // The actor we asked the shell not to animate, until that request is either
+  // consumed or withdrawn.
+  skippedActor: unknown;
   sizeChangedId: number;
   positionChangedId: number;
   capId: number;
@@ -126,6 +130,7 @@ export class LayoutApplier {
       this.unmaximizeAndSettle(
         frame,
         animate && !isFirstPlacement,
+        isFirstPlacement,
         allowFloating,
         allowFloating ? "float" : "apply",
       );
@@ -309,9 +314,18 @@ export class LayoutApplier {
 
   // Un-maximizes `frame.window` and moves it to `frame` once the client has
   // committed the un-maximize.
+  //
+  // A window that spawned maximized gets no animation of ours (the shell's
+  // open animation covers it), and the shell's size-change effect is skipped
+  // as well. That effect sizes its stretch for the frame the window restores
+  // to, not for its tile, so the tile landing during it rendered the window at
+  // up to three times its size for the length of the stretch. (The shell's map
+  // effect has already run by first-frame, where this is reached, so the skip
+  // cannot consume it instead.)
   private unmaximizeAndSettle(
     frame: WindowFrame,
     animate: boolean,
+    firstPlacement: boolean,
     allowFloating: boolean,
     label: string,
   ): void {
@@ -335,7 +349,27 @@ export class LayoutApplier {
       this.unmaximizeTrace.begin(window, label);
       window.unmaximize?.();
     };
+    if (firstPlacement) this.skipShellEffect(settle);
     unmaximize();
+  }
+
+  // Asks the shell not to play its size-change effect for this window's
+  // coming un-maximize. All or nothing: without the shell's record of skipped
+  // actors, a skip the shell never consumed could not be withdrawn (see
+  // releaseSkip), and would eat this window's next close or minimize
+  // animation instead.
+  private skipShellEffect(settle: Settle): boolean {
+    const actor = settle.window.get_compositor_private?.();
+    if (
+      !actor ||
+      typeof Main.wm.skipNextEffect !== "function" ||
+      !(Main.wm._skippedActors instanceof Set)
+    ) {
+      return false;
+    }
+    Main.wm.skipNextEffect(actor);
+    settle.skippedActor = actor;
+    return true;
   }
 
   private newSettle(
@@ -351,6 +385,7 @@ export class LayoutApplier {
       allowFloating,
       committed: false,
       moved: false,
+      skippedActor: null,
       sizeChangedId: 0,
       positionChangedId: 0,
       capId: 0,
@@ -502,6 +537,17 @@ export class LayoutApplier {
       GLib.source_remove(settle.idleId);
       settle.idleId = 0;
     }
+    this.releaseSkip(settle);
+  }
+
+  // Withdraws a skipNextEffect request the shell has not consumed. The request
+  // applies to the actor's next effect of *any* kind, so one left behind (the
+  // shell played no size-change effect for this un-maximize) would silently
+  // eat the window's close or minimize animation later.
+  private releaseSkip(settle: Settle): void {
+    if (settle.skippedActor === null) return;
+    Main.wm._skippedActors?.delete(settle.skippedActor);
+    settle.skippedActor = null;
   }
 
   private truncRect(frame: WorkAreaRect): WorkAreaRect {

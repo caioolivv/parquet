@@ -132,6 +132,13 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
       handler: () => void,
     ): number;
     removeKeybinding(name: string): void;
+    // Suppresses the *next* effect of any kind (map, destroy, minimize,
+    // size-change) the shell would play on this actor. Optional: shell API,
+    // not a stable extension interface.
+    skipNextEffect?(actor: unknown): void;
+    // Where skipNextEffect records the actor until an effect consumes it.
+    // Private shell state, feature-detected before use.
+    _skippedActors?: Set<unknown>;
   };
   export const uiGroup: {
     add_child(actor: unknown): void;
