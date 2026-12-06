@@ -75,6 +75,43 @@ export class WindowTransitions {
     return this.active.size;
   }
 
+  // Whether the shell's window-open (map) animation still owns this window's
+  // opacity, in which case nothing here may touch the actor.
+  //
+  // windowManager.js `_mapWindow` sets the actor to opacity 0, then `await`s
+  // `_waitForOverviewToHide()` before easing it to 255 over 150ms. So a
+  // mapping actor is either mid-ease (an opacity transition is running) or
+  // still waiting for it to start (opacity 0, no transition). The wait is at
+  // least one microtask even with the overview closed, and lasts for the
+  // whole close animation when a window maps while the overview is closing
+  // (launching an app from it). With the overview fully open the shell does
+  // not animate at all. A transition started in either state samples that
+  // opacity as the value to restore, and restores it *after* the shell's own
+  // `_mapWindowDone` has set 255, leaving the window translucent or invisible
+  // for good (PR-51). Our own geometry transitions also run `finish()`'s
+  // remove_all_transitions, which cuts the fade-in short.
+  //
+  // Opacity is not all the map animation owns. For a NORMAL window (the only
+  // type this extension tiles) `_mapWindow` also sets the pivot to (0.5, 1.0)
+  // and the scale to (0.01, 0.05), unless reduced motion is on, and eases the
+  // scale back to 1. `_mapWindowDone` then resets the pivot, scale *and*
+  // translation. So the cascade cannot run here either: its translation would
+  // be wiped mid-slide, and its own remove_all_transitions would end the
+  // map animation early. (DIALOG windows get a 100ms variant, but transient
+  // dialogs are never tiled since PR-40.) Opacity is still the right test: it
+  // is set to 0 on every NORMAL map, with or without reduced motion.
+  //
+  // Opacity only, deliberately. Our own crossfade eases scale, so a scale
+  // test would match it, and our own hide is excluded explicitly: start()
+  // holds an actor at 0 until the client commits, and a superseding relayout
+  // in that window must still be able to cancel and restart.
+  isMapping(window: MetaWindow): boolean {
+    if (this.active.has(window)) return false;
+    const actor = window.get_compositor_private?.();
+    if (!actor) return false;
+    return actor.get_transition?.("opacity") != null || actor.opacity === 0;
+  }
+
   // Runs `applyGeometry` (the real move_resize_frame) behind an animation from
   // `from` to wherever the window actually lands. Returns false without
   // applying anything if the transition cannot be set up, in which case the
@@ -91,6 +128,16 @@ export class WindowTransitions {
 
     const actor = window.get_compositor_private?.();
     if (!actor || typeof actor.paint_to_content !== "function") return false;
+
+    // The opacity we would restore is the shell's, mid-animation. LayoutApplier
+    // checks this before calling, so this is the backstop for any other caller.
+    if (this.isMapping(window)) {
+      this.log.debug(
+        "map animation in flight for %s; skipping transition",
+        window.get_title?.() ?? "unknown",
+      );
+      return false;
+    }
 
     // A transition already running for this window is stale the moment a new
     // target arrives: cancel it (restoring the actor) before snapshotting, or
@@ -278,7 +325,7 @@ export class WindowTransitions {
       scaleX.toFixed(2), scaleY.toFixed(2), trigger,
     );
 
-    actor.opacity = transition.originalOpacity;
+    actor.opacity = restorableOpacity(transition.originalOpacity);
     // Default pivot (top-left) is what makes these deltas correct: they are
     // pure corner offsets, so the scale must anchor at the same corner.
     actor.set_pivot_point?.(0, 0);
@@ -348,7 +395,7 @@ export class WindowTransitions {
     actor.translation_y = 0;
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
-    actor.opacity = transition.originalOpacity;
+    actor.opacity = restorableOpacity(transition.originalOpacity);
   }
 
   // Whether the client has finished responding to the resize, by either
@@ -385,6 +432,15 @@ export class WindowTransitions {
       transition.timeoutId = null;
     }
   }
+}
+
+// The opacity finish() writes back. A recorded 0 is never a window's resting
+// state; it means the sample was taken while the actor was hidden (the shell's
+// pre-fade-in state, PR-51), and restoring it would leave the window invisible
+// for good. isMapping() keeps start() from sampling such an actor in the first
+// place; this is the backstop for anything that slips past it.
+function restorableOpacity(recorded: number): number {
+  return recorded > 0 ? recorded : 255;
 }
 
 // Copies field by field. A rect straight from Mutter is an Mtk.Rectangle whose

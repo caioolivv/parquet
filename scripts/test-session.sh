@@ -1,0 +1,168 @@
+#!/bin/sh
+# Isolated, headless GNOME Shell for testing the extension without touching the
+# user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
+#
+#   test-session.sh start <dir>          run the session (blocks; background it)
+#   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
+#   test-session.sh shot  <dir> <png>    screenshot of the test session
+#   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
+#   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
+#
+# <dir> must be an absolute path to a private directory. It receives the bus
+# socket, the Wayland socket, the log and any screenshot.
+#
+# The shell runs inside a bwrap sandbox (unprivileged user namespaces, no root
+# needed), so code run through Eval, which has the shell's privileges, cannot
+# reach the user's files or services:
+#   - Home is an empty tmpfs; only the installed extension is mounted, read-only.
+#     /usr, /etc and /sys are read-only. No network (--unshare-all).
+#   - No access to the user's session bus, audio server, Docker socket or real
+#     system bus. The shell refuses to start without a system bus, so it gets
+#     an empty private one: logind, NetworkManager, BlueZ etc. are unreachable,
+#     not merely polkit-protected. The cost: screen lock is unavailable and
+#     anything else needing those services behaves differently; test those in
+#     a visible nested session instead.
+#   - The environment is cleared; only what the shell needs is passed in.
+#   - GSETTINGS_BACKEND=memory: settings live in memory only, so the user's
+#     other extensions do not load and tests see schema-default keybindings.
+#   - The GPU render node is shared, so rendering and animation timing match a
+#     real session.
+# And on the client side, where <dir> must be treated as written by the
+# sandbox (it is bound read-write at /out, so Eval'd code can change it):
+#   - Every call goes to the sandbox's bus by --address. The address is built
+#     from <dir>, never read from a file the sandbox could rewrite, so a
+#     mistake cannot fall back to the user's real session bus.
+#   - The bus and Wayland sockets are refused if they are symlinks: from inside
+#     the sandbox, a symlink could point the host's next call at the user's
+#     real session bus or display.
+#   - Every eval/keys/shot/spawn call first checks that the shell it reached
+#     is the test one.
+#   - Key names passed to keys are checked against [A-Za-z0-9_] before being
+#     put into the JS they are sent as.
+#   - --unsafe-mode is what allows Eval and Screenshot; it applies only to this
+#     shell. Never enable unsafe mode in the user's real session for this.
+set -eu
+
+DISPLAY_NAME=gnome-tiling-test
+UUID=tiling@archlinux.local
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+cmd="${1:-}"; dir="${2:-}"
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,9p' "$0" >&2; exit 2; }
+case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
+shift 2
+
+ADDR="unix:path=$dir/bus.sock"
+
+# A real socket, not a symlink the sandbox planted (see the header).
+is_socket() { [ -S "$1" ] && [ ! -L "$1" ]; }
+
+raw_eval() {
+  gdbus call --address "$ADDR" --dest org.gnome.Shell --object-path /org/gnome/Shell \
+    --method org.gnome.Shell.Eval "$1"
+}
+
+guard() {
+  out=$(raw_eval 'imports.gi.GLib.getenv("WAYLAND_DISPLAY")')
+  [ "$out" = "(true, '\"$DISPLAY_NAME\"')" ] || {
+    echo "refusing: Eval reached something other than the test session ($out)" >&2; exit 1; }
+}
+
+[ "$cmd" = start ] || is_socket "$dir/bus.sock" || {
+  echo "no test session bus in $dir (not started, or not a plain socket)" >&2; exit 1; }
+
+case "$cmd" in
+start)
+  command -v bwrap >/dev/null || { echo "bwrap is required" >&2; exit 1; }
+  ext="$HOME/.local/share/gnome-shell/extensions/$UUID"
+  [ -d "$ext" ] || { echo "extension not installed at $ext; run ./scripts/install.sh" >&2; exit 1; }
+  mkdir -p "$dir/run"; chmod 700 "$dir" "$dir/run"
+  rm -f "$dir/bus.sock" "$dir/run/$DISPLAY_NAME"*
+  # Runs inside the sandbox, where <dir> is /out. stdbuf: GLib writes debug
+  # lines to stdout, which is block-buffered into a file, and a killed session
+  # would lose its last lines.
+  cat > "$dir/inner.sh" <<'EOF'
+#!/bin/sh
+set -e
+dbus-daemon --session --address=unix:path=/run/dbus/system_bus_socket --fork --nopidfile
+dbus-daemon --session --address=unix:path=/out/bus.sock --fork --nopidfile
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/out/bus.sock
+exec stdbuf -oL -eL gnome-shell --headless --wayland --unsafe-mode --force-animations \
+  --virtual-monitor 1920x1080 --wayland-display "$TEST_DISPLAY"
+EOF
+  chmod 700 "$dir/inner.sh"
+  uid=$(id -u)
+  bwrap --unshare-all --die-with-parent --new-session --clearenv \
+    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    --symlink usr/bin /bin --symlink usr/bin /sbin \
+    --ro-bind /etc /etc --ro-bind /sys /sys --ro-bind-try /run/udev /run/udev \
+    --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri \
+    --tmpfs /tmp --tmpfs /home --dir "$HOME" --dir /run/dbus \
+    --ro-bind "$ext" "$ext" \
+    --bind "$dir" /out --bind "$dir/run" "/run/user/$uid" \
+    --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
+    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" \
+    --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
+    --setenv GNOME_TILING_LOG_LEVEL debug \
+    /out/inner.sh > "$dir/session.log" 2>&1 &
+  pid=$!
+  i=0
+  until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
+    i=$((i + 1))
+    [ $i -lt 60 ] && kill -0 $pid 2>/dev/null || {
+      echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
+    sleep 0.5
+  done
+  guard
+  gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
+    --object-path /org/gnome/Shell/Extensions \
+    --method org.gnome.Shell.Extensions.EnableExtension "$UUID" >/dev/null
+  raw_eval 'Main.overview.hide(); 1' >/dev/null
+  echo "ready: $dir (pid $pid)"
+  # Killing this script kills the sandbox with it (--die-with-parent).
+  wait $pid
+  ;;
+eval)
+  guard; raw_eval "$1"
+  ;;
+shot)
+  # The shell can only write inside the sandbox, where <dir> is /out.
+  case "$1" in "$dir"/*) ;; *) echo "png path must be inside $dir" >&2; exit 2 ;; esac
+  guard
+  gdbus call --address "$ADDR" --dest org.gnome.Shell.Screenshot \
+    --object-path /org/gnome/Shell/Screenshot \
+    --method org.gnome.Shell.Screenshot.Screenshot false false "/out/${1#"$dir"/}" >/dev/null
+  echo "$1"
+  ;;
+keys)
+  for k in "$@"; do
+    case "$k" in ''|*[!A-Za-z0-9_]*) echo "bad key name: $k" >&2; exit 2 ;; esac
+  done
+  guard
+  # Keys are spaced 30ms apart: chords sent in a single instant were not
+  # recognised. The virtual keyboard belongs to the test compositor's own seat
+  # and cannot reach the user's desktop.
+  names=$(printf '"%s",' "$@")
+  raw_eval "const C = imports.gi.Clutter, G = imports.gi.GLib;
+    global._testKb ??= global.stage.context.get_backend().get_default_seat()
+      .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);
+    const ks = [${names%,}].map(n => C['KEY_' + n]);
+    const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+    evs.forEach(([k, s], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
+      global._testKb.notify_keyval(G.get_monotonic_time(), k, s); return G.SOURCE_REMOVE; }));
+    evs.length"
+  ;;
+spawn)
+  # The client runs outside the sandbox and reaches the shell through the
+  # Wayland socket in <dir>/run.
+  is_socket "$dir/run/$DISPLAY_NAME" || {
+    echo "no Wayland socket at $dir/run/$DISPLAY_NAME (or not a plain socket)" >&2; exit 1; }
+  guard
+  env -u DISPLAY DBUS_SESSION_BUS_ADDRESS="$ADDR" XDG_RUNTIME_DIR="$dir/run" \
+    WAYLAND_DISPLAY=$DISPLAY_NAME GDK_BACKEND=wayland \
+    gjs -m "$HERE/spawn-windows.js" "$@"
+  ;;
+*)
+  sed -n '5,9p' "$0" >&2; exit 2
+  ;;
+esac

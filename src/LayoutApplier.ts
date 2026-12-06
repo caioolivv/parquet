@@ -162,8 +162,26 @@ export class LayoutApplier {
     // A pure move has no such problem — the pixels stay valid — so it keeps
     // the cheaper cascade, which is also what spares the common relayout a
     // snapshot per window.
+    //
+    // A window the shell is still fading in gets neither animation, exactly
+    // like a first placement: it *is* still arriving. The transition would
+    // restore a mid-fade opacity for good (PR-51), and the cascade's
+    // remove_all_transitions would cut the fade-in short. Checked here, before
+    // either, so a transition already running for this window (which holds the
+    // actor at 0 itself) is not mistaken for the shell's.
+    const mapping =
+      animate && !isFirstPlacement && this.transitions.isMapping(frame.window);
+    if (mapping) {
+      // The only evidence the guard fired: start()'s own skip line is never
+      // reached from here, since this check runs first.
+      this.log.debug(
+        "placing %s without animation: shell map animation in flight",
+        frame.window.get_title?.() ?? "unknown",
+      );
+    }
+    const animatable = animate && !isFirstPlacement && !mapping;
     if (
-      animate && !isFirstPlacement &&
+      animatable &&
       this.isSizeChange(current, reachable) &&
       this.transitions.start(frame.window, current, reachable, applyGeometry)
     ) {
@@ -173,7 +191,7 @@ export class LayoutApplier {
     this.transitions.cancel(frame.window);
     applyGeometry();
 
-    if (animate && !isFirstPlacement) {
+    if (animatable) {
       this.animateTo(frame.window, current, newX, newY, newW, newH);
     }
   }
@@ -299,7 +317,14 @@ export class LayoutApplier {
       // changed under it), so the restore landed somewhere stale. Here our own
       // animation is the only one that runs — Mutter animated to the old frame.
       window.move_resize_frame(false, x, y, w, h);
-      if (animate) {
+      // Same map-animation guard as place(): the cascade would cut a fade-in
+      // short.
+      if (animate && this.transitions.isMapping(window)) {
+        this.log.debug(
+          "deferred resize for %s lands without animation: shell map animation in flight",
+          window.get_title?.() ?? "unknown",
+        );
+      } else if (animate) {
         this.animateTo(window, current, x, y, w, h);
       }
       return GLib.SOURCE_REMOVE;

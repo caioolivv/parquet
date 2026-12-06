@@ -9,6 +9,10 @@ export type MetaWindowActor = {
   set_pivot_point?(x: number, y: number): void;
   ease(props: Record<string, unknown>): void;
   remove_all_transitions?(): void;
+  // The running implicit transition for a property, or null. ease() names its
+  // transitions after the property, so this is how to see whether someone
+  // else (the shell's map animation, say) is animating it right now.
+  get_transition?(name: string): unknown | null;
   // True once the underlying GObject is finalized; writing to such an actor
   // throws, so every deferred restore has to check first.
   is_destroyed?(): boolean;
