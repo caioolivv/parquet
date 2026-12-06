@@ -27,11 +27,18 @@
 #     other extensions do not load and tests see schema-default keybindings.
 #   - The GPU render node is shared, so rendering and animation timing match a
 #     real session.
-# And on the client side:
-#   - Every call goes to the sandbox's bus by --address, read from <dir>/bus,
-#     which is written only once the session answers. Without it the script
-#     stops, so a mistake cannot fall back to the user's real session bus.
-#   - Every eval/keys call first checks that the shell it reached is the test one.
+# And on the client side, where <dir> must be treated as written by the
+# sandbox (it is bound read-write at /out, so Eval'd code can change it):
+#   - Every call goes to the sandbox's bus by --address. The address is built
+#     from <dir>, never read from a file the sandbox could rewrite, so a
+#     mistake cannot fall back to the user's real session bus.
+#   - The bus and Wayland sockets are refused if they are symlinks: from inside
+#     the sandbox, a symlink could point the host's next call at the user's
+#     real session bus or display.
+#   - Every eval/keys/shot/spawn call first checks that the shell it reached
+#     is the test one.
+#   - Key names passed to keys are checked against [A-Za-z0-9_] before being
+#     put into the JS they are sent as.
 #   - --unsafe-mode is what allows Eval and Screenshot; it applies only to this
 #     shell. Never enable unsafe mode in the user's real session for this.
 set -eu
@@ -45,10 +52,10 @@ cmd="${1:-}"; dir="${2:-}"
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
-bus() {
-  [ -s "$dir/bus" ] || { echo "no test session bus in $dir (not started?)" >&2; exit 1; }
-  cat "$dir/bus"
-}
+ADDR="unix:path=$dir/bus.sock"
+
+# A real socket, not a symlink the sandbox planted (see the header).
+is_socket() { [ -S "$1" ] && [ ! -L "$1" ]; }
 
 raw_eval() {
   gdbus call --address "$ADDR" --dest org.gnome.Shell --object-path /org/gnome/Shell \
@@ -61,10 +68,8 @@ guard() {
     echo "refusing: Eval reached something other than the test session ($out)" >&2; exit 1; }
 }
 
-# Resolved once, outside any command substitution, so a missing bus file stops
-# the script here instead of only exiting a subshell.
-ADDR=
-[ "$cmd" = start ] || ADDR=$(bus)
+[ "$cmd" = start ] || is_socket "$dir/bus.sock" || {
+  echo "no test session bus in $dir (not started, or not a plain socket)" >&2; exit 1; }
 
 case "$cmd" in
 start)
@@ -72,7 +77,7 @@ start)
   ext="$HOME/.local/share/gnome-shell/extensions/$UUID"
   [ -d "$ext" ] || { echo "extension not installed at $ext; run ./scripts/install.sh" >&2; exit 1; }
   mkdir -p "$dir/run"; chmod 700 "$dir" "$dir/run"
-  rm -f "$dir/bus" "$dir/bus.sock" "$dir/run/$DISPLAY_NAME"*
+  rm -f "$dir/bus.sock" "$dir/run/$DISPLAY_NAME"*
   # Runs inside the sandbox, where <dir> is /out. stdbuf: GLib writes debug
   # lines to stdout, which is block-buffered into a file, and a killed session
   # would lose its last lines.
@@ -101,16 +106,14 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
-  ADDR="unix:path=$dir/bus.sock"
   i=0
-  until raw_eval '1' >/dev/null 2>&1; do
+  until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -lt 60 ] && kill -0 $pid 2>/dev/null || {
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
     sleep 0.5
   done
   guard
-  echo "$ADDR" > "$dir/bus"
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
     --method org.gnome.Shell.Extensions.EnableExtension "$UUID" >/dev/null
@@ -125,12 +128,16 @@ eval)
 shot)
   # The shell can only write inside the sandbox, where <dir> is /out.
   case "$1" in "$dir"/*) ;; *) echo "png path must be inside $dir" >&2; exit 2 ;; esac
+  guard
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Screenshot \
     --object-path /org/gnome/Shell/Screenshot \
     --method org.gnome.Shell.Screenshot.Screenshot false false "/out/${1#"$dir"/}" >/dev/null
   echo "$1"
   ;;
 keys)
+  for k in "$@"; do
+    case "$k" in ''|*[!A-Za-z0-9_]*) echo "bad key name: $k" >&2; exit 2 ;; esac
+  done
   guard
   # Keys are spaced 30ms apart: chords sent in a single instant were not
   # recognised. The virtual keyboard belongs to the test compositor's own seat
@@ -148,6 +155,9 @@ keys)
 spawn)
   # The client runs outside the sandbox and reaches the shell through the
   # Wayland socket in <dir>/run.
+  is_socket "$dir/run/$DISPLAY_NAME" || {
+    echo "no Wayland socket at $dir/run/$DISPLAY_NAME (or not a plain socket)" >&2; exit 1; }
+  guard
   env -u DISPLAY DBUS_SESSION_BUS_ADDRESS="$ADDR" XDG_RUNTIME_DIR="$dir/run" \
     WAYLAND_DISPLAY=$DISPLAY_NAME GDK_BACKEND=wayland \
     gjs -m "$HERE/spawn-windows.js" "$@"
