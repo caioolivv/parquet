@@ -30,6 +30,17 @@ const SIZE_LANDED_EPSILON_PX = 8;
 // "position-changed" trigger would mean the size never landed.
 type CommitTrigger = "size-changed" | "position-changed" | "timeout";
 
+export interface TransitionOptions {
+  // Start the crossfade only once the window has reached `target`, not on the
+  // first size change. For a geometry change that takes more than one commit:
+  // un-maximizing first restores the window to its pre-maximize frame (a size
+  // change of its own) and only then can it be moved to the target (PR-43).
+  awaitArrival?: boolean;
+  // Overrides COMMIT_TIMEOUT_MS, for the same reason: two commits, plus the
+  // idle between them, take longer than one.
+  commitTimeoutMs?: number;
+}
+
 interface Transition {
   window: MetaWindow;
   actor: MetaWindowActor;
@@ -39,6 +50,8 @@ interface Transition {
   // delta, so "the frame matches what we requested" is the other way to know
   // the geometry has landed.
   target: WorkAreaRect;
+  // See TransitionOptions.awaitArrival.
+  awaitArrival: boolean;
   // Restored on every exit path: an actor left at 0 is an invisible window.
   originalOpacity: number;
   sizeChangedId: number;
@@ -73,6 +86,11 @@ export class WindowTransitions {
 
   get count(): number {
     return this.active.size;
+  }
+
+  // Whether a transition is in flight for this window, holding its actor.
+  isActive(window: MetaWindow): boolean {
+    return this.active.has(window);
   }
 
   // Whether the shell's window-open (map) animation still owns this window's
@@ -121,6 +139,7 @@ export class WindowTransitions {
     from: WorkAreaRect,
     target: WorkAreaRect,
     applyGeometry: () => void,
+    options?: TransitionOptions,
   ): boolean {
     if (this.active.size >= MAX_CONCURRENT && !this.active.has(window)) {
       return false;
@@ -153,6 +172,7 @@ export class WindowTransitions {
       clone,
       from: copyRect(from),
       target: copyRect(target),
+      awaitArrival: options?.awaitArrival ?? false,
       originalOpacity: actor.opacity ?? 255,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -185,7 +205,7 @@ export class WindowTransitions {
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
     transition.timeoutId = GLib.timeout_add(
       GLib.PRIORITY_DEFAULT,
-      COMMIT_TIMEOUT_MS,
+      options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       () => {
         const live = this.active.get(window);
         if (live) {
@@ -400,6 +420,8 @@ export class WindowTransitions {
 
   // Whether the client has finished responding to the resize, by either
   // measure: the size visibly changed, or the frame is now what we asked for.
+  // With awaitArrival only the second counts, since an intermediate commit is
+  // a size change too.
   //
   // The second test is not redundant. A client can refuse to shrink past its
   // minimum size, which leaves the size delta at roughly zero forever — and a
@@ -415,7 +437,7 @@ export class WindowTransitions {
       Math.abs(to.height - target.height) <= SIZE_LANDED_EPSILON_PX &&
       Math.abs(to.x - target.x) <= SIZE_LANDED_EPSILON_PX &&
       Math.abs(to.y - target.y) <= SIZE_LANDED_EPSILON_PX;
-    return changed || arrived;
+    return transition.awaitArrival ? arrived : changed || arrived;
   }
 
   private disconnectSignals(transition: Transition): void {

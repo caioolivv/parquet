@@ -15,6 +15,10 @@ import { WindowTransitions } from "./WindowTransition.js";
 // unmaximize(). This is only the fallback for a client that never signals one.
 const UNMAXIMIZE_SETTLE_CAP_MS = 200;
 
+// How long a settle's own transition (see unmaximizeAndSettle) waits for the
+// window to reach its target: the settle cap, plus room for the second commit.
+const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
+
 // Minimum size change, in pixels on either axis, worth animating with a
 // snapshot transition rather than a plain slide.
 const TRANSITION_MIN_DELTA_PX = 8;
@@ -45,6 +49,8 @@ interface Settle {
   committed: boolean;
   // The move has been sent; from here on the settle only checks it arrived.
   moved: boolean;
+  // A WindowTransition owns the animation (see unmaximizeAndSettle).
+  viaTransition: boolean;
   // The actor we asked the shell not to animate, until that request is either
   // consumed or withdrawn.
   skippedActor: unknown;
@@ -150,9 +156,20 @@ export class LayoutApplier {
       const target = this.truncRect(frame);
       const isFirstPlacement = !this.placedWindows.has(window);
       this.placedWindows.add(window);
+      // A transition waiting for this window to arrive at an older target
+      // would only time out: cancel it, and the settle lands the new target
+      // with the plain animation instead. (It may also have ended or been
+      // cancelled meanwhile.)
+      if (
+        settle.viaTransition &&
+        (!this.transitions.isActive(window) || !this.sameRect(settle.target, target))
+      ) {
+        this.transitions.cancel(window);
+        settle.viaTransition = false;
+      }
       const retargeted = !this.sameRect(settle.target, target);
       settle.target = target;
-      settle.animate = animate && !isFirstPlacement;
+      settle.animate = animate && !isFirstPlacement && !settle.viaTransition;
       settle.allowFloating = allowFloating;
 
       if (!settle.committed) {
@@ -168,6 +185,14 @@ export class LayoutApplier {
       // Committed, and already heading for this very frame: the settle is
       // only checking that it arrives.
       if (settle.moved && !retargeted) return;
+      // Committed while our transition still covers the window: land under
+      // it now, rather than letting the ordinary path below cancel it and
+      // start over from the restored frame.
+      if (settle.viaTransition) {
+        settle.moved = false;
+        this.landSettle(settle, "commit");
+        return;
+      }
       // Committed, so nothing is in flight that would drop a move: the settle
       // has done its job, and this placement takes the ordinary path below.
       this.endSettle(window);
@@ -340,6 +365,14 @@ export class LayoutApplier {
   // Un-maximizes `frame.window` and moves it to `frame` once the client has
   // committed the un-maximize.
   //
+  // With animation, the whole change is one PR-47 transition from the
+  // maximized frame to the target: the snapshot is taken now, before
+  // unmaximize(), and the transition waits for the window to *arrive*, so the
+  // intermediate restore never shows. The shell's own size-change effect is
+  // skipped for it. That effect would stretch the window toward its
+  // pre-maximize frame, which is not where it is going, and the second move
+  // would then cut the stretch short (the PR-44 float lurch).
+  //
   // A window that spawned maximized gets no animation of ours (the shell's
   // open animation covers it), and the shell's size-change effect is skipped
   // as well. That effect sizes its stretch for the frame the window restores
@@ -374,6 +407,7 @@ export class LayoutApplier {
       this.unmaximizeTrace.begin(window, label);
       window.unmaximize?.();
     };
+    if (animate && this.startSettleTransition(settle, unmaximize)) return;
     if (firstPlacement) this.skipShellEffect(settle);
     unmaximize();
   }
@@ -397,6 +431,31 @@ export class LayoutApplier {
     return true;
   }
 
+  private startSettleTransition(settle: Settle, unmaximize: () => void): boolean {
+    const { window, target } = settle;
+    if (!target) return false;
+    // The shell's map animation still owns the actor (PR-51).
+    if (this.transitions.isMapping(window)) return false;
+    if (!this.skipShellEffect(settle)) return false;
+
+    const from = this.readFrame(window);
+    const started = this.transitions.start(
+      window,
+      from,
+      this.clampToMinSize(window, target),
+      unmaximize,
+      { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
+    );
+    if (!started) {
+      this.releaseSkip(settle);
+      return false;
+    }
+    settle.viaTransition = true;
+    // The transition animates the landing; the settle only moves the window.
+    settle.animate = false;
+    return true;
+  }
+
   private newSettle(
     window: MetaWindow,
     target: WorkAreaRect | null,
@@ -410,6 +469,7 @@ export class LayoutApplier {
       allowFloating,
       committed: false,
       moved: false,
+      viaTransition: false,
       skippedActor: null,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -490,8 +550,9 @@ export class LayoutApplier {
         // animateTo's remove_all_transitions would cut it short, turning a
         // smooth un-maximize into a snap.
         this.log.debug(
-          "deferred resize skipped for %s (already at tile; the shell's un-maximize animation owns it)",
+          "deferred resize skipped for %s (already at tile; %s)",
           title,
+          settle.viaTransition ? "our transition animates it" : "the shell's un-maximize animation owns it",
         );
       } else {
         this.log.debug("deferred resize for %s landed (%s)", title, reason);
@@ -526,7 +587,7 @@ export class LayoutApplier {
       window,
       `deferred move_resize_frame -> ${target.width}x${target.height}+${target.x}+${target.y}`,
     );
-    if (settle.animate) {
+    if (settle.animate && !this.transitions.isActive(window)) {
       // Same map-animation guard as place(): the cascade would cut a fade-in
       // short.
       if (this.transitions.isMapping(window)) {
