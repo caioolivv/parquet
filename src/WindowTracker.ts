@@ -61,6 +61,8 @@ export class WindowTracker {
   // unmaximize() can't re-arm a window's kept-maximized membership.
   private readonly maximizedState = new Map<MetaWindow, boolean>();
   private lastFocused: MetaWindow | null = null;
+  // The position-changed fallback warning is logged once per enable.
+  private warnedMonitorFallback = false;
   // Windows the user has maximized. Maximize is tied to window identity, not
   // workspace: a window in this set stays maximized (and is excluded from
   // relayout by the Coordinator) until focus moves to a different window on
@@ -259,8 +261,19 @@ export class WindowTracker {
     //
     // position-changed stays only as a fallback for a Mutter without the
     // property; GJS exposes GObject properties as accessors, so `in` detects it.
-    const monitorSignal =
-      "main_monitor" in window ? "notify::main-monitor" : "position-changed";
+    const hasMainMonitor = "main_monitor" in window;
+    const monitorSignal = hasMainMonitor ? "notify::main-monitor" : "position-changed";
+    if (!hasMainMonitor && !this.warnedMonitorFallback) {
+      // The fallback reads monitors one step late, which is exactly what made
+      // windows bounce between monitors; say so once, so a relayout storm on
+      // such a Mutter has an explanation in the journal.
+      this.warnedMonitorFallback = true;
+      this.log.warn(
+        "this Mutter has no main-monitor property; tracking monitor changes " +
+          "through position-changed, which reports them late and can make " +
+          "windows bounce between monitors",
+      );
+    }
     const monitorChangedId = window.connect(monitorSignal, () => {
       this.maybeEmitMonitorMove(window, monitorSignal);
     });
