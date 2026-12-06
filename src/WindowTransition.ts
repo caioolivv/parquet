@@ -91,6 +91,16 @@ export class WindowTransitions {
   // for good (PR-51). Our own geometry transitions also run `finish()`'s
   // remove_all_transitions, which cuts the fade-in short.
   //
+  // Opacity is not all the map animation owns. For a NORMAL window (the only
+  // type this extension tiles) `_mapWindow` also sets the pivot to (0.5, 1.0)
+  // and the scale to (0.01, 0.05), unless reduced motion is on, and eases the
+  // scale back to 1. `_mapWindowDone` then resets the pivot, scale *and*
+  // translation. So the cascade cannot run here either: its translation would
+  // be wiped mid-slide, and its own remove_all_transitions would end the
+  // map animation early. (DIALOG windows get a 100ms variant, but transient
+  // dialogs are never tiled since PR-40.) Opacity is still the right test: it
+  // is set to 0 on every NORMAL map, with or without reduced motion.
+  //
   // Opacity only, deliberately. Our own crossfade eases scale, so a scale
   // test would match it, and our own hide is excluded explicitly: start()
   // holds an actor at 0 until the client commits, and a superseding relayout
