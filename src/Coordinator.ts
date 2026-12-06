@@ -914,6 +914,7 @@ export class Coordinator {
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
+      this.applier.unmaximizeTrace.begin(km, "policy");
       km.unmaximize?.();
       return GLib.SOURCE_REMOVE;
     });

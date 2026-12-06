@@ -4,6 +4,7 @@ import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
 const UNMAXIMIZE_SETTLE_MS = 200;
@@ -39,6 +40,8 @@ export class LayoutApplier {
   // Owns every in-flight size-change animation. Placements that only move a
   // window never reach it.
   private readonly transitions = new WindowTransitions();
+  // Debug-only timeline of every un-maximize, ours and the Coordinator's.
+  readonly unmaximizeTrace = new UnmaximizeTrace();
 
   constructor(
     floating?: FloatingState,
@@ -89,6 +92,7 @@ export class LayoutApplier {
       // is deliberately not one of them — it writes nothing, and a transition
       // running there is animating toward this very frame.)
       this.transitions.cancel(frame.window);
+      this.unmaximizeTrace.begin(frame.window, allowFloating ? "float" : "apply");
       frame.window.unmaximize?.();
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
@@ -245,6 +249,7 @@ export class LayoutApplier {
     this.placedWindows.delete(window);
     this.transitions.cancel(window);
     this.cancelPendingResize(window);
+    this.unmaximizeTrace.forget(window);
   }
 
   // Call on extension disable so no deferred resize fires after teardown.
@@ -255,6 +260,7 @@ export class LayoutApplier {
     this.pendingResizes.clear();
     this.placedWindows.clear();
     this.transitions.destroy();
+    this.unmaximizeTrace.destroy();
   }
 
   private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
@@ -288,6 +294,7 @@ export class LayoutApplier {
     // invisible until unlock either way.
     const sourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, UNMAXIMIZE_SETTLE_MS, () => {
       this.pendingResizes.delete(window);
+      this.unmaximizeTrace.note(window, "settle timer fired");
       // The window may have been closed, released to floating, or dropped
       // from tracking during the settle window — re-check before touching it.
       if (!allowFloating && this.floating?.isFloating(window)) {
@@ -317,6 +324,7 @@ export class LayoutApplier {
       // changed under it), so the restore landed somewhere stale. Here our own
       // animation is the only one that runs — Mutter animated to the old frame.
       window.move_resize_frame(false, x, y, w, h);
+      this.unmaximizeTrace.note(window, `deferred move_resize_frame -> ${w}x${h}+${x}+${y}`);
       // Same map-animation guard as place(): the cascade would cut a fade-in
       // short.
       if (animate && this.transitions.isMapping(window)) {
