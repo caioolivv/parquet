@@ -68,6 +68,78 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/tiling@archlinux.loc
 Enable inside the nested session with
 `gnome-extensions enable tiling@archlinux.local`.
 
+### Running and viewing a session yourself (Claude)
+
+Claude is allowed to start its own test session, drive it with a virtual
+keyboard, read its log and look at it through screenshots, without asking the
+user to run anything. Always go through `scripts/test-session.sh`. It runs a
+headless shell inside a `bwrap` sandbox: no access to the user's home, session
+bus, audio, Docker socket, network or real system bus, and settings kept in
+memory. It refuses to talk to any shell but its own. Its header explains each
+isolation measure. No root or setup is needed, only `bwrap`.
+
+```bash
+T=scripts/test-session.sh; D=<absolute scratch dir>
+$T start $D                          # in the background; prints "ready" when up
+$T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
+$T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
+$T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
+$T shot  $D $D/shot.png              # must be inside $D; then read the PNG
+```
+
+The log is `$D/session.log`. Slice it by line count before and after an action
+so each run's lines can be told apart. Stop the session by stopping the
+background `start` task; the sandbox dies with it.
+
+Gotchas:
+
+- **No real system services in the sandbox.** Screen lock is unavailable
+  (no logind), so lock/unlock work such as PR-41's, and anything else that
+  needs logind, UPower, NetworkManager or BlueZ, must be tested in the visible
+  nested session instead. GTK apps use the default light theme.
+- **Settings are schema defaults, not the user's.** The session keeps settings
+  in memory, so the keybindings are the schema's (`Super+Shift+H` swap,
+  `Super+Ctrl+H/J/K/L` move) even if the user has rebound them, and any
+  setting changed during a test is gone when the session stops.
+- **Code changes need a session restart.** A Wayland shell cannot reload an
+  extension's modules, so run `./scripts/install.sh`, then stop and start the
+  session.
+- **While the overview is open, the shell skips the window-open animation.**
+  While it is *closing* (as when an app is launched from it), the animation
+  holds the window at opacity 0 until the close finishes. `start` hides the
+  overview; use `eval` to show or hide it when the overview is the case under
+  test.
+- **`spawn` windows live as long as the command.** Wrap it in `timeout N` and
+  background it. The windows close when it exits.
+- **`metadata.json`'s `shell-version` must list the running major version,**
+  or the shell refuses to load the extension. Check with
+  `gnome-shell --version`.
+- **`--unsafe-mode` is a hidden Mutter option** that is not in `--help`. It is
+  what lets Eval and Screenshot work: the shell's `DBusSenderChecker` waves
+  every caller through in unsafe mode. It applies only to the test shell.
+
+Safety rules:
+
+- **Never enable unsafe mode in the user's real session** for this workflow.
+  That would let any process running as the user screenshot their real screen
+  and run code in their real compositor.
+- **Never call `gdbus` against the test session by hand with `--session`.** If
+  `DBUS_SESSION_BUS_ADDRESS` is not exported, that goes to the user's *real*
+  shell. The script uses `--address` and checks that the shell it reached is
+  the test one.
+- **Never stop test processes by name** (`pkill gjs`, `pkill -f <script>`).
+  gjs also runs GNOME services on the user's desktop, and `-f` matches your
+  own shell command. Kill by PID, or rely on `timeout`.
+- **Treat `eval` as running code as the user.** The sandbox removes the
+  user's files and services from view, but the shell still runs as the same
+  Unix user, and that user is in the `docker` group (root-equivalent). Keep
+  Eval to inspecting and driving the test session, and never widen the
+  sandbox's binds to "make something work" without asking.
+- **Screenshots and logs leave the machine** as part of the conversation.
+  The isolated session shows the default wallpaper and none of the user's
+  extensions, so they carry little personal data, but don't capture anything
+  that isn't the test session.
+
 ### Logging gotchas
 
 Each of these silently produces **no output at all** rather than an error, so
