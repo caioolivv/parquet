@@ -236,6 +236,9 @@ export class Coordinator {
       this.keybindings.enable(this.settings);
     }
 
+    // Before the tracker, so a trace sees window-created no later than it does.
+    this.applier.spawnTrace.start();
+
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);

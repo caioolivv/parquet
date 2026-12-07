@@ -6,6 +6,7 @@ import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { SpawnTrace } from "./SpawnTrace.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
@@ -84,6 +85,12 @@ export class LayoutApplier {
   private readonly transitions = new WindowTransitions();
   // Debug-only timeline of every un-maximize, ours and the Coordinator's.
   readonly unmaximizeTrace = new UnmaximizeTrace();
+  // Debug-only timeline of every new window's geometry (PR-50).
+  readonly spawnTrace = new SpawnTrace();
+  // The frame each window was last asked to take, by apply() or
+  // placeFloating(). Read to tell whether a window that changed size on its
+  // own has drifted from its tile.
+  private readonly lastTarget = new Map<MetaWindow, WorkAreaRect>();
 
   constructor(
     floating?: FloatingState,
@@ -126,6 +133,12 @@ export class LayoutApplier {
   // guards — the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
     const animate = animationsOn;
+    const wanted = this.truncRect(frame);
+    this.lastTarget.set(frame.window, wanted);
+    this.spawnTrace.note(
+      frame.window,
+      `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
+    );
     if (this.isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
@@ -343,6 +356,8 @@ export class LayoutApplier {
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
+    this.lastTarget.delete(window);
+    this.spawnTrace.forget(window);
     this.transitions.cancel(window);
     this.endSettle(window);
     this.unmaximizeTrace.forget(window);
@@ -354,6 +369,8 @@ export class LayoutApplier {
       this.endSettle(window);
     }
     this.placedWindows.clear();
+    this.lastTarget.clear();
+    this.spawnTrace.destroy();
     this.transitions.destroy();
     this.unmaximizeTrace.destroy();
   }
