@@ -207,6 +207,14 @@ check them before concluding the code isn't logging:
   writer drops that level unless the domain is named. `info()` uses
   `console.log` (MESSAGE level) and is never filtered — so seeing info lines
   but no debug lines points here.
+- **In the real session, use `G_MESSAGES_DEBUG='GNOME Shell'`, not `all`.**
+  The extension's lines are in the `GNOME Shell` domain. `all` also turns on
+  every library's debug output, and journald then rate-limits the shell
+  (`systemd-journald: Suppressed N messages from user@1000.service`), dropping
+  our lines with the rest. For a real-session capture:
+  `systemctl --user set-environment 'G_MESSAGES_DEBUG=GNOME Shell' GNOME_TILING_LOG_LEVEL=debug`,
+  log out and back in, and `unset-environment` both afterwards. The sandbox
+  writes to a file, not the journal, so `all` is fine there.
 
 ## Reviewing a PR
 
