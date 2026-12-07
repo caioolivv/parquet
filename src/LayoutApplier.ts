@@ -42,6 +42,11 @@ const SPAWN_GUARD_MS = 1500;
 // so a client that keeps fighting the tile cannot start a loop.
 const SPAWN_GUARD_MAX_REAPPLIES = 2;
 
+// How many superseded targets a spawn guard remembers (see SpawnGuard.issued).
+// A window rarely gets more than one or two placements inside the guard's
+// lifetime; this only bounds the list.
+const SPAWN_GUARD_MAX_ISSUED = 4;
+
 // How long a spawn guard waits before looking again at a window it could not
 // judge yet: one that something else owned (a settle, a transition, a drag),
 // or one showing a target we have already replaced. Long enough for a 250ms
@@ -90,6 +95,12 @@ interface Settle {
 interface SpawnGuard {
   window: MetaWindow;
   reapplies: number;
+  // Targets we gave the window while the guard was armed and have since
+  // replaced. A client can commit one of these after we have already sent a
+  // newer one (seen with Firefox: retargeted twice 17ms apart, it committed
+  // the older rect), and that commit is ours arriving late, not the client
+  // overriding its tile. Each entry excuses one such commit, then is dropped.
+  issued: WorkAreaRect[];
   sizeChangedId: number;
   positionChangedId: number;
   timeoutId: number;
@@ -178,7 +189,13 @@ export class LayoutApplier {
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
     const animate = animationsOn;
     const wanted = this.truncRect(frame);
+    const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
+    const guard = this.spawnGuards.get(frame.window);
+    if (guard && previous && !this.sameRect(previous, wanted)) {
+      guard.issued.push(previous);
+      if (guard.issued.length > SPAWN_GUARD_MAX_ISSUED) guard.issued.shift();
+    }
     // Armed before anything below writes geometry: a pure move emits its
     // position-changed from inside move_resize_frame.
     if (!this.placedWindows.has(frame.window) && !allowFloating && !this.isMaximized(frame.window)) {
@@ -448,6 +465,7 @@ export class LayoutApplier {
     const guard: SpawnGuard = {
       window,
       reapplies: 0,
+      issued: [],
       sizeChangedId: 0,
       positionChangedId: 0,
       timeoutId: 0,
@@ -504,6 +522,24 @@ export class LayoutApplier {
 
     const current = this.readFrame(window);
     if (this.matchesTarget(window, current, target, true)) return;
+
+    // One of our own earlier targets, committed after we sent a newer one.
+    // Mutter has the newer configure out; the client's commit of it will
+    // bring the next check. Not counted, so late commits of our own cannot
+    // spend the re-applies a real override needs. The entry is dropped, so
+    // if the window is still sitting there at the re-check, it counts.
+    const late = guard.issued.findIndex((rect) => this.matchesTarget(window, current, rect, true));
+    if (late >= 0) {
+      guard.issued.splice(late, 1);
+      this.log.debug(
+        "spawn guard for %s: committed an earlier target %dx%d+%d+%d late; waiting for %dx%d+%d+%d",
+        window.get_title?.() ?? "unknown",
+        current.width, current.height, current.x, current.y,
+        target.width, target.height, target.x, target.y,
+      );
+      this.scheduleSpawnRecheck(guard);
+      return;
+    }
 
     const title = window.get_title?.() ?? "unknown";
     if (guard.reapplies >= SPAWN_GUARD_MAX_REAPPLIES) {
