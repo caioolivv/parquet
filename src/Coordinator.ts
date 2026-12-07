@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
@@ -157,6 +158,8 @@ export class Coordinator {
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
+  // A directional-focus raise waiting for an un-maximize animation to end.
+  private readonly deferredRaise = new DeferredRaise();
   private readonly dragController: DragController;
   private readonly lockGuard = new LockGuard();
   // Set instead of acting when a relayout / monitors-changed lands while the
@@ -282,6 +285,7 @@ export class Coordinator {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
+        this.deferredRaise.forget(window);
         this.naturalSizes.delete(window);
         this.floatPlacements.delete(window);
         this.floatOrigins.delete(window);
@@ -389,9 +393,19 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.tracker.onMaximizeCleared(() => {
-        // The window un-maximized itself (Super+Down / titlebar); re-tile so it
-        // lands in the current layout instead of Mutter's stale restored frame.
+      this.tracker.onMaximizeCleared((window) => {
+        // The window un-maximized itself (Super+Down / titlebar), or the
+        // maximize policy un-maximized it; re-tile so it lands in the current
+        // layout instead of Mutter's stale restored frame. The flags flip
+        // before the client has answered, so the relayout must wait for its
+        // commit: without that it sent its move into the in-flight configure,
+        // and started a size-change animation from the maximized frame on top
+        // of the shell's own stretch (PR-43).
+        const workArea = this.workspaceManager.getWorkAreaForMonitor(
+          this.workspaceManager.getWorkspaceIdForWindow(window),
+          this.workspaceManager.getMonitorIndexForWindow(window),
+        );
+        this.applier.awaitUnmaximizeCommit(window, workArea);
         this.requestRelayout();
       }),
     );
@@ -472,6 +486,7 @@ export class Coordinator {
       GLib.source_remove(sourceId);
     }
     this.pendingUnmaximize.clear();
+    this.deferredRaise.cancel();
     this.applier.destroy();
   }
 
@@ -848,27 +863,20 @@ export class Coordinator {
     return false;
   }
 
-  // Un-maximizes a kept window the way the *user* does it, because that is the
-  // only way GNOME plays its geometric un-maximize animation.
+  // Un-maximizes a kept window on its own main-loop turn, never from inside
+  // the relayout pass (PR-42), and leaves it in the kept set until Mutter's
+  // falling-edge notify arrives. WindowTracker then emits maximize-cleared and
+  // the Coordinator re-tiles from there, the same path a manual un-maximize
+  // takes.
   //
-  // Calling unmaximize() from inside LayoutApplier.apply() — i.e. from within
-  // the idle relayout pass — produces only a crossfade, not the stretch you
-  // get from Super+Down. So instead we call unmaximize() on its own main-loop
-  // turn and leave the window in the kept set until Mutter's falling-edge
-  // notify arrives. WindowTracker then emits maximize-cleared and the
-  // Coordinator re-tiles from there — byte for byte the manual path, which is
-  // known to animate correctly.
-  //
-  // Note this does NOT keep performRelayout off the window mid-animation, and
-  // must not be read as doing so: the relayout filter needs both set
-  // membership and maximized_*, and those flags flip synchronously on
-  // unmaximize() (PR-33), so the window is back in the frames on the very
-  // next pass. What actually protects the animation is LayoutApplier's
-  // isEqual short-circuit — in the common case the tile *is* the
-  // pre-maximize geometry, so the restore lands on target and apply() does
-  // nothing. When the tile went stale while the window was maximized, apply()
-  // does move it, and that move is synchronous rather than settle-protected.
-  // Empirically it lands; PR-43's event-driven settle is the real fix.
+  // The un-maximize itself goes through LayoutApplier.unmaximizeForRetile,
+  // which animates the whole change as one transition from full screen to the
+  // tile, in place of the shell's stretch toward the restored frame (PR-43).
+  // That relayout does put the window back in the frames on the very next
+  // pass, since maximized_* flips synchronously on unmaximize() (PR-33), and
+  // it runs before the client has committed. The settle that
+  // unmaximizeForRetile opens is what makes that safe: the relayout only
+  // retargets it, and the move waits for the commit.
   //
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
@@ -914,7 +922,7 @@ export class Coordinator {
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
-      km.unmaximize?.();
+      this.applier.unmaximizeForRetile(km, "policy");
       return GLib.SOURCE_REMOVE;
     });
 
@@ -956,14 +964,24 @@ export class Coordinator {
     // Focus alone does not restack, so a floating or self-raising window
     // covering the target would leave the newly focused window buried.
     //
-    // Known interaction, deferred to PR-43: when focus leaves a maximized
-    // window, this raise lands synchronously while that window's un-maximize
-    // is still queued on an idle (scheduleUnmaximize), so its stretch
-    // animation plays *underneath* the newly raised window. Sequencing the
-    // raise after the animation needs the client's real size-change commit —
-    // maximized_* flips synchronously on unmaximize() (PR-33), so
-    // maximize-cleared fires as the animation starts, not when it ends.
-    target.raise?.();
+    // When this focus change is about to un-maximize a kept window, the raise
+    // waits for that window's stretch animation to end; raised at once, the
+    // target would sit on top while the stretch played underneath it. Focus
+    // itself still moves now. Any other directional focus raises at once.
+    const unmaximizing = [...this.tracker.getKeptMaximized()].find(
+      (km) => this.isMaximizedNonFloating(km) && this.shouldUnmaximize(km, target),
+    );
+    if (unmaximizing) {
+      this.deferredRaise.schedule(
+        target,
+        unmaximizing,
+        (t) => this.tracker.isManaged(t) && global.display.focus_window === t,
+        (w) => this.applier.isAnimating(w),
+      );
+    } else {
+      this.deferredRaise.cancel();
+      target.raise?.();
+    }
     target.focus(global.get_current_time());
   }
 

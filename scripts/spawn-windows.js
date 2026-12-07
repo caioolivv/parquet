@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--maximized]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -12,6 +12,11 @@
 //           give the *last* window of each round a minimum width of N px, which
 //           GTK sends as the xdg-toplevel minimum size: a client that refuses
 //           any tile narrower than that, for overflow tests
+//   --maximized
+//           ask for every window to be maximized *before* it is first shown, so
+//           it is already maximized at its first frame, like an app restoring a
+//           maximized window (PR-43). Not the same as --maximize-at below, which
+//           maximizes a window that is already mapped.
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
 //
@@ -44,6 +49,9 @@ function takeOption(name) {
   return value;
 }
 const minWidth = Number.parseInt(takeOption("--min-width") ?? "0", 10) || 0;
+// A flag, not an option: remove it before the positional numbers are parsed.
+const spawnMaximized = args.includes("--maximized");
+if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
 const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
@@ -67,9 +75,13 @@ function openWindow(round, index) {
     win.set_title(`${win.get_title()} min${minWidth}`);
   }
   win.set_child(label);
+  if (spawnMaximized) {
+    win.maximize();
+    win.set_title(`${win.get_title()} max`);
+  }
   win.present();
   open.push(win);
-  print(`opened round ${round} window ${index}`);
+  print(`opened round ${round} window ${index}${spawnMaximized ? " (maximized)" : ""}`);
 }
 
 function runRound(round) {

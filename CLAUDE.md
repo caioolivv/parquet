@@ -85,6 +85,7 @@ $T start $D                          # in the background; prints "ready" when up
 $T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
+$T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T app   $D firefox                  # also blackbox; run again for a 2nd window
@@ -107,6 +108,10 @@ Gotchas:
   in memory, so the keybindings are the schema's (`Super+Shift+H` swap,
   `Super+Alt+H/J/K/L` move, `Super+Ctrl+H/J/K/L` resize) even if the user has rebound them, and any
   setting changed during a test is gone when the session stops.
+- **`Super+H` is also GNOME's default `minimize` binding,** so in the sandbox
+  it minimizes the focused window *and* moves focus left. Clear it before
+  testing directional focus:
+  `$T eval $D 'new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.wm.keybindings"}).set_strv("minimize", []); "ok"'`
 - **Code changes need a session restart.** A Wayland shell cannot reload an
   extension's modules, so run `./scripts/install.sh`, then stop and start the
   session.

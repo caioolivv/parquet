@@ -62,7 +62,17 @@ export type MetaWindow = {
   raise?(): void;
   // Mutter's record of the client's minimum size, as [known, width, height];
   // known is false (and the sizes 0) when the client never declared one.
+  // It is in client coordinates, not frame ones: see client_rect_to_frame_rect.
   get_min_size?(): [boolean, number, number];
+  // Converts a client rect (what the client's size hints describe) to the
+  // frame rect Mutter positions: it adds server-side decorations and removes
+  // client-side shadow margins. Takes and returns an Mtk.Rectangle.
+  client_rect_to_frame_rect?(rect: { x: number; y: number; width: number; height: number }): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
   move_resize_frame(
     userOp: boolean,
     x: number,

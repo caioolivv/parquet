@@ -1,24 +1,70 @@
 import GLib from "gi://GLib";
+import Mtk from "gi://Mtk";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
-const UNMAXIMIZE_SETTLE_MS = 200;
+// The longest we wait for a client to commit an un-maximize before moving the
+// window anyway. A move_resize_frame sent while the un-maximize configure is
+// still in flight is silently dropped (PR-33), so the move waits for the
+// client's commit (`size-changed`), which in practice arrives 10-25ms after
+// unmaximize(). This is only the fallback for a client that never signals one.
+const UNMAXIMIZE_SETTLE_CAP_MS = 200;
+
+// How long a settle's own transition (see unmaximizeAndSettle) waits for the
+// window to reach its target: the settle cap, plus room for the second commit.
+const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 
 // Minimum size change, in pixels on either axis, worth animating with a
 // snapshot transition rather than a plain slide.
 const TRANSITION_MIN_DELTA_PX = 8;
 
+// Slack, per axis, when a settle compares a window's size with its target or
+// with its client's minimum (see hasLanded): absorbs rounding in the
+// client-to-frame conversion and a client that settles a few pixels off.
+// Matches WindowTransition's own landing tolerance.
+const CLAMPED_LANDED_EPSILON_PX = 8;
+
 export interface ApplyOptions {
   skipAnimation?: boolean;
 }
 
-interface PendingResize {
-  sourceId: number;
+// An un-maximize whose client has not finished answering yet, and the
+// placement waiting on it.
+//
+// The move is attempted at the client's commit, but the cap stays armed
+// regardless, as a check that the move landed. An early attempt must never be
+// the only thing standing between a maximized window and its tile: PR-33's
+// rule, after early attempts that consumed the fallback left windows stuck at
+// their restored size.
+interface Settle {
+  window: MetaWindow;
+  // Where the window should end up, or null while nothing has asked yet (an
+  // un-maximize we did not issue, before the relayout it triggers).
+  target: WorkAreaRect | null;
+  animate: boolean;
+  // Lets the landing re-check skip its floating guard for a placement that
+  // was *deliberately* aimed at a floating window (placeFloating).
   allowFloating: boolean;
+  // The client has committed since unmaximize(), so the configure that would
+  // swallow a move is no longer in flight.
+  committed: boolean;
+  // The move has been sent; from here on the settle only checks it arrived.
+  moved: boolean;
+  // A WindowTransition owns the animation (see unmaximizeAndSettle).
+  viaTransition: boolean;
+  // The actor we asked the shell not to animate, until that request is either
+  // consumed or withdrawn.
+  skippedActor: unknown;
+  sizeChangedId: number;
+  positionChangedId: number;
+  capId: number;
+  idleId: number;
 }
 
 export class LayoutApplier {
@@ -30,15 +76,14 @@ export class LayoutApplier {
   // skip the cascade animation for brand-new windows (let the native open
   // animation handle them instead).
   private readonly placedWindows = new Set<MetaWindow>();
-  // One in-flight deferred (post-unmaximize) resize per window, so a second
-  // apply() targeting the same window cancels and replaces it rather than
-  // leaving two timeouts racing to move the window. `allowFloating` rides
-  // along because the timer's fire-time floating re-check must not drop a
-  // placement that was *deliberately* aimed at a floating window.
-  private readonly pendingResizes = new Map<MetaWindow, PendingResize>();
+  // At most one un-maximize settle per window. A placement that arrives while
+  // one is open retargets it instead of starting another.
+  private readonly settles = new Map<MetaWindow, Settle>();
   // Owns every in-flight size-change animation. Placements that only move a
   // window never reach it.
   private readonly transitions = new WindowTransitions();
+  // Debug-only timeline of every un-maximize, ours and the Coordinator's.
+  readonly unmaximizeTrace = new UnmaximizeTrace();
 
   constructor(
     floating?: FloatingState,
@@ -89,7 +134,6 @@ export class LayoutApplier {
       // is deliberately not one of them — it writes nothing, and a transition
       // running there is animating toward this very frame.)
       this.transitions.cancel(frame.window);
-      frame.window.unmaximize?.();
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
       // not be treated as a fresh first placement. A window that spawns
@@ -97,25 +141,67 @@ export class LayoutApplier {
       // animation handle it, same as the non-maximized branch below.
       const isFirstPlacement = !this.placedWindows.has(frame.window);
       this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
+      this.unmaximizeAndSettle(
+        frame,
+        animate && !isFirstPlacement,
+        isFirstPlacement,
+        allowFloating,
+        allowFloating ? "float" : "apply",
+      );
       return;
     }
 
-    // A deferred resize is still pending, so we are inside the settle window
-    // of an unmaximize issued by an earlier apply() — the flags flip
-    // synchronously, so this branch is reached while the client's configure
-    // is very much still in flight, and a move_resize_frame here is silently
-    // dropped (PR-33). Re-arm the deferred resize against this newer target
-    // instead: that still discards the stale frame, which is all the
-    // cancel-on-non-maximized-apply was introduced to do, but keeps a resize
-    // scheduled. Cancelling outright left nothing to place the window, so it
-    // stayed wherever the unmaximize had restored it.
-    if (this.pendingResizes.has(frame.window)) {
-      this.transitions.cancel(frame.window);
-      const isFirstPlacement = !this.placedWindows.has(frame.window);
-      this.placedWindows.add(frame.window);
-      this.deferResize(frame, animate && !isFirstPlacement, allowFloating);
-      return;
+    // An un-maximize is still being answered. The maximize flags flip
+    // synchronously on unmaximize(), so this branch is reached while the
+    // client's configure can still be in flight, and a move_resize_frame here
+    // would be silently dropped (PR-33). Retarget the settle instead: it moves
+    // the window once the client has committed. Retargeting does not restart
+    // the wait, so a burst of relayouts cannot hold the window back.
+    const settle = this.settles.get(frame.window);
+    if (settle) {
+      const window = frame.window;
+      const target = this.truncRect(frame);
+      const isFirstPlacement = !this.placedWindows.has(window);
+      this.placedWindows.add(window);
+      // A transition is waiting for this window to arrive: point it at the
+      // newest target. (It may have ended or been cancelled meanwhile, in
+      // which case the landing falls back to the plain animation.)
+      if (settle.viaTransition && this.transitions.isActive(window)) {
+        if (!this.sameRect(settle.target, target)) {
+          this.transitions.retarget(window, this.clampToMinSize(window, target));
+        }
+      } else {
+        settle.viaTransition = false;
+      }
+      const retargeted = !this.sameRect(settle.target, target);
+      settle.target = target;
+      settle.animate = animate && !isFirstPlacement && !settle.viaTransition;
+      settle.allowFloating = allowFloating;
+
+      if (!settle.committed) {
+        if (retargeted) {
+          this.log.debug(
+            "settle for %s retargeted -> %dx%d+%d+%d (client has not committed yet)",
+            window.get_title?.() ?? "unknown",
+            target.width, target.height, target.x, target.y,
+          );
+        }
+        return;
+      }
+      // Committed, and already heading for this very frame: the settle is
+      // only checking that it arrives.
+      if (settle.moved && !retargeted) return;
+      // Committed while our transition still covers the window: land under
+      // it now, rather than letting the ordinary path below cancel it and
+      // start over from the restored frame.
+      if (settle.viaTransition) {
+        settle.moved = false;
+        this.landSettle(settle, "commit");
+        return;
+      }
+      // Committed, so nothing is in flight that would drop a move: the settle
+      // has done its job, and this placement takes the ordinary path below.
+      this.endSettle(window);
     }
 
     const current = this.readFrame(frame.window);
@@ -149,11 +235,8 @@ export class LayoutApplier {
     // same limit itself, and the layout should keep asking for the tile it
     // computed rather than quietly recording a different one.
     //
-    // get_min_size reports the *client's* minimum while everything here works
-    // in frame coordinates, so for a server-side-decorated X11 window this
-    // under-estimates the achievable frame by the decoration insets. Bounded by
-    // the decoration size, mostly absorbed by TRANSITION_MIN_DELTA_PX, and nil
-    // under CSD/Wayland; erring low only costs an occasional extra snapshot.
+    // clampToMinSize converts the client's minimum to frame coordinates, so
+    // `reachable` is the frame Mutter will actually settle on.
     const reachable = this.clampToMinSize(frame.window, target);
 
     // A size change of any size needs the two-layer transition: the actor
@@ -199,10 +282,27 @@ export class LayoutApplier {
   // `target` with its width and height raised to whatever minimum the client
   // has declared, so callers reason about the geometry the window can actually
   // take. Returns the target unchanged when Mutter has no minimum on record.
+  //
+  // get_min_size is in client coordinates, while everything here works in
+  // frame ones, so the minimum goes through client_rect_to_frame_rect first.
+  // Measured on GNOME Shell 51.2: a GTK client on Wayland reports a 1228x86
+  // minimum for a 1200px-wide frame (shadow margins, which the conversion
+  // removes), and a server-side-decorated X11 client reports 800x600 for an
+  // 800x639 frame (title bar, which it adds). Without the conversion a
+  // height-clamped X11 window never matches and its settle runs to the cap.
   private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
     const limits = window.get_min_size?.();
     if (!limits || limits[0] !== true) return target;
-    const [, minWidth, minHeight] = limits;
+    let [, minWidth, minHeight] = limits;
+    if (window.client_rect_to_frame_rect && (minWidth > 0 || minHeight > 0)) {
+      // An axis without a minimum (0) stays 0 rather than picking up the
+      // decoration size.
+      const frame = window.client_rect_to_frame_rect(
+        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, minWidth), height: Math.max(1, minHeight) }),
+      );
+      if (minWidth > 0) minWidth = frame.width;
+      if (minHeight > 0) minHeight = frame.height;
+    }
     return {
       x: target.x,
       y: target.y,
@@ -244,100 +344,435 @@ export class LayoutApplier {
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
     this.transitions.cancel(window);
-    this.cancelPendingResize(window);
+    this.endSettle(window);
+    this.unmaximizeTrace.forget(window);
   }
 
-  // Call on extension disable so no deferred resize fires after teardown.
+  // Call on extension disable so no settle fires after teardown.
   destroy(): void {
-    for (const pending of this.pendingResizes.values()) {
-      GLib.source_remove(pending.sourceId);
+    for (const window of [...this.settles.keys()]) {
+      this.endSettle(window);
     }
-    this.pendingResizes.clear();
     this.placedWindows.clear();
     this.transitions.destroy();
+    this.unmaximizeTrace.destroy();
   }
 
-  private deferResize(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
-    const x = Math.trunc(frame.x);
-    const y = Math.trunc(frame.y);
-    const w = Math.max(1, Math.trunc(frame.width));
-    const h = Math.max(1, Math.trunc(frame.height));
-    const window = frame.window;
-
+  // Called when a window we did not un-maximize ourselves has just been
+  // un-maximized (Super+Down, the titlebar, the maximize policy), before the
+  // relayout that re-tiles it. That relayout would otherwise send its move
+  // while the client is still answering the un-maximize, where it is dropped
+  // (PR-33), or start a size-change animation from a frame that is about to
+  // change under it. Opening a settle makes it wait for the commit like our
+  // own un-maximizes do.
+  //
+  // `maximizedRect` is the frame a maximized window has on its monitor. Only
+  // a window still showing it has a commit to wait for; one that has already
+  // committed (an X11 client can answer inside unmaximize() itself) would
+  // otherwise wait out the whole cap for a signal that already came.
+  awaitUnmaximizeCommit(window: MetaWindow, maximizedRect: WorkAreaRect): void {
+    if (this.settles.has(window)) return;
+    if (!this.isEqual(this.readFrame(window), maximizedRect)) return;
+    const settle = this.newSettle(window, null, false, false);
+    this.settles.set(window, settle);
+    this.armSettle(settle);
     this.log.debug(
-      "deferred resize for %s -> %dx%d+%d+%d (%s)",
+      "settle for %s opened: un-maximized elsewhere, waiting for the client's commit",
       window.get_title?.() ?? "unknown",
-      w, h, x, y,
-      this.pendingResizes.has(window) ? "re-armed, still settling" : "was maximized",
+    );
+  }
+
+  // Un-maximizes a kept-maximized window for the maximize policy
+  // (Coordinator.scheduleUnmaximize), so that the relayout re-tiling it lands
+  // through a settle, with one transition from full screen to the tile.
+  //
+  // The shell's own size-change effect would stretch the window toward the
+  // frame the client restores to. That is the tile only when the layout did
+  // not change while the window was maximized; when it did (a new window
+  // opened over it), the tile landing during the stretch rendered the window
+  // oversized for its whole length. So the effect is skipped, and a PR-47
+  // transition snapshots the maximized pixels now and animates to wherever
+  // the relayout places the window. Its target is not known yet: the
+  // relayout this un-maximize triggers supplies it (see place()).
+  //
+  // Must still be called on its own main-loop turn, outside any relayout, as
+  // scheduleUnmaximize does: un-maximizing from inside apply() is what PR-42
+  // moved away from.
+  unmaximizeForRetile(window: MetaWindow, label: string): void {
+    this.endSettle(window);
+    const settle = this.newSettle(window, null, false, false);
+    this.settles.set(window, settle);
+    this.armSettle(settle);
+
+    const unmaximize = (): void => {
+      this.unmaximizeTrace.begin(window, label);
+      window.unmaximize?.();
+    };
+    const title = window.get_title?.() ?? "unknown";
+    const animationsOn = this.settings?.animationsEnabled !== false;
+    let fallback = "animations off";
+    if (animationsOn) {
+      if (!this.placedWindows.has(window)) fallback = "never placed";
+      else if (this.transitions.isMapping(window)) fallback = "map animation in flight";
+      else if (!this.skipShellEffect(settle)) fallback = "shell effect cannot be skipped";
+      else if (
+        this.transitions.start(
+          window,
+          this.readFrame(window),
+          null,
+          unmaximize,
+          { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
+        )
+      ) {
+        settle.viaTransition = true;
+        this.log.debug("policy un-maximize for %s: own transition", title);
+        return;
+      } else {
+        fallback = "transition refused";
+        this.releaseSkip(settle);
+      }
+    }
+    this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    unmaximize();
+  }
+
+  // Whether one of our transitions is animating (or waiting to animate) this
+  // window.
+  isAnimating(window: MetaWindow): boolean {
+    return this.transitions.isActive(window);
+  }
+
+  // Un-maximizes `frame.window` and moves it to `frame` once the client has
+  // committed the un-maximize.
+  //
+  // With animation, the whole change is one PR-47 transition from the
+  // maximized frame to the target: the snapshot is taken now, before
+  // unmaximize(), and the transition waits for the window to *arrive*, so the
+  // intermediate restore never shows. The shell's own size-change effect is
+  // skipped for it. That effect would stretch the window toward its
+  // pre-maximize frame, which is not where it is going, and the second move
+  // would then cut the stretch short (the PR-44 float lurch).
+  //
+  // A window that spawned maximized gets no animation of ours (the shell's
+  // open animation covers it), and the shell's size-change effect is skipped
+  // as well. That effect sizes its stretch for the frame the window restores
+  // to, not for its tile, so the tile landing during it rendered the window at
+  // up to three times its size for the length of the stretch. (The shell's map
+  // effect has already run by first-frame, where this is reached, so the skip
+  // cannot consume it instead.)
+  private unmaximizeAndSettle(
+    frame: WindowFrame,
+    animate: boolean,
+    firstPlacement: boolean,
+    allowFloating: boolean,
+    label: string,
+  ): void {
+    const window = frame.window;
+    // Re-maximized while an earlier settle was open: that one is stale.
+    this.endSettle(window);
+
+    const target = this.truncRect(frame);
+    this.log.debug(
+      "deferred resize for %s -> %dx%d+%d+%d (was maximized)",
+      window.get_title?.() ?? "unknown",
+      target.width, target.height, target.x, target.y,
     );
 
-    // A newer apply() targeting the same window supersedes any resize it is
-    // already waiting on — cancel that one so only the latest target lands.
-    this.cancelPendingResize(window);
+    const settle = this.newSettle(window, target, animate, allowFloating);
+    this.settles.set(window, settle);
+    // Listen before unmaximize(): a client can commit from inside the call.
+    this.armSettle(settle);
 
-    // Wait for the client to acknowledge and commit the unmaximize before
-    // resizing — move_resize_frame is silently dropped if sent while the
-    // client still has a pending maximize configure in flight.
-    //
-    // Deliberately not lock-gated (see Coordinator's LockGuard suppression):
-    // unlike scheduleUnmaximize, this timer doesn't decide *whether* to act on
-    // the lock screen, only *when* to apply a target already computed before
-    // the settle began. The frame is a plain move_resize_frame to a
-    // pre-computed target, not a state-mutating decision like unmaximize() --
-    // so firing mid-lock is harmless: the geometry lands correctly and is
-    // invisible until unlock either way.
-    const sourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, UNMAXIMIZE_SETTLE_MS, () => {
-      this.pendingResizes.delete(window);
-      // The window may have been closed, released to floating, or dropped
-      // from tracking during the settle window — re-check before touching it.
-      if (!allowFloating && this.floating?.isFloating(window)) {
+    const unmaximize = (): void => {
+      this.unmaximizeTrace.begin(window, label);
+      window.unmaximize?.();
+    };
+    if (animate && this.startSettleTransition(settle, unmaximize)) return;
+    if (firstPlacement) this.skipShellEffect(settle);
+    unmaximize();
+  }
+
+  // Asks the shell not to play its size-change effect for this window's
+  // coming un-maximize. All or nothing: without the shell's record of skipped
+  // actors, a skip the shell never consumed could not be withdrawn (see
+  // releaseSkip), and would eat this window's next close or minimize
+  // animation instead.
+  private skipShellEffect(settle: Settle): boolean {
+    const actor = settle.window.get_compositor_private?.();
+    if (
+      !actor ||
+      typeof Main.wm.skipNextEffect !== "function" ||
+      !(Main.wm._skippedActors instanceof Set)
+    ) {
+      return false;
+    }
+    Main.wm.skipNextEffect(actor);
+    settle.skippedActor = actor;
+    return true;
+  }
+
+  private startSettleTransition(settle: Settle, unmaximize: () => void): boolean {
+    const { window, target } = settle;
+    if (!target) return false;
+    // The shell's map animation still owns the actor (PR-51).
+    if (this.transitions.isMapping(window)) return false;
+    if (!this.skipShellEffect(settle)) return false;
+
+    const from = this.readFrame(window);
+    const started = this.transitions.start(
+      window,
+      from,
+      this.clampToMinSize(window, target),
+      unmaximize,
+      { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
+    );
+    if (!started) {
+      this.releaseSkip(settle);
+      return false;
+    }
+    settle.viaTransition = true;
+    // The transition animates the landing; the settle only moves the window.
+    settle.animate = false;
+    return true;
+  }
+
+  private newSettle(
+    window: MetaWindow,
+    target: WorkAreaRect | null,
+    animate: boolean,
+    allowFloating: boolean,
+  ): Settle {
+    return {
+      window,
+      target,
+      animate,
+      allowFloating,
+      committed: false,
+      moved: false,
+      viaTransition: false,
+      skippedActor: null,
+      sizeChangedId: 0,
+      positionChangedId: 0,
+      capId: 0,
+      idleId: 0,
+    };
+  }
+
+  // Connects the commit listener and the cap.
+  //
+  // The commit is handled on an idle rather than inside the `size-changed`
+  // emission: moving a window from inside one of its own signal emissions is
+  // the re-entrancy PR-34 hit with the focus notify, and in measurement the
+  // idle costs about a millisecond.
+  //
+  // Deliberately not lock-gated (see Coordinator's LockGuard suppression):
+  // this does not decide *whether* to act on the lock screen, only *when* to
+  // apply a target computed before the settle began, so landing mid-lock is
+  // harmless and invisible until unlock.
+  private armSettle(settle: Settle): void {
+    const { window } = settle;
+    const onCommit = (): void => {
+      if (this.settles.get(window) !== settle || settle.idleId !== 0) return;
+      settle.idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        settle.idleId = 0;
+        this.landSettle(settle, "commit");
         return GLib.SOURCE_REMOVE;
-      }
-      if (this.isManaged && !this.isManaged(window)) {
-        return GLib.SOURCE_REMOVE;
-      }
-      const current = this.readFrame(window);
-      if (this.isEqual(current, { x, y, width: w, height: h })) {
+      });
+    };
+    settle.sizeChangedId = window.connect("size-changed", onCommit);
+    // Once our move is out, a move that only changes position reports itself
+    // through position-changed alone, and the check that it arrived must see
+    // it. Before that it cannot count as the commit: Mutter can move a window
+    // ahead of the client's answer.
+    settle.positionChangedId = window.connect("position-changed", () => {
+      if (settle.moved) onCommit();
+    });
+    settle.capId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, UNMAXIMIZE_SETTLE_CAP_MS, () => {
+      settle.capId = 0;
+      this.landSettle(settle, "cap");
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  private landSettle(settle: Settle, reason: "commit" | "cap"): void {
+    const { window } = settle;
+    if (this.settles.get(window) !== settle) return;
+    this.unmaximizeTrace.note(window, `settle ${reason}`);
+    if (reason === "commit") settle.committed = true;
+
+    const target = settle.target;
+    if (!target) {
+      // Nothing has asked for a placement yet. Once committed, the next one
+      // goes through unhindered; at the cap there is nothing left to wait for.
+      if (reason === "cap") this.endSettle(window);
+      return;
+    }
+
+    // The window may have been closed, released to floating, or dropped from
+    // tracking during the settle — re-check before touching it.
+    if (!settle.allowFloating && this.floating?.isFloating(window)) {
+      this.endSettle(window);
+      return;
+    }
+    if (this.isManaged && !this.isManaged(window)) {
+      this.endSettle(window);
+      return;
+    }
+
+    const title = window.get_title?.() ?? "unknown";
+    const current = this.readFrame(window);
+    if (this.hasLanded(settle, current, target)) {
+      if (!settle.moved) {
         // Already home: a window we tiled and the user then maximized has the
         // tile as its *pre-maximize* geometry, so unmaximize() restores it
         // right back to this frame on its own. Touching it here is worse than
-        // useless — Mutter's native unmaximize animation is still in flight at
-        // this point (GNOME's window size-change animation outlasts our 200ms
-        // settle), and animateTo's remove_all_transitions would cut it short,
-        // turning a smooth un-maximize into a snap. Leave the actor alone and
-        // let that animation finish.
+        // useless: the shell's un-maximize animation has just started, and
+        // animateTo's remove_all_transitions would cut it short, turning a
+        // smooth un-maximize into a snap.
         this.log.debug(
-          "deferred resize skipped for %s (already at tile; native unmaximize animation owns it)",
-          window.get_title?.() ?? "unknown",
+          "deferred resize skipped for %s (already at tile; %s)",
+          title,
+          settle.viaTransition ? "our transition animates it" : "the shell's un-maximize animation owns it",
         );
-        return GLib.SOURCE_REMOVE;
+      } else {
+        this.log.debug(
+          "deferred resize for %s landed (%s%s)",
+          title, reason, this.isEqual(current, target) ? "" : ", clamped to its minimum size",
+        );
       }
+      // A transition the settle handed off is waiting for the window to reach
+      // the target it was given. Where the client clamped the size, Mutter
+      // also shifted the window to keep it on screen, so that target is never
+      // reached: point the transition at where the window really is, which
+      // starts its crossfade. A transition already animating ignores this.
+      if (settle.viaTransition) this.transitions.retarget(window, current);
+      this.endSettle(window);
+      return;
+    }
 
-      // The tile genuinely moved while the window was maximized (the layout
-      // changed under it), so the restore landed somewhere stale. Here our own
-      // animation is the only one that runs — Mutter animated to the old frame.
-      window.move_resize_frame(false, x, y, w, h);
+    if (settle.moved) {
+      // Our move is still on its way (this commit was an intermediate one);
+      // the cap checks again.
+      if (reason === "commit") return;
+      this.log.debug(
+        "deferred resize for %s did not land by the cap; re-applying without animation",
+        title,
+      );
+      // Not a transition the settle handed off: that one ends on its own
+      // timeout, in a forced crossfade. Cancelling it here would drop the
+      // snapshot and snap the window into place.
+      if (!settle.viaTransition || !this.transitions.isActive(window)) {
+        this.transitions.cancel(window);
+      }
+      window.move_resize_frame(false, target.x, target.y, target.width, target.height);
+      this.endSettle(window);
+      return;
+    }
+
+    // The tile genuinely differs from the restored frame (the layout changed
+    // while the window was maximized, or this is a float placement).
+    // Marked before the call, not after: a move that only changes position
+    // is applied without a round trip to the client, so its position-changed
+    // is emitted from inside move_resize_frame, and the check that the move
+    // arrived must already be listening for it.
+    settle.moved = true;
+    window.move_resize_frame(false, target.x, target.y, target.width, target.height);
+    this.unmaximizeTrace.note(
+      window,
+      `deferred move_resize_frame -> ${target.width}x${target.height}+${target.x}+${target.y}`,
+    );
+    if (settle.animate && !this.transitions.isActive(window)) {
       // Same map-animation guard as place(): the cascade would cut a fade-in
       // short.
-      if (animate && this.transitions.isMapping(window)) {
+      if (this.transitions.isMapping(window)) {
         this.log.debug(
           "deferred resize for %s lands without animation: shell map animation in flight",
-          window.get_title?.() ?? "unknown",
+          title,
         );
-      } else if (animate) {
-        this.animateTo(window, current, x, y, w, h);
+      } else {
+        this.animateTo(window, current, target.x, target.y, target.width, target.height);
       }
-      return GLib.SOURCE_REMOVE;
-    });
-    this.pendingResizes.set(window, { sourceId, allowFloating });
+    }
+    // At the cap there is no later point to check from, as before PR-43.
+    if (reason === "cap") this.endSettle(window);
   }
 
-  private cancelPendingResize(window: MetaWindow): void {
-    const existing = this.pendingResizes.get(window);
-    if (existing !== undefined) {
-      GLib.source_remove(existing.sourceId);
-      this.pendingResizes.delete(window);
+  // The single teardown for a settle: landing, the cap, supersession, the
+  // window going away, and disable all come through here. It disconnects only
+  // its own handlers, since WindowTransitions listens to the same two signals
+  // on the same window.
+  private endSettle(window: MetaWindow): void {
+    const settle = this.settles.get(window);
+    if (!settle) return;
+    this.settles.delete(window);
+    for (const id of [settle.sizeChangedId, settle.positionChangedId]) {
+      if (id === 0) continue;
+      try {
+        window.disconnect(id);
+      } catch {
+        // The window was finalized under us; nothing left to disconnect.
+      }
     }
+    settle.sizeChangedId = 0;
+    settle.positionChangedId = 0;
+    if (settle.capId !== 0) {
+      GLib.source_remove(settle.capId);
+      settle.capId = 0;
+    }
+    if (settle.idleId !== 0) {
+      GLib.source_remove(settle.idleId);
+      settle.idleId = 0;
+    }
+    this.releaseSkip(settle);
+  }
+
+  // Withdraws a skipNextEffect request the shell has not consumed. The request
+  // applies to the actor's next effect of *any* kind, so one left behind (the
+  // shell played no size-change effect for this un-maximize) would silently
+  // eat the window's close or minimize animation later.
+  private releaseSkip(settle: Settle): void {
+    if (settle.skippedActor === null) return;
+    Main.wm._skippedActors?.delete(settle.skippedActor);
+    settle.skippedActor = null;
+  }
+
+  // Whether the window has taken the settle's target, as far as its client
+  // allows. A client with a minimum size larger than the target refuses the
+  // rest, and Mutter then also shifts the window to keep it on screen, so
+  // once our move is out, a size the minimum explains counts as landed
+  // wherever the window sits. Never before the move: a restored frame that
+  // merely happens to have that size can be anywhere, and would be left
+  // there.
+  //
+  // On a clamped axis the window must be larger than the target and no
+  // larger than its minimum frame size (clampToMinSize converts it from
+  // client coordinates); on any other axis it must match the target.
+  private hasLanded(settle: Settle, current: WorkAreaRect, target: WorkAreaRect): boolean {
+    if (this.isEqual(current, target)) return true;
+    if (!settle.moved) return false;
+    const reachable = this.clampToMinSize(settle.window, target);
+    if (reachable.width <= target.width && reachable.height <= target.height) return false;
+    const axisLanded = (now: number, wanted: number, minimum: number): boolean =>
+      minimum > wanted
+        ? now > wanted && now <= minimum + CLAMPED_LANDED_EPSILON_PX
+        : Math.abs(now - wanted) <= CLAMPED_LANDED_EPSILON_PX;
+    return (
+      axisLanded(current.width, target.width, reachable.width) &&
+      axisLanded(current.height, target.height, reachable.height)
+    );
+  }
+
+  private truncRect(frame: WorkAreaRect): WorkAreaRect {
+    return {
+      x: Math.trunc(frame.x),
+      y: Math.trunc(frame.y),
+      width: Math.max(1, Math.trunc(frame.width)),
+      height: Math.max(1, Math.trunc(frame.height)),
+    };
+  }
+
+  private sameRect(a: WorkAreaRect | null, b: WorkAreaRect): boolean {
+    return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   }
 
   private isMaximized(window: MetaWindow): boolean {
