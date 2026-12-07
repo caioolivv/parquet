@@ -553,12 +553,14 @@ export class LayoutApplier {
     }
     guard.reapplies++;
     this.log.debug(
-      "spawn guard for %s: client resized itself to %dx%d+%d+%d, re-applying tile %dx%d+%d+%d (%d/%d)",
+      // Requested, not done: the relayout can still be deferred (session
+      // locked, or a relayout already applying), so this marks the request.
+      "spawn guard for %s: client resized itself to %dx%d+%d+%d, requesting a relayout to re-apply tile %dx%d+%d+%d (%d/%d)",
       title, current.width, current.height, current.x, current.y,
       target.width, target.height, target.x, target.y,
       guard.reapplies, SPAWN_GUARD_MAX_REAPPLIES,
     );
-    this.spawnTrace.note(window, `spawn guard re-apply ${guard.reapplies}`);
+    this.spawnTrace.note(window, `spawn guard relayout requested ${guard.reapplies}`);
     this.hooks.requestRelayout?.();
   }
 
