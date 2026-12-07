@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
@@ -24,8 +25,9 @@ const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 const TRANSITION_MIN_DELTA_PX = 8;
 
 // Slack, per axis, when a settle compares a window's size with its target or
-// with its client's declared minimum (see hasLanded). Matches
-// WindowTransition's own landing tolerance.
+// with its client's minimum (see hasLanded): absorbs rounding in the
+// client-to-frame conversion and a client that settles a few pixels off.
+// Matches WindowTransition's own landing tolerance.
 const CLAMPED_LANDED_EPSILON_PX = 8;
 
 export interface ApplyOptions {
@@ -233,13 +235,8 @@ export class LayoutApplier {
     // same limit itself, and the layout should keep asking for the tile it
     // computed rather than quietly recording a different one.
     //
-    // get_min_size reports the *client's* minimum while everything here works
-    // in frame coordinates, so for a server-side-decorated X11 window this
-    // under-estimates the achievable frame by the decoration insets, and for a
-    // GTK client on Wayland it over-estimates it by the shadow margins (a
-    // 1200px frame reported a 1228px minimum). Either way the error is bounded
-    // by the decoration size and only shifts which path a borderline resize
-    // takes.
+    // clampToMinSize converts the client's minimum to frame coordinates, so
+    // `reachable` is the frame Mutter will actually settle on.
     const reachable = this.clampToMinSize(frame.window, target);
 
     // A size change of any size needs the two-layer transition: the actor
@@ -285,10 +282,27 @@ export class LayoutApplier {
   // `target` with its width and height raised to whatever minimum the client
   // has declared, so callers reason about the geometry the window can actually
   // take. Returns the target unchanged when Mutter has no minimum on record.
+  //
+  // get_min_size is in client coordinates, while everything here works in
+  // frame ones, so the minimum goes through client_rect_to_frame_rect first.
+  // Measured on GNOME Shell 51.2: a GTK client on Wayland reports a 1228x86
+  // minimum for a 1200px-wide frame (shadow margins, which the conversion
+  // removes), and a server-side-decorated X11 client reports 800x600 for an
+  // 800x639 frame (title bar, which it adds). Without the conversion a
+  // height-clamped X11 window never matches and its settle runs to the cap.
   private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
     const limits = window.get_min_size?.();
     if (!limits || limits[0] !== true) return target;
-    const [, minWidth, minHeight] = limits;
+    let [, minWidth, minHeight] = limits;
+    if (window.client_rect_to_frame_rect && (minWidth > 0 || minHeight > 0)) {
+      // An axis without a minimum (0) stays 0 rather than picking up the
+      // decoration size.
+      const frame = window.client_rect_to_frame_rect(
+        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, minWidth), height: Math.max(1, minHeight) }),
+      );
+      if (minWidth > 0) minWidth = frame.width;
+      if (minHeight > 0) minHeight = frame.height;
+    }
     return {
       x: target.x,
       y: target.y,
@@ -730,12 +744,9 @@ export class LayoutApplier {
   // merely happens to have that size can be anywhere, and would be left
   // there.
   //
-  // "Explains" is a range, not a value. get_min_size reports the client's own
-  // minimum, which is not in frame coordinates: a GTK client on Wayland
-  // includes its shadow margins (a 1200px frame reported 1228), and a
-  // server-side-decorated X11 client leaves out its decorations. So on a
-  // clamped axis the window must be larger than the target and no larger than
-  // the reported minimum; on any other axis it must match the target.
+  // On a clamped axis the window must be larger than the target and no
+  // larger than its minimum frame size (clampToMinSize converts it from
+  // client coordinates); on any other axis it must match the target.
   private hasLanded(settle: Settle, current: WorkAreaRect, target: WorkAreaRect): boolean {
     if (this.isEqual(current, target)) return true;
     if (!settle.moved) return false;

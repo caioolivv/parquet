@@ -70,6 +70,18 @@ declare module "gi://Shell" {
   export default Shell;
 }
 
+declare module "gi://Mtk" {
+  const Mtk: {
+    Rectangle: new (props: { x: number; y: number; width: number; height: number }) => {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+  };
+  export default Mtk;
+}
+
 declare module "gi://GLib" {
   const GLib: {
     PRIORITY_DEFAULT: number;
