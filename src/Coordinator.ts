@@ -172,7 +172,15 @@ export class Coordinator {
     this.settings = settings;
     this.filter = new WindowFilter(settings);
     this.tracker = new WindowTracker(this.filter, this.floating);
-    this.applier = new LayoutApplier(this.floating, settings, (window) => this.tracker.isManaged(window));
+    this.applier = new LayoutApplier(
+      this.floating,
+      settings,
+      (window) => this.tracker.isManaged(window),
+      {
+        requestRelayout: () => this.requestRelayout(),
+        isDragging: (window) => this.draggingWindows.has(window),
+      },
+    );
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
       const focused = this.tracker.getFocusedManaged();
       if (focused) this.toggleFloat(focused);
