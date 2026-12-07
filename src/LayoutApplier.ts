@@ -42,6 +42,12 @@ const SPAWN_GUARD_MS = 1500;
 // so a client that keeps fighting the tile cannot start a loop.
 const SPAWN_GUARD_MAX_REAPPLIES = 2;
 
+// How long a spawn guard waits before looking again at a window it could not
+// judge yet: one that something else owned (a settle, a transition, a drag),
+// or one showing a target we have already replaced. Long enough for a 250ms
+// transition to make progress, short enough to land well inside the guard.
+const SPAWN_GUARD_RECHECK_MS = 150;
+
 export interface ApplyOptions {
   skipAnimation?: boolean;
 }
@@ -88,6 +94,8 @@ interface SpawnGuard {
   positionChangedId: number;
   timeoutId: number;
   idleId: number;
+  // A deferred re-check (see scheduleSpawnRecheck), or 0.
+  recheckId: number;
 }
 
 export interface LayoutApplierHooks {
@@ -444,6 +452,7 @@ export class LayoutApplier {
       positionChangedId: 0,
       timeoutId: 0,
       idleId: 0,
+      recheckId: 0,
     };
     // Checked on an idle, outside the signal emission (the re-entrancy PR-34
     // hit), and after any relayout the same change has already queued.
@@ -470,15 +479,26 @@ export class LayoutApplier {
     if (this.spawnGuards.get(window) !== guard) return;
     const target = this.lastTarget.get(window);
     if (!target) return;
-    // Something of ours, or the user, owns the geometry right now.
+    // No longer a tiled window: its geometry is not ours to defend. A
+    // maximized window is re-tiled through a settle when it un-maximizes.
+    if (
+      this.isMaximized(window) ||
+      this.floating?.isFloating(window) ||
+      (this.isManaged && !this.isManaged(window))
+    ) {
+      this.endSpawnGuard(window);
+      return;
+    }
+    // Something of ours, or the user, owns the geometry for now. An override
+    // that lands meanwhile, and is not itself the commit that ends the
+    // owner's work, would otherwise never be looked at again: nothing
+    // re-checks once the owner is done.
     if (
       this.settles.has(window) ||
       this.transitions.isActive(window) ||
-      this.isMaximized(window) ||
-      this.floating?.isFloating(window) ||
-      (this.isManaged && !this.isManaged(window)) ||
       this.hooks.isDragging?.(window)
     ) {
+      this.scheduleSpawnRecheck(guard);
       return;
     }
 
@@ -506,6 +526,18 @@ export class LayoutApplier {
     this.hooks.requestRelayout?.();
   }
 
+  // Looks at the window again after SPAWN_GUARD_RECHECK_MS, unless a check is
+  // already pending. Bounded by the guard's own lifetime: endSpawnGuard
+  // removes it.
+  private scheduleSpawnRecheck(guard: SpawnGuard): void {
+    if (guard.recheckId !== 0) return;
+    guard.recheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SPAWN_GUARD_RECHECK_MS, () => {
+      guard.recheckId = 0;
+      this.checkSpawnGuard(guard);
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
   private endSpawnGuard(window: MetaWindow): void {
     const guard = this.spawnGuards.get(window);
     if (!guard) return;
@@ -522,6 +554,7 @@ export class LayoutApplier {
     }
     if (guard.timeoutId !== 0) GLib.source_remove(guard.timeoutId);
     if (guard.idleId !== 0) GLib.source_remove(guard.idleId);
+    if (guard.recheckId !== 0) GLib.source_remove(guard.recheckId);
   }
 
   // Called when a window we did not un-maximize ourselves has just been
