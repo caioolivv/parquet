@@ -23,6 +23,11 @@ const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 // snapshot transition rather than a plain slide.
 const TRANSITION_MIN_DELTA_PX = 8;
 
+// Slack, per axis, when a settle compares a window's size with its target or
+// with its client's declared minimum (see hasLanded). Matches
+// WindowTransition's own landing tolerance.
+const CLAMPED_LANDED_EPSILON_PX = 8;
+
 export interface ApplyOptions {
   skipAnimation?: boolean;
 }
@@ -230,9 +235,11 @@ export class LayoutApplier {
     //
     // get_min_size reports the *client's* minimum while everything here works
     // in frame coordinates, so for a server-side-decorated X11 window this
-    // under-estimates the achievable frame by the decoration insets. Bounded by
-    // the decoration size, mostly absorbed by TRANSITION_MIN_DELTA_PX, and nil
-    // under CSD/Wayland; erring low only costs an occasional extra snapshot.
+    // under-estimates the achievable frame by the decoration insets, and for a
+    // GTK client on Wayland it over-estimates it by the shadow margins (a
+    // 1200px frame reported a 1228px minimum). Either way the error is bounded
+    // by the decoration size and only shifts which path a borderline resize
+    // takes.
     const reachable = this.clampToMinSize(frame.window, target);
 
     // A size change of any size needs the two-layer transition: the actor
@@ -600,7 +607,7 @@ export class LayoutApplier {
 
     const title = window.get_title?.() ?? "unknown";
     const current = this.readFrame(window);
-    if (this.isEqual(current, target)) {
+    if (this.hasLanded(settle, current, target)) {
       if (!settle.moved) {
         // Already home: a window we tiled and the user then maximized has the
         // tile as its *pre-maximize* geometry, so unmaximize() restores it
@@ -614,8 +621,17 @@ export class LayoutApplier {
           settle.viaTransition ? "our transition animates it" : "the shell's un-maximize animation owns it",
         );
       } else {
-        this.log.debug("deferred resize for %s landed (%s)", title, reason);
+        this.log.debug(
+          "deferred resize for %s landed (%s%s)",
+          title, reason, this.isEqual(current, target) ? "" : ", clamped to its minimum size",
+        );
       }
+      // A transition the settle handed off is waiting for the window to reach
+      // the target it was given. Where the client clamped the size, Mutter
+      // also shifted the window to keep it on screen, so that target is never
+      // reached: point the transition at where the window really is, which
+      // starts its crossfade. A transition already animating ignores this.
+      if (settle.viaTransition) this.transitions.retarget(window, current);
       this.endSettle(window);
       return;
     }
@@ -628,7 +644,12 @@ export class LayoutApplier {
         "deferred resize for %s did not land by the cap; re-applying without animation",
         title,
       );
-      this.transitions.cancel(window);
+      // Not a transition the settle handed off: that one ends on its own
+      // timeout, in a forced crossfade. Cancelling it here would drop the
+      // snapshot and snap the window into place.
+      if (!settle.viaTransition || !this.transitions.isActive(window)) {
+        this.transitions.cancel(window);
+      }
       window.move_resize_frame(false, target.x, target.y, target.width, target.height);
       this.endSettle(window);
       return;
@@ -699,6 +720,35 @@ export class LayoutApplier {
     if (settle.skippedActor === null) return;
     Main.wm._skippedActors?.delete(settle.skippedActor);
     settle.skippedActor = null;
+  }
+
+  // Whether the window has taken the settle's target, as far as its client
+  // allows. A client with a minimum size larger than the target refuses the
+  // rest, and Mutter then also shifts the window to keep it on screen, so
+  // once our move is out, a size the minimum explains counts as landed
+  // wherever the window sits. Never before the move: a restored frame that
+  // merely happens to have that size can be anywhere, and would be left
+  // there.
+  //
+  // "Explains" is a range, not a value. get_min_size reports the client's own
+  // minimum, which is not in frame coordinates: a GTK client on Wayland
+  // includes its shadow margins (a 1200px frame reported 1228), and a
+  // server-side-decorated X11 client leaves out its decorations. So on a
+  // clamped axis the window must be larger than the target and no larger than
+  // the reported minimum; on any other axis it must match the target.
+  private hasLanded(settle: Settle, current: WorkAreaRect, target: WorkAreaRect): boolean {
+    if (this.isEqual(current, target)) return true;
+    if (!settle.moved) return false;
+    const reachable = this.clampToMinSize(settle.window, target);
+    if (reachable.width <= target.width && reachable.height <= target.height) return false;
+    const axisLanded = (now: number, wanted: number, minimum: number): boolean =>
+      minimum > wanted
+        ? now > wanted && now <= minimum + CLAMPED_LANDED_EPSILON_PX
+        : Math.abs(now - wanted) <= CLAMPED_LANDED_EPSILON_PX;
+    return (
+      axisLanded(current.width, target.width, reachable.width) &&
+      axisLanded(current.height, target.height, reachable.height)
+    );
   }
 
   private truncRect(frame: WorkAreaRect): WorkAreaRect {
