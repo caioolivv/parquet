@@ -15,7 +15,7 @@ import {
   splitNodeRect,
 } from "./LayoutTree.js";
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
-import { constrainRatio, leafGapFor, ratioBounds, subtreeMinSpan } from "./MinSize.js";
+import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "./MinSize.js";
 import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
@@ -841,7 +841,7 @@ export class DragController {
     const wantsFirst = session.edge === "e" || session.edge === "s";
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
-    // At hard boundaries (0.1, 0.9) and where a window on the shrinking side
+    // At hard boundaries (RATIO_MIN, RATIO_MAX) and where a window on the shrinking side
     // reaches its minimum size, the split stops at the bound itself, not at
     // the last tick before it: one tick of a fast drag can jump from well
     // inside to well past a bound, and the release must still land the
@@ -849,7 +849,7 @@ export class DragController {
     // the bound for the rest of the grab, over its neighbour; the relayout at
     // grab-op-end snaps it back. Once there, the RATIO_EPSILON check below
     // keeps further ticks from relayouting.
-    const proposed = Math.min(0.9, Math.max(0.1, computed));
+    const proposed = Math.min(RATIO_MAX, Math.max(RATIO_MIN, computed));
     const ratio = constrainRatio(session.targetSplit.ratio, proposed, session.bounds);
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
     session.targetSplit.ratio = ratio;
@@ -867,7 +867,7 @@ export class DragController {
         const raw = wantsFirst
           ? session.companionFarWidth / companionNewTotal
           : 1 - session.companionFarWidth / companionNewTotal;
-        session.companionSplit.ratio = Math.max(0.1, Math.min(0.9, raw));
+        session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
       }
     }
 

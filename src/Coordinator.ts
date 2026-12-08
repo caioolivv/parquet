@@ -13,7 +13,7 @@ import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
-import { constrainRatio, ratioBounds } from "./MinSize.js";
+import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
 import { ancestorSplits, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
@@ -1253,7 +1253,7 @@ export class Coordinator {
         const cameFromFirst = split.first === node;
         const step = this.settings?.resizeStep ?? 0.05;
         const delta = (grows ? step : -step) * (cameFromFirst ? 1 : -1);
-        let next = Math.min(0.9, Math.max(0.1, split.ratio + delta));
+        let next = Math.min(RATIO_MAX, Math.max(RATIO_MIN, split.ratio + delta));
         // Stop where the shrinking side reaches its windows' minimum size.
         // Past it the client refuses the smaller tile, so the growing side
         // only overlaps it and pushes it off the monitor (PR-36).
