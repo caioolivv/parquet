@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   append,
+  exchangeChildren,
   extractWindows,
   findLargestLeaf,
   findLeaf,
@@ -161,6 +162,92 @@ describe("LayoutTree", () => {
       const root = split("vertical", 0.5, leaf(a), leaf(b));
       assert.equal(swapWindowsInTrees([root], a, stranger), false);
       assert.equal(shape(root), "V(a, b)");
+    });
+  });
+
+  describe("exchangeChildren", () => {
+    // Each window's tile size, on the split's axis, keyed by name.
+    const spans = (root: TreeNode, wa: WorkAreaRect, axis: "vertical" | "horizontal"): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const f of flattenToFrames(root, wa)) out[nameOf(f.window) ?? "?"] = axis === "vertical" ? f.width : f.height;
+      return out;
+    };
+
+    it("puts the 70% window second and keeps its width", () => {
+      const [a, b] = windows("a", "b");
+      const root = split("vertical", 0.7, leaf(a), leaf(b));
+      const before = spans(root, WA, "vertical");
+      exchangeChildren(root, WA.width);
+      assert.match(shape(root), /^V@[\d.]+\(b, a\)$/);
+      assert.deepEqual(spans(root, WA, "vertical"), before);
+      const frames = framesByName(flattenToFrames(root, WA));
+      assert.equal(frames.b[0], 0);
+      assert.equal(frames.a[0] + frames.a[2], WA.width);
+    });
+
+    it("keeps both sizes exactly at a .5 rounding tie", () => {
+      const [a, b] = windows("a", "b");
+      const wa: WorkAreaRect = { x: 0, y: 0, width: 1001, height: 500 };
+      const root = split("vertical", 0.5, leaf(a), leaf(b));
+      const before = spans(root, wa, "vertical");
+      assert.deepEqual(before, { a: 501, b: 500 });
+      exchangeChildren(root, wa.width);
+      assert.deepEqual(spans(root, wa, "vertical"), before);
+    });
+
+    it("keeps every size exactly across ratios and spans", () => {
+      const [a, b] = windows("a", "b");
+      for (const width of [637, 1000, 1001, 1919, 1920, 2560, 3839]) {
+        const wa: WorkAreaRect = { x: 0, y: 0, width, height: 1080 };
+        for (let r = 0.1; r <= 0.9 + 1e-9; r += 0.0137) {
+          const root = split("vertical", r, leaf(a), leaf(b));
+          const before = spans(root, wa, "vertical");
+          exchangeChildren(root, wa.width);
+          assert.deepEqual(spans(root, wa, "vertical"), before, `span ${width} ratio ${r}`);
+        }
+      }
+    });
+
+    it("restores the original layout when applied twice", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const root = split("vertical", 0.37, leaf(a), split("horizontal", 0.6, leaf(b), leaf(c)));
+      const before = framesByName(flattenToFrames(root, WA));
+      exchangeChildren(root, WA.width);
+      exchangeChildren(root, WA.width);
+      assert.deepEqual(framesByName(flattenToFrames(root, WA)), before);
+      // The ratio comes back quantized to the pixel (710 / 1920), not as 0.37.
+      assert.match(shape(root), /^V@[\d.]+\(a, H@0\.6\(b, c\)\)$/);
+      assert.equal(Math.round(root.ratio * WA.width), Math.round(0.37 * WA.width));
+    });
+
+    it("keeps a subtree child whole, with consistent parent pointers", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const root = split("vertical", 0.6, leaf(a), split("horizontal", 0.25, leaf(b), leaf(c)));
+      const before = framesByName(flattenToFrames(root, WA));
+      exchangeChildren(root, WA.width);
+      assertTreeConsistent(root);
+      assert.match(shape(root), /^V@[\d.]+\(H@0\.25\(b, c\), a\)$/);
+      const after = framesByName(flattenToFrames(root, WA));
+      assert.equal(after.a[2], before.a[2]);
+      assert.equal(after.b[2], before.b[2]);
+      assert.deepEqual([after.b[3], after.c[3]], [before.b[3], before.c[3]]);
+    });
+
+    it("works the same way on a horizontal split", () => {
+      const [a, b] = windows("a", "b");
+      const root = split("horizontal", 0.3, leaf(a), leaf(b));
+      const before = spans(root, WA, "horizontal");
+      exchangeChildren(root, WA.height);
+      assert.deepEqual(spans(root, WA, "horizontal"), before);
+      assert.equal(framesByName(flattenToFrames(root, WA)).b[1], 0);
+    });
+
+    it("falls back to 1 - ratio without a span", () => {
+      const [a, b] = windows("a", "b");
+      const root = split("vertical", 0.25, leaf(a), leaf(b));
+      exchangeChildren(root);
+      assert.equal(root.ratio, 0.75);
+      assert.equal(shape(root), "V@0.75(b, a)");
     });
   });
 
