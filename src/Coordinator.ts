@@ -231,6 +231,7 @@ export class Coordinator {
       forgetFloatOrigin: (w: MetaWindow) => {
         this.floatOrigins.delete(w);
       },
+      minFrameSize: (w: MetaWindow) => this.applier.minFrameSize(w),
     };
   }
 

@@ -16,6 +16,8 @@ import {
   swapWindowsInTrees,
 } from "./LayoutTree.js";
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
+import { constrainRatio, ratioBounds } from "./MinSize.js";
+import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
@@ -84,6 +86,10 @@ type ResizeLocked = {
   // shifting when only the W1|W2 boundary is being dragged.
   companionSplit?: SplitNode;
   companionFarWidth?: number; // original pixel span of the far child (stays fixed)
+  // How far targetSplit's ratio may go before a window on either side is
+  // asked for less than its minimum size (PR-36). Fixed for the grab: neither
+  // the windows' minimums nor the gaps change mid-drag.
+  bounds: RatioBounds;
 };
 
 // No matching ancestor split for the dragged edge (or corner lock failed).
@@ -768,6 +774,13 @@ export class DragController {
       edge,
       companionSplit,
       companionFarWidth,
+      bounds: ratioBounds(
+        split,
+        splitLineTotal,
+        ctx.minFrameSize,
+        ctx.settings?.gapInner ?? 0,
+        ctx.settings?.gapOuter ?? 0,
+      ),
     };
   }
 
@@ -820,14 +833,21 @@ export class DragController {
     // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
     // final relayout snaps the layout to that ratio.
     if (computed < 0.1 || computed > 0.9) return;
-    if (Math.abs(computed - session.targetSplit.ratio) < RATIO_EPSILON) return;
-    session.targetSplit.ratio = computed;
+    // Likewise where a window on the shrinking side reaches its minimum size:
+    // the split stops there, at the bound itself rather than at the last tick
+    // before it, so the release lands the neighbour exactly at its minimum.
+    // Mutter keeps resizing the dragged window past it for the rest of the
+    // grab, over its neighbour; the relayout at grab-op-end snaps it back to
+    // the bounded ratio.
+    const ratio = constrainRatio(session.targetSplit.ratio, computed, session.bounds);
+    if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
+    session.targetSplit.ratio = ratio;
 
     // Adjust companion split to keep its far child stationary. The companion's
     // new total span is derived from the same integer-split formula that
     // flattenToFrames will use, so companion.ratio stays in sync.
     if (session.companionSplit !== undefined && session.companionFarWidth !== undefined) {
-      const firstSpan = Math.round(computed * session.splitLineTotal);
+      const firstSpan = Math.round(ratio * session.splitLineTotal);
       const secondSpan = session.splitLineTotal - firstSpan;
       const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
       if (companionNewTotal > 0) {
