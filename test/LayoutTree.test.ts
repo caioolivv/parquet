@@ -1,0 +1,310 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  append,
+  extractWindows,
+  findLargestLeaf,
+  findLeaf,
+  findNearestWindow,
+  findWindowInDirection,
+  flattenToFrames,
+  insertNextTo,
+  leafRect,
+  makeLeaf,
+  removeWindow,
+  splitNodeRect,
+  swapWindowsInTrees,
+  type SplitNode,
+  type TreeNode,
+} from "../src/LayoutTree.js";
+import type { WindowFrame, WorkAreaRect } from "../src/types.js";
+import {
+  assertTreeConsistent,
+  fakeWindow,
+  framesByName,
+  leaf,
+  nameOf,
+  shape,
+  split,
+  windows,
+} from "./helpers.js";
+
+const WA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };
+
+describe("LayoutTree", () => {
+  describe("insertNextTo", () => {
+    it("makes a split the new root when the target is the root", () => {
+      const [a, b] = windows("a", "b");
+      const root = insertNextTo(null, makeLeaf(a), makeLeaf(b), "vertical");
+      assert.equal(shape(root), "V(a, b)");
+      assertTreeConsistent(root);
+    });
+
+    it("puts the new leaf first with place='before'", () => {
+      const [a, b] = windows("a", "b");
+      const target = makeLeaf(a);
+      const root = insertNextTo(target, target, makeLeaf(b), "horizontal", 0.3, "before");
+      assert.equal(shape(root), "H@0.3(b, a)");
+      assertTreeConsistent(root);
+    });
+
+    it("replaces a leaf in place under its parent, keeping the root", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const target = leaf(b);
+      const root = split("vertical", 0.5, leaf(a), target);
+      const result = insertNextTo(root, target, makeLeaf(c), "horizontal");
+      assert.equal(result, root);
+      assert.equal(shape(root), "V(a, H(b, c))");
+      assertTreeConsistent(root);
+    });
+
+    it("splits an interior node, putting the new leaf beside the whole subtree", () => {
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const interior = split("horizontal", 0.5, leaf(b), leaf(c));
+      const root = split("vertical", 0.5, leaf(a), interior);
+      insertNextTo(root, interior, makeLeaf(d), "vertical", 0.5, "after");
+      assert.equal(shape(root), "V(a, V(H(b, c), d))");
+      assertTreeConsistent(root);
+    });
+
+    it("is the exact inverse of removeWindow when the sibling is a split", () => {
+      // Removing a promotes its sibling subtree; putting a back must split
+      // that subtree, not a leaf inside it, to restore the same layout.
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const root = split(
+        "vertical",
+        0.4,
+        leaf(a),
+        split("horizontal", 0.6, leaf(b), split("vertical", 0.5, leaf(c), leaf(d))),
+      );
+      const before = framesByName(flattenToFrames(root, WA));
+      const shapeBefore = shape(root);
+
+      const sibling = (root as SplitNode).second;
+      const afterRemove = removeWindow(root, a);
+      assert.equal(afterRemove, sibling);
+      assertTreeConsistent(afterRemove);
+
+      const restored = insertNextTo(afterRemove, sibling, makeLeaf(a), "vertical", 0.4, "before");
+      assert.equal(shape(restored), shapeBefore);
+      assert.deepEqual(framesByName(flattenToFrames(restored, WA)), before);
+      assertTreeConsistent(restored);
+    });
+  });
+
+  describe("append", () => {
+    it("returns the leaf itself for an empty tree", () => {
+      const l = makeLeaf(fakeWindow("a"));
+      assert.equal(append(null, l, "vertical"), l);
+    });
+
+    it("splits the deepest-rightmost leaf", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      let root: TreeNode = makeLeaf(a);
+      root = append(root, makeLeaf(b), "vertical");
+      root = append(root, makeLeaf(c), "horizontal");
+      assert.equal(shape(root), "V(a, H(b, c))");
+      assertTreeConsistent(root);
+    });
+  });
+
+  describe("removeWindow", () => {
+    it("empties a single-leaf tree", () => {
+      const a = fakeWindow("a");
+      assert.equal(removeWindow(makeLeaf(a), a), null);
+    });
+
+    it("promotes the sibling to root when removing a child of the root", () => {
+      const [a, b] = windows("a", "b");
+      const root = split("vertical", 0.5, leaf(a), leaf(b));
+      const result = removeWindow(root, b);
+      assert.equal(shape(result), "a");
+      assertTreeConsistent(result);
+    });
+
+    it("re-links the grandparent when removing deep in the tree", () => {
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const root = split(
+        "vertical",
+        0.5,
+        split("horizontal", 0.5, leaf(a), leaf(b)),
+        split("horizontal", 0.5, leaf(c), leaf(d)),
+      );
+      assert.equal(removeWindow(root, a), root);
+      assert.equal(shape(root), "V(b, H(c, d))");
+      assert.equal(removeWindow(root, d), root);
+      assert.equal(shape(root), "V(b, c)");
+      assertTreeConsistent(root);
+    });
+
+    it("leaves the tree untouched for a window it does not hold", () => {
+      const [a, b, stranger] = windows("a", "b", "stranger");
+      const root = split("vertical", 0.5, leaf(a), leaf(b));
+      assert.equal(removeWindow(root, stranger), root);
+      assert.equal(shape(root), "V(a, b)");
+    });
+  });
+
+  describe("swapWindowsInTrees", () => {
+    it("swaps leaves across two per-monitor trees without changing topology", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const left = split("vertical", 0.3, leaf(a), leaf(b));
+      const right = leaf(c);
+      assert.equal(swapWindowsInTrees([left, null, right], a, c), true);
+      assert.equal(shape(left), "V@0.3(c, b)");
+      assert.equal(shape(right), "a");
+    });
+
+    it("returns false and changes nothing when a window is missing", () => {
+      const [a, b, stranger] = windows("a", "b", "stranger");
+      const root = split("vertical", 0.5, leaf(a), leaf(b));
+      assert.equal(swapWindowsInTrees([root], a, stranger), false);
+      assert.equal(shape(root), "V(a, b)");
+    });
+  });
+
+  describe("geometry", () => {
+    it("flattenToFrames tiles the work area exactly, with no overlap", () => {
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const wa: WorkAreaRect = { x: 1920, y: 32, width: 1921, height: 1047 };
+      const root = split(
+        "vertical",
+        0.37,
+        leaf(a),
+        split("horizontal", 0.5, leaf(b), split("vertical", 0.71, leaf(c), leaf(d))),
+      );
+      const frames = flattenToFrames(root, wa);
+      assert.equal(frames.length, 4);
+      const area = frames.reduce((sum, f) => sum + f.width * f.height, 0);
+      assert.equal(area, wa.width * wa.height);
+      for (const f of frames) {
+        assert.ok(f.x >= wa.x && f.x + f.width <= wa.x + wa.width, `${nameOf(f.window)} in x`);
+        assert.ok(f.y >= wa.y && f.y + f.height <= wa.y + wa.height, `${nameOf(f.window)} in y`);
+      }
+      for (let i = 0; i < frames.length; i++) {
+        for (let j = i + 1; j < frames.length; j++) {
+          const p = frames[i];
+          const q = frames[j];
+          const overlaps =
+            p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height;
+          assert.ok(!overlaps, `${nameOf(p.window)} overlaps ${nameOf(q.window)}`);
+        }
+      }
+    });
+
+    it("leafRect and splitNodeRect agree with flattenToFrames", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const inner = split("horizontal", 0.25, leaf(b), leaf(c));
+      const root = split("vertical", 0.5, leaf(a), inner);
+      assert.deepEqual(splitNodeRect(root, inner, WA)?.toRect(), { x: 960, y: 0, width: 960, height: 1080 });
+      const cLeaf = findLeaf(root, c)!;
+      assert.deepEqual(leafRect(root, cLeaf, WA)?.toRect(), { x: 960, y: 270, width: 960, height: 810 });
+    });
+
+    it("findLargestLeaf breaks area ties toward the top-left", () => {
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const root = split(
+        "vertical",
+        0.5,
+        split("horizontal", 0.5, leaf(a), leaf(b)),
+        split("horizontal", 0.5, leaf(c), leaf(d)),
+      );
+      assert.equal(nameOf(findLargestLeaf(root, WA).leaf.window), "a");
+    });
+
+    it("findNearestWindow picks the tile whose centre is closest", () => {
+      const [a, b] = windows("a", "b");
+      const root = split("vertical", 0.5, leaf(a), leaf(b));
+      assert.equal(nameOf(findNearestWindow(root, { x: 1500, y: 100, width: 200, height: 200 }, WA)), "b");
+    });
+
+    it("extractWindows lists leaves depth-first, left to right", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const root = split("vertical", 0.5, split("horizontal", 0.5, leaf(a), leaf(b)), leaf(c));
+      assert.deepEqual(extractWindows(root).map(nameOf), ["a", "b", "c"]);
+      assert.deepEqual(extractWindows(null), []);
+    });
+  });
+
+  describe("findWindowInDirection", () => {
+    // Dwindle-like layout on 1920x1080:
+    //   +------+------+
+    //   |      |  b   |
+    //   |  a   +--+---+
+    //   |      |c | d |
+    //   +------+--+---+
+    const [a, b, c, d] = windows("a", "b", "c", "d");
+    const root = split(
+      "vertical",
+      0.5,
+      leaf(a),
+      split("horizontal", 0.5, leaf(b), split("vertical", 0.5, leaf(c), leaf(d))),
+    );
+    const frames = flattenToFrames(root, WA);
+    const go = (from: typeof a, dir: "left" | "right" | "up" | "down"): string | null =>
+      nameOf(findWindowInDirection(frames, from, dir));
+
+    it("moves between neighbours in all four directions", () => {
+      assert.equal(go(c, "right"), "d");
+      assert.equal(go(d, "left"), "c");
+      assert.equal(go(c, "up"), "b");
+      assert.equal(go(b, "down"), "c");
+      assert.equal(go(c, "left"), "a");
+    });
+
+    it("returns null at the boundary, with no wrap-around", () => {
+      assert.equal(go(a, "left"), null);
+      assert.equal(go(a, "up"), null);
+      assert.equal(go(a, "down"), null);
+      assert.equal(go(d, "right"), null);
+      assert.equal(go(b, "up"), null);
+    });
+
+    it("prefers the nearest centre along the direction", () => {
+      // a -> right: c's centre (x 1200) is nearer than b's (x 1440).
+      assert.equal(go(a, "right"), "c");
+      assert.equal(go(d, "up"), "b");
+    });
+
+    it("breaks a full tie (same distance, same offset) toward the top-left", () => {
+      // b's centre is at x 1440; c's (1200) and d's (1680) are both 240px
+      // off it and equally far below, so only the final x tie-break decides.
+      assert.equal(go(b, "down"), "c");
+    });
+
+    it("rejects a tile that only touches the source's edge (PR-07 overlap gate)", () => {
+      // In a 2x2 grid, w's real neighbours are x (right) and y (below).
+      const [w, x, y, z] = windows("w", "x", "y", "z");
+      const grid: WindowFrame[] = [
+        { window: w, x: 0, y: 0, width: 100, height: 100 },
+        { window: x, x: 100, y: 0, width: 100, height: 100 },
+        { window: y, x: 0, y: 100, width: 100, height: 100 },
+        { window: z, x: 100, y: 100, width: 100, height: 100 },
+      ];
+      assert.equal(nameOf(findWindowInDirection(grid, w, "right")), "x");
+      assert.equal(nameOf(findWindowInDirection(grid, w, "down")), "y");
+      // A tile entirely below-right that merely touches at an edge line.
+      const offset: WindowFrame[] = [
+        { window: w, x: 0, y: 0, width: 100, height: 100 },
+        { window: z, x: 100, y: 100, width: 100, height: 100 },
+      ];
+      assert.equal(findWindowInDirection(offset, w, "right"), null);
+      assert.equal(findWindowInDirection(offset, w, "down"), null);
+    });
+
+    it("works across monitors in global coordinates", () => {
+      const [left, right] = windows("left", "right");
+      const twoMonitors: WindowFrame[] = [
+        { window: left, x: 0, y: 32, width: 1920, height: 1048 },
+        { window: right, x: 1920, y: 0, width: 1920, height: 1080 },
+      ];
+      assert.equal(nameOf(findWindowInDirection(twoMonitors, left, "right")), "right");
+      assert.equal(nameOf(findWindowInDirection(twoMonitors, right, "left")), "left");
+    });
+
+    it("returns null for a window not in the frames", () => {
+      assert.equal(findWindowInDirection(frames, fakeWindow("stranger"), "left"), null);
+    });
+  });
+});

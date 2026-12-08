@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  constrainRatio,
+  leafGapFor,
+  ratioBounds,
+  subtreeMinSpan,
+  type MinFrameSize,
+} from "../src/MinSize.js";
+import type { SplitNode } from "../src/LayoutTree.js";
+import type { MetaWindow } from "../src/types.js";
+import { fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
+
+// Minimum frame sizes by window name; unlisted windows have none.
+function minSizes(table: Record<string, { width?: number; height?: number }>): MinFrameSize {
+  return (window: MetaWindow) => {
+    const entry = table[(window as FakeWindow).name] ?? {};
+    return { width: entry.width ?? 0, height: entry.height ?? 0 };
+  };
+}
+
+const [w1, w2, w3, w4] = ["w1", "w2", "w3", "w4"].map((n) => fakeWindow(n));
+
+describe("leafGapFor", () => {
+  it("is twice the larger of ceil(gapInner / 2) and gapOuter", () => {
+    assert.equal(leafGapFor(0, 0), 0);
+    assert.equal(leafGapFor(9, 0), 10);
+    assert.equal(leafGapFor(10, 0), 10);
+    assert.equal(leafGapFor(9, 8), 16);
+    assert.equal(leafGapFor(-4, -4), 0);
+  });
+});
+
+describe("subtreeMinSpan", () => {
+  it("is 0 for a leaf without a minimum on that axis, even with gaps", () => {
+    const sizes = minSizes({ w1: { height: 300 } });
+    assert.equal(subtreeMinSpan(leaf(w1), "vertical", sizes, 16), 0);
+    assert.equal(subtreeMinSpan(leaf(w1), "horizontal", sizes, 16), 316);
+  });
+
+  it("takes the larger child across a split that stacks its children", () => {
+    const sizes = minSizes({ w1: { width: 500 }, w2: { width: 360 } });
+    const stacked = split("horizontal", 0.5, leaf(w1), leaf(w2));
+    assert.equal(subtreeMinSpan(stacked, "vertical", sizes, 0), 500);
+  });
+
+  it("divides each child's minimum by its share along the split's own axis", () => {
+    const sizes = minSizes({ w1: { width: 300 }, w2: { width: 300 } });
+    // At 0.25 the first child's 300px must fit in a quarter: span >= 1200.
+    const node = split("vertical", 0.25, leaf(w1), leaf(w2));
+    assert.equal(subtreeMinSpan(node, "vertical", sizes, 0), 1200);
+  });
+
+  it("is infinite when a constrained child has no share at all", () => {
+    const sizes = minSizes({ w1: { width: 100 } });
+    assert.equal(subtreeMinSpan(split("vertical", 0, leaf(w1), leaf(w2)), "vertical", sizes, 0), Infinity);
+  });
+});
+
+describe("ratioBounds", () => {
+  it("returns the full range for a degenerate span", () => {
+    const s = split("vertical", 0.5, leaf(w1), leaf(w2));
+    assert.deepEqual(ratioBounds(s, 0, minSizes({}), 0, 0), { lo: 0, hi: 1 });
+  });
+
+  it("bounds a plain split by each side's minimum plus gaps", () => {
+    const sizes = minSizes({ w1: { width: 360 }, w2: { width: 500 } });
+    const s = split("vertical", 0.5, leaf(w1), leaf(w2));
+    const { lo, hi } = ratioBounds(s, 1920, sizes, 8, 8);
+    assert.equal(lo, (360 + 16) / 1920);
+    assert.equal(hi, 1 - (500 + 16) / 1920);
+  });
+
+  it("protects w4 in dwindle's w1 | (w2 / (w3 | w4)) by its share, not the sum (PR-36)", () => {
+    // w4 sits in the right half of a nested vertical split at 0.5, so the
+    // root's second side needs 2 * 500 = 1000px, not 500. Summing the
+    // minimums let w1 grow until w4 was squeezed to 250px.
+    const sizes = minSizes({ w4: { width: 500 } });
+    const root = split(
+      "vertical",
+      0.5,
+      leaf(w1),
+      split("horizontal", 0.5, leaf(w2), split("vertical", 0.5, leaf(w3), leaf(w4))),
+    );
+    const { lo, hi } = ratioBounds(root, 1920, sizes, 0, 0);
+    assert.equal(lo, 0);
+    assert.equal(hi, 1 - 1000 / 1920);
+    // At hi, w4 gets exactly its minimum.
+    const w4Span = 1920 * (1 - hi) * 0.5;
+    assert.ok(Math.abs(w4Span - 500) < 1e-9, `w4 gets ${w4Span}px`);
+  });
+
+  it("reports lo > hi when the minimums cannot both fit", () => {
+    const sizes = minSizes({ w1: { width: 1200 }, w2: { width: 1000 } });
+    const s: SplitNode = split("vertical", 0.5, leaf(w1), leaf(w2));
+    const { lo, hi } = ratioBounds(s, 1920, sizes, 0, 0);
+    assert.ok(lo > hi, `lo ${lo} should exceed hi ${hi}`);
+  });
+});
+
+describe("constrainRatio", () => {
+  const bounds = { lo: 0.2, hi: 0.7 };
+
+  it("passes a move that stays inside the bounds", () => {
+    assert.equal(constrainRatio(0.5, 0.6, bounds), 0.6);
+    assert.equal(constrainRatio(0.5, 0.4, bounds), 0.4);
+  });
+
+  it("stops a move at the bound it crosses", () => {
+    assert.equal(constrainRatio(0.5, 0.9, bounds), 0.7);
+    assert.equal(constrainRatio(0.5, 0.1, bounds), 0.2);
+  });
+
+  it("lets a split already out of bounds move back toward them, never further out", () => {
+    // Opened into a tile too small for it, at 0.8 > hi.
+    assert.equal(constrainRatio(0.8, 0.75, bounds), 0.75);
+    assert.equal(constrainRatio(0.8, 0.85, bounds), 0.8);
+    assert.equal(constrainRatio(0.1, 0.15, bounds), 0.15);
+    assert.equal(constrainRatio(0.1, 0.05, bounds), 0.1);
+  });
+
+  it("returns current when nothing moves", () => {
+    assert.equal(constrainRatio(0.5, 0.5, bounds), 0.5);
+  });
+});
