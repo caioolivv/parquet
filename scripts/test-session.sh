@@ -13,7 +13,7 @@
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
-#   test-session.sh rec   <dir> start <file.webm> | stop
+#   test-session.sh rec   <dir> start <name> | stop
 #                                        record the screen with GNOME's own
 #                                        screencast (needs `start ... screencast`)
 #   test-session.sh trace <dir> start    record, every painted frame, where each
@@ -326,7 +326,7 @@ rec)
   stop)
     raw_eval "$call rec('StopScreencast', null, '(b)'); 1" >/dev/null
     ;;
-  *) echo "rec start <file.webm> | rec stop" >&2; exit 2 ;;
+  *) echo "rec start <name> (no extension: the recorder adds one) | rec stop" >&2; exit 2 ;;
   esac
   i=0
   until res=$(raw_eval 'global._testRec.done ? global._testRec.out : ""') && [ "$res" != "(true, '\"\"')" ]; do
