@@ -70,8 +70,10 @@ const seeds = (process.env.FUZZ_SEEDS ?? "1,2,3").split(",").map((x) => Number(x
 const steps = Number(process.env.FUZZ_STEPS ?? "30");
 
 for (const seed of seeds) {
-  test(`random session: seed ${seed}, ${steps} steps on two monitors`, async (t) => {
-    await withSession(t, { monitors: 2, timeoutMs: 600000 }, async (s) => {
+  // About 0.6s a step: past node's default (--test-timeout in package.json)
+  // for a long FUZZ_STEPS hunt.
+  test(`random session: seed ${seed}, ${steps} steps on two monitors`, { timeout: 60000 + steps * 2000 }, async (t) => {
+    await withSession(t, { monitors: 2 }, async (s) => {
       await s.clearMinimizeBinding();
       const r = rng(seed);
       s.spawn("3", "100", "1");

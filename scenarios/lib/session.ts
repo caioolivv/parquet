@@ -594,7 +594,6 @@ export type ScenarioOptions = StartOptions & {
   // Requirements checked before starting; an unmet one skips the scenario
   // with its reason.
   requires?: Requirement[];
-  timeoutMs?: number;
 };
 
 // Runs `body` against a fresh session and always tears it down. On failure,
