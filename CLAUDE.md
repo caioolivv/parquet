@@ -85,9 +85,10 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
 - **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
   the trace if one was running, `spawn-N.log` per client) and prints its path
   with the last `[gnome-tiling]` log lines. Every scenario also fails on any
-  warning or error the extension logs (`GNOME Shell-WARNING/CRITICAL` with
-  our prefix, or a JS error naming the extension), unless it lists that line
-  in `allowProblems`.
+  warning or error the extension logs: a `GNOME Shell-WARNING/CRITICAL` or
+  GJS error whose message carries our prefix or names the extension, in its
+  stack too (`scenarios/lib/logProblems.ts`, unit-tested). A scenario that
+  expects one lists it in `allowProblems`.
 - **Skips.** A scenario that needs something absent (the Spotify Flatpak) is
   skipped with the reason, never silently.
 - **Writing one.** Use `withSession` and the `Session` helpers in

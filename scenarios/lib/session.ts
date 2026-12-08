@@ -18,6 +18,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
+import { findProblems } from "./logProblems.js";
 
 export const UUID = "tiling@archlinux.local";
 export const POLL_MS = 50;
@@ -563,16 +564,9 @@ export class Session {
     return hits[0];
   }
 
-  // The extension's warnings and errors since start: warn/error lines with
-  // its prefix, and any JS error naming the extension. The shell's own
-  // complaints about the sandbox (no logind, ...) are not ours and not matched.
+  // The extension's warnings and errors since start (see logProblems.ts).
   problems(allow: RegExp[] = []): string[] {
-    return this.logSince(this.startMark).filter(
-      (l) =>
-        ((/GNOME Shell-(WARNING|CRITICAL)/.test(l) && l.includes("[gnome-tiling]")) ||
-          (/JS ERROR|JS WARNING|Gjs-CRITICAL|Gjs-WARNING/.test(l) && l.includes(UUID))) &&
-        !allow.some((re) => re.test(l)),
-    );
+    return findProblems(this.logSince(this.startMark), UUID, allow);
   }
 
   // ---- Teardown -------------------------------------------------------------
