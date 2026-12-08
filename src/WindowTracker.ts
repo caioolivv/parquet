@@ -293,7 +293,7 @@ export class WindowTracker {
     // joins maximizedWindows because handleMaximizeNotify only honors a
     // rising edge once the window is in addedWindows (past first-frame) —
     // see the addedWindows comment below.
-    const onMaximizeNotify = () => this.handleMaximizeNotify(window);
+    const onMaximizeNotify = (): void => this.handleMaximizeNotify(window);
     const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
 

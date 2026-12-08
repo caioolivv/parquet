@@ -923,7 +923,7 @@ function makeOverlay(opacity: number, style: string): {
   let lastRect: Rect | null = null;
 
   return {
-    show(rect: Rect) {
+    show(rect: Rect): void {
       if (
         !lastRect ||
         lastRect.x !== rect.x ||
@@ -937,11 +937,11 @@ function makeOverlay(opacity: number, style: string): {
       }
       widget.show();
     },
-    hide() {
+    hide(): void {
       widget.hide();
       lastRect = null;
     },
-    destroy() {
+    destroy(): void {
       try {
         Main.uiGroup.remove_child(widget);
       } catch {
