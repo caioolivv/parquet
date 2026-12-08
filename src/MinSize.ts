@@ -34,8 +34,10 @@ export interface RatioBounds {
 // (w4 in dwindle's w1 | (w2 / (w3 | w4)) when w1 grows).
 //
 // Drag-resize's companion split is the one exception: its ratio *is* changed
-// alongside the outer one, to keep its far child still, so for it this is a
-// conservative approximation.
+// alongside the outer one, so that its far child keeps a fixed pixel width,
+// and its side has to be bounded differently (see DragController's
+// buildLockedSession). The share formula is far off there, in both
+// directions, not merely conservative.
 export function subtreeMinSpan(
   node: TreeNode,
   axis: SplitAxis,
@@ -71,11 +73,16 @@ export function ratioBounds(
   gapOuter: number,
 ): RatioBounds {
   if (span <= 0) return { lo: 0, hi: 1 };
-  const perSide = Math.max(gapInner - Math.floor(gapInner / 2), gapOuter, 0);
-  const leafGap = 2 * perSide;
+  const leafGap = leafGapFor(gapInner, gapOuter);
   const firstMin = subtreeMinSpan(split.first, split.axis, minSize, leafGap);
   const secondMin = subtreeMinSpan(split.second, split.axis, minSize, leafGap);
   return { lo: firstMin / span, hi: 1 - secondMin / span };
+}
+
+// The room, along one axis, that applyGaps can take off a tile: at most
+// ceil(gapInner / 2) or gapOuter on each side.
+export function leafGapFor(gapInner: number, gapOuter: number): number {
+  return 2 * Math.max(gapInner - Math.floor(gapInner / 2), gapOuter, 0);
 }
 
 // The ratio to use when a resize proposes `proposed` for a split currently at

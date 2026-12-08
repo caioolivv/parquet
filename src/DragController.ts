@@ -16,7 +16,7 @@ import {
   swapWindowsInTrees,
 } from "./LayoutTree.js";
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
-import { constrainRatio, ratioBounds } from "./MinSize.js";
+import { constrainRatio, leafGapFor, ratioBounds, subtreeMinSpan } from "./MinSize.js";
 import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
@@ -763,6 +763,27 @@ export class DragController {
       }
     }
 
+    const gapInner = ctx.settings?.gapInner ?? 0;
+    const gapOuter = ctx.settings?.gapOuter ?? 0;
+    const bounds = ratioBounds(split, splitLineTotal, ctx.minFrameSize, gapInner, gapOuter);
+    // ratioBounds treats the companion's side as a split that keeps its ratio,
+    // but tickResize changes the companion's ratio on every tick so that its
+    // far child keeps a fixed pixel width. What bounds that side is the near
+    // child's minimum plus that fixed width. The share formula is badly off
+    // here: with the far child at its minimum it pins the bound to the
+    // current ratio, and the drag does nothing at all.
+    if (companionSplit !== undefined && companionFarWidth !== undefined) {
+      // The companion's child next to the dragged edge.
+      const near = wantsFirst ? companionSplit.second : companionSplit.first;
+      const sideMin =
+        subtreeMinSpan(near, wantedAxis, ctx.minFrameSize, leafGapFor(gapInner, gapOuter)) +
+        companionFarWidth;
+      // The companion is the side the dragged edge belongs to: split.first
+      // when the edge is e/s, split.second when it is w/n.
+      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
+      else bounds.hi = 1 - sideMin / splitLineTotal;
+    }
+
     return {
       kind: "locked",
       window,
@@ -774,13 +795,7 @@ export class DragController {
       edge,
       companionSplit,
       companionFarWidth,
-      bounds: ratioBounds(
-        split,
-        splitLineTotal,
-        ctx.minFrameSize,
-        ctx.settings?.gapInner ?? 0,
-        ctx.settings?.gapOuter ?? 0,
-      ),
+      bounds,
     };
   }
 
