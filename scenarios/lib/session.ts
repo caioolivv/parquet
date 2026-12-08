@@ -11,7 +11,7 @@
 // fixed delay is the polling interval.
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
@@ -160,6 +160,7 @@ export class Session {
     // fit a Unix socket address (108 bytes), or clients cannot connect.
     const base = resolve(process.env.SCENARIO_DIR ?? tmpdir());
     const slug = name.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 16);
+    mkdirSync(base, { recursive: true });
     this.dir = mkdtempSync(join(base, `sc-${slug}-`));
     if (join(this.dir, "run", "gnome-tiling-test").length > 100) {
       rmSync(this.dir, { recursive: true, force: true });

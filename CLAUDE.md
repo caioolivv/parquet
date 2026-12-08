@@ -76,7 +76,8 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
 - **Environment.** `SCENARIO` filters by test name (`npm run test:scenarios
   -- --test-name-pattern` does not work: node only honours it before the
   path). `SCENARIO_DIR` is where each scenario's private directory is made
-  (default the system temp dir; keep it short, see below).
+  (default the system temp dir, created if missing; keep it short, see
+  below).
   `KEEP_SCENARIO_DIRS=1` keeps the directories of passing scenarios too.
   `TEST_SESSION_START_TIMEOUT` (seconds, default 30) bounds the session's
   start. `FUZZ_SEEDS` (default `1,2,3`) and `FUZZ_STEPS` (default 30) set the
