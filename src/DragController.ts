@@ -844,17 +844,16 @@ export class DragController {
     const wantsFirst = session.edge === "e" || session.edge === "s";
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
-    // At hard boundaries: stop following Mutter (would otherwise fight at the
-    // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
-    // final relayout snaps the layout to that ratio.
-    if (computed < 0.1 || computed > 0.9) return;
-    // Likewise where a window on the shrinking side reaches its minimum size:
-    // the split stops there, at the bound itself rather than at the last tick
-    // before it, so the release lands the neighbour exactly at its minimum.
-    // Mutter keeps resizing the dragged window past it for the rest of the
-    // grab, over its neighbour; the relayout at grab-op-end snaps it back to
-    // the bounded ratio.
-    const ratio = constrainRatio(session.targetSplit.ratio, computed, session.bounds);
+    // At hard boundaries (0.1, 0.9) and where a window on the shrinking side
+    // reaches its minimum size, the split stops at the bound itself, not at
+    // the last tick before it: one tick of a fast drag can jump from well
+    // inside to well past a bound, and the release must still land the
+    // neighbour exactly at it. Mutter keeps resizing the dragged window past
+    // the bound for the rest of the grab, over its neighbour; the relayout at
+    // grab-op-end snaps it back. Once there, the RATIO_EPSILON check below
+    // keeps further ticks from relayouting.
+    const proposed = Math.min(0.9, Math.max(0.1, computed));
+    const ratio = constrainRatio(session.targetSplit.ratio, proposed, session.bounds);
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
     session.targetSplit.ratio = ratio;
 
