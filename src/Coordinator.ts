@@ -14,6 +14,7 @@ import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { constrainRatio, ratioBounds } from "./MinSize.js";
+import { measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
@@ -1096,11 +1097,21 @@ export class Coordinator {
       const sibling = parent.first === focusedLeaf ? parent.second : parent.first;
       const alreadyOnTargetSide = wantsFirst ? parent.first === focusedLeaf : parent.second === focusedLeaf;
       if (parent.axis === wantedAxis && alreadyOnTargetSide) return;
-      parent.axis = wantedAxis;
-      parent.ratio = 0.5;
-      parent.first = wantsFirst ? focusedLeaf : sibling;
-      parent.second = wantsFirst ? sibling : focusedLeaf;
-      this.requestRelayout();
+      const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
+      const rotated = this.tryLayoutChange(
+        `move ${direction}`,
+        workspaceId,
+        [sourceMon],
+        () => {
+          parent.axis = wantedAxis;
+          parent.ratio = 0.5;
+          parent.first = wantsFirst ? focusedLeaf : sibling;
+          parent.second = wantsFirst ? sibling : focusedLeaf;
+          return splitsAround(parent);
+        },
+        () => Object.assign(parent, was),
+      );
+      if (rotated) this.requestRelayout();
       return;
     }
 
@@ -1291,8 +1302,75 @@ export class Coordinator {
     if (!focusedLeaf || !focusedLeaf.parent) return;
 
     const parent = focusedLeaf.parent;
-    parent.axis = parent.axis === "vertical" ? "horizontal" : "vertical";
-    this.requestRelayout();
+    const flip = (): void => {
+      parent.axis = parent.axis === "vertical" ? "horizontal" : "vertical";
+    };
+    const flipped = this.tryLayoutChange(
+      "toggle orientation",
+      workspaceId,
+      [sourceMon],
+      () => {
+        flip();
+        return splitsAround(parent);
+      },
+      flip,
+    );
+    if (flipped) this.requestRelayout();
+  }
+
+  private fitEnv(): FitEnv {
+    return {
+      minSize: (w) => this.applier.minFrameSize(w),
+      gapInner: this.settings?.gapInner ?? 0,
+      gapOuter: this.settings?.gapOuter ?? 0,
+    };
+  }
+
+  // Applies a change to the layout that can hand a window a tile smaller
+  // than its minimum size without resizing anything (an orientation flip, a
+  // swap), then moves the splits it returns just far enough for every
+  // window to fit (PR-55). When no position fits without some window
+  // overflowing its tile by more than it did before, the change is undone
+  // with `revert` and false is returned: the command does nothing, rather
+  // than leave a window drawn over its neighbour.
+  //
+  // `monitors` are the monitors whose trees the change touches, on
+  // `workspaceId`. The change must not replace their roots.
+  private tryLayoutChange(
+    what: string,
+    workspaceId: number,
+    monitors: number[],
+    change: () => SplitNode[],
+    revert: () => void,
+  ): boolean {
+    const env = this.fitEnv();
+    const trees = (): FitTree[] =>
+      [...new Set(monitors)].flatMap((m) => {
+        const root = this.model.treeFor(workspaceId, m);
+        return root ? [{ root, workArea: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) }] : [];
+      });
+    const before = measureOverflow(trees(), env);
+    const splits = [...new Set(change())];
+    const after = trees();
+    const carried = splits.map((split) => split.ratio);
+    if (refit(after.map((t) => ({ ...t, splits })), env, before)) {
+      splits.forEach((split, i) => {
+        if (split.ratio !== carried[i]) {
+          this.log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
+            what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
+        }
+      });
+      return true;
+    }
+    // refit() has put the ratios back but the change itself is still in
+    // place: name the windows it would have pushed over before undoing it.
+    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title?.() ?? "?");
+    revert();
+    this.log.debug(
+      "refused %s: no split position fits every window's minimum size (would overflow: %s)",
+      what, names.join(", "),
+    );
+    return false;
   }
 
   getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
