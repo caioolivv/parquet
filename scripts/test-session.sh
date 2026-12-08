@@ -309,17 +309,32 @@ keys)
     case "$k" in ''|*[!A-Za-z0-9_]*) echo "bad key name: $k" >&2; exit 2 ;; esac
   done
   guard
+  # The virtual keyboard belongs to the test compositor's own seat and cannot
+  # reach the user's desktop. The seat adds a new device asynchronously, and
+  # events sent before it is listed can be dropped (a lost Super turns a
+  # chord into something else), so the first call waits for it.
+  raw_eval "const C = imports.gi.Clutter;
+    global._testKb ??= global.stage.context.get_backend().get_default_seat()
+      .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE); 1" >/dev/null
+  i=0
+  until [ "$(raw_eval "const C = imports.gi.Clutter;
+      global.stage.context.get_backend().get_default_seat().list_devices().some(d =>
+        d.get_device_type() === C.InputDeviceType.KEYBOARD_DEVICE &&
+        d.get_device_name().startsWith('Virtual keyboard'))")" = "(true, 'true')" ]; do
+    i=$((i + 1)); [ $i -lt 100 ] || { echo "virtual keyboard never appeared on the seat" >&2; exit 1; }
+    sleep 0.05
+  done
   # Keys are spaced 30ms apart: chords sent in a single instant were not
-  # recognised. The virtual keyboard belongs to the test compositor's own seat
-  # and cannot reach the user's desktop.
+  # recognised. global._testKeysPending counts the events not yet sent, so a
+  # caller can wait for 0 instead of sleeping.
   names=$(printf '"%s",' "$@")
   raw_eval "const C = imports.gi.Clutter, G = imports.gi.GLib;
-    global._testKb ??= global.stage.context.get_backend().get_default_seat()
-      .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);
     const ks = [${names%,}].map(n => C['KEY_' + n]);
     const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+    global._testKeysPending = (global._testKeysPending ?? 0) + evs.length;
     evs.forEach(([k, s], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
-      global._testKb.notify_keyval(G.get_monotonic_time(), k, s); return G.SOURCE_REMOVE; }));
+      global._testKb.notify_keyval(G.get_monotonic_time(), k, s);
+      global._testKeysPending -= 1; return G.SOURCE_REMOVE; }));
     evs.length"
   ;;
 spawn)
