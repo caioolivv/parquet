@@ -4,7 +4,8 @@
 #
 #   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH,...]
 #                                        run the session with n monitors (default
-#                                        1, at most 4; blocks; background it);
+#                                        1, at most 4; blocks; background it;
+#                                        "ready" once the extension is active);
 #                                        flatpak: let `app` run Flatpak apps;
 #                                        screencast: allow `rec`;
 #                                        size: each monitor's resolution, by
@@ -64,7 +65,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,21p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,25p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -238,10 +239,15 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
+  # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds the wait for the
+  # bus and for the extension, for a slow machine.
+  timeout="${TEST_SESSION_START_TIMEOUT:-30}"
+  case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
+  tries=$((timeout * 2))
   i=0
   until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
     i=$((i + 1))
-    [ $i -lt 60 ] && kill -0 $pid 2>/dev/null || {
+    [ $i -lt $tries ] && kill -0 $pid 2>/dev/null || {
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
     sleep 0.5
   done
@@ -249,6 +255,17 @@ EOF
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
     --method org.gnome.Shell.Extensions.EnableExtension "$UUID" >/dev/null
+  # EnableExtension answers before the extension has loaded, and succeeds even
+  # when it then fails to (a shell-version mismatch, an exception in enable()).
+  # Wait for state 1 (ACTIVE); report the extension's own error otherwise.
+  i=0
+  until [ "$(raw_eval "Main.extensionManager.lookup('$UUID')?.state")" = "(true, '1')" ]; do
+    i=$((i + 1))
+    [ $i -lt $tries ] || {
+      echo "extension did not load: $(raw_eval "const e = Main.extensionManager.lookup('$UUID'); e ? 'state ' + e.state + ': ' + e.error : 'not found'")" >&2
+      kill $pid; exit 1; }
+    sleep 0.5
+  done
   raw_eval 'Main.overview.hide(); 1' >/dev/null
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
@@ -424,6 +441,6 @@ trace)
   esac
   ;;
 *)
-  sed -n '5,21p' "$0" >&2; exit 2
+  sed -n '5,25p' "$0" >&2; exit 2
   ;;
 esac
