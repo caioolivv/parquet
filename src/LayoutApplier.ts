@@ -342,11 +342,13 @@ export class LayoutApplier {
       );
     }
     const animatable = animate && !isFirstPlacement && !mapping;
+    const sizeChange = this.isSizeChange(current, reachable);
     if (
       animatable &&
-      this.isSizeChange(current, reachable) &&
+      sizeChange &&
       this.transitions.start(frame.window, current, reachable, applyGeometry)
     ) {
+      this.logPlacement(frame.window, current, target, reachable, "transition");
       return;
     }
 
@@ -354,8 +356,34 @@ export class LayoutApplier {
     applyGeometry();
 
     if (animatable) {
+      this.logPlacement(frame.window, current, target, reachable, sizeChange ? "cascade (transition refused)" : "cascade");
       this.animateTo(frame.window, current, newX, newY, newW, newH);
+    } else {
+      this.logPlacement(
+        frame.window, current, target, reachable,
+        isFirstPlacement ? "none (first placement)" : mapping ? "none (mapping)" : "none (animations off)",
+      );
     }
+  }
+
+  // Debug-only: one line per placement that writes geometry, with the frame
+  // the window had, the one asked for, the one its declared minimum allows,
+  // and how the change is animated. A window that keeps appearing here with
+  // the same `current` across relayouts never reaches its tile (PR-36).
+  private logPlacement(
+    window: MetaWindow,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    reachable: WorkAreaRect,
+    path: string,
+  ): void {
+    const r = (rect: WorkAreaRect): string => `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
+    this.log.debug(
+      "place %s (monitor %d): %s -> %s (reachable %s) via %s",
+      window.get_title?.() ?? "unknown",
+      window.get_monitor?.() ?? -1,
+      r(current), r(target), r(reachable), path,
+    );
   }
 
   // `target` with its width and height raised to whatever minimum the client
