@@ -16,7 +16,7 @@ import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
-import { ancestorSplits, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
+import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
@@ -250,6 +250,7 @@ export class Coordinator {
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
       const strategy = this.registry.getFor(workspaceId, monitorIndex);
       this.model.insertWindow(workspaceId, monitorIndex, window, prev, strategy, workArea);
+      this.fitInserted("seed", workspaceId, monitorIndex, window);
       prevByKey.set(key, window);
     }
 
@@ -270,6 +271,7 @@ export class Coordinator {
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
         const strategy = this.registry.getFor(workspaceId, monitorIndex);
         this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
+        this.fitInserted("open", workspaceId, monitorIndex, window);
         // Apply synchronously (not via idle): we're inside the first-frame
         // handler, and the idle path runs *after* the compositor redraw, so the
         // window would paint at its native size for a frame before snapping to
@@ -559,6 +561,7 @@ export class Coordinator {
       this.floatOrigins.delete(window);
       if (!restored) {
         this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea, strategy);
+        this.fitInserted("un-float", workspaceId, monitorIndex, window);
       }
       this.log.info(
         "re-tiled: %s (%s)",
@@ -1364,6 +1367,30 @@ export class Coordinator {
       gapInner: this.settings?.gapInner ?? 0,
       gapOuter: this.settings?.gapOuter ?? 0,
     };
+  }
+
+  // Makes room for `window`, just inserted into the (workspace, monitor) tree,
+  // and for the window whose tile it split (PR-35(a)): see fitInsertion. Call
+  // after every insert, before the relayout. A no-op when the window is not
+  // in that tree or everything already fits.
+  private fitInserted(what: string, workspaceId: number, monitorIndex: number, window: MetaWindow): void {
+    const root = this.model.treeFor(workspaceId, monitorIndex);
+    const leaf = root ? findLeaf(root, window) : null;
+    if (!root || !leaf) return;
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const result = fitInsertion(root, leaf, workArea, this.fitEnv());
+    if (result === "fits") return;
+    const parent = leaf.parent;
+    const outcome = {
+      refit: "splits refit to fit minimum sizes",
+      flipped: "split flipped to fit minimum sizes",
+      overflows: "no split position or axis fits every minimum size",
+    }[result];
+    this.log.debug(
+      "%s %s (monitor %d): %s%s",
+      what, window.get_title?.() ?? "unknown", monitorIndex, outcome,
+      parent ? `, its split now ${parent.axis} at ${parent.ratio.toFixed(3)}` : "",
+    );
   }
 
   // Applies a change to the layout that can hand a window a tile smaller
