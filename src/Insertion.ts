@@ -10,9 +10,8 @@ export interface Insertion {
   place: "before" | "after";
 }
 
-// A frame's extent across the move's axis (its top and bottom for a
-// horizontal move, its left and right for a vertical one), and the span the
-// edge tolerance is measured against.
+// A frame's extent across the move's axis: its top and bottom for a
+// horizontal move, its left and right for a vertical one.
 interface Extent {
   start: number;
   end: number;
@@ -48,9 +47,15 @@ function sameArea(a: WorkAreaRect, b: WorkAreaRect): boolean {
 // work areas: each extent is then compared as a fraction of its own work
 // area, so a window that fills its monitor's height matches one that fills
 // the other's, whatever the top bar, resolution or offset (PR-61). The
-// tolerance becomes PERP_TOL on the smaller of the two spans, never looser
-// than the same-monitor rule. Any cross-monitor insertion (PR-35(b)'s drop,
-// PR-12's send-to-monitor) should go through here.
+// tolerance is PERP_TOL in the smaller monitor's pixels, so it is never
+// looser than the same-monitor rule there; on the larger monitor it is
+// proportionally more (about 21px for 1440 next to 1080). Tiles are judged
+// against their own monitor on purpose: on top-aligned monitors of different
+// heights, a full-height window entering next to a tile covering the top
+// three quarters of a taller monitor is stacked, though both span the same
+// pixels, because that tile is only part of its monitor. Any cross-monitor
+// insertion (PR-35(b)'s drop, PR-12's send-to-monitor) should go through
+// here.
 export function chooseInsertion(
   direction: Direction,
   src: WindowFrame,

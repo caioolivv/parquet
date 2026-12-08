@@ -122,6 +122,18 @@ describe("chooseInsertion", () => {
       assert.equal(chooseInsertion("left", src, near, small, big).axis, "vertical");
     });
 
+    it("judges each tile against its own monitor even where the pixels line up", () => {
+      // Top-aligned 1080 and 1440 monitors. The target covers the taller
+      // monitor's top three quarters, y=0..1080, exactly the source's pixels,
+      // but it is only part of its monitor, so the window is stacked.
+      const tall = area(0, 0, 2560, 1440);
+      const short = area(2560, 0, 1920, 1080);
+      const src = frame(2560, 0, 1920, 1080);
+      const tgt = frame(1280, 0, 1280, 1080);
+      assert.equal(chooseInsertion("left", src, tgt).axis, "vertical");
+      assert.equal(chooseInsertion("left", src, tgt, short, tall).axis, "horizontal");
+    });
+
     it("mirrors the rule for monitors stacked one above the other", () => {
       const upper = area(0, 32, 1920, 1048);
       const lower = area(0, 1080, 2560, 1440);
