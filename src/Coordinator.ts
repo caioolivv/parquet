@@ -3,6 +3,7 @@ import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
+import { chooseInsertion } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
@@ -69,44 +70,6 @@ const RELAYOUT_RATE_WINDOW_US = 1_000_000;
 
 function directionAxis(direction: Direction): SplitAxis {
   return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
-}
-
-// Chooses how to split the target's tile when inserting the moved window.
-// Heuristic: if source and target share the same perpendicular extent (within
-// PERP_TOL), split perpendicular to the move direction with the moved window
-// on the source side. Otherwise (target's perpendicular extent is larger —
-// the source is "smaller" or offset along the cross axis), split parallel to
-// the direction so the moved window lands on the side of the split that
-// matches the source's perpendicular center.
-function chooseInsertion(
-  direction: Direction,
-  src: WindowFrame,
-  tgt: WindowFrame,
-): { axis: SplitAxis; place: "before" | "after" } {
-  const PERP_TOL = 16;
-  const horizontal = direction === "left" || direction === "right";
-
-  if (horizontal) {
-    const perpMatch =
-      Math.abs(src.y - tgt.y) <= PERP_TOL &&
-      Math.abs((src.y + src.height) - (tgt.y + tgt.height)) <= PERP_TOL;
-    if (perpMatch) {
-      return { axis: "vertical", place: direction === "right" ? "before" : "after" };
-    }
-    const srcCy = src.y + src.height / 2;
-    const tgtCy = tgt.y + tgt.height / 2;
-    return { axis: "horizontal", place: srcCy < tgtCy ? "before" : "after" };
-  }
-
-  const perpMatch =
-    Math.abs(src.x - tgt.x) <= PERP_TOL &&
-    Math.abs((src.x + src.width) - (tgt.x + tgt.width)) <= PERP_TOL;
-  if (perpMatch) {
-    return { axis: "horizontal", place: direction === "down" ? "before" : "after" };
-  }
-  const srcCx = src.x + src.width / 2;
-  const tgtCx = tgt.x + tgt.width / 2;
-  return { axis: "vertical", place: srcCx < tgtCx ? "before" : "after" };
 }
 
 type MinFrame = { width: number; height: number };
@@ -1163,7 +1126,21 @@ export class Coordinator {
     if (!srcFrame || !tgtFrame) return;
 
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
-    const { axis, place } = chooseInsertion(direction, srcFrame, tgtFrame);
+    // Across monitors, each frame's edges are judged against its own work
+    // area (PR-61): the monitors' top bars, resolutions and offsets differ.
+    const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+    const tgtArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, targetMon);
+    const crossMonitor = sourceMon !== targetMon;
+    const { axis, place } = crossMonitor
+      ? chooseInsertion(direction, srcFrame, tgtFrame, srcArea, tgtArea)
+      : chooseInsertion(direction, srcFrame, tgtFrame);
+    this.log.debug(
+      "move %s %s: insert next to %s, %s (monitor %d) -> %s (monitor %d)%s: %s split, %s",
+      direction, focused.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown",
+      rectToString(srcFrame), sourceMon, rectToString(tgtFrame), targetMon,
+      crossMonitor ? `, relative to work areas ${rectToString(srcArea)} / ${rectToString(tgtArea)}` : "",
+      axis, place,
+    );
 
     // Validate target tree/leaf BEFORE mutating the model, so a transient
     // drift can't drop focused from the layout without re-inserting it.
