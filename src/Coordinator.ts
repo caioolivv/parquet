@@ -108,6 +108,23 @@ function chooseInsertion(
   return { axis: "vertical", place: srcCx < tgtCx ? "before" : "after" };
 }
 
+type MinFrame = { width: number; height: number };
+
+// What DragController may reach on the Coordinator (see dragContext).
+export interface DragContext {
+  model: LayoutModel;
+  tracker: WindowTracker;
+  workspaceManager: WorkspaceManager;
+  floating: FloatingState;
+  settings: Settings | undefined;
+  requestRelayout: () => void;
+  markPendingCrossMonitor: (w: MetaWindow) => void;
+  markDragging: (w: MetaWindow) => void;
+  unmarkDragging: (w: MetaWindow) => void;
+  forgetFloatOrigin: (w: MetaWindow) => void;
+  minFrameSize: (w: MetaWindow) => MinFrame;
+}
+
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
@@ -178,8 +195,8 @@ export class Coordinator {
       settings,
       (window) => this.tracker.isManaged(window),
       {
-        requestRelayout: () => this.requestRelayout(),
-        isDragging: (window) => this.draggingWindows.has(window),
+        requestRelayout: (): void => this.requestRelayout(),
+        isDragging: (window): boolean => this.draggingWindows.has(window),
       },
     );
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
@@ -207,31 +224,31 @@ export class Coordinator {
   }
 
   /** Narrow context exposed to DragController; do not depend on this elsewhere. */
-  dragContext() {
+  dragContext(): DragContext {
     return {
       model: this.model,
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
       floating: this.floating,
       settings: this.settings,
-      requestRelayout: () => this.requestRelayout(),
-      markPendingCrossMonitor: (w: MetaWindow) => {
+      requestRelayout: (): void => this.requestRelayout(),
+      markPendingCrossMonitor: (w: MetaWindow): void => {
         this.pendingCrossMonitorSwap.add(w);
       },
-      markDragging: (w: MetaWindow) => {
+      markDragging: (w: MetaWindow): void => {
         this.draggingWindows.add(w);
       },
-      unmarkDragging: (w: MetaWindow) => {
+      unmarkDragging: (w: MetaWindow): void => {
         this.draggingWindows.delete(w);
       },
       // A drag that drops a floating window back into the layout un-floats it
       // without going through toggleFloat, so it has to drop the record too —
       // the window is being placed where it was dropped, not where it came
       // from, and a kept record would pin a detached subtree.
-      forgetFloatOrigin: (w: MetaWindow) => {
+      forgetFloatOrigin: (w: MetaWindow): void => {
         this.floatOrigins.delete(w);
       },
-      minFrameSize: (w: MetaWindow) => this.applier.minFrameSize(w),
+      minFrameSize: (w: MetaWindow): MinFrame => this.applier.minFrameSize(w),
     };
   }
 
@@ -1149,7 +1166,7 @@ export class Coordinator {
     const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, srcMon);
     const TOL = 4;
 
-    const flush = (() => {
+    const flush = ((): boolean => {
       switch (direction) {
         case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= TOL;
         case "left":  return Math.abs(srcTile.x - srcArea.x) <= TOL;

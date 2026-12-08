@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  computeFloatFrame,
+  coversMostOfWorkArea,
+  isStillAtPlacement,
+} from "../src/FloatGeometry.js";
+import type { WorkAreaRect } from "../src/types.js";
+
+const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
+
+describe("computeFloatFrame", () => {
+  it("keeps a usable natural size, centred on the work area", () => {
+    const result = computeFloatFrame({
+      workArea: WA,
+      natural: { x: 5, y: 5, width: 800, height: 600 },
+      fraction: 0.6,
+    });
+    assert.equal(result.source, "natural");
+    assert.deepEqual(result.rect, { x: 560, y: 256, width: 800, height: 600 });
+  });
+
+  it("falls back to the fraction without a capture", () => {
+    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.5 });
+    assert.equal(result.source, "fraction");
+    assert.deepEqual(result.rect, { x: 480, y: 294, width: 960, height: 524 });
+  });
+
+  it("rejects a natural size under 200px on either axis", () => {
+    const result = computeFloatFrame({
+      workArea: WA,
+      natural: { x: 0, y: 0, width: 800, height: 150 },
+      fraction: 0.5,
+    });
+    assert.equal(result.source, "fraction");
+  });
+
+  it("rejects a natural size covering 90% of either axis (a maximized capture)", () => {
+    for (const natural of [
+      { x: 0, y: 0, width: 1728, height: 500 },
+      { x: 0, y: 0, width: 500, height: 944 },
+    ]) {
+      const result = computeFloatFrame({ workArea: WA, natural, fraction: 0.5 });
+      assert.equal(result.source, "fraction", JSON.stringify(natural));
+    }
+  });
+
+  it("centres on a second monitor's work area", () => {
+    const wa: WorkAreaRect = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const result = computeFloatFrame({ workArea: wa, natural: null, fraction: 0.5 });
+    assert.deepEqual(result.rect, { x: 2400, y: 270, width: 960, height: 540 });
+  });
+
+  it("raises a tiny fraction to the 200px floor", () => {
+    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.01 });
+    assert.equal(result.rect.width, 200);
+    assert.equal(result.rect.height, 200);
+  });
+
+  it("lets a degenerate work area win over the floor rather than overflow it", () => {
+    const tiny: WorkAreaRect = { x: 10, y: 10, width: 150, height: 120 };
+    const result = computeFloatFrame({ workArea: tiny, natural: null, fraction: 0.5 });
+    assert.deepEqual(result.rect, { x: 10, y: 10, width: 150, height: 120 });
+  });
+});
+
+describe("isStillAtPlacement", () => {
+  const placed = { x: 100, y: 100, width: 800, height: 600 };
+
+  it("tolerates 2px of drift in position", () => {
+    assert.equal(isStillAtPlacement(placed, { x: 102, y: 98, width: 800, height: 600 }), true);
+    assert.equal(isStillAtPlacement(placed, { x: 103, y: 100, width: 800, height: 600 }), false);
+  });
+
+  it("ignores size changes, which clients make on their own", () => {
+    assert.equal(isStillAtPlacement(placed, { x: 100, y: 100, width: 793, height: 588 }), true);
+  });
+});
+
+describe("coversMostOfWorkArea", () => {
+  it("needs 90% on both axes", () => {
+    assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1728, height: 944 }, WA), true);
+    assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1728, height: 900 }, WA), false);
+    assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1700, height: 1048 }, WA), false);
+  });
+});

@@ -1,0 +1,118 @@
+import type { MetaWindow } from "./types.js";
+
+// Blacklist and float-list rule matching (PR-04, PR-49), kept free of gi://
+// imports so it can be unit-tested under Node. WindowFilter owns the logging
+// and the window-type checks that need Meta.
+
+// Parsed by parseRule like any user entry, so these must not contain a colon:
+// one would be read as an identifier:title rule rather than an identifier.
+export const BUILTIN_BLACKLIST: readonly string[] = [
+  "xdg-desktop-portal",
+  "xdg-desktop-portal-gnome",
+];
+
+// A parsed list entry. A null half places no constraint on that half, so
+// "firefox" matches any title and ":Picture-in-Picture" matches any app.
+export type Rule = { identifier: string | null; title: string | null };
+
+// Called with a human-readable reason when an entry is discarded, since a rule
+// that does nothing is otherwise invisible until a prefs UI exists to validate
+// entries as they are typed.
+export type DiscardReporter = (reason: string, entry: string) => void;
+
+// All available identifiers for a window, trying each Wayland and X11 source.
+// get_sandboxed_app_id: sandboxed (Flatpak) apps
+// get_gtk_application_id: native GTK/Wayland apps
+// get_wm_class: XWayland / X11 apps
+export function identifiersOf(window: MetaWindow): string[] {
+  return [
+    window.get_sandboxed_app_id?.(),
+    window.get_gtk_application_id?.(),
+    window.get_wm_class?.(),
+  ].filter((id): id is string => id !== null && id !== undefined && id !== "");
+}
+
+// Null when the client has not set a title yet. On Wayland that is the case at
+// window-created, alongside a null wm_class; both land later in the same
+// main-loop turn. A title rule therefore cannot match at window-created and is
+// resolved by WindowTracker's existing first-frame re-check instead.
+//
+// Trimmed because parseRule trims the entry: trimming only one side turns a
+// padded title into a silent non-match, which is the failure this syntax is
+// least able to explain to the user.
+export function titleOf(window: MetaWindow): string | null {
+  const title = window.get_title?.();
+  if (title === undefined || title === null) return null;
+  const trimmed = title.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+// Entries are "identifier", "identifier:title", or ":title". The split is on
+// the FIRST colon only: an application identifier never contains one, while
+// window titles routinely do ("iPhone Duo: What We Missed! - YouTube").
+//
+// An entry that carries a colon but no title is discarded rather than read as
+// identifier-only. Writing "firefox:" is reaching for a rule *narrower* than
+// "firefox" and stopping short, so honouring it would do the opposite of what
+// was asked and quietly stop tiling the entire application. Discarding costs
+// one window that fails to be excluded, which is the cheaper way to be wrong
+// and the one the user can diagnose. Bare ":" falls out of the same check: it
+// would otherwise constrain nothing at all and match every window on the
+// desktop.
+export function parseRule(entry: string, onDiscard?: DiscardReporter): Rule | null {
+  const colon = entry.indexOf(":");
+  const identifier = (colon === -1 ? entry : entry.slice(0, colon)).trim();
+  const title = colon === -1 ? "" : entry.slice(colon + 1).trim();
+
+  if (colon !== -1 && title === "") {
+    onDiscard?.("ignoring entry with a colon but no title", entry);
+    return null;
+  }
+
+  // Only reachable with no colon at all, so this is an empty or blank entry —
+  // ":title" keeps its empty identifier half, which means "any application".
+  if (identifier === "" && title === "") {
+    onDiscard?.("ignoring empty entry", entry);
+    return null;
+  }
+
+  return {
+    identifier: identifier === "" ? null : identifier,
+    title: title === "" ? null : title,
+  };
+}
+
+export function matchesRule(rule: Rule, identifiers: string[], title: string | null): boolean {
+  // Destructured to locals: narrowing a mutable property does not survive into
+  // the closure passed to some().
+  const { identifier, title: wantedTitle } = rule;
+
+  if (identifier !== null && !identifiers.some((id) => equalsIgnoringCase(id, identifier))) {
+    return false;
+  }
+
+  if (wantedTitle !== null && (title === null || !equalsIgnoringCase(title, wantedTitle))) {
+    return false;
+  }
+
+  return true;
+}
+
+// The matching entry, or null. Both halves are literal and case-insensitive,
+// not a pattern match — see PR-04.
+export function findMatch(
+  entries: readonly string[],
+  identifiers: string[],
+  title: string | null,
+  onDiscard?: DiscardReporter,
+): string | null {
+  for (const entry of entries) {
+    const rule = parseRule(entry, onDiscard);
+    if (rule !== null && matchesRule(rule, identifiers, title)) return entry;
+  }
+  return null;
+}
+
+function equalsIgnoringCase(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
