@@ -344,7 +344,8 @@ trace)
   # its opacity and its Mutter frame rect are compared with the previous
   # paint, and a line is kept only when something changed. Snapshot clones
   # (WindowTransition's St.Widget siblings in the window group) are recorded
-  # too, as "clone". Kept in the shell's memory, capped at TRACE_MAX lines and
+  # too, as "clone". Windows are keyed by id, not title, so two windows with
+  # the same title do not share one entry; the title is printed alongside. Kept in the shell's memory, capped at TRACE_MAX lines and
   # 30s, and written out on stop. Pixels are never read.
   guard
   case "${1:-}" in
@@ -369,8 +370,8 @@ trace)
           if (!a.visible) return;
           if (a instanceof Meta.WindowActor) {
             const w = a.meta_window, f = w.get_frame_rect();
-            note(w.get_title() || ('window ' + w.get_id()),
-              'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
+            note('w' + w.get_id(), JSON.stringify(w.get_title() || '') +
+              ' drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
               ' scale=' + a.scale_x.toFixed(3) + ',' + a.scale_y.toFixed(3) +
               ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y);
           } else if (a.content) {
