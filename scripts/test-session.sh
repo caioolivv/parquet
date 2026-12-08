@@ -117,13 +117,13 @@ start)
     flatpak) binds=flatpak ;;
     screencast) screencast=1 ;;
     size=*)
+      # Checked whole, before it is split, so the check and inner.sh see the
+      # same string: digits, 'x' and commas only, nothing a shell expands.
+      printf '%s' "${opt#size=}" \
+        | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(,[1-9][0-9]{2,3}x[1-9][0-9]{2,3})*' || {
+        echo "size must be WxH[,WxH...], 100-9999 each: ${opt#size=}" >&2; exit 2; }
       sizes=$(printf '%s' "${opt#size=}" | tr ',' ' ')
-      n=0
-      for sz in $sizes; do
-        printf '%s' "$sz" | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}' || {
-          echo "size must be WxH, 100-9999 each: $sz" >&2; exit 2; }
-        n=$((n + 1))
-      done
+      n=$(printf '%s\n' "${opt#size=}" | tr ',' '\n' | wc -l)
       [ "$n" -le "$monitors" ] || { echo "more sizes ($n) than monitors ($monitors)" >&2; exit 2; } ;;
     *) echo "unknown start option: $opt" >&2; exit 2 ;;
     esac
