@@ -4,7 +4,8 @@
 #
 #   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH,...]
 #                                        run the session with n monitors (default
-#                                        1, at most 4; blocks; background it);
+#                                        1, at most 4; blocks; background it;
+#                                        "ready" once the extension is active);
 #                                        flatpak: let `app` run Flatpak apps;
 #                                        screencast: allow `rec`;
 #                                        size: each monitor's resolution, by
@@ -64,7 +65,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,21p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,25p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -238,10 +239,15 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
+  # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds the wait for the
+  # bus and for the extension, for a slow machine.
+  timeout="${TEST_SESSION_START_TIMEOUT:-30}"
+  case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
+  tries=$((timeout * 2))
   i=0
   until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
     i=$((i + 1))
-    [ $i -lt 60 ] && kill -0 $pid 2>/dev/null || {
+    [ $i -lt $tries ] && kill -0 $pid 2>/dev/null || {
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
     sleep 0.5
   done
@@ -249,6 +255,17 @@ EOF
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
     --method org.gnome.Shell.Extensions.EnableExtension "$UUID" >/dev/null
+  # EnableExtension answers before the extension has loaded, and succeeds even
+  # when it then fails to (a shell-version mismatch, an exception in enable()).
+  # Wait for state 1 (ACTIVE); report the extension's own error otherwise.
+  i=0
+  until [ "$(raw_eval "Main.extensionManager.lookup('$UUID')?.state")" = "(true, '1')" ]; do
+    i=$((i + 1))
+    [ $i -lt $tries ] || {
+      echo "extension did not load: $(raw_eval "const e = Main.extensionManager.lookup('$UUID'); e ? 'state ' + e.state + ': ' + e.error : 'not found'")" >&2
+      kill $pid; exit 1; }
+    sleep 0.5
+  done
   raw_eval 'Main.overview.hide(); 1' >/dev/null
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
@@ -292,17 +309,32 @@ keys)
     case "$k" in ''|*[!A-Za-z0-9_]*) echo "bad key name: $k" >&2; exit 2 ;; esac
   done
   guard
+  # The virtual keyboard belongs to the test compositor's own seat and cannot
+  # reach the user's desktop. The seat adds a new device asynchronously, and
+  # events sent before it is listed can be dropped (a lost Super turns a
+  # chord into something else), so the first call waits for it.
+  raw_eval "const C = imports.gi.Clutter;
+    global._testKb ??= global.stage.context.get_backend().get_default_seat()
+      .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE); 1" >/dev/null
+  i=0
+  until [ "$(raw_eval "const C = imports.gi.Clutter;
+      global.stage.context.get_backend().get_default_seat().list_devices().some(d =>
+        d.get_device_type() === C.InputDeviceType.KEYBOARD_DEVICE &&
+        d.get_device_name().startsWith('Virtual keyboard'))")" = "(true, 'true')" ]; do
+    i=$((i + 1)); [ $i -lt 100 ] || { echo "virtual keyboard never appeared on the seat" >&2; exit 1; }
+    sleep 0.05
+  done
   # Keys are spaced 30ms apart: chords sent in a single instant were not
-  # recognised. The virtual keyboard belongs to the test compositor's own seat
-  # and cannot reach the user's desktop.
+  # recognised. global._testKeysPending counts the events not yet sent, so a
+  # caller can wait for 0 instead of sleeping.
   names=$(printf '"%s",' "$@")
   raw_eval "const C = imports.gi.Clutter, G = imports.gi.GLib;
-    global._testKb ??= global.stage.context.get_backend().get_default_seat()
-      .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);
     const ks = [${names%,}].map(n => C['KEY_' + n]);
     const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+    global._testKeysPending = (global._testKeysPending ?? 0) + evs.length;
     evs.forEach(([k, s], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
-      global._testKb.notify_keyval(G.get_monotonic_time(), k, s); return G.SOURCE_REMOVE; }));
+      global._testKb.notify_keyval(G.get_monotonic_time(), k, s);
+      global._testKeysPending -= 1; return G.SOURCE_REMOVE; }));
     evs.length"
   ;;
 spawn)
@@ -424,6 +456,6 @@ trace)
   esac
   ;;
 *)
-  sed -n '5,21p' "$0" >&2; exit 2
+  sed -n '5,25p' "$0" >&2; exit 2
   ;;
 esac

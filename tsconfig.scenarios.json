@@ -1,0 +1,12 @@
+{
+  // Scenario tests on the sandboxed shell (PR-59), run under Node. They drive
+  // the shell through scripts/test-session.sh and import only types (and
+  // gi://-free modules) from src/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "build/scenarios",
+    "types": ["node"]
+  },
+  "include": ["scenarios/**/*.ts"]
+}

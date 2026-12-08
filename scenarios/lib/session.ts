@@ -1,0 +1,662 @@
+// Scenario-test harness (PR-59): starts a sandboxed headless shell through
+// scripts/test-session.sh, drives it and reads its state back through Eval.
+//
+// Every interaction with the shell goes through test-session.sh, never through
+// gdbus directly: the script is what checks that a call reaches the test
+// session and not the user's real one (see its header). Each scenario gets a
+// fresh private directory. The directory is written by the sandbox, so
+// everything in it, including the log, is read as data only.
+//
+// Waits are on conditions read from the shell, never on fixed sleeps. The one
+// fixed delay is the polling interval.
+
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import type { Snapshot } from "../../src/DebugSnapshot.js";
+import { findProblems } from "./logProblems.js";
+
+export const UUID = "tiling@archlinux.local";
+export const POLL_MS = 50;
+
+function findRepoRoot(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(join(dir, "scripts", "test-session.sh"))) {
+    const up = dirname(dir);
+    if (up === dir) throw new Error("cannot find scripts/test-session.sh above " + import.meta.url);
+    dir = up;
+  }
+  return dir;
+}
+
+export const REPO = findRepoRoot();
+const SCRIPT = join(REPO, "scripts", "test-session.sh");
+
+// Start options, passed through to `test-session.sh start`.
+export type StartOptions = {
+  monitors?: number;
+  // `flatpak`, `screencast`, `size=WxH,...`
+  flags?: string[];
+};
+
+export type Rect = { x: number; y: number; width: number; height: number };
+
+// What Mutter says about one window: the source of truth for "where is it".
+export type WindowState = {
+  id: number;
+  title: string;
+  frame: Rect;
+  monitor: number;
+  workspace: number;
+  maximized: boolean;
+  minimized: boolean;
+  transientFor: number | null;
+  minSize: [number, number] | null;
+  actor: {
+    opacity: number;
+    scaleX: number;
+    scaleY: number;
+    translationX: number;
+    translationY: number;
+    visible: boolean;
+  } | null;
+};
+
+// Undoes GVariant's text escaping of a string, as gdbus prints it.
+function unescapeGVariant(body: string): string {
+  return body.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_m, e: string) => {
+    if (e[0] === "u" || e[0] === "U") {
+      return e.length > 1 ? String.fromCodePoint(Number.parseInt(e.slice(1), 16)) : e;
+    }
+    const map: Record<string, string> = {
+      n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v",
+    };
+    return map[e] ?? e;
+  });
+}
+
+// Parses gdbus's "(true, '<json>')" answer to Shell Eval. Exported for the
+// self-check scenario.
+export function parseEvalReply(out: string): { ok: boolean; text: string } {
+  const m = /^\((true|false), (['"])(.*)\2\)\s*$/s.exec(out.trim());
+  if (!m) throw new Error("unexpected Eval reply: " + out);
+  return { ok: m[1] === "true", text: unescapeGVariant(m[3]) };
+}
+
+// Code is sent URI-encoded and decoded inside the shell: gdbus first tries to
+// parse its argument as GVariant text and refuses code that holds both kinds
+// of quote. A *direct* eval keeps the Eval scope, where `Main` is defined.
+function wrapForEval(js: string): string {
+  const enc = encodeURIComponent(js).replace(
+    /[!'()*]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
+  );
+  return `eval(decodeURIComponent("${enc}"))`;
+}
+
+function run(args: string[], timeoutMs = 15000): Promise<string> {
+  return new Promise((ok, fail) => {
+    execFile(SCRIPT, args, { timeout: timeoutMs, maxBuffer: 64 << 20 }, (err, stdout, stderr) => {
+      if (err) fail(new Error(`test-session.sh ${args[0]} failed: ${stderr.trim() || err.message}`));
+      else ok(stdout);
+    });
+  });
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Kills a process group we started (detached), by its leader's PID. Never by
+// name: gjs also runs the user's own desktop services.
+function killGroup(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM"): void {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // Already gone.
+  }
+}
+
+function waitExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise((ok) => {
+    const t = setTimeout(() => ok(false), timeoutMs);
+    child.once("exit", () => {
+      clearTimeout(t);
+      ok(true);
+    });
+  });
+}
+
+export type WaitOptions = { timeoutMs?: number; what?: string };
+
+export class SpawnedClient {
+  constructor(readonly child: ChildProcess, readonly args: string[]) {}
+
+  // Closes its windows by ending the client, and waits until it has exited.
+  async close(): Promise<void> {
+    killGroup(this.child);
+    if (!(await waitExit(this.child, 5000))) {
+      killGroup(this.child, "SIGKILL");
+      await waitExit(this.child, 2000);
+    }
+  }
+}
+
+export class Session {
+  readonly dir: string;
+  private starter: ChildProcess | null = null;
+  private readonly clients: SpawnedClient[] = [];
+  private asyncSerial = 0;
+  tracing = false;
+
+  constructor(readonly name: string) {
+    // Kept short: the Wayland socket's path, <dir>/run/gnome-tiling-test, must
+    // fit a Unix socket address (108 bytes), or clients cannot connect.
+    const base = resolve(process.env.SCENARIO_DIR ?? tmpdir());
+    const slug = name.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 16);
+    mkdirSync(base, { recursive: true });
+    this.dir = mkdtempSync(join(base, `sc-${slug}-`));
+    if (join(this.dir, "run", "gnome-tiling-test").length > 100) {
+      rmSync(this.dir, { recursive: true, force: true });
+      throw new Error(`scenario dir ${this.dir} is too long for a socket path; set SCENARIO_DIR shorter`);
+    }
+    writeFileSync(join(this.dir, "scenario.txt"), name + "\n");
+  }
+
+  async start(opts: StartOptions = {}): Promise<void> {
+    const args = ["start", this.dir, String(opts.monitors ?? 1), ...(opts.flags ?? [])];
+    // Its own process group, so teardown takes the script, bwrap and the shell
+    // together (bwrap's --die-with-parent covers the rest).
+    const child = spawn(SCRIPT, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    this.starter = child;
+    let out = "";
+    let err = "";
+    child.stdout?.on("data", (d: Buffer) => (out += d.toString()));
+    child.stderr?.on("data", (d: Buffer) => (err += d.toString()));
+    const limit = (Number(process.env.TEST_SESSION_START_TIMEOUT) || 30) * 2000 + 5000;
+    const t0 = Date.now();
+    while (!out.includes("ready:")) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`session did not start: ${err.trim() || out.trim()}`);
+      }
+      if (Date.now() - t0 > limit) throw new Error("session did not report ready in time");
+      await delay(POLL_MS);
+    }
+    // `start` hides the overview but answers before its animation ends, and
+    // until then the shell holds new windows at opacity 0.
+    await this.waitFor(
+      () => this.eval<boolean>("!Main.overview.visible && !Main.overview.animationInProgress"),
+      (hidden) => hidden,
+      { what: "the overview to finish hiding" },
+    );
+  }
+
+  // Evaluates `js` in the shell. Its completion value is returned, through
+  // JSON (Eval stringifies it): plain data only. Throws on a JS exception.
+  async eval<T = unknown>(js: string): Promise<T> {
+    const reply = parseEvalReply(await run(["eval", this.dir, wrapForEval(js)]));
+    if (!reply.ok) throw new Error(`eval threw: ${reply.text}\n--- code:\n${js}`);
+    return (reply.text === "" ? undefined : JSON.parse(reply.text)) as T;
+  }
+
+  // Evaluates code that ends by calling `done(value)` (or `fail(error)`),
+  // possibly later, and waits for it: for asynchronous calls such as D-Bus,
+  // which must not block the shell.
+  async evalAsync<T = unknown>(js: string, opts: WaitOptions = {}): Promise<T> {
+    const id = ++this.asyncSerial;
+    await this.eval(`global._scenarioAsync ??= {};
+      global._scenarioAsync[${id}] = { done: false };
+      const done = (v) => { global._scenarioAsync[${id}] = { done: true, value: v }; };
+      const fail = (e) => { global._scenarioAsync[${id}] = { done: true, error: String(e) }; };
+      try { ${js} } catch (e) { fail(e); }
+      0`);
+    const res = await this.waitFor(
+      () => this.eval<{ done: boolean; value?: T; error?: string }>(
+        `const r = global._scenarioAsync[${id}]; if (r.done) delete global._scenarioAsync[${id}]; r`),
+      (r) => r.done,
+      { what: "async eval to finish", ...opts },
+    );
+    if (res.error !== undefined) throw new Error(`async eval failed: ${res.error}`);
+    return res.value as T;
+  }
+
+  // Polls `read` until `ok` holds for its value; returns that value. On a
+  // timeout, the error carries the last value read (or the last error).
+  async waitFor<V>(
+    read: () => Promise<V>,
+    ok: (v: V) => boolean,
+    opts: WaitOptions = {},
+  ): Promise<V> {
+    const timeoutMs = opts.timeoutMs ?? 10000;
+    const t0 = Date.now();
+    let last: string;
+    for (;;) {
+      // A read that throws (the window does not exist yet) is "not yet".
+      try {
+        const v = await read();
+        if (ok(v)) return v;
+        last = JSON.stringify(v, null, 1);
+      } catch (e) {
+        last = `error: ${e instanceof Error ? e.message : String(e)}`;
+      }
+      if (Date.now() - t0 > timeoutMs) {
+        throw new Error(
+          `timed out after ${timeoutMs}ms waiting for ${opts.what ?? "condition"}; last read:\n${last}`,
+        );
+      }
+      await delay(POLL_MS);
+    }
+  }
+
+  // ---- State ----------------------------------------------------------------
+
+  snapshot(): Promise<Snapshot> {
+    return this.eval<Snapshot>(
+      `Main.extensionManager.lookup("${UUID}").stateObj.debugSnapshot()`,
+    );
+  }
+
+  // Null when the installed extension predates the snapshot (a fix's parent
+  // commit, when showing that a scenario catches its bug).
+  async snapshotOrNull(): Promise<Snapshot | null> {
+    return (await this.eval<Snapshot | null>(
+      `const s = Main.extensionManager.lookup("${UUID}").stateObj;
+       typeof s.debugSnapshot === "function" ? s.debugSnapshot() : null`,
+    )) ?? null;
+  }
+
+  // Every normal window Mutter knows, in stacking order of its actors.
+  windows(): Promise<WindowState[]> {
+    return this.eval<WindowState[]>(`
+      global.get_window_actors()
+        .map(a => [a, a.meta_window])
+        .filter(([a, w]) => {
+          const T = imports.gi.Meta.WindowType;
+          return w && [T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(w.get_window_type());
+        })
+        .map(([a, w]) => {
+          const f = w.get_frame_rect();
+          const t = w.get_transient_for();
+          const m = w.get_min_size ? w.get_min_size() : null;
+          return {
+            id: Number(w.get_id()),
+            title: w.get_title() ?? "",
+            frame: { x: f.x, y: f.y, width: f.width, height: f.height },
+            monitor: w.get_monitor(),
+            workspace: w.get_workspace() ? w.get_workspace().index() : -1,
+            maximized: w.maximized_horizontally && w.maximized_vertically,
+            minimized: w.minimized,
+            transientFor: t ? Number(t.get_id()) : null,
+            minSize: m && m[0] ? [m[1], m[2]] : null,
+            actor: {
+              opacity: a.opacity, scaleX: a.scale_x, scaleY: a.scale_y,
+              translationX: a.translation_x, translationY: a.translation_y, visible: a.visible,
+            },
+          };
+        })`);
+  }
+
+  async window(title: string): Promise<WindowState> {
+    const w = (await this.windows()).find((x) => x.title === title);
+    if (!w) throw new Error(`no window titled ${JSON.stringify(title)}`);
+    return w;
+  }
+
+  // Waits until `count` windows (titles starting with `prefix`) are mapped.
+  waitForWindows(count: number, prefix = "test-window", opts: WaitOptions = {}): Promise<WindowState[]> {
+    return this.waitFor(
+      async () => (await this.windows()).filter((w) => w.title.startsWith(prefix)),
+      (ws) => ws.length === count,
+      { what: `${count} windows titled ${prefix}*`, ...opts },
+    );
+  }
+
+  // At rest: no window animating (every actor fully opaque, unscaled and
+  // untranslated), no WindowTransition snapshot clone left in the window
+  // group, and every frame unchanged over `stablePolls` consecutive polls.
+  // A condition, not a sleep: it returns as soon as that holds.
+  async settled(opts: WaitOptions & { stablePolls?: number } = {}): Promise<WindowState[]> {
+    const need = opts.stablePolls ?? 3;
+    let prev = "";
+    let streak = 0;
+    const read = async (): Promise<{ ws: WindowState[]; rest: boolean }> => {
+      const [ws, clones] = await Promise.all([
+        this.windows(),
+        this.eval<number>(`global.window_group.get_children()
+          .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length`),
+      ]);
+      const still = ws.every((w) => !w.actor || w.minimized || (
+        w.actor.opacity === 255 && w.actor.scaleX === 1 && w.actor.scaleY === 1 &&
+        w.actor.translationX === 0 && w.actor.translationY === 0));
+      const key = JSON.stringify(ws.map((w) => [w.id, w.frame, w.monitor, w.maximized]));
+      streak = still && clones === 0 && key === prev ? streak + 1 : 0;
+      prev = key;
+      return { ws, rest: streak >= need };
+    };
+    const r = await this.waitFor(read, (v) => v.rest, { what: "windows at rest", ...opts });
+    return r.ws;
+  }
+
+  // ---- Driving --------------------------------------------------------------
+
+  // Presses a chord (Clutter KEY_* names) and waits until every event of it
+  // has been sent. What the chord *does* is then waited on by the caller.
+  async keys(...names: string[]): Promise<void> {
+    await run(["keys", this.dir, ...names]);
+    await this.waitFor(
+      () => this.eval<number>("global._testKeysPending ?? 0"),
+      (n) => n === 0,
+      { what: "key events to be sent" },
+    );
+  }
+
+  // Presses chords at exact intervals, `gapMs` apart, timed by the shell
+  // rather than by separate `keys` calls (whose round trips vary): for faults
+  // that need one action to land while the previous one is still animating.
+  // Each chord's keys are 10ms apart. Waits until every event is sent.
+  async keySequence(chords: string[][], gapMs: number): Promise<void> {
+    for (const k of chords.flat()) {
+      if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
+    }
+    // Through `keys` once, so the virtual keyboard exists and is on the seat.
+    await this.keys("Shift_L");
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      const chords = ${JSON.stringify(chords)};
+      chords.forEach((names, i) => {
+        const ks = names.map(n => C["KEY_" + n]);
+        const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+        evs.forEach(([k, st], j) => {
+          global._testKeysPending += 1;
+          G.timeout_add(G.PRIORITY_DEFAULT, i * ${gapMs} + j * 10, () => {
+            global._testKb.notify_keyval(G.get_monotonic_time(), k, st);
+            global._testKeysPending -= 1; return G.SOURCE_REMOVE; });
+        });
+      });
+      0`);
+    await this.waitFor(
+      () => this.eval<number>("global._testKeysPending ?? 0"),
+      (n) => n === 0,
+      { what: "the key sequence to be sent", timeoutMs: chords.length * gapMs + 10000 },
+    );
+  }
+
+  // Runs scripts/spawn-windows.js in the session. Its windows live until the
+  // returned client is closed (teardown closes any left open).
+  spawn(...args: string[]): SpawnedClient {
+    // The client's output goes to <dir>/spawn-N.log, kept with the rest.
+    const log = openSync(join(this.dir, `spawn-${this.clients.length + 1}.log`), "w");
+    const child = spawn(SCRIPT, ["spawn", this.dir, ...args], {
+      detached: true,
+      stdio: ["ignore", log, log],
+    });
+    closeSync(log);
+    const client = new SpawnedClient(child, args);
+    this.clients.push(client);
+    return client;
+  }
+
+  // Focuses (activates) the window with this title, and waits until it is the
+  // focus window.
+  async focus(title: string): Promise<void> {
+    await this.eval(`const w = global.get_window_actors().map(a => a.meta_window)
+        .find(w => w.get_title() === ${JSON.stringify(title)});
+      if (!w) throw new Error("no window " + ${JSON.stringify(title)});
+      w.activate(global.get_current_time()); 0`);
+    await this.waitFor(
+      () => this.eval<string | null>("global.display.focus_window?.get_title() ?? null"),
+      (t) => t === title,
+      { what: `${title} to have focus` },
+    );
+  }
+
+  // Launches an allowlisted app (`test-session.sh app`).
+  async app(name: string): Promise<void> {
+    await run(["app", this.dir, name]);
+  }
+
+  async screenshot(file: string): Promise<string> {
+    return (await run(["shot", this.dir, join(this.dir, file)])).trim();
+  }
+
+  async traceStart(): Promise<void> {
+    await run(["trace", this.dir, "start"]);
+    this.tracing = true;
+  }
+
+  // Stops the trace and returns its lines.
+  async traceStop(file = "trace.txt"): Promise<string[]> {
+    const path = join(this.dir, file);
+    await run(["trace", this.dir, "stop", path]);
+    this.tracing = false;
+    return readFileSync(path, "utf8").split("\n").filter((l) => l !== "");
+  }
+
+  // ---- Settings -------------------------------------------------------------
+
+  // Sets one of the extension's GSettings keys, through the extension's own
+  // settings object, so its change handlers see it (the session keeps
+  // settings in memory: nothing outlives the session). `type` is a GVariant
+  // type string: "as", "i", "b", "d".
+  async setSetting(key: string, type: string, value: unknown): Promise<void> {
+    await this.eval(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings()
+      .set_value(${JSON.stringify(key)}, new imports.gi.GLib.Variant(${JSON.stringify(type)}, ${JSON.stringify(value)})); 0`);
+  }
+
+  // GNOME binds Super+H to minimize, which fires along with our focus-left
+  // in the sandbox (schema-default keybindings). Clear it before driving H.
+  async clearMinimizeBinding(): Promise<void> {
+    await this.eval(`new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.wm.keybindings" })
+      .set_strv("minimize", []); 0`);
+  }
+
+  // Monitor geometries and work areas, by index.
+  monitors(): Promise<Array<{ geometry: Rect; workArea: Rect }>> {
+    return this.eval(`Array.from({ length: global.display.get_n_monitors() }, (_, i) => {
+      const g = global.display.get_monitor_geometry(i);
+      const a = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(i);
+      return { geometry: { x: g.x, y: g.y, width: g.width, height: g.height },
+               workArea: { x: a.x, y: a.y, width: a.width, height: a.height } };
+    })`);
+  }
+
+  async focusedId(): Promise<number | null> {
+    return this.eval<number | null>("global.display.focus_window ? Number(global.display.focus_window.get_id()) : null");
+  }
+
+  // Closes the window with this id (as its close button would).
+  async closeWindow(id: number): Promise<void> {
+    await this.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${id})?.delete(global.get_current_time()); 0`);
+    await this.waitFor(() => this.windows(), (ws) => !ws.some((w) => w.id === id), {
+      what: `window ${id} to close`,
+    });
+  }
+
+  // ---- Monitors (Mutter's DisplayConfig, called by the shell itself) --------
+
+  // GetCurrentState, reduced to what ApplyMonitorsConfig needs.
+  displayState(): Promise<{
+    serial: number;
+    monitors: Array<{ connector: string; currentMode: string }>;
+    logical: Array<{ x: number; y: number; scale: number; primary: boolean; connectors: string[] }>;
+  }> {
+    return this.evalAsync(`
+      const Gio = imports.gi.Gio, GLib = imports.gi.GLib;
+      Gio.DBus.session.call("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+        "org.gnome.Mutter.DisplayConfig", "GetCurrentState", null, null,
+        Gio.DBusCallFlags.NONE, -1, null, (c, res) => {
+          try {
+            const [serial, monitors, logical] = c.call_finish(res).deepUnpack();
+            done({
+              serial,
+              monitors: monitors.map(([[connector], modes]) => ({
+                connector,
+                currentMode: (modes.find(m => m[6]["is-current"]?.deepUnpack()) ?? modes[0])[0],
+              })),
+              logical: logical.map(([x, y, scale, , primary, mons]) => ({
+                x, y, scale, primary, connectors: mons.map(m => m[0]),
+              })),
+            });
+          } catch (e) { fail(e); }
+        });`);
+  }
+
+  // ApplyMonitorsConfig, method 1 (temporary). Each logical monitor is placed
+  // at (x, y) with one connector in its current mode.
+  async applyMonitors(
+    logical: Array<{ x: number; y: number; scale?: number; primary: boolean; connector: string }>,
+  ): Promise<void> {
+    const state = await this.displayState();
+    const mode = new Map(state.monitors.map((m) => [m.connector, m.currentMode]));
+    const lm = logical.map((l) => [
+      l.x, l.y, l.scale ?? 1, 0, l.primary,
+      [[l.connector, mode.get(l.connector) ?? "1920x1080@60.000", {}]],
+    ]);
+    await this.evalAsync(`
+      const Gio = imports.gi.Gio, GLib = imports.gi.GLib;
+      Gio.DBus.session.call("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+        "org.gnome.Mutter.DisplayConfig", "ApplyMonitorsConfig",
+        new GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", [${state.serial}, 1, ${JSON.stringify(lm)}, {}]),
+        null, Gio.DBusCallFlags.NONE, -1, null, (c, res) => {
+          try { c.call_finish(res); done(true); } catch (e) { fail(e); }
+        });`);
+  }
+
+  monitorCount(): Promise<number> {
+    return this.eval<number>("global.display.get_n_monitors()");
+  }
+
+  // ---- Log ------------------------------------------------------------------
+
+  logLines(): string[] {
+    const path = join(this.dir, "session.log");
+    return existsSync(path) ? readFileSync(path, "utf8").split("\n") : [];
+  }
+
+  // A position in the log, for slicing out what one step produced.
+  logMark(): number {
+    return this.logLines().length;
+  }
+
+  logSince(mark: number): string[] {
+    return this.logLines().slice(Math.max(0, mark - 1));
+  }
+
+  // The extension's own lines since `since` (by default, the whole session).
+  tilingLog(since = 0): string[] {
+    return this.logSince(since).filter((l) => l.includes("[gnome-tiling]") || l.includes(UUID));
+  }
+
+  // Waits for a log line matching `re` after `mark`; returns it.
+  async waitForLog(re: RegExp, mark: number, opts: WaitOptions = {}): Promise<string> {
+    const hits = await this.waitFor(
+      async () => this.logSince(mark).filter((l) => re.test(l)),
+      (h) => h.length > 0,
+      { what: `a log line matching ${re}`, ...opts },
+    );
+    return hits[0];
+  }
+
+  // The extension's warnings and errors over the whole session, its first
+  // enable() included (see logProblems.ts).
+  problems(allow: RegExp[] = []): string[] {
+    return findProblems(this.logLines(), UUID, allow);
+  }
+
+  // ---- Teardown -------------------------------------------------------------
+
+  async stop(): Promise<void> {
+    for (const c of this.clients) await c.close();
+    if (this.starter) {
+      killGroup(this.starter);
+      if (!(await waitExit(this.starter, 5000))) {
+        killGroup(this.starter, "SIGKILL");
+        await waitExit(this.starter, 2000);
+      }
+      this.starter = null;
+    }
+  }
+
+  removeDir(): void {
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+}
+
+export type ScenarioOptions = StartOptions & {
+  // Log lines (warnings/errors of ours) this scenario expects; anything else
+  // fails it.
+  allowProblems?: RegExp[];
+  // Requirements checked before starting; an unmet one skips the scenario
+  // with its reason.
+  requires?: Requirement[];
+};
+
+// Runs `body` against a fresh session and always tears it down. On failure,
+// a screenshot (and the trace, if one was running) is saved in the session's
+// directory, which is kept; its path and the extension's log lines are added
+// to the error. On success the directory is removed unless
+// KEEP_SCENARIO_DIRS=1.
+export async function withSession(
+  t: TestContext,
+  opts: ScenarioOptions,
+  body: (s: Session) => Promise<void>,
+): Promise<void> {
+  for (const r of opts.requires ?? []) {
+    if (!r.ok()) {
+      t.skip(r.reason);
+      return;
+    }
+  }
+  const s = new Session(t.name);
+  let failure: unknown = null;
+  try {
+    await s.start(opts);
+    await body(s);
+    const problems = s.problems(opts.allowProblems);
+    if (problems.length > 0) {
+      throw new Error(`extension logged warnings or errors:\n${problems.join("\n")}`);
+    }
+  } catch (e) {
+    failure = e;
+  }
+  if (failure !== null) {
+    try {
+      await s.screenshot("failure.png");
+      if (s.tracing) await s.traceStop("failure-trace.txt");
+    } catch {
+      // The session may be what failed.
+    }
+  }
+  await s.stop();
+  if (failure !== null) {
+    const log = s.tilingLog().slice(-40).join("\n");
+    const msg = failure instanceof Error ? failure.message : String(failure);
+    const err = new Error(
+      `${msg}\n\nartifacts kept in ${s.dir} (session.log, failure.png)\n` +
+        `--- last [gnome-tiling] log lines ---\n${log}`,
+    );
+    if (failure instanceof Error) err.stack = `${err.message}\n${failure.stack ?? ""}`;
+    throw err;
+  }
+  if (process.env.KEEP_SCENARIO_DIRS !== "1") s.removeDir();
+}
+
+// Requirement helpers.
+export type Requirement = { ok: () => boolean; reason: string };
+
+export const needs = {
+  flatpakApp: (appId: string): Requirement => ({
+    ok: (): boolean => existsSync(join(process.env.HOME ?? "", ".local/share/flatpak/app", appId)),
+    reason: `needs the Flatpak app ${appId}, not installed for this user`,
+  }),
+  command: (cmd: string): Requirement => ({
+    ok: (): boolean => (process.env.PATH ?? "").split(":").some((p) => existsSync(join(p, cmd))),
+    reason: `needs ${cmd} on PATH`,
+  }),
+};
