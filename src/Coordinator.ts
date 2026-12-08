@@ -1124,11 +1124,15 @@ export class Coordinator {
     // is then a leaf inside it, with another parent, and focused joins that
     // group through the insertion path below.
     //
-    // Sizes are kept pixel for pixel, but gaps are not symmetric: with an odd
-    // inner gap, a tile flush with the work area's edge is a pixel wider on
-    // one side than the other. So the exchange still goes through PR-55's
-    // check, which, for a window sitting exactly at its minimum, moves the
-    // split that pixel or refuses the move.
+    // Tiles keep their size to the pixel, but what the window is drawn at
+    // need not: applyGaps insets an edge flush with the work area by
+    // gap-outer and an interior edge by half of gap-inner. When exactly one
+    // side of the split touches the work area's edge on this axis (a nested
+    // pair, X | A | B), each window's drawn size changes by
+    // gap-outer - ceil(gap-inner / 2), 4px with the default gaps; in a root
+    // pair only an odd gap-inner's extra pixel remains. So the exchange still
+    // goes through PR-55's check, which moves the split, or refuses the move,
+    // for a window that the narrower inset would push past its minimum.
     const targetLeafSrc = sourceTree ? findLeaf(sourceTree, target) : null;
     if (
       sourceTree && focusedLeaf && targetLeafSrc &&
