@@ -87,7 +87,10 @@ export function splitsAround(split: SplitNode): SplitNode[] {
 }
 
 // Every split above `node`: all a change to what occupies `node`'s tile (a
-// swap) can be made room for by.
+// swap) can be made room for by. Only those: a sibling subtree beside the
+// path keeps its ratio, so a skewed same-axis sibling split (V(m, H(x,
+// H@0.65(b, c))) with m swapped for x) can make a swap be refused though
+// moving that sibling as well would have fitted.
 export function ancestorSplits(node: TreeNode): SplitNode[] {
   const result: SplitNode[] = [];
   for (let up = node.parent; up; up = up.parent) result.push(up);
@@ -125,13 +128,25 @@ export function refit(
   });
 
   for (const { tree, splits } of plan) {
+    const movable: ReadonlySet<SplitNode> = new Set(splits);
     for (let pass = 0; pass < MAX_PASSES; pass += 1) {
       let moved = false;
       for (const split of splits) {
         const rect = splitNodeRect(tree.root, split, tree.workArea);
         if (!rect) continue;
         const span = split.axis === "vertical" ? rect.width : rect.height;
-        const bounds = ratioBounds(split, span, env.minSize, env.gapInner, env.gapOuter);
+        let bounds = ratioBounds(split, span, env.minSize, env.gapInner, env.gapOuter);
+        // A same-axis child's share term can make this split infeasible while
+        // the child's own bounds, from this split's current span, are
+        // infeasible too: neither would move, though a fitting layout exists
+        // (V(a, H@0.65(b, c)) flipped, all at 300px). When the child is one
+        // refit may move as well, size this split for both of the child's
+        // sides end to end instead; the child then fits itself into the span
+        // it is given. Only on infeasibility, so splits whose bounds already
+        // hold keep their ratios exactly as before.
+        if (bounds.lo > bounds.hi) {
+          bounds = ratioBounds(split, span, env.minSize, env.gapInner, env.gapOuter, movable);
+        }
         const next = clampRatio(split.ratio, bounds);
         if (Math.abs(next - split.ratio) > 1e-9) {
           split.ratio = next;

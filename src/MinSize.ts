@@ -38,20 +38,27 @@ export interface RatioBounds {
 // and its side has to be bounded differently (see DragController's
 // buildLockedSession). The share formula is far off there, in both
 // directions, not merely conservative.
+//
+// `movable` names splits whose ratio the caller is free to change along with
+// this one (PR-55's refit). A same-axis split in it needs only room for both
+// sides' minimums, laid end to end, since its ratio can then be set to fit
+// them.
 export function subtreeMinSpan(
   node: TreeNode,
   axis: SplitAxis,
   minSize: MinFrameSize,
   leafGap: number,
+  movable?: ReadonlySet<SplitNode>,
 ): number {
   if (node.kind === "leaf") {
     const min = minSize(node.window);
     const span = axis === "vertical" ? min.width : min.height;
     return span > 0 ? span + leafGap : 0;
   }
-  const first = subtreeMinSpan(node.first, axis, minSize, leafGap);
-  const second = subtreeMinSpan(node.second, axis, minSize, leafGap);
+  const first = subtreeMinSpan(node.first, axis, minSize, leafGap, movable);
+  const second = subtreeMinSpan(node.second, axis, minSize, leafGap, movable);
   if (node.axis !== axis) return Math.max(first, second);
+  if (movable?.has(node)) return first + second;
   const share = (min: number, fraction: number): number =>
     min <= 0 ? 0 : fraction <= 0 ? Infinity : Math.ceil(min / fraction);
   return Math.max(share(first, node.ratio), share(second, 1 - node.ratio));
@@ -60,6 +67,7 @@ export function subtreeMinSpan(
 // The range of ratios for `split`, whose tile spans `span` pixels along its
 // own axis, that leaves both sides at least their minimum span.
 // `lo > hi` means no ratio fits both sides: the windows do not fit the tile.
+// `movable`: see subtreeMinSpan.
 //
 // The gap allowance is an upper bound on what applyGaps removes from a tile
 // along one axis: an inner edge loses at most ceil(gapInner / 2), an edge on
@@ -71,11 +79,12 @@ export function ratioBounds(
   minSize: MinFrameSize,
   gapInner: number,
   gapOuter: number,
+  movable?: ReadonlySet<SplitNode>,
 ): RatioBounds {
   if (span <= 0) return { lo: 0, hi: 1 };
   const leafGap = leafGapFor(gapInner, gapOuter);
-  const firstMin = subtreeMinSpan(split.first, split.axis, minSize, leafGap);
-  const secondMin = subtreeMinSpan(split.second, split.axis, minSize, leafGap);
+  const firstMin = subtreeMinSpan(split.first, split.axis, minSize, leafGap, movable);
+  const secondMin = subtreeMinSpan(split.second, split.axis, minSize, leafGap, movable);
   return { lo: firstMin / span, hi: 1 - secondMin / span };
 }
 

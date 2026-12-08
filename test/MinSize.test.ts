@@ -53,6 +53,14 @@ describe("subtreeMinSpan", () => {
     assert.equal(subtreeMinSpan(node, "vertical", sizes, 0), 1200);
   });
 
+  it("lays a movable same-axis split's sides end to end instead of using its share", () => {
+    const sizes = minSizes({ w1: { width: 300 }, w2: { width: 300 } });
+    const node = split("vertical", 0.25, leaf(w1), leaf(w2));
+    assert.equal(subtreeMinSpan(node, "vertical", sizes, 0, new Set([node])), 600);
+    // Across the axis a movable split still takes the larger child.
+    assert.equal(subtreeMinSpan(node, "horizontal", sizes, 0, new Set([node])), 0);
+  });
+
   it("is infinite when a constrained child has no share at all", () => {
     const sizes = minSizes({ w1: { width: 100 } });
     assert.equal(subtreeMinSpan(split("vertical", 0, leaf(w1), leaf(w2)), "vertical", sizes, 0), Infinity);

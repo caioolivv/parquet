@@ -90,6 +90,33 @@ describe("refit after an orientation flip", () => {
     assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0], c: [0, 0] });
     assertTreeConsistent(root);
   });
+
+  it("re-fits a parent and a same-axis child whose bounds block each other", () => {
+    // V(a, H@0.65(b, c)) flipped at the root. The root's bounds use the inner
+    // split's 0.65 share (858px for c) and the inner split's use the root's
+    // 540px: both infeasible as they stand, but 300 / 390 / 390 fits.
+    const e = env({ a: { height: 300 }, b: { height: 300 }, c: { height: 300 } });
+    const inner = split("horizontal", 0.65, leaf(b), leaf(c));
+    const root = split("vertical", 0.5, leaf(a), inner);
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal";
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0], c: [0, 0] });
+  });
+
+  for (const gap of [0, 8]) {
+    for (const ratio of [0.5, 0.6, 0.65, 0.7, 0.72]) {
+      it(`re-fits that flip with the inner split at ${ratio}, gaps ${gap}`, () => {
+        const e = env({ a: { height: 300 }, b: { height: 300 }, c: { height: 300 } }, gap);
+        const inner = split("horizontal", ratio, leaf(b), leaf(c));
+        const root = split("vertical", 0.5, leaf(a), inner);
+        const before = measureOverflow([{ root, workArea: AREA }], e);
+        root.axis = "horizontal";
+        assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+        assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0], c: [0, 0] });
+      });
+    }
+  }
 });
 
 describe("refit after a swap", () => {
