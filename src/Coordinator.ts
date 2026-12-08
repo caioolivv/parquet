@@ -14,7 +14,7 @@ import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { constrainRatio, ratioBounds } from "./MinSize.js";
-import { measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
+import { ancestorSplits, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
@@ -1023,10 +1023,8 @@ export class Coordinator {
     const monitorCount = this.workspaceManager.getMonitorCount();
 
     const frames: WindowFrame[] = [];
-    const trees: Array<TreeNode | null> = [];
     for (let m = 0; m < monitorCount; m += 1) {
       const tree = this.model.treeFor(workspaceId, m);
-      trees.push(tree);
       if (!tree) continue;
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
       frames.push(...flattenToFrames(tree, workArea));
@@ -1034,7 +1032,7 @@ export class Coordinator {
 
     const target = findWindowInDirection(frames, focused, direction);
     if (!target) return;
-    if (!swapWindowsInTrees(trees, focused, target)) return;
+    if (!this.trySwap(`swap ${direction}`, workspaceId, focused, target)) return;
 
     // If the swap crosses monitors, each window will emit an onMoved event
     // (via the monitor-transition path in WindowTracker) after LayoutApplier
@@ -1061,10 +1059,8 @@ export class Coordinator {
     const monitorCount = this.workspaceManager.getMonitorCount();
 
     const frames: WindowFrame[] = [];
-    const trees: Array<TreeNode | null> = [];
     for (let m = 0; m < monitorCount; m += 1) {
       const tree = this.model.treeFor(workspaceId, m);
-      trees.push(tree);
       if (!tree) continue;
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
       frames.push(...flattenToFrames(tree, workArea));
@@ -1125,7 +1121,9 @@ export class Coordinator {
       focusedLeaf.parent && focusedLeaf.parent === targetLeafSrc.parent &&
       focusedLeaf.parent.axis === directionAxis(direction)
     ) {
-      if (!swapWindowsInTrees(trees, focused, target)) return;
+      // PR-56 replaces this swap with one that keeps each window's size,
+      // which needs no re-fit; drop it from PR-55's callers then.
+      if (!this.trySwap(`move ${direction}`, workspaceId, focused, target)) return;
       this.requestRelayout();
       return;
     }
@@ -1316,6 +1314,40 @@ export class Coordinator {
       flip,
     );
     if (flipped) this.requestRelayout();
+  }
+
+  // Swaps two windows' tiles through tryLayoutChange, so the splits above
+  // both make room for the incoming windows' minimum sizes, or the swap is
+  // refused. The windows may be in different monitors' trees on
+  // `workspaceId` (a cross-monitor swap); each tree is re-fitted against its
+  // own work area. Returns false, with nothing changed, when either window
+  // is not in a tree or the swap is refused.
+  private trySwap(what: string, workspaceId: number, a: MetaWindow, b: MetaWindow): boolean {
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    const trees: Array<TreeNode | null> = [];
+    const monitors: number[] = [];
+    for (let m = 0; m < monitorCount; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      trees.push(tree);
+      if (tree && (findLeaf(tree, a) || findLeaf(tree, b))) monitors.push(m);
+    }
+    let leaves: TreeNode[] = [];
+    return this.tryLayoutChange(
+      what,
+      workspaceId,
+      monitors,
+      () => {
+        if (!swapWindowsInTrees(trees, a, b)) return [];
+        leaves = trees.flatMap((t) => {
+          if (!t) return [];
+          return [findLeaf(t, a), findLeaf(t, b)].filter((l): l is NonNullable<typeof l> => l !== null);
+        });
+        return leaves.flatMap((leaf) => ancestorSplits(leaf));
+      },
+      () => {
+        if (leaves.length > 0) swapWindowsInTrees(trees, a, b);
+      },
+    ) && leaves.length > 0;
   }
 
   private fitEnv(): FitEnv {
