@@ -8,7 +8,7 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, splitNodeRect, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, exchangeChildren, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, splitNodeRect, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -1114,20 +1114,47 @@ export class Coordinator {
       return;
     }
 
-    // Bug fix: if focused and target are siblings under a split whose axis
-    // matches the move direction, the proper "move toward sibling" semantic
-    // is a swap (otherwise removing + re-inserting next to the sibling lands
-    // focused exactly where it was).
+    // Focused and target are the two leaves of a split along the move's
+    // axis: they trade places and each keeps its size (PR-56). The split's
+    // children are exchanged and its ratio mirrored, so the 70% window of a
+    // 70/30 pair becomes the other side's 70%. That is what tells move apart
+    // from swap (Super+Shift), which trades the windows and keeps the tiles.
+    // Removing focused and re-inserting it next to target would instead land
+    // it where it was. A sibling that is a subtree is not this case: target
+    // is then a leaf inside it, with another parent, and focused joins that
+    // group through the insertion path below.
+    //
+    // Tiles keep their size to the pixel, but what the window is drawn at
+    // need not: applyGaps insets an edge flush with the work area by
+    // gap-outer and an interior edge by half of gap-inner. When exactly one
+    // side of the split touches the work area's edge on this axis (a nested
+    // pair, X | A | B), each window's drawn size changes by
+    // gap-outer - ceil(gap-inner / 2), 4px with the default gaps; in a root
+    // pair only an odd gap-inner's extra pixel remains. So the exchange still
+    // goes through PR-55's check, which moves the split, or refuses the move,
+    // for a window that the narrower inset would push past its minimum.
     const targetLeafSrc = sourceTree ? findLeaf(sourceTree, target) : null;
     if (
-      focusedLeaf && targetLeafSrc &&
+      sourceTree && focusedLeaf && targetLeafSrc &&
       focusedLeaf.parent && focusedLeaf.parent === targetLeafSrc.parent &&
       focusedLeaf.parent.axis === directionAxis(direction)
     ) {
-      // PR-56 replaces this swap with one that keeps each window's size,
-      // which needs no re-fit; drop it from PR-55's callers then.
-      if (!this.trySwap(`move ${direction}`, workspaceId, focused, target)) return;
-      this.requestRelayout();
+      const parent = focusedLeaf.parent;
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+      const rect = splitNodeRect(sourceTree, parent, workArea);
+      const span = rect ? (parent.axis === "vertical" ? rect.width : rect.height) : undefined;
+      const was = { ratio: parent.ratio, first: parent.first, second: parent.second };
+      const moved = this.tryLayoutChange(
+        `move ${direction}`,
+        workspaceId,
+        [sourceMon],
+        () => {
+          exchangeChildren(parent, span);
+          return [parent, ...ancestorSplits(parent)];
+        },
+        () => Object.assign(parent, was),
+      );
+      if (moved) this.requestRelayout();
       return;
     }
 

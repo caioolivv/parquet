@@ -292,6 +292,26 @@ export function swapWindowsInTrees(
   return true;
 }
 
+// Exchanges a split's two children and mirrors its ratio, so each child
+// keeps the span it had and only the order changes: in a 70/30 split the 70%
+// side becomes the second 70%. `span` is the split's extent along its axis
+// (splitNodeRect). With it, the new ratio is the old second tile's pixel
+// count over the span, which Coordinate.splitByRatio turns back into exactly
+// that count; a plain 1 - ratio can come out a pixel off, at a .5 rounding tie
+// (span 1001 at 0.5 is 501 + 500 either way round) or through float error.
+// Without a usable span, falls back to 1 - ratio. Parent pointers need no
+// change: both children stay under `split`.
+export function exchangeChildren(split: SplitNode, span?: number): void {
+  const tmp = split.first;
+  split.first = split.second;
+  split.second = tmp;
+  if (span !== undefined && span > 0) {
+    split.ratio = (span - Math.round(split.ratio * span)) / span;
+  } else {
+    split.ratio = 1 - split.ratio;
+  }
+}
+
 // Returns the window whose current tile center is nearest to the given rect's center.
 // Used when re-inserting an unfloated window so it lands next to the most relevant tile.
 export function findNearestWindow(
