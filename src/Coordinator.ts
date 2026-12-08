@@ -4,7 +4,7 @@ import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { FloatingState } from "./FloatingState.js";
-import { chooseInsertion } from "./Insertion.js";
+import { chooseInsertion, isCentredOn } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
@@ -376,11 +376,32 @@ export class Coordinator {
           const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
           const strategy = this.registry.getFor(workspaceId, monitorIndex);
           const focused = this.tracker.getFocused();
+          // Something other than our layout moved it (GNOME's move-to-monitor
+          // keybinding, the app restoring its own position, a drop that
+          // resolved to nothing): place it beside the tile nearest to where
+          // it landed, on the side it landed on (PR-35(b)). The strategy's
+          // focus anchor used to decide instead, and the focus is usually
+          // the moved window itself, which is in no tree here: dwindle then
+          // split the deepest-rightmost tile, wherever the window was.
+          const landed = this.readFrame(window);
           this.log.debug(
-            "onMoved %s: re-homing into workspace %d monitor %d (added=%s)",
-            title, workspaceId, monitorIndex, this.tracker.isAdded(window),
+            "onMoved %s: re-homing into workspace %d monitor %d at %s (added=%s)",
+            title, workspaceId, monitorIndex, rectToString(landed), this.tracker.isAdded(window),
           );
-          this.model.insertWindow(workspaceId, monitorIndex, window, focused, strategy, workArea);
+          // A window that lands in the middle of a tile (Mutter centres one
+          // it moves back to its preferred monitor after a configuration
+          // change) gives no side: that tile is split the strategy's way.
+          const tree = this.model.treeFor(workspaceId, monitorIndex);
+          const nearest = tree && landed.width > 0 && landed.height > 0
+            ? findNearestFrame(tree, landed, workArea)
+            : null;
+          if (nearest && !isCentredOn(landed, nearest)) {
+            this.insertAtFrame(workspaceId, monitorIndex, window, landed, workArea, strategy);
+          } else {
+            const anchor = nearest?.window ?? focused;
+            this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
+          }
+          this.fitInserted("re-home", workspaceId, monitorIndex, window);
         }
         this.requestRelayout();
       }),
@@ -704,7 +725,7 @@ export class Coordinator {
 
     const { axis, place } = chooseSideOfTile(frame, nearest);
     this.log.debug(
-      "float-geometry: insert %s at %s — nearest tile %s (%s) -> split %s/%s",
+      "insert %s at %s — nearest tile %s (%s) -> split %s/%s",
       window.get_title?.() ?? "unknown", rectToString(frame),
       rectToString(nearest), nearest.window.get_title?.() ?? "unknown",
       axis, place,

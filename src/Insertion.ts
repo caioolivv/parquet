@@ -53,9 +53,10 @@ function sameArea(a: WorkAreaRect, b: WorkAreaRect): boolean {
 // against their own monitor on purpose: on top-aligned monitors of different
 // heights, a full-height window entering next to a tile covering the top
 // three quarters of a taller monitor is stacked, though both span the same
-// pixels, because that tile is only part of its monitor. Any cross-monitor
-// insertion (PR-35(b)'s drop, PR-12's send-to-monitor) should go through
-// here.
+// pixels, because that tile is only part of its monitor. Any directional
+// cross-monitor insertion (PR-12's send-to-monitor) should go through here.
+// A move with no direction (a window Mutter or its app moved, PR-35(b)) is
+// placed from where it landed instead (Coordinator's insertAtFrame).
 export function chooseInsertion(
   direction: Direction,
   src: WindowFrame,
@@ -84,4 +85,19 @@ export function chooseInsertion(
   const srcCentre = (s.start + s.end) / 2;
   const tgtCentre = (t.start + t.end) / 2;
   return { axis: horizontal ? "horizontal" : "vertical", place: srcCentre < tgtCentre ? "before" : "after" };
+}
+
+// Whether `frame`'s centre lies in the middle of `tile`: within its middle
+// fifth on both axes (`edge` of the span in from each side). A window that
+// arrives there says nothing about which side of the tile it wants, so the
+// caller should let the layout strategy split the tile as it would for a new
+// window, rather than read a side out of a few pixels' offset (PR-35(b)).
+// Narrower than a drag drop's centre zone on purpose: a half-width window
+// that Mutter moves across monitors keeps its relative position, so its
+// centre lands a quarter of the way in, and that is a side.
+export function isCentredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
+  if (tile.width <= 0 || tile.height <= 0) return false;
+  const dx = (frame.x + frame.width / 2 - tile.x) / tile.width;
+  const dy = (frame.y + frame.height / 2 - tile.y) / tile.height;
+  return dx >= edge && dx <= 1 - edge && dy >= edge && dy <= 1 - edge;
 }
