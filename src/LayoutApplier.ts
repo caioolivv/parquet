@@ -398,8 +398,21 @@ export class LayoutApplier {
   // 800x639 frame (title bar, which it adds). Without the conversion a
   // height-clamped X11 window never matches and its settle runs to the cap.
   private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+    const min = this.minFrameSize(window);
+    return {
+      x: target.x,
+      y: target.y,
+      width: Math.max(target.width, min.width),
+      height: Math.max(target.height, min.height),
+    };
+  }
+
+  // The smallest frame the window's client accepts, in frame coordinates, 0 on
+  // an axis without a declared minimum. See clampToMinSize for the conversion.
+  // Also read by the resize paths, which bound split ratios by it (PR-36).
+  minFrameSize(window: MetaWindow): { width: number; height: number } {
     const limits = window.get_min_size?.();
-    if (!limits || limits[0] !== true) return target;
+    if (!limits || limits[0] !== true) return { width: 0, height: 0 };
     let [, minWidth, minHeight] = limits;
     if (window.client_rect_to_frame_rect && (minWidth > 0 || minHeight > 0)) {
       // An axis without a minimum (0) stays 0 rather than picking up the
@@ -410,12 +423,7 @@ export class LayoutApplier {
       if (minWidth > 0) minWidth = frame.width;
       if (minHeight > 0) minHeight = frame.height;
     }
-    return {
-      x: target.x,
-      y: target.y,
-      width: Math.max(target.width, minWidth > 0 ? minWidth : 0),
-      height: Math.max(target.height, minHeight > 0 ? minHeight : 0),
-    };
+    return { width: Math.max(0, minWidth), height: Math.max(0, minHeight) };
   }
 
   // Whether the size change is worth a snapshot. isEqual already discards

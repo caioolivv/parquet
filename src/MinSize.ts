@@ -1,0 +1,91 @@
+import type { SplitNode, TreeNode } from "./LayoutTree.js";
+import type { MetaWindow, SplitAxis } from "./types.js";
+
+// How far a split's ratio may move before one of its sides is asked to be
+// smaller than its windows can get (PR-36).
+//
+// A client with a minimum size refuses any tile smaller than that, so a ratio
+// that keeps moving past it does not shrink the neighbour any further: it
+// only grows the other side over it, and pushes the neighbour along the axis
+// until it overflows the monitor (and, on a multi-monitor setup, is re-homed
+// onto the next one). The resize paths therefore bound the ratio by what the
+// windows on each side can actually take.
+
+// A window's minimum frame size, 0 on an axis without one.
+export type MinFrameSize = (window: MetaWindow) => { width: number; height: number };
+
+export interface RatioBounds {
+  lo: number;
+  hi: number;
+}
+
+// The smallest span, along `axis`, that `node`'s tile can have without any
+// window in it being asked for less than its minimum. Spans here are the
+// un-gapped tile spans the tree hands to applyGaps, so each constrained leaf
+// also needs room for the gaps around it: `leafGap` is the most applyGaps can
+// take off a tile along one axis (see ratioBounds).
+//
+// A split across `axis` stacks its children, so the larger minimum decides.
+// A split along it lays them end to end, but at its *own* ratio, which a
+// resize of an ancestor does not change: with ratio r, the first child gets r
+// of the span and the second 1 - r, so the span must be large enough for
+// each child's share to hold its minimum. Merely adding the two minimums
+// would let the child with the smaller share be squeezed below its minimum
+// (w4 in dwindle's w1 | (w2 / (w3 | w4)) when w1 grows).
+//
+// Drag-resize's companion split is the one exception: its ratio *is* changed
+// alongside the outer one, to keep its far child still, so for it this is a
+// conservative approximation.
+export function subtreeMinSpan(
+  node: TreeNode,
+  axis: SplitAxis,
+  minSize: MinFrameSize,
+  leafGap: number,
+): number {
+  if (node.kind === "leaf") {
+    const min = minSize(node.window);
+    const span = axis === "vertical" ? min.width : min.height;
+    return span > 0 ? span + leafGap : 0;
+  }
+  const first = subtreeMinSpan(node.first, axis, minSize, leafGap);
+  const second = subtreeMinSpan(node.second, axis, minSize, leafGap);
+  if (node.axis !== axis) return Math.max(first, second);
+  const share = (min: number, fraction: number): number =>
+    min <= 0 ? 0 : fraction <= 0 ? Infinity : Math.ceil(min / fraction);
+  return Math.max(share(first, node.ratio), share(second, 1 - node.ratio));
+}
+
+// The range of ratios for `split`, whose tile spans `span` pixels along its
+// own axis, that leaves both sides at least their minimum span.
+// `lo > hi` means no ratio fits both sides: the windows do not fit the tile.
+//
+// The gap allowance is an upper bound on what applyGaps removes from a tile
+// along one axis: an inner edge loses at most ceil(gapInner / 2), an edge on
+// the work area loses gapOuter. Erring large only stops a resize a few pixels
+// early; erring small would let a neighbour be squeezed below its minimum.
+export function ratioBounds(
+  split: SplitNode,
+  span: number,
+  minSize: MinFrameSize,
+  gapInner: number,
+  gapOuter: number,
+): RatioBounds {
+  if (span <= 0) return { lo: 0, hi: 1 };
+  const perSide = Math.max(gapInner - Math.floor(gapInner / 2), gapOuter, 0);
+  const leafGap = 2 * perSide;
+  const firstMin = subtreeMinSpan(split.first, split.axis, minSize, leafGap);
+  const secondMin = subtreeMinSpan(split.second, split.axis, minSize, leafGap);
+  return { lo: firstMin / span, hi: 1 - secondMin / span };
+}
+
+// The ratio to use when a resize proposes `proposed` for a split currently at
+// `current`. Movement toward `hi` stops at `hi`, movement toward `lo` stops at
+// `lo`. A split already outside its bounds (a window opened into a tile too
+// small for it) is never pulled back by a resize in the other direction, which
+// would make the key read as moving the wrong way; it simply cannot go further
+// out. Returns `current` when nothing may move.
+export function constrainRatio(current: number, proposed: number, bounds: RatioBounds): number {
+  if (proposed > current) return Math.min(proposed, Math.max(bounds.hi, current));
+  if (proposed < current) return Math.max(proposed, Math.min(bounds.lo, current));
+  return current;
+}

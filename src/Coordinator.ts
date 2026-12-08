@@ -8,11 +8,12 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, splitNodeRect, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
+import { constrainRatio, ratioBounds } from "./MinSize.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
@@ -1222,8 +1223,33 @@ export class Coordinator {
         const cameFromFirst = split.first === node;
         const step = this.settings?.resizeStep ?? 0.05;
         const delta = (grows ? step : -step) * (cameFromFirst ? 1 : -1);
-        const next = Math.min(0.9, Math.max(0.1, split.ratio + delta));
-        if (next === split.ratio) return;
+        let next = Math.min(0.9, Math.max(0.1, split.ratio + delta));
+        // Stop where the shrinking side reaches its windows' minimum size.
+        // Past it the client refuses the smaller tile, so the growing side
+        // only overlaps it and pushes it off the monitor (PR-36).
+        const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+        const splitRect = splitNodeRect(tree, split, workArea);
+        if (splitRect) {
+          const span = split.axis === "vertical" ? splitRect.width : splitRect.height;
+          const bounds = ratioBounds(
+            split,
+            span,
+            (w) => this.applier.minFrameSize(w),
+            this.settings?.gapInner ?? 0,
+            this.settings?.gapOuter ?? 0,
+          );
+          const bounded = constrainRatio(split.ratio, next, bounds);
+          if (bounded !== next) {
+            this.log.debug(
+              "resize %s: ratio %s -> %s capped at %s by minimum sizes (bounds %s..%s)",
+              direction,
+              split.ratio.toFixed(3), next.toFixed(3), bounded.toFixed(3),
+              bounds.lo.toFixed(3), bounds.hi.toFixed(3),
+            );
+          }
+          next = bounded;
+        }
+        if (Math.abs(next - split.ratio) < 1e-9) return;
         split.ratio = next;
         this.requestRelayout();
         return;
