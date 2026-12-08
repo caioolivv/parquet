@@ -249,7 +249,8 @@ check them before concluding the code isn't logging:
   `GNOME_TILING_LOG_LEVEL` once at module load and pins the level for the
   session, so `Settings` cannot reset it to the key's value on `enable()`.
   If you set the key and nothing changes, check whether the variable is
-  exported — `Settings` logs an `info` line saying the key was ignored. An
+  exported — `Settings` logs a `warn` line saying the key was ignored (warn,
+  so a pin to `warn` or `error` cannot hide it). An
   unrecognized value in the variable logs a warning and falls back to the key.
 - **`G_MESSAGES_DEBUG=all` is required for `debug()` lines.** `Logger.debug`
   uses `console.debug`, which GJS maps to `G_LOG_LEVEL_DEBUG`; GLib's default
