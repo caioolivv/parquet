@@ -94,8 +94,11 @@ describe("findProblems", () => {
     assert.deepEqual(findProblems(lines, UUID), []);
   });
 
-  it("allows what the scenario lists", () => {
-    const lines = ["(gnome-shell:2): GNOME Shell-WARNING **: 2: [gnome-tiling][Rules] expected"];
+  it("always allows the sandbox's log-level warning, and allows what the scenario lists", () => {
+    const lines = [
+      "(gnome-shell:2): GNOME Shell-WARNING **: 1: [gnome-tiling][Settings] log-level setting (info) ignored; GNOME_TILING_LOG_LEVEL pins the level to debug",
+      "(gnome-shell:2): GNOME Shell-WARNING **: 2: [gnome-tiling][Rules] expected",
+    ];
     assert.deepEqual(findProblems(lines, UUID, [/expected/]), []);
     assert.equal(findProblems(lines, UUID).length, 1);
   });

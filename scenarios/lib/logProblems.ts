@@ -11,6 +11,10 @@
 // The shell's own complaints about the sandbox (no logind, ...) are not ours
 // and are not matched.
 
+// Logged at every start in the sandbox, whose GNOME_TILING_LOG_LEVEL outranks
+// the log-level key (see Settings): expected, so always allowed.
+export const ALWAYS_ALLOWED: readonly RegExp[] = [/log-level setting \(\w+\) ignored/];
+
 const GJS_PROBLEM = /JS ERROR|JS WARNING|Gjs-CRITICAL|Gjs-WARNING/;
 const SHELL_PROBLEM = /GNOME Shell-(WARNING|CRITICAL)/;
 // The first line of a log record: "(gnome-shell:2): ...", "** Message: ...",
@@ -45,10 +49,11 @@ export function logMessages(lines: readonly string[]): string[][] {
 }
 
 // The extension's warnings and errors in `lines`, one entry per message (its
-// lines joined), except those matching `allow`.
+// lines joined), except those matching `allow` or ALWAYS_ALLOWED.
 export function findProblems(lines: readonly string[], uuid: string, allow: readonly RegExp[] = []): string[] {
+  const allowed = [...ALWAYS_ALLOWED, ...allow];
   return logMessages(lines)
     .filter((m) => SHELL_PROBLEM.test(m[0]) || GJS_PROBLEM.test(m[0]))
     .map((m) => m.join("\n"))
-    .filter((m) => (m.includes("[gnome-tiling]") || m.includes(uuid)) && !allow.some((re) => re.test(m)));
+    .filter((m) => (m.includes("[gnome-tiling]") || m.includes(uuid)) && !allowed.some((re) => re.test(m)));
 }

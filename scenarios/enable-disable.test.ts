@@ -9,9 +9,7 @@ import { checkInvariants } from "./lib/invariants.js";
 import { UUID, withSession } from "./lib/session.js";
 
 test("enable/disable: windows survive a disable and are re-tiled on enable", async (t) => {
-  // Re-enabling re-reads the log-level key, which the sandbox's
-  // GNOME_TILING_LOG_LEVEL overrides; Settings warns about that.
-  await withSession(t, { allowProblems: [/log-level setting .* ignored/] }, async (s) => {
+  await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
     const tiled = await s.settled();

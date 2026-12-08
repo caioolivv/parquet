@@ -152,7 +152,6 @@ export class Session {
   readonly dir: string;
   private starter: ChildProcess | null = null;
   private readonly clients: SpawnedClient[] = [];
-  private startMark = 0;
   private asyncSerial = 0;
   tracing = false;
 
@@ -195,7 +194,6 @@ export class Session {
       (hidden) => hidden,
       { what: "the overview to finish hiding" },
     );
-    this.startMark = this.logLines().length;
   }
 
   // Evaluates `js` in the shell. Its completion value is returned, through
@@ -549,8 +547,8 @@ export class Session {
     return this.logLines().slice(Math.max(0, mark - 1));
   }
 
-  // The extension's own lines since the session started.
-  tilingLog(since = this.startMark): string[] {
+  // The extension's own lines since `since` (by default, the whole session).
+  tilingLog(since = 0): string[] {
     return this.logSince(since).filter((l) => l.includes("[gnome-tiling]") || l.includes(UUID));
   }
 
@@ -564,9 +562,10 @@ export class Session {
     return hits[0];
   }
 
-  // The extension's warnings and errors since start (see logProblems.ts).
+  // The extension's warnings and errors over the whole session, its first
+  // enable() included (see logProblems.ts).
   problems(allow: RegExp[] = []): string[] {
-    return findProblems(this.logSince(this.startMark), UUID, allow);
+    return findProblems(this.logLines(), UUID, allow);
   }
 
   // ---- Teardown -------------------------------------------------------------
