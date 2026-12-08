@@ -2,15 +2,24 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { chooseInsertion, PERP_TOL } from "../src/Insertion.js";
-import type { WindowFrame } from "../src/types.js";
+import type { WindowFrame, WorkAreaRect } from "../src/types.js";
 import { fakeWindow } from "./helpers.js";
 
 function frame(x: number, y: number, width: number, height: number): WindowFrame {
   return { window: fakeWindow(`${width}x${height}+${x}+${y}`), x, y, width, height };
 }
 
+function area(x: number, y: number, width: number, height: number): WorkAreaRect {
+  return { x, y, width, height };
+}
+
+// The sandbox's layout: two 1920x1080 monitors side by side, the top bar
+// (32px) on monitor 0 only.
+const MON0 = area(0, 32, 1920, 1048);
+const MON1 = area(1920, 0, 1920, 1080);
+
 describe("chooseInsertion", () => {
-  describe("within one monitor", () => {
+  describe("within one monitor (no work areas): unchanged behaviour", () => {
     // Two columns of a 1920x1048 work area.
     const left = frame(0, 32, 960, 1048);
     const right = frame(960, 32, 960, 1048);
@@ -44,6 +53,85 @@ describe("chooseInsertion", () => {
       const bottomRightHalf = frame(960, 556, 960, 524);
       assert.deepEqual(chooseInsertion("up", bottomLeft, top), { axis: "vertical", place: "before" });
       assert.deepEqual(chooseInsertion("up", bottomRightHalf, top), { axis: "vertical", place: "after" });
+    });
+
+    it("compares absolute pixels when both work areas are the same one", () => {
+      assert.deepEqual(
+        chooseInsertion("left", topRight, left, MON0, MON0),
+        chooseInsertion("left", topRight, left),
+      );
+    });
+  });
+
+  describe("across monitors (each frame against its own work area)", () => {
+    it("puts a window filling one monitor beside one filling the other, despite the top bar (the PR-61 repro)", () => {
+      const back = frame(1920, 0, 1920, 1080);
+      const stayed = frame(0, 32, 1920, 1048);
+      // Absolute pixels disagree by the bar's 32px: this used to stack.
+      assert.equal(chooseInsertion("left", back, stayed).axis, "horizontal");
+      assert.deepEqual(chooseInsertion("left", back, stayed, MON1, MON0), { axis: "vertical", place: "after" });
+      assert.deepEqual(
+        chooseInsertion("right", stayed, back, MON0, MON1),
+        { axis: "vertical", place: "before" },
+      );
+    });
+
+    it("matches full-height windows on monitors of different resolutions", () => {
+      const big = area(0, 0, 2560, 1440);
+      const small = area(2560, 0, 1920, 1080);
+      const src = frame(2560, 0, 1920, 1080);
+      const tgt = frame(1280, 0, 1280, 1440);
+      assert.deepEqual(chooseInsertion("left", src, tgt, small, big), { axis: "vertical", place: "after" });
+    });
+
+    it("matches a monitor's top half with the other's top half", () => {
+      const src = frame(1920, 0, 1920, 540);
+      const tgt = frame(960, 32, 960, 524);
+      assert.deepEqual(chooseInsertion("left", src, tgt, MON1, MON0), { axis: "vertical", place: "after" });
+    });
+
+    it("still stacks a full-height window entering next to half of a stack", () => {
+      const src = frame(1920, 0, 1920, 1080);
+      const topRight = frame(960, 32, 960, 524);
+      const bottomRight = frame(960, 556, 960, 524);
+      // Its centre sits at 0.5 of its monitor, below the top half's 0.25 and
+      // above the bottom half's 0.75.
+      assert.deepEqual(chooseInsertion("left", src, topRight, MON1, MON0), { axis: "horizontal", place: "after" });
+      assert.deepEqual(chooseInsertion("left", src, bottomRight, MON1, MON0), { axis: "horizontal", place: "before" });
+    });
+
+    it("still stacks when the relative edges differ by more than the tolerance", () => {
+      // Target covers 0.05..1.0 of its work area: 52px short at the top,
+      // more than PERP_TOL on either monitor.
+      const src = frame(1920, 0, 1920, 1080);
+      const tgt = frame(0, 32 + 52, 1920, 1048 - 52);
+      assert.equal(chooseInsertion("left", src, tgt, MON1, MON0).axis, "horizontal");
+    });
+
+    it("never tolerates more than PERP_TOL on the smaller monitor", () => {
+      const big = area(0, 0, 3840, 2160);
+      const small = area(3840, 0, 1280, 720);
+      const src = frame(3840, 0, 1280, 720);
+      // 2160 * (PERP_TOL + 1) / 720 px short: PERP_TOL + 1 on the small scale.
+      const short = Math.ceil((2160 * (PERP_TOL + 1)) / 720);
+      const tgt = frame(1920, short, 1920, 2160 - short);
+      assert.equal(chooseInsertion("left", src, tgt, small, big).axis, "horizontal");
+      // PERP_TOL - 1 on the small scale: inside, clear of float rounding.
+      const within = Math.floor((2160 * (PERP_TOL - 1)) / 720);
+      const near = frame(1920, within, 1920, 2160 - within);
+      assert.equal(chooseInsertion("left", src, near, small, big).axis, "vertical");
+    });
+
+    it("mirrors the rule for monitors stacked one above the other", () => {
+      const upper = area(0, 32, 1920, 1048);
+      const lower = area(0, 1080, 2560, 1440);
+      const src = frame(0, 1080, 2560, 1440);
+      const tgt = frame(0, 32, 1920, 1048);
+      assert.deepEqual(chooseInsertion("up", src, tgt, lower, upper), { axis: "horizontal", place: "after" });
+      assert.deepEqual(chooseInsertion("down", tgt, src, upper, lower), { axis: "horizontal", place: "before" });
+      // A left half entering a full-width window splits it side by side.
+      const leftHalf = frame(0, 1080, 1280, 1440);
+      assert.deepEqual(chooseInsertion("up", leftHalf, tgt, lower, upper), { axis: "vertical", place: "before" });
     });
   });
 });

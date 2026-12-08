@@ -1126,7 +1126,21 @@ export class Coordinator {
     if (!srcFrame || !tgtFrame) return;
 
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
-    const { axis, place } = chooseInsertion(direction, srcFrame, tgtFrame);
+    // Across monitors, each frame's edges are judged against its own work
+    // area (PR-61): the monitors' top bars, resolutions and offsets differ.
+    const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+    const tgtArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, targetMon);
+    const crossMonitor = sourceMon !== targetMon;
+    const { axis, place } = crossMonitor
+      ? chooseInsertion(direction, srcFrame, tgtFrame, srcArea, tgtArea)
+      : chooseInsertion(direction, srcFrame, tgtFrame);
+    this.log.debug(
+      "move %s %s: insert next to %s, %s (monitor %d) -> %s (monitor %d)%s: %s split, %s",
+      direction, focused.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown",
+      rectToString(srcFrame), sourceMon, rectToString(tgtFrame), targetMon,
+      crossMonitor ? `, relative to work areas ${rectToString(srcArea)} / ${rectToString(tgtArea)}` : "",
+      axis, place,
+    );
 
     // Validate target tree/leaf BEFORE mutating the model, so a transient
     // drift can't drop focused from the layout without re-inserting it.
