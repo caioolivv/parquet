@@ -44,6 +44,9 @@ export type MetaWindow = {
   // window-created — the same window that reports a null wm_class there also
   // reports a null title. Callers must handle it; see WindowFilter.
   get_title?(): string | null;
+  // Mutter's stable window id (a 64-bit integer, which GJS hands back as a
+  // number); the same id the scenario tests read from window actors.
+  get_id?(): number;
   get_wm_class?(): string | null;
   get_sandboxed_app_id?(): string | null;
   // Meta.WindowClientType: 0 Wayland, 1 X11 (XWayland).

@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import { describeTiles, describeTree, type Snapshot, type SnapshotTile, type SnapshotTree, type WindowRef } from "./DebugSnapshot.js";
 import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
@@ -1496,8 +1497,6 @@ export class Coordinator {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       if (!tree) continue;
 
-      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const strategy = this.registry.getFor(workspaceId, monitorIndex);
       // Skip windows currently being drag-resized (or drag-moved): Mutter
       // owns their geometry during the grab. Calling move_resize_frame on
       // them mid-drag would fight Mutter on the unlocked axis (e.g. height
@@ -1508,15 +1507,9 @@ export class Coordinator {
       // relayouts (incl. workspace round-trips) until focus moves to a
       // different window on its own workspace and monitor, it is moved, or
       // it is un-maximized.
-      let frames = strategy.flatten(tree, workArea).filter(
-        (f) =>
-          this.tracker.isManaged(f.window) &&
-          !this.draggingWindows.has(f.window) &&
-          !(this.tracker.isKeptMaximized(f.window) && this.isMaximizedNonFloating(f.window)),
+      const frames = this.tileFrames(tree, workspaceId, monitorIndex).filter(
+        (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
       );
-      if (this.settings) {
-        frames = applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
-      }
       allFrames.push(...frames);
     }
 
@@ -1547,6 +1540,48 @@ export class Coordinator {
       // specific overlap.
       this.requestRelayout();
     }
+  }
+
+  // Every leaf's target frame in one tree, gaps applied: what performRelayout
+  // hands the applier, before it drops excluded and unmanaged windows.
+  private tileFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
+    if (!this.settings) return frames;
+    return applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
+  }
+
+  private isExcludedFromRelayout(window: MetaWindow): boolean {
+    return (
+      this.draggingWindows.has(window) ||
+      (this.tracker.isKeptMaximized(window) && this.isMaximizedNonFloating(window))
+    );
+  }
+
+  // The model as plain JSON, for the scenario tests (PR-59), which read it
+  // through Shell Eval. Read-only, and cheap enough to poll.
+  debugSnapshot(): Snapshot {
+    const identify = (w: MetaWindow): WindowRef => ({
+      id: Number(w.get_id?.() ?? -1),
+      title: w.get_title?.() ?? "",
+    });
+    const trees: SnapshotTree[] = [];
+    const tiles: SnapshotTile[] = [];
+    for (const { workspaceId, monitorIndex } of this.model.keys()) {
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      trees.push({ workspace: workspaceId, monitor: monitorIndex, tree: describeTree(tree, identify) });
+      if (!tree || monitorIndex >= this.workspaceManager.getMonitorCount()) continue;
+      tiles.push(
+        ...describeTiles(this.tileFrames(tree, workspaceId, monitorIndex), workspaceId, monitorIndex,
+          identify, (w) => this.isExcludedFromRelayout(w)),
+      );
+    }
+    return {
+      activeWorkspace: this.workspaceManager.getActiveWorkspaceId(),
+      trees,
+      tiles,
+      floating: [...this.floating.getFloatingWindows().keys()].map(identify),
+    };
   }
 
   // Warns when the model breaks its one-leaf-per-managed-window invariant. A

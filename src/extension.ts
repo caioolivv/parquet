@@ -1,5 +1,6 @@
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { Coordinator } from "./Coordinator.js";
+import type { Snapshot } from "./DebugSnapshot.js";
 import { Settings } from "./Settings.js";
 
 export default class GnomeTilingExtension extends Extension {
@@ -10,6 +11,12 @@ export default class GnomeTilingExtension extends Extension {
     this.settings = new Settings(this.getSettings());
     this.coordinator = new Coordinator(this.settings);
     this.coordinator.start();
+  }
+
+  // For the scenario tests (PR-59): read through Shell Eval as
+  // Main.extensionManager.lookup(uuid).stateObj.debugSnapshot().
+  debugSnapshot(): Snapshot | null {
+    return this.coordinator?.debugSnapshot() ?? null;
   }
 
   disable(): void {
