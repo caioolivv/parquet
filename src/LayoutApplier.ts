@@ -357,7 +357,7 @@ export class LayoutApplier {
 
     if (animatable) {
       this.logPlacement(frame.window, current, target, reachable, sizeChange ? "cascade (transition refused)" : "cascade");
-      this.animateTo(frame.window, current, newX, newY, newW, newH);
+      this.animateTo(frame.window, current, newX, newY);
     } else {
       this.logPlacement(
         frame.window, current, target, reachable,
@@ -445,8 +445,6 @@ export class LayoutApplier {
     current: WorkAreaRect,
     x: number,
     y: number,
-    width: number,
-    height: number,
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
@@ -963,7 +961,7 @@ export class LayoutApplier {
           title,
         );
       } else {
-        this.animateTo(window, current, target.x, target.y, target.width, target.height);
+        this.animateTo(window, current, target.x, target.y);
       }
     }
     // At the cap there is no later point to check from, as before PR-43.
