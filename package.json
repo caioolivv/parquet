@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test build/test/test/",
+    "test": "rm -rf build/test && tsc -p tsconfig.test.json && node --test build/test/test/",
     "lint": "eslint --max-warnings 0 src test"
   },
   "devDependencies": {
