@@ -1,0 +1,64 @@
+// What must hold after any sequence of actions, once the session is at rest.
+
+import type { Snapshot } from "../../src/DebugSnapshot.js";
+import { leafCounts, nearlySame, overlap, rect } from "./assert.js";
+import type { Rect, Session, WindowState } from "./session.js";
+
+const inside = (a: Rect, b: Rect): boolean =>
+  a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
+
+// Violations, as readable lines; empty when everything holds:
+// - every tiled window is on its tile, within 1px: LayoutApplier treats a
+//   frame within 1px of its target as placed (PR-20), so a window a pixel off
+//   stays there (found by the random session, seed 6, 60 steps; PR-62:
+//   make this strict when it lands);
+// - tiled windows do not overlap;
+// - each window has exactly one leaf, and only open windows have leaves;
+// - every tiled window lies within its monitor.
+// Floating and kept-maximized windows are exempt from the tile and overlap
+// rules: they are meant to sit over others.
+export function violations(
+  snap: Snapshot,
+  windows: WindowState[],
+  monitors: Array<{ geometry: Rect }>,
+): string[] {
+  const out: string[] = [];
+  const floating = new Set(snap.floating.map((f) => f.id));
+  const active = windows.filter((w) => w.workspace === snap.activeWorkspace && !w.minimized);
+  const tiled: WindowState[] = [];
+  for (const t of snap.tiles) {
+    if (t.workspace !== snap.activeWorkspace) continue;
+    const w = active.find((x) => x.id === t.id);
+    if (!w) {
+      if (!windows.some((x) => x.id === t.id)) out.push(`leaf for a closed window: ${t.title} (${t.id})`);
+      continue;
+    }
+    if (t.excluded) continue;
+    tiled.push(w);
+    if (!nearlySame(w.frame, t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
+    const mon = monitors[t.monitor]?.geometry;
+    if (mon && !inside(w.frame, mon)) out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);
+  }
+  for (let i = 0; i < tiled.length; i++) {
+    for (let j = i + 1; j < tiled.length; j++) {
+      if (overlap(tiled[i].frame, tiled[j].frame) > 0) {
+        out.push(`${tiled[i].title} (${tiled[i].id}) overlaps ${tiled[j].title} (${tiled[j].id})`);
+      }
+    }
+  }
+  for (const [id, n] of leafCounts(snap)) if (n !== 1) out.push(`window ${id} has ${n} leaves`);
+  for (const w of active) {
+    const isChild = w.transientFor !== null;
+    if (!isChild && !floating.has(w.id) && !w.maximized && !snap.tiles.some((t) => t.id === w.id)) {
+      out.push(`${w.title} (${w.id}) is neither tiled, floating nor maximized`);
+    }
+  }
+  return out;
+}
+
+// Waits for rest, then checks every invariant.
+export async function checkInvariants(s: Session): Promise<string[]> {
+  const ws = await s.settled({ timeoutMs: 15000 });
+  const [snap, mons] = await Promise.all([s.snapshot(), s.monitors()]);
+  return violations(snap, ws, mons);
+}
