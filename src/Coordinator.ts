@@ -15,7 +15,7 @@ import type { Direction, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
-import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
+import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
 import { ancestorSplits, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
@@ -1544,11 +1544,33 @@ export class Coordinator {
 
   // Every leaf's target frame in one tree, gaps applied: what performRelayout
   // hands the applier, before it drops excluded and unmanaged windows.
+  //
+  // A window whose minimum is larger than its tile is drawn at that minimum
+  // from the frame's top-left corner, so near the monitor's far edge it would
+  // spill onto the next monitor. Its frame is shifted back to keep it inside
+  // the work area (PR-35, see containFrame), within the outer gap.
   private tileFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
-    if (!this.settings) return frames;
-    return applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
+    let frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
+    const gapOuter = Math.max(0, this.settings?.gapOuter ?? 0);
+    if (this.settings) frames = applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
+    const inner = {
+      x: workArea.x + gapOuter,
+      y: workArea.y + gapOuter,
+      width: Math.max(1, workArea.width - 2 * gapOuter),
+      height: Math.max(1, workArea.height - 2 * gapOuter),
+    };
+    return frames.map((frame) => {
+      const contained = containFrame(frame, this.applier.minFrameSize(frame.window), inner);
+      if (contained !== frame) {
+        this.log.debug(
+          "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
+          frame.window.get_title?.() ?? "unknown", monitorIndex,
+          rectToString(frame), rectToString(contained),
+        );
+      }
+      return contained;
+    });
   }
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {

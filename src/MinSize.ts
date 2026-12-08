@@ -1,5 +1,5 @@
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
-import type { MetaWindow, SplitAxis } from "./types.js";
+import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // How far a split's ratio may move before one of its sides is asked to be
 // smaller than its windows can get (PR-36).
@@ -125,4 +125,33 @@ export function clampRatio(ratio: number, bounds: RatioBounds): number {
   const hi = Math.min(bounds.hi, RATIO_MAX);
   if (lo <= hi) return Math.min(hi, Math.max(lo, ratio));
   return Math.min(bounds.hi, Math.max(bounds.lo, ratio));
+}
+
+// Where to send a tile's frame so that the window, raised to its minimum size,
+// stays inside `area` (PR-35). A window whose minimum does not fit its tile
+// is drawn at that minimum, growing right and down from the frame's x and y.
+// Next to the far edge of a monitor that spilled the window onto the next
+// monitor, where it could be re-homed by notify::main-monitor. Shifting the
+// frame back by the excess keeps it on its own monitor, over its neighbour
+// instead: the overlap is the lesser fault, and it only happens when no split
+// position fits every window (insertion re-fits the splits first).
+//
+// Only x and y change. The size stays the tile's, so the layout keeps asking
+// for the tile it computed and Mutter applies the minimum itself, as before.
+// A frame whose raised size fits where it is comes back unchanged. One wider
+// or taller than `area` itself is pinned to its near edge.
+export function containFrame<T extends WorkAreaRect>(
+  frame: T,
+  min: { width: number; height: number },
+  area: WorkAreaRect,
+): T {
+  const along = (start: number, size: number, minimum: number, areaStart: number, areaSize: number): number => {
+    const drawn = Math.max(size, minimum);
+    const farthest = areaStart + areaSize - drawn;
+    return Math.max(areaStart, Math.min(start, farthest));
+  };
+  const x = along(frame.x, frame.width, min.width, area.x, area.width);
+  const y = along(frame.y, frame.height, min.height, area.y, area.height);
+  if (x === frame.x && y === frame.y) return frame;
+  return { ...frame, x, y };
 }
