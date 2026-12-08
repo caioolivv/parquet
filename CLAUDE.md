@@ -38,10 +38,13 @@ End every pull request description with:
 ## Build & install
 
 - `npm run build` — TypeScript to `dist/`
-- `npm run type-check` — no-emit typecheck of `src/` and `test/`; must pass
-  before committing
+- `npm run type-check` — no-emit typecheck of `src/`, `test/` and
+  `scenarios/`; must pass before committing
 - `npm test` — unit tests for the pure modules, under Node (`node:test`)
-- `npm run lint` — ESLint over `src/` and `test/`, zero warnings allowed
+- `npm run test:scenarios` — scenario tests against the *installed* extension
+  in the sandboxed shell (see Testing); run `./scripts/install.sh` first
+- `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
+  allowed
 - `./scripts/install.sh` — build, compile gschema, install to
   `~/.local/share/gnome-shell/extensions/tiling@archlinux.local`
 
@@ -56,7 +59,72 @@ fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME`. When a module mixes pure logic with
 Mutter calls, move the logic into a pure module (as `WindowRules.ts` was split
 out of `WindowFilter.ts`) rather than mocking Mutter.
 
-Everything that needs the shell is still verified by hand. Do that in a nested
+### Scenario tests (`npm run test:scenarios`)
+
+Scenarios in `scenarios/*.test.ts` start the sandboxed headless shell of
+`scripts/test-session.sh` (one per test), drive it and assert on what Mutter
+and the extension report through Eval. They run locally only: there is no CI
+for them (PR-60 is deferred), so run them before committing a change to
+anything the shell executes.
+
+```bash
+./scripts/install.sh                     # scenarios test the installed build
+npm run test:scenarios                   # all of them, about four minutes
+SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
+```
+
+- **Environment.** `SCENARIO` filters by test name (`npm run test:scenarios
+  -- --test-name-pattern` does not work: node only honours it before the
+  path). `SCENARIO_DIR` is where each scenario's private directory is made
+  (default the system temp dir; keep it short, see below).
+  `KEEP_SCENARIO_DIRS=1` keeps the directories of passing scenarios too.
+  `TEST_SESSION_START_TIMEOUT` (seconds, default 30) bounds the session's
+  start. `FUZZ_SEEDS` (default `1,2,3`) and `FUZZ_STEPS` (default 30) set the
+  random session's seeds and length: a failure prints its seed and steps,
+  and `FUZZ_SEEDS=<seed> FUZZ_STEPS=<n> SCENARIO=random` replays it.
+- **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
+  the trace if one was running, `spawn-N.log` per client) and prints its path
+  with the last `[gnome-tiling]` log lines. Every scenario also fails on any
+  warning or error the extension logs (`GNOME Shell-WARNING/CRITICAL` with
+  our prefix, or a JS error naming the extension), unless it lists that line
+  in `allowProblems`.
+- **Skips.** A scenario that needs something absent (the Spotify Flatpak) is
+  skipped with the reason, never silently.
+- **Writing one.** Use `withSession` and the `Session` helpers in
+  `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared
+  checks and multi-step drivers, `invariants.ts` what must hold after any
+  action (`checkInvariants`), `trace.ts` the frame-trace parser and its
+  checks. `setSetting` changes a key live for the session only. Wait on conditions (`waitFor`, `settled`,
+  `waitForWindows`, `waitForLog`), never on sleeps: `keys` returns once the
+  chord is sent, so wait for the *effect* next. Assert on Mutter's state
+  first (frames, opacity, monitor, maximized). Use the model snapshot
+  (`snapshot()`, from `Coordinator.debugSnapshot()`) for the tree's shape
+  and target tiles, through `snapshotOrNull()` when the scenario should still
+  run against commits older than PR-59. Before adding a bug's scenario,
+  install the fix's parent and check that the scenario **fails** there; a
+  scenario that passes on both proves nothing. If it cannot fail there, say
+  so in its header (as `pr43-maximized-spawn` and `spawn-flash` do).
+- **Known failures stay in the suite.** A scenario that reproduces an open
+  ROADMAP bug is kept, named after that item and marked with `node:test`'s
+  `todo` option (`{ todo: "known failure, tracked by PR-NN" }`): it runs and
+  reports `⚠` / `# TODO` with its result, without failing the run. The PR
+  that fixes the bug removes the `todo`, which turns the scenario into its
+  regression test.
+- **Gotchas.** The Wayland socket path (`<dir>/run/gnome-tiling-test`) must
+  fit a Unix socket address (108 bytes), so scenario directories are short
+  and a long `SCENARIO_DIR` is refused. Window layout depends on focus at
+  spawn time, so do not assert a tree shape that focus could change. A
+  window maximized at its first frame is tiled (PR-34); maximize after
+  mapping (`spawn --dialog toplevel --maximize-at N --dialog-at 600000`) to
+  get one that stays maximized.
+- **Manual only.** The sandbox cannot drive these, so they are still checked
+  by hand: lock/unlock (PR-41, PR-53's unlock case; no logind), PR-50's
+  Firefox size restore (does not reproduce in the sandbox), drag-to-move,
+  drag-to-resize and the drop swap (PR-13, PR-14, PR-37, PR-55's drop: the
+  synthetic pointer does not start a grab), and PR-33's flash for a window
+  auto-maximized at creation.
+
+Everything else that needs the shell is verified by hand. Do that in a nested
 GNOME Shell session:
 
 ```bash
@@ -143,7 +211,9 @@ Gotchas:
   background it. The windows close when it exits.
 - **`metadata.json`'s `shell-version` must list the running major version,**
   or the shell refuses to load the extension. Check with
-  `gnome-shell --version`.
+  `gnome-shell --version`. `start` waits until the extension is active and
+  fails with the extension's own error otherwise, instead of reporting a
+  session with no extension as ready.
 - **Monitors are side by side, 1920x1080 each.** Monitor 1's work area starts
   at x=1920 and has no top bar. To simulate a monitor going away and coming
   back (hot-plug, DPMS wake), call Mutter's `DisplayConfig`
