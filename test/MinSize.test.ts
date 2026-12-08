@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  clampRatio,
   constrainRatio,
   leafGapFor,
   ratioBounds,
@@ -122,5 +123,26 @@ describe("constrainRatio", () => {
 
   it("returns current when nothing moves", () => {
     assert.equal(constrainRatio(0.5, 0.5, bounds), 0.5);
+  });
+});
+
+describe("clampRatio", () => {
+  it("moves a ratio outside its bounds to the nearest one, whichever way", () => {
+    assert.equal(clampRatio(0.2, { lo: 0.4, hi: 0.8 }), 0.4);
+    assert.equal(clampRatio(0.85, { lo: 0.2, hi: 0.6 }), 0.6);
+    assert.equal(clampRatio(0.5, { lo: 0.2, hi: 0.6 }), 0.5);
+  });
+
+  it("stays within the resize paths' 0.1..0.9 when the bounds allow it", () => {
+    assert.equal(clampRatio(0.05, { lo: 0, hi: 1 }), 0.1);
+    assert.equal(clampRatio(0.97, { lo: 0.5, hi: 1 }), 0.9);
+  });
+
+  it("goes outside 0.1..0.9 only when the bounds leave no room inside it", () => {
+    assert.equal(clampRatio(0.5, { lo: 0.92, hi: 0.95 }), 0.92);
+  });
+
+  it("leaves the ratio alone when no ratio fits", () => {
+    assert.equal(clampRatio(0.3, { lo: 0.7, hi: 0.4 }), 0.3);
   });
 });

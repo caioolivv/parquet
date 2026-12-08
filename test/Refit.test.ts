@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { swapWindowsInTrees, type SplitNode } from "../src/LayoutTree.js";
+import type { MinFrameSize } from "../src/MinSize.js";
+import {
+  ancestorSplits,
+  measureOverflow,
+  refit,
+  splitsAround,
+  worsened,
+  type FitEnv,
+} from "../src/Refit.js";
+import type { MetaWindow, WorkAreaRect } from "../src/types.js";
+import { assertTreeConsistent, fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
+
+const AREA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };
+const AREA_2: WorkAreaRect = { x: 1920, y: 0, width: 1920, height: 1080 };
+
+function env(table: Record<string, { width?: number; height?: number }>, gap = 0): FitEnv {
+  const minSize: MinFrameSize = (window: MetaWindow) => {
+    const entry = table[(window as FakeWindow).name] ?? {};
+    return { width: entry.width ?? 0, height: entry.height ?? 0 };
+  };
+  return { minSize, gapInner: gap, gapOuter: gap };
+}
+
+function overflowOf(root: SplitNode, area: WorkAreaRect, e: FitEnv): Record<string, [number, number]> {
+  const out: Record<string, [number, number]> = {};
+  for (const [w, o] of measureOverflow([{ root, workArea: area }], e)) {
+    out[(w as FakeWindow).name] = [o.width, o.height];
+  }
+  return out;
+}
+
+const [a, b, c, d] = ["a", "b", "c", "d"].map((n) => fakeWindow(n));
+
+describe("refit after an orientation flip", () => {
+  it("moves a carried-over ratio until the stacked window fits (issue #34)", () => {
+    const e = env({ b: { height: 400 } });
+    const root = split("vertical", 0.73, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal"; // b would get 27% of 1080 = 292px
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+    assert.equal(root.ratio, 1 - 400 / 1080);
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0] });
+  });
+
+  it("leaves a ratio that already fits where it was", () => {
+    const e = env({ a: { height: 300 }, b: { height: 200 } });
+    const root = split("vertical", 0.6, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal";
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+    assert.equal(root.ratio, 0.6);
+  });
+
+  it("refuses when the minimums together exceed the span, restoring the ratio", () => {
+    const e = env({ a: { height: 600 }, b: { height: 600 } });
+    const root = split("vertical", 0.73, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal";
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), false);
+    assert.equal(root.ratio, 0.73);
+  });
+
+  it("re-fits a nested split whose tile changed shape", () => {
+    // V(a, H(b, c)) flipped at the root: H(b, c) goes from 1080px tall to
+    // half of that, and c's 400px no longer fits at its 0.8 ratio.
+    const e = env({ c: { height: 400 } });
+    const inner = split("horizontal", 0.8, leaf(b), leaf(c));
+    const root = split("vertical", 0.5, leaf(a), inner);
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal";
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+    assert.deepEqual(overflowOf(root, AREA, e).c, [0, 0]);
+  });
+
+  it("feeds a nested same-axis split's share back into its parent", () => {
+    // V(a, H@0.9(b, c)) flipped to H(a, H@0.9(b, c)): the inner split runs
+    // along the same axis now, so at 0.9 it needs ten times c's 200px from
+    // the outer split, which cannot give that next to a. The inner split
+    // has to move as well.
+    const e = env({ a: { height: 300 }, c: { height: 200 } });
+    const inner = split("horizontal", 0.9, leaf(b), leaf(c));
+    const root = split("vertical", 0.5, leaf(a), inner);
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    root.axis = "horizontal";
+    assert.equal(refit([{ root, workArea: AREA, splits: splitsAround(root) }], e, before), true);
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0], c: [0, 0] });
+    assertTreeConsistent(root);
+  });
+});
+
+describe("refit after a swap", () => {
+  it("moves the split only as far as the incoming window's minimum", () => {
+    const e = env({ b: { width: 700 } });
+    const root = split("vertical", 0.2, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    swapWindowsInTrees([root], a, b); // b into the 384px tile
+    const splits = ancestorSplits(root.first);
+    assert.equal(refit([{ root, workArea: AREA, splits }], e, before), true);
+    assert.equal(Math.round(root.ratio * 1920), 700);
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0] });
+  });
+
+  it("takes the gaps into account", () => {
+    const e = env({ b: { width: 700 } }, 8);
+    const root = split("vertical", 0.2, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    swapWindowsInTrees([root], a, b);
+    assert.equal(refit([{ root, workArea: AREA, splits: ancestorSplits(root.first) }], e, before), true);
+    assert.deepEqual(overflowOf(root, AREA, e).b, [0, 0]);
+  });
+
+  it("refuses a cross-monitor swap when one tree cannot fit, restoring both", () => {
+    // Monitor 0: a (min 1000) | d. Monitor 1: b (min 1000) | c (min 1000).
+    // Swapping d and b fits monitor 1 (d has no minimum) but leaves
+    // a | b on monitor 0: 2000px of minimums on 1920px.
+    const e = env({ a: { width: 1000 }, b: { width: 1000 }, c: { width: 1000 } });
+    const left = split("vertical", 0.6, leaf(a), leaf(d));
+    const right = split("vertical", 0.5, leaf(b), leaf(c));
+    const before = measureOverflow([{ root: left, workArea: AREA }, { root: right, workArea: AREA_2 }], e);
+    swapWindowsInTrees([left, right], d, b); // left gets a | b: 2000px of minimums
+    const ok = refit(
+      [
+        { root: left, workArea: AREA, splits: ancestorSplits(left.second) },
+        { root: right, workArea: AREA_2, splits: ancestorSplits(right.first) },
+      ],
+      e,
+      before,
+    );
+    assert.equal(ok, false);
+    assert.equal(left.ratio, 0.6);
+    assert.equal(right.ratio, 0.5);
+  });
+
+  it("allows a change in a tree whose windows already overflowed, if none overflows more", () => {
+    // a cannot fit beside b at any ratio (PR-35's case); swapping c and d
+    // elsewhere in the tree must still work.
+    const e = env({ a: { width: 1200 }, b: { width: 800 } });
+    const top = split("vertical", 0.5, leaf(a), leaf(b));
+    const bottom = split("vertical", 0.5, leaf(c), leaf(d));
+    const root = split("horizontal", 0.5, top, bottom);
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    assert.notDeepEqual(overflowOf(root, AREA, e).a, [0, 0]);
+    swapWindowsInTrees([root], c, d);
+    const splits = [...ancestorSplits(bottom.first), ...ancestorSplits(bottom.second)];
+    assert.equal(refit([{ root, workArea: AREA, splits }], e, before), true);
+  });
+
+  it("allows a change that reduces an existing overflow", () => {
+    // a's minimum is wider than the monitor, so it never fits; swapping it
+    // from the 0.3 side to the 0.7 side still makes it overflow less.
+    const e = env({ a: { width: 2000 } });
+    const root = split("vertical", 0.3, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    swapWindowsInTrees([root], a, b);
+    assert.equal(refit([{ root, workArea: AREA, splits: ancestorSplits(root.first) }], e, before), true);
+  });
+
+  it("refuses a change that fixes one window's overflow by creating another's", () => {
+    // a (min 1200) in the 576px side, b (min 800) in the other: swapping
+    // them makes a overflow less but puts b, which fit, into 576px. The
+    // rule is per window, so this is worse for b.
+    const e = env({ a: { width: 1200 }, b: { width: 800 } });
+    const root = split("vertical", 0.3, leaf(a), leaf(b));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    swapWindowsInTrees([root], a, b);
+    assert.equal(refit([{ root, workArea: AREA, splits: ancestorSplits(root.first) }], e, before), false);
+    assert.equal(root.ratio, 0.3);
+  });
+});
+
+describe("worsened", () => {
+  it("lists windows whose overflow grew on either axis, and new windows that overflow", () => {
+    const before = new Map([[a, { width: 10, height: 0 }]]);
+    const after = new Map([
+      [a, { width: 5, height: 1 }],
+      [b, { width: 0, height: 0 }],
+      [c, { width: 3, height: 0 }],
+    ]);
+    assert.deepEqual(worsened(before, after), [a, c]);
+  });
+});

@@ -96,3 +96,24 @@ export function constrainRatio(current: number, proposed: number, bounds: RatioB
   if (proposed < current) return Math.max(proposed, Math.min(bounds.lo, current));
   return current;
 }
+
+// The resize paths keep every ratio within these (Coordinator.resizeInDirection,
+// DragController's tick), so a ratio set anywhere else should too, or the next
+// resize would jump it there.
+export const RATIO_MIN = 0.1;
+export const RATIO_MAX = 0.9;
+
+// The ratio closest to `ratio` within `bounds`: a plain clamp, for a split
+// whose sides have changed under it (an orientation flip, a swap) rather than
+// one being resized. Not constrainRatio, which follows a resize's direction
+// and leaves a ratio that nothing is moving where it is, even out of bounds.
+// Stays within RATIO_MIN..RATIO_MAX when the bounds allow it. Returns `ratio`
+// unchanged when no ratio fits (lo > hi): the caller has to decide what that
+// means.
+export function clampRatio(ratio: number, bounds: RatioBounds): number {
+  if (bounds.lo > bounds.hi) return ratio;
+  const lo = Math.max(bounds.lo, RATIO_MIN);
+  const hi = Math.min(bounds.hi, RATIO_MAX);
+  if (lo <= hi) return Math.min(hi, Math.max(lo, ratio));
+  return Math.min(bounds.hi, Math.max(bounds.lo, ratio));
+}
