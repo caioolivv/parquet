@@ -115,6 +115,16 @@ const MAX_PASSES = 4;
 // that opened into a tile too small for it, PR-35) must not make every later
 // change in its tree impossible, while a change must never be what makes a
 // window overflow.
+//
+// "No worse" is only how the result is judged, not what the clamp aims for:
+// each split is moved toward a full fit. Where a window already overflowed
+// and no position makes it fit, its split stays put (clampRatio's lo > hi),
+// so the change can be refused even though some other position would have
+// left nothing worse. That is a refusal, never an overlap, and it only
+// happens in a layout that already overflowed (PR-35's territory). The
+// converse also holds: a touched split, the ancestor of a swapped leaf say,
+// moves toward fitting a window that overflowed before the change, so a swap
+// can widen a neighbour that never fit.
 export function refit(
   trees: ReadonlyArray<RefitTree>,
   env: FitEnv,
