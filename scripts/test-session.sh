@@ -2,11 +2,13 @@
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #
-#   test-session.sh start <dir> [n] [flatpak] [screencast]
+#   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH,...]
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it);
 #                                        flatpak: let `app` run Flatpak apps;
-#                                        screencast: allow `rec`
+#                                        screencast: allow `rec`;
+#                                        size: each monitor's resolution, by
+#                                        connector (default 1920x1080 each)
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
@@ -100,13 +102,29 @@ start)
   # PipeWire sees no sound devices (no /dev/snd) and no camera, and reaches
   # neither the user's PipeWire nor the real system bus. The recording is
   # written under <dir>.
+  #
+  # size=WxH,WxH,...: monitor resolutions, for connectors Meta-0, Meta-1, ...
+  # in order; any monitor not given one is 1920x1080. Mutter's default layout
+  # makes the largest monitor primary and puts it leftmost, so it can end up
+  # as monitor 0 whatever its place in the list. Each size is checked here,
+  # before it reaches the sandbox, to be two plain numbers.
   [ $# -gt 0 ] && shift
   screencast=0
   binds=""
+  sizes=""
   for opt in "$@"; do
     case "$opt" in
     flatpak) binds=flatpak ;;
     screencast) screencast=1 ;;
+    size=*)
+      sizes=$(printf '%s' "${opt#size=}" | tr ',' ' ')
+      n=0
+      for sz in $sizes; do
+        printf '%s' "$sz" | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}' || {
+          echo "size must be WxH, 100-9999 each: $sz" >&2; exit 2; }
+        n=$((n + 1))
+      done
+      [ "$n" -le "$monitors" ] || { echo "more sizes ($n) than monitors ($monitors)" >&2; exit 2; } ;;
     *) echo "unknown start option: $opt" >&2; exit 2 ;;
     esac
   done
@@ -198,7 +216,9 @@ if [ "$TEST_SCREENCAST" = 1 ]; then
   wireplumber >> /out/pipewire.log 2>&1 &
 fi
 set --
-i=0; while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
+i=0
+for sz in $TEST_SIZES; do set -- "$@" --virtual-monitor "$sz"; i=$((i + 1)); done
+while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
 exec stdbuf -oL -eL gnome-shell --headless --wayland --unsafe-mode --force-animations \
   "$@" --wayland-display "$TEST_DISPLAY"
 EOF
@@ -213,7 +233,7 @@ EOF
     --ro-bind "$ext" "$ext" "$@" \
     --bind "$dir" /out --bind "$dir/run" "/run/user/$uid" \
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
-    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SCREENCAST "$screencast" \
+    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SIZES "$sizes" --setenv TEST_SCREENCAST "$screencast" \
     --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
