@@ -13,7 +13,6 @@ import {
   leafRect,
   makeLeaf,
   splitNodeRect,
-  swapWindowsInTrees,
 } from "./LayoutTree.js";
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
 import { constrainRatio, leafGapFor, ratioBounds, subtreeMinSpan } from "./MinSize.js";
@@ -361,13 +360,11 @@ export class DragController {
         return;
 
       case "swap": {
-        // Re-validate: both windows must still live in trees on this workspace.
-        const monitorCount = ctx.workspaceManager.getMonitorCount();
-        const trees: Array<TreeNode | null> = [];
-        for (let m = 0; m < monitorCount; m += 1) {
-          trees.push(ctx.model.treeFor(session.workspaceId, m));
-        }
-        if (!swapWindowsInTrees(trees, session.window, resolved.target)) {
+        // Both windows must still live in trees on this workspace, and the
+        // incoming windows must fit their new tiles once the splits make
+        // what room they can (PR-55). Otherwise nothing changes and the
+        // relayout snaps the dragged window back to its own tile.
+        if (!ctx.trySwap(session.workspaceId, session.window, resolved.target)) {
           ctx.requestRelayout();
           return;
         }

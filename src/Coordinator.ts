@@ -124,6 +124,7 @@ export interface DragContext {
   unmarkDragging: (w: MetaWindow) => void;
   forgetFloatOrigin: (w: MetaWindow) => void;
   minFrameSize: (w: MetaWindow) => MinFrame;
+  trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
 }
 
 export class Coordinator {
@@ -250,6 +251,8 @@ export class Coordinator {
         this.floatOrigins.delete(w);
       },
       minFrameSize: (w: MetaWindow): MinFrame => this.applier.minFrameSize(w),
+      trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
+        this.trySwap("drag swap", workspaceId, a, b),
     };
   }
 
