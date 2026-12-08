@@ -1,0 +1,35 @@
+// PR-36(c): Super+Ctrl+H/J/K/L moved the split ratio by resize-step up to 0.9
+// whatever the windows could take, so once the neighbour reached its minimum
+// size the focused window kept growing over it, and the neighbour, refusing
+// the smaller tile, was pushed past the monitor edge. Resizes now stop at the
+// neighbour's minimum.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { assertNoOverlap, rect } from "./lib/assert.js";
+import { withSession } from "./lib/session.js";
+import { putOnRight } from "./lib/steps.js";
+
+test("PR-36: keyboard resize stops at the neighbour's minimum width", async (t) => {
+  await withSession(t, {}, async (s) => {
+    // The second window refuses to be narrower than 800px.
+    s.spawn("2", "100", "1", "--min-width", "800");
+    await s.waitForWindows(2);
+    const [left, right] = await putOnRight(s, "test-window r1 w2 min800");
+
+    // Grow the left window well past the point where the right one is at its
+    // minimum (948 -> 800 takes two steps). A press beyond it must change
+    // nothing; at rest after each, the windows must still fit side by side.
+    await s.focus(left.title);
+    for (let press = 1; press <= 6; press++) {
+      await s.keys("Super_L", "Control_L", "l");
+      const ws = await s.settled();
+      const r = ws.find((w) => w.id === right.id)!;
+      assert.ok(r.frame.x + r.frame.width <= 1920, `press ${press}: ${right.title} pushed off screen: ${rect(r.frame)}`);
+      assertNoOverlap(ws);
+    }
+    const r = await s.window(right.title);
+    assert.ok(r.frame.width >= 800, `${right.title} below its minimum: ${rect(r.frame)}`);
+  });
+});
