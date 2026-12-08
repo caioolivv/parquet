@@ -16,6 +16,8 @@ import {
   swapWindowsInTrees,
 } from "./LayoutTree.js";
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
+import { constrainRatio, leafGapFor, ratioBounds, subtreeMinSpan } from "./MinSize.js";
+import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
@@ -84,6 +86,10 @@ type ResizeLocked = {
   // shifting when only the W1|W2 boundary is being dragged.
   companionSplit?: SplitNode;
   companionFarWidth?: number; // original pixel span of the far child (stays fixed)
+  // How far targetSplit's ratio may go before a window on either side is
+  // asked for less than its minimum size (PR-36). Fixed for the grab: neither
+  // the windows' minimums nor the gaps change mid-drag.
+  bounds: RatioBounds;
 };
 
 // No matching ancestor split for the dragged edge (or corner lock failed).
@@ -757,6 +763,27 @@ export class DragController {
       }
     }
 
+    const gapInner = ctx.settings?.gapInner ?? 0;
+    const gapOuter = ctx.settings?.gapOuter ?? 0;
+    const bounds = ratioBounds(split, splitLineTotal, ctx.minFrameSize, gapInner, gapOuter);
+    // ratioBounds treats the companion's side as a split that keeps its ratio,
+    // but tickResize changes the companion's ratio on every tick so that its
+    // far child keeps a fixed pixel width. What bounds that side is the near
+    // child's minimum plus that fixed width. The share formula is badly off
+    // here: with the far child at its minimum it pins the bound to the
+    // current ratio, and the drag does nothing at all.
+    if (companionSplit !== undefined && companionFarWidth !== undefined) {
+      // The companion's child next to the dragged edge.
+      const near = wantsFirst ? companionSplit.second : companionSplit.first;
+      const sideMin =
+        subtreeMinSpan(near, wantedAxis, ctx.minFrameSize, leafGapFor(gapInner, gapOuter)) +
+        companionFarWidth;
+      // The companion is the side the dragged edge belongs to: split.first
+      // when the edge is e/s, split.second when it is w/n.
+      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
+      else bounds.hi = 1 - sideMin / splitLineTotal;
+    }
+
     return {
       kind: "locked",
       window,
@@ -768,6 +795,7 @@ export class DragController {
       edge,
       companionSplit,
       companionFarWidth,
+      bounds,
     };
   }
 
@@ -816,18 +844,24 @@ export class DragController {
     const wantsFirst = session.edge === "e" || session.edge === "s";
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
-    // At hard boundaries: stop following Mutter (would otherwise fight at the
-    // clamp). The ratio sticks at its last in-bounds value; on grab-op-end the
-    // final relayout snaps the layout to that ratio.
-    if (computed < 0.1 || computed > 0.9) return;
-    if (Math.abs(computed - session.targetSplit.ratio) < RATIO_EPSILON) return;
-    session.targetSplit.ratio = computed;
+    // At hard boundaries (0.1, 0.9) and where a window on the shrinking side
+    // reaches its minimum size, the split stops at the bound itself, not at
+    // the last tick before it: one tick of a fast drag can jump from well
+    // inside to well past a bound, and the release must still land the
+    // neighbour exactly at it. Mutter keeps resizing the dragged window past
+    // the bound for the rest of the grab, over its neighbour; the relayout at
+    // grab-op-end snaps it back. Once there, the RATIO_EPSILON check below
+    // keeps further ticks from relayouting.
+    const proposed = Math.min(0.9, Math.max(0.1, computed));
+    const ratio = constrainRatio(session.targetSplit.ratio, proposed, session.bounds);
+    if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
+    session.targetSplit.ratio = ratio;
 
     // Adjust companion split to keep its far child stationary. The companion's
     // new total span is derived from the same integer-split formula that
     // flattenToFrames will use, so companion.ratio stays in sync.
     if (session.companionSplit !== undefined && session.companionFarWidth !== undefined) {
-      const firstSpan = Math.round(computed * session.splitLineTotal);
+      const firstSpan = Math.round(ratio * session.splitLineTotal);
       const secondSpan = session.splitLineTotal - firstSpan;
       const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
       if (companionNewTotal > 0) {

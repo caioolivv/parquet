@@ -83,6 +83,7 @@ isolation measure. No root or setup is needed, only `bwrap`.
 T=scripts/test-session.sh; D=<absolute scratch dir>
 $T start $D                          # in the background; prints "ready" when up
 $T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
+$T start $D 2 screencast             # or: 2 monitors, `rec` available
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
@@ -92,6 +93,10 @@ $T app   $D firefox                  # also blackbox; run again for a 2nd window
 $T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
 $T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
 $T shot  $D $D/shot.png              # must be inside $D; then read the PNG
+$T trace $D start                    # per-frame record of where windows are drawn
+$T trace $D stop $D/trace.txt        # ... written out; grep it
+$T rec   $D start $D/rec             # video (needs `screencast`); prints the real name
+$T rec   $D stop
 ```
 
 The log is `$D/session.log`. Slice it by line count before and after an action
@@ -139,6 +144,18 @@ Gotchas:
   system packages, visible through the read-only `/usr` without a Flatpak
   bind, and likewise start with empty profiles and no network. Launching one
   again while it runs opens a second window in the same process.
+- **Seeing a single-frame fault: `trace` first, `rec` second.** A flash that
+  lasts one frame is missed by screenshots and by event logs. `trace` hooks
+  the stage's `after-paint` and records, whenever it changes, each window
+  actor's *drawn* rectangle (transformed extents, so translation and scale
+  included), opacity, scale and Mutter frame rect, plus every snapshot clone
+  in the window group as `clone@N`. A flash is a line whose drawn rectangle
+  leaves the tile. The `#` counter advances once per monitor per vsync, since
+  each monitor's view paints separately. `rec` is GNOME's own screencast at
+  60fps, recording only frames that change. Give it a name without an
+  extension, since the recorder appends one (`rec` → `rec.mp4`). Look at it
+  with `ffmpeg` (e.g. a `tile=` grid of a time range) and read the PNG. The
+  shell shows its recording indicator in the top bar while it runs.
 - **`spawn --dialog MODE`** opens a parent, maximizes it from the client
   (which counts as a user maximize), then opens a child: `modal`, `nested`,
   `late` (parent set a turn after mapping), `filechooser`, or `toplevel`
@@ -176,7 +193,14 @@ Safety rules:
   Unix user, and that user is in the `docker` group (root-equivalent). Keep
   Eval to inspecting and driving the test session, and never widen the
   sandbox's binds to "make something work" without asking.
-- **`start ... flatpak` is the one approved widening.** It binds the user's
+- **`start ... screencast` is an approved widening.** It runs a
+  PipeWire daemon and WirePlumber inside the sandbox (their sockets in the
+  sandbox's own runtime dir) and adds `org.gnome.Shell.Screencast` to the
+  bus allowlist. Nothing new is bound: no `/dev/snd`, no camera, no access to
+  the user's own PipeWire. The recorder is started by the shell itself through
+  Eval, because it stops as soon as the D-Bus client that started it leaves
+  the bus, and `gdbus` exits at once.
+- **`start ... flatpak` is an approved widening.** It binds the user's
   Flatpak installation (`~/.local/share/flatpak`, apps and runtimes)
   read-only, with an empty tmpfs over its `db/` permission store. App data
   (`~/.var/app`) is never bound, so no account or profile data enters the

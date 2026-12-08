@@ -2,16 +2,24 @@
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #
-#   test-session.sh start <dir> [n] [flatpak]
+#   test-session.sh start <dir> [n] [flatpak] [screencast]
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it);
-#                                        flatpak: let `app` run Flatpak apps
+#                                        flatpak: let `app` run Flatpak apps;
+#                                        screencast: allow `rec`
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
+#   test-session.sh rec   <dir> start <name> | stop
+#                                        record the screen with GNOME's own
+#                                        screencast (needs `start ... screencast`)
+#   test-session.sh trace <dir> start    record, every painted frame, where each
+#                                        window (and snapshot clone) is drawn
+#   test-session.sh trace <dir> stop <file>
+#                                        stop and write the trace to <file>
 #
 # <dir> must be an absolute path to a private directory. It receives the bus
 # socket, the Wayland socket, the log and any screenshot.
@@ -54,7 +62,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,13p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,21p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -85,16 +93,33 @@ start)
   # `app` can run a real client inside the sandbox. Its permission store (db/)
   # is hidden behind an empty tmpfs. App *data* (~/.var/app) is never bound:
   # apps start with a fresh, logged-out profile in the tmpfs home.
-  opt="${2:-}"
+  #
+  # Opt-in: screencast. Runs a PipeWire daemon and WirePlumber inside the
+  # sandbox, with their sockets in the sandbox's own runtime dir, and lets the
+  # session bus start the shell's screencast service. Nothing new is bound:
+  # PipeWire sees no sound devices (no /dev/snd) and no camera, and reaches
+  # neither the user's PipeWire nor the real system bus. The recording is
+  # written under <dir>.
+  [ $# -gt 0 ] && shift
+  screencast=0
+  binds=""
+  for opt in "$@"; do
+    case "$opt" in
+    flatpak) binds=flatpak ;;
+    screencast) screencast=1 ;;
+    *) echo "unknown start option: $opt" >&2; exit 2 ;;
+    esac
+  done
   set --
-  case "$opt" in
-  '') ;;
-  flatpak)
+  if [ "$binds" = flatpak ]; then
     fp="$HOME/.local/share/flatpak"
     [ -d "$fp" ] || { echo "no Flatpak installation at $fp" >&2; exit 1; }
-    set -- --ro-bind "$fp" "$fp" --tmpfs "$fp/db" ;;
-  *) echo "unknown start option: $opt" >&2; exit 2 ;;
-  esac
+    set -- --ro-bind "$fp" "$fp" --tmpfs "$fp/db"
+  fi
+  if [ $screencast = 1 ]; then
+    command -v pipewire >/dev/null && command -v wireplumber >/dev/null || {
+      echo "screencast needs pipewire and wireplumber" >&2; exit 1; }
+  fi
   command -v bwrap >/dev/null || { echo "bwrap is required" >&2; exit 1; }
   ext="$HOME/.local/share/gnome-shell/extensions/$UUID"
   [ -d "$ext" ] || { echo "extension not installed at $ext; run ./scripts/install.sh" >&2; exit 1; }
@@ -115,10 +140,12 @@ set -e
 #   org.gnome.Shell.Extensions    likewise; `start` enables the extension
 #                                 through it
 #   org.freedesktop.Flatpak       session helper used by `flatpak run` (`app`)
+#   org.gnome.Shell.Screencast    the shell's recorder, only with `screencast`
 # The stand-in system bus can activate nothing.
 mkdir -p /tmp/dbus/services /tmp/dbus/none
-for s in org.a11y.Bus org.gnome.Shell.Notifications org.gnome.Shell.Extensions \
-    org.freedesktop.Flatpak; do
+services="org.a11y.Bus org.gnome.Shell.Notifications org.gnome.Shell.Extensions org.freedesktop.Flatpak"
+if [ "$TEST_SCREENCAST" = 1 ]; then services="$services org.gnome.Shell.Screencast"; fi
+for s in $services; do
   # A service that is not installed (Flatpak, say) only breaks what needs it.
   f="/usr/share/dbus-1/services/$s.service"
   if [ -e "$f" ]; then cp "$f" /tmp/dbus/services/; fi
@@ -163,6 +190,13 @@ bus_conf /tmp/dbus/session.conf /out/bus.sock /tmp/dbus/services
 dbus-daemon --config-file=/tmp/dbus/system.conf --fork --nopidfile
 dbus-daemon --config-file=/tmp/dbus/session.conf --fork --nopidfile
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/out/bus.sock
+if [ "$TEST_SCREENCAST" = 1 ]; then
+  # Mutter publishes the screen as a PipeWire stream; the recorder links to it
+  # through WirePlumber. Both die with the sandbox.
+  pipewire > /out/pipewire.log 2>&1 &
+  sleep 0.5
+  wireplumber >> /out/pipewire.log 2>&1 &
+fi
 set --
 i=0; while [ $i -lt "$TEST_MONITORS" ]; do set -- "$@" --virtual-monitor 1920x1080; i=$((i + 1)); done
 exec stdbuf -oL -eL gnome-shell --headless --wayland --unsafe-mode --force-animations \
@@ -179,7 +213,7 @@ EOF
     --ro-bind "$ext" "$ext" "$@" \
     --bind "$dir" /out --bind "$dir/run" "/run/user/$uid" \
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
-    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" \
+    --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SCREENCAST "$screencast" \
     --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
@@ -261,7 +295,115 @@ spawn)
     WAYLAND_DISPLAY=$DISPLAY_NAME GDK_BACKEND=wayland \
     gjs -m "$HERE/spawn-windows.js" "$@"
   ;;
+rec)
+  # GNOME's own screencast (what Ctrl+Shift+Alt+R records), written inside the
+  # sandbox where <dir> is /out. Needs `start ... screencast`.
+  #
+  # The call is made by the shell itself, through Eval, not by gdbus: the
+  # recorder stops as soon as the D-Bus client that started it leaves the bus
+  # ("Sender has vanished"), and gdbus exits at once. Async, and the result
+  # is read back by a second Eval, since a synchronous call from the shell
+  # can block it. The recorder picks the container and may change the
+  # extension; `start` prints the file it actually writes.
+  guard
+  call='const Gio = imports.gi.Gio, GLib = imports.gi.GLib;
+    const rec = (method, args, type) => {
+      global._testRec = { done: false };
+      Gio.DBus.session.call("org.gnome.Shell.Screencast", "/org/gnome/Shell/Screencast",
+        "org.gnome.Shell.Screencast", method, args, GLib.VariantType.new(type),
+        Gio.DBusCallFlags.NONE, -1, null, (c, res) => {
+          try { global._testRec = { done: true, out: JSON.stringify(c.call_finish(res).deepUnpack()) }; }
+          catch (e) { global._testRec = { done: true, out: "error: " + e.message }; }
+        });
+    };'
+  case "${1:-}" in
+  start)
+    case "${2:-}" in "$dir"/*) ;; *) echo "recording must be inside $dir" >&2; exit 2 ;; esac
+    out="/out/${2#"$dir"/}"
+    case "$out" in *\'*|*\\*|*\"*) echo "bad recording name: $2" >&2; exit 2 ;; esac
+    raw_eval "$call rec('Screencast', new GLib.Variant('(sa{sv})', ['$out', { framerate: new GLib.Variant('i', 60) }]), '(bs)'); 1" >/dev/null
+    ;;
+  stop)
+    raw_eval "$call rec('StopScreencast', null, '(b)'); 1" >/dev/null
+    ;;
+  *) echo "rec start <name> (no extension: the recorder adds one) | rec stop" >&2; exit 2 ;;
+  esac
+  i=0
+  until res=$(raw_eval 'global._testRec.done ? global._testRec.out : ""') && [ "$res" != "(true, '\"\"')" ]; do
+    i=$((i + 1)); [ $i -lt 50 ] || { echo "no answer from the recorder" >&2; exit 1; }
+    sleep 0.1
+  done
+  echo "$res"
+  case "$res" in *error*|*false*) exit 1 ;; esac
+  ;;
+trace)
+  # A per-frame record of what is actually on screen, for single-frame faults
+  # (a window drawn outside its tile for one frame, a scale that jumps) that
+  # screenshots and event logs miss. On every stage paint, each window actor's
+  # *transformed* extents (where it is drawn, translation and scale included),
+  # its opacity and its Mutter frame rect are compared with the previous
+  # paint, and a line is kept only when something changed. Snapshot clones
+  # (WindowTransition's St.Widget siblings in the window group) are recorded
+  # too, as "clone". Windows are keyed by id, not title, so two windows with
+  # the same title do not share one entry; the title is printed alongside. Kept in the shell's memory, capped at TRACE_MAX lines and
+  # 30s, and written out on stop. Pixels are never read.
+  guard
+  case "${1:-}" in
+  start)
+    raw_eval "const G = imports.gi.GLib, Meta = imports.gi.Meta;
+      if (global._testTrace) global.stage.disconnect(global._testTrace.id);
+      const t0 = G.get_monotonic_time(), lines = [], last = new Map();
+      let frame = 0;
+      const r = (b) => Math.round(b.get_width()) + 'x' + Math.round(b.get_height()) + '+' + Math.round(b.get_x()) + '+' + Math.round(b.get_y());
+      const id = global.stage.connect('after-paint', () => {
+        frame++;
+        if (lines.length > 20000 || G.get_monotonic_time() - t0 > 30e6) return;
+        const ms = ((G.get_monotonic_time() - t0) / 1000).toFixed(1);
+        const seen = new Set();
+        const note = (key, text) => {
+          seen.add(key);
+          if (last.get(key) === text) return;
+          last.set(key, text);
+          lines.push(ms + 'ms #' + frame + ' ' + key + ': ' + text);
+        };
+        global.window_group.get_children().forEach((a, i) => {
+          if (!a.visible) return;
+          if (a instanceof Meta.WindowActor) {
+            const w = a.meta_window, f = w.get_frame_rect();
+            note('w' + w.get_id(), JSON.stringify(w.get_title() || '') +
+              ' drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
+              ' scale=' + a.scale_x.toFixed(3) + ',' + a.scale_y.toFixed(3) +
+              ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y);
+          } else if (a.content) {
+            note('clone@' + i, 'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity);
+          }
+        });
+        for (const key of [...last.keys()]) {
+          if (!seen.has(key)) { last.delete(key); lines.push(ms + 'ms #' + frame + ' ' + key + ': gone'); }
+        }
+      });
+      global._testTrace = { id, lines };
+      'tracing'"
+    ;;
+  stop)
+    # The shell can only write inside the sandbox, where <dir> is /out.
+    case "${2:-}" in "$dir"/*) ;; *) echo "trace file must be inside $dir" >&2; exit 2 ;; esac
+    out="/out/${2#"$dir"/}"
+    case "$out" in *\'*|*\\*) echo "bad trace file name: $2" >&2; exit 2 ;; esac
+    # A newline written as an escape inside the JS would arrive as a literal
+    # line break and break the string, hence fromCharCode(10).
+    raw_eval "const t = global._testTrace;
+      if (!t) throw new Error('no trace running');
+      const nl = String.fromCharCode(10);
+      imports.gi.GLib.file_set_contents('$out', t.lines.join(nl) + nl);
+      global.stage.disconnect(t.id); delete global._testTrace;
+      t.lines.length + ' lines'" | grep -q "^(true" || { echo "trace stop failed" >&2; exit 1; }
+    echo "$2"
+    ;;
+  *) echo "trace start | trace stop <file>" >&2; exit 2 ;;
+  esac
+  ;;
 *)
-  sed -n '5,13p' "$0" >&2; exit 2
+  sed -n '5,21p' "$0" >&2; exit 2
   ;;
 esac
