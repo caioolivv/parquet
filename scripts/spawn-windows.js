@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--maximized]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--maximized]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -12,6 +12,10 @@
 //           give the *last* window of each round a minimum width of N px, which
 //           GTK sends as the xdg-toplevel minimum size: a client that refuses
 //           any tile narrower than that, for overflow tests
+//   --min-height N
+//           the same for height: the last window refuses any tile shorter
+//           than N px (a tall minimum, like VS Code's, for stacked splits).
+//           Combines with --min-width.
 //   --maximized
 //           ask for every window to be maximized *before* it is first shown, so
 //           it is already maximized at its first frame, like an app restoring a
@@ -49,6 +53,7 @@ function takeOption(name) {
   return value;
 }
 const minWidth = Number.parseInt(takeOption("--min-width") ?? "0", 10) || 0;
+const minHeight = Number.parseInt(takeOption("--min-height") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
@@ -70,9 +75,10 @@ function openWindow(round, index) {
     default_height: 400,
   });
   const label = new Gtk.Label({ label: `round ${round}, window ${index}` });
-  if (minWidth > 0 && index === count) {
-    label.set_size_request(minWidth, -1);
-    win.set_title(`${win.get_title()} min${minWidth}`);
+  if ((minWidth > 0 || minHeight > 0) && index === count) {
+    label.set_size_request(minWidth > 0 ? minWidth : -1, minHeight > 0 ? minHeight : -1);
+    if (minWidth > 0) win.set_title(`${win.get_title()} min${minWidth}`);
+    if (minHeight > 0) win.set_title(`${win.get_title()} minh${minHeight}`);
   }
   win.set_child(label);
   if (spawnMaximized) {

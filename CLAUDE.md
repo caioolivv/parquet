@@ -98,6 +98,7 @@ $T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
 $T start $D 2 screencast             # or: 2 monitors, `rec` available
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
+$T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
