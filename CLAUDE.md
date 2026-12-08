@@ -38,14 +38,26 @@ End every pull request description with:
 ## Build & install
 
 - `npm run build` — TypeScript to `dist/`
-- `npm run type-check` — no-emit typecheck; must pass before committing
+- `npm run type-check` — no-emit typecheck of `src/` and `test/`; must pass
+  before committing
+- `npm test` — unit tests for the pure modules, under Node (`node:test`)
+- `npm run lint` — ESLint over `src/` and `test/`, zero warnings allowed
 - `./scripts/install.sh` — build, compile gschema, install to
   `~/.local/share/gnome-shell/extensions/tiling@archlinux.local`
 
 ## Testing
 
-There is no automated test suite in this repo yet. Verify changes manually in
-a nested GNOME Shell session:
+`npm test` covers the modules with no `gi://` imports (tree, ratio, gap and
+float geometry, blacklist rule parsing). It compiles `test/**/*.ts` with
+`tsconfig.test.json`, which follows the tests' imports into `src/`, into
+`build/test/` and runs the result with `node --test`. A test must import only
+modules with no `gi://` import, directly or through `Logger`. Otherwise the run
+fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME`. When a module mixes pure logic with
+Mutter calls, move the logic into a pure module (as `WindowRules.ts` was split
+out of `WindowFilter.ts`) rather than mocking Mutter.
+
+Everything that needs the shell is still verified by hand. Do that in a nested
+GNOME Shell session:
 
 ```bash
 npm run type-check && ./scripts/install.sh
