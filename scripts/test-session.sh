@@ -12,6 +12,10 @@
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
+#   test-session.sh trace <dir> start    record, every painted frame, where each
+#                                        window (and snapshot clone) is drawn
+#   test-session.sh trace <dir> stop <file>
+#                                        stop and write the trace to <file>
 #
 # <dir> must be an absolute path to a private directory. It receives the bus
 # socket, the Wayland socket, the log and any screenshot.
@@ -54,7 +58,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,13p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,17p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -261,7 +265,73 @@ spawn)
     WAYLAND_DISPLAY=$DISPLAY_NAME GDK_BACKEND=wayland \
     gjs -m "$HERE/spawn-windows.js" "$@"
   ;;
+trace)
+  # A per-frame record of what is actually on screen, for single-frame faults
+  # (a window drawn outside its tile for one frame, a scale that jumps) that
+  # screenshots and event logs miss. On every stage paint, each window actor's
+  # *transformed* extents (where it is drawn, translation and scale included),
+  # its opacity and its Mutter frame rect are compared with the previous
+  # paint, and a line is kept only when something changed. Snapshot clones
+  # (WindowTransition's St.Widget siblings in the window group) are recorded
+  # too, as "clone". Kept in the shell's memory, capped at TRACE_MAX lines and
+  # 30s, and written out on stop. Pixels are never read.
+  guard
+  case "${1:-}" in
+  start)
+    raw_eval "const G = imports.gi.GLib, Meta = imports.gi.Meta;
+      if (global._testTrace) global.stage.disconnect(global._testTrace.id);
+      const t0 = G.get_monotonic_time(), lines = [], last = new Map();
+      let frame = 0;
+      const r = (b) => Math.round(b.get_width()) + 'x' + Math.round(b.get_height()) + '+' + Math.round(b.get_x()) + '+' + Math.round(b.get_y());
+      const id = global.stage.connect('after-paint', () => {
+        frame++;
+        if (lines.length > 20000 || G.get_monotonic_time() - t0 > 30e6) return;
+        const ms = ((G.get_monotonic_time() - t0) / 1000).toFixed(1);
+        const seen = new Set();
+        const note = (key, text) => {
+          seen.add(key);
+          if (last.get(key) === text) return;
+          last.set(key, text);
+          lines.push(ms + 'ms #' + frame + ' ' + key + ': ' + text);
+        };
+        global.window_group.get_children().forEach((a, i) => {
+          if (!a.visible) return;
+          if (a instanceof Meta.WindowActor) {
+            const w = a.meta_window, f = w.get_frame_rect();
+            note(w.get_title() || ('window ' + w.get_id()),
+              'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
+              ' scale=' + a.scale_x.toFixed(3) + ',' + a.scale_y.toFixed(3) +
+              ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y);
+          } else if (a.content) {
+            note('clone@' + i, 'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity);
+          }
+        });
+        for (const key of [...last.keys()]) {
+          if (!seen.has(key)) { last.delete(key); lines.push(ms + 'ms #' + frame + ' ' + key + ': gone'); }
+        }
+      });
+      global._testTrace = { id, lines };
+      'tracing'"
+    ;;
+  stop)
+    # The shell can only write inside the sandbox, where <dir> is /out.
+    case "${2:-}" in "$dir"/*) ;; *) echo "trace file must be inside $dir" >&2; exit 2 ;; esac
+    out="/out/${2#"$dir"/}"
+    case "$out" in *\'*|*\\*) echo "bad trace file name: $2" >&2; exit 2 ;; esac
+    # A newline written as an escape inside the JS would arrive as a literal
+    # line break and break the string, hence fromCharCode(10).
+    raw_eval "const t = global._testTrace;
+      if (!t) throw new Error('no trace running');
+      const nl = String.fromCharCode(10);
+      imports.gi.GLib.file_set_contents('$out', t.lines.join(nl) + nl);
+      global.stage.disconnect(t.id); delete global._testTrace;
+      t.lines.length + ' lines'" | grep -q "^(true" || { echo "trace stop failed" >&2; exit 1; }
+    echo "$2"
+    ;;
+  *) echo "trace start | trace stop <file>" >&2; exit 2 ;;
+  esac
+  ;;
 *)
-  sed -n '5,13p' "$0" >&2; exit 2
+  sed -n '5,17p' "$0" >&2; exit 2
   ;;
 esac
