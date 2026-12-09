@@ -137,8 +137,7 @@ async function oneWidePerMonitor(s: Session): Promise<[WindowState, WindowState]
   s.spawn("1", "0", "1", "--min-width", "1200");
   const [first] = await s.waitForWindows(1);
   await s.settled();
-  // Not Super+Alt+L: a session's first chord is sometimes lost (a harness
-  // flake, seen in PR-56's scenario too), and the move is not under test.
+  // Moved by Mutter rather than Super+Alt+L: the move is not under test.
   await s.eval(`global.get_window_actors().map(a => a.meta_window)
     .find(w => Number(w.get_id()) === ${first.id}).move_to_monitor(1); 0`);
   await s.waitFor(() => s.window(first.title), (w) => w.monitor === 1, { what: `${first.title} on monitor 1` });

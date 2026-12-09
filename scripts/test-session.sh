@@ -266,7 +266,22 @@ EOF
       kill $pid; exit 1; }
     sleep 0.5
   done
-  raw_eval 'Main.overview.hide(); 1' >/dev/null
+  # The shell ignores every keybinding of ours (Shell.ActionMode.NORMAL) until
+  # its startup animation ends: Main.actionMode stays NONE until the layout
+  # manager emits startup-complete. The extension can be active before that,
+  # and a chord sent in between did nothing (about 1 session in 8: the "lost
+  # first chord" of PR-56's, PR-35's and monitor-sizes' scenarios). Startup
+  # then shows the overview (OVERVIEW mode), so hide it on every pass until
+  # the mode is NORMAL.
+  i=0
+  until [ "$(raw_eval "Main.overview.hide();
+      Main.actionMode === imports.gi.Shell.ActionMode.NORMAL")" = "(true, 'true')" ]; do
+    i=$((i + 1))
+    [ $i -lt $((tries * 5)) ] || {
+      echo "shell never reached its normal action mode: $(raw_eval 'Main.actionMode')" >&2
+      kill $pid; exit 1; }
+    sleep 0.1
+  done
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
   wait $pid
