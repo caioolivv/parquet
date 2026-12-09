@@ -29,8 +29,12 @@
 //     scales the actor about its buffer corner, shadow margins included,
 //     which PR-48's VisualFrame corrects for in our own transitions.
 //
-// (a), (b) and (c) are known failures. The control (tile unchanged, one
-// motion) passes and must keep passing.
+// Since PR-65 every such un-maximize of a tiled window is taken over: the
+// shell's prepared stretch is abandoned and our transition plays instead.
+// (a), (b) and (c) each fail on main. The control (tile unchanged, one
+// motion) passes on main too, and now checks the takeover did run. A drag off
+// a maximized window keeps the shell's effect: the window is the user's to
+// move until the drop.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -38,8 +42,6 @@ import { test } from "node:test";
 import { nearlySame, rect, tileFor } from "./lib/assert.js";
 import { needs, type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 import { parseTrace, type TraceEntry } from "./lib/trace.js";
-
-const TODO = "known failure, tracked by PR-65";
 
 const inside = (a: Rect, b: Rect, tol = 2): boolean =>
   a.x >= b.x - tol && a.y >= b.y - tol &&
@@ -150,6 +152,8 @@ async function assertShellEffectsClear(s: Session, id: number): Promise<void> {
   assert.deepEqual(left, [], "shell size-change state left on the window");
 }
 
+const TAKEN_OVER = /un-maximize of .*: shell effect replaced by own transition/;
+
 async function landsOnTile(s: Session, id: number): Promise<WindowState> {
   const w = await byId(s, id);
   const snap = await s.snapshotOrNull();
@@ -163,13 +167,16 @@ test("PR-65 control: a window un-maximized to the tile it had is one motion", as
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
     const maximized = (await byId(s, win.id)).frame;
+    const mark = s.logMark();
     const entries = await unmaximizeTraced(s, win.id);
     const rest = await landsOnTile(s, win.id);
     assertOneMotion(entries, maximized, rest.frame);
+    await assertShellEffectsClear(s, win.id);
+    assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
   });
 });
 
-test("PR-65 (a): a Wayland window un-maximized after its tile changed is one motion", { todo: TODO }, async (t) => {
+test("PR-65 (a): a Wayland window un-maximized after its tile changed is one motion", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { other, win } = await maximizedBesideAnother(s);
@@ -177,18 +184,19 @@ test("PR-65 (a): a Wayland window un-maximized after its tile changed is one mot
     await s.closeWindow(other.id);
     await s.settled();
     const [{ workArea }] = await s.monitors();
+    const mark = s.logMark();
     const entries = await unmaximizeTraced(s, win.id);
     const rest = await landsOnTile(s, win.id);
     assert.ok(rest.frame.width > 1800, `its tile is now the whole monitor (${rect(rest.frame)})`);
     assertInside(entries, workArea);
     assertOneMotion(entries, maximized, rest.frame);
     await assertShellEffectsClear(s, win.id);
+    assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
   });
 });
 
 test(
   "PR-65 (b): an X11 window un-maximized after its tile changed is one motion",
-  { todo: TODO },
   async (t) => {
     await withSession(
       t,
@@ -211,17 +219,19 @@ test(
         await s.closeWindow(other.id);
         await s.settled();
         const [{ workArea }] = await s.monitors();
+        const mark = s.logMark();
         const entries = await unmaximizeTraced(s, sp.id);
         const rest = await landsOnTile(s, sp.id);
         assertInside(entries, workArea);
         assertOneMotion(entries, maximized, rest.frame);
         await assertShellEffectsClear(s, sp.id);
+        assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
       },
     );
   },
 );
 
-test("PR-65 (c): an un-maximize to an unchanged tile is never drawn past the work area", { todo: TODO }, async (t) => {
+test("PR-65 (c): an un-maximize to an unchanged tile is never drawn past the work area", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
@@ -233,3 +243,51 @@ test("PR-65 (c): an un-maximize to an unchanged tile is never drawn past the wor
   });
 });
 
+// Dragging a maximized window by its title bar un-maximizes it under the
+// pointer. That window is the user's to move until the drop, so the shell's
+// effect is kept, and the drop tiles it as any other. A guard: on main it
+// fails only for want of the log line naming the decision.
+test("PR-65: a window dragged off its maximized state keeps the shell's effect", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await autoMaximizeOff(s);
+    const { win } = await maximizedBesideAnother(s);
+    const mark = s.logMark();
+    await s.drag(win.id, [960, 50], [1400, 500], { steps: 12 });
+    await s.waitForLog(/drag end/, mark);
+    await s.waitFor(() => byId(s, win.id), (w) => !w.maximized, { what: "the window un-maximized" });
+    await s.settled();
+    await landsOnTile(s, win.id);
+    await assertShellEffectsClear(s, win.id);
+    const lines = s.logSince(mark);
+    assert.ok(!lines.some((l) => TAKEN_OVER.test(l)), "no transition of ours for a dragged window");
+    assert.ok(lines.some((l) => /un-maximize of .*: shell effect kept \(dragged off\)/.test(l)), "the shell's effect was kept");
+  });
+});
+
+// With the extension's animations off, the shell's stretch is abandoned all
+// the same, and the window goes to its tile unanimated. Left to run, the
+// stretch would keep scaling the window for the frame it restored to after
+// the settle moved it to its new tile (PR-43 measured this as up to 3x).
+test("PR-65: with animations off, an un-maximize after a tile change is not animated", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await autoMaximizeOff(s);
+    await s.setSetting("animations-enabled", "b", false);
+    const { other, win } = await maximizedBesideAnother(s);
+    await s.closeWindow(other.id);
+    await s.settled();
+    const [{ workArea }] = await s.monitors();
+    const mark = s.logMark();
+    const entries = await unmaximizeTraced(s, win.id);
+    await landsOnTile(s, win.id);
+    assertInside(entries, workArea);
+    const scaled = entries
+      .filter((e) => e.layer === "shell" && e.opacity > 0)
+      .map(describe);
+    assert.deepEqual(scaled, [], "the shell's stretch was drawn");
+    await assertShellEffectsClear(s, win.id);
+    assert.ok(
+      s.logSince(mark).some((l) => /un-maximize of .*: shell effect abandoned, no animation \(animations off\)/.test(l)),
+      "the shell's effect was abandoned",
+    );
+  });
+});
