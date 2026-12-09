@@ -397,7 +397,11 @@ export class LayoutApplier {
       return;
     }
 
-    this.transitions.supersede(frame.window);
+    // Animated, a running transition hands over to the cascade and its
+    // snapshot fades out under it. Not animated, nothing should fade:
+    // cancel it, as before PR-48.
+    if (animatable) this.transitions.supersede(frame.window);
+    else this.transitions.cancel(frame.window);
     applyGeometry();
 
     if (animatable) {
