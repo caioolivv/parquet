@@ -1485,7 +1485,7 @@ export class Coordinator {
     this.model.removeWindow(window);
     undoRemove();
     this.log.debug(
-      "refused %s: %s does not fit %s of %s (would overflow: %s)",
+      "refused %s: no room for %s %s %s (would overflow: %s)",
       what, window.get_title?.() ?? "unknown", place, target.get_title?.() ?? "unknown", names.join(", "),
     );
     return false;
