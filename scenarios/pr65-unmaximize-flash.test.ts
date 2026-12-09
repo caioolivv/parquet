@@ -291,3 +291,39 @@ test("PR-65: with animations off, an un-maximize after a tile change is not anim
     );
   });
 });
+
+// Maximized again before the client has committed the un-maximize (a client
+// or script toggling it): the takeover's transition must not carry on over
+// the re-maximized window. Before its fix the crossfade started with the
+// actor still scaled for the half tile (2.03), on the full-screen buffer
+// that the maximize then gave it: drawn up to 3630px wide for about 250ms.
+// Asserted on the frame as drawn whatever its opacity, which varied from run
+// to run (some runs hid the window behind the snapshot instead).
+test("PR-65: a window maximized again mid un-maximize is never drawn past the work area", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await autoMaximizeOff(s);
+    const { win } = await maximizedBesideAnother(s);
+    const [{ workArea }] = await s.monitors();
+    const wideAll: string[] = [];
+    for (const gapMs of (process.env.PR65_GAPS ?? "2,5").split(",").map(Number)) {
+      await s.traceStart();
+      await s.eval(`const G = imports.gi.GLib;
+        const w = global.get_window_actors().map(a => a.meta_window).find(w => Number(w.get_id()) === ${win.id});
+        w.unmaximize();
+        G.timeout_add(G.PRIORITY_DEFAULT, ${gapMs}, () => { w.maximize(); return G.SOURCE_REMOVE; });
+        0`);
+      await s.waitFor(() => byId(s, win.id), (w) => w.maximized, { what: "the window maximized again" });
+      await s.settled();
+      const lines = await s.traceStop();
+      const wide = parseTrace(lines)
+        .filter((e) => e.id === win.id && e.layer !== "shell")
+        .filter((e) => (e.at ?? e.drawn).width > workArea.width + 2)
+        .map((e) => `${gapMs}ms gap: ${describe(e)}`);
+      wideAll.push(...wide.slice(0, 3), ...(wide.length > 3 ? [`${gapMs}ms gap: ... ${wide.length} paints in all`] : []));
+      const w = await byId(s, win.id);
+      assert.ok(nearlySame(w.frame, workArea), `${rect(w.frame)} is maximized`);
+      await assertShellEffectsClear(s, win.id);
+    }
+    assert.deepEqual(wideAll, [], "drawn wider than the work area");
+  });
+});

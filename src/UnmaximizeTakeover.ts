@@ -13,10 +13,12 @@
 //
 // Pure: no gi:// imports, so it is unit-tested under Node.
 
+// What a ShellWM size-change effect is for (Meta.SizeChange), as far as
+// this decision cares: a monitor move or an un-fullscreen is "other".
+export type SizeChangeKind = "unmaximize" | "maximize" | "fullscreen" | "other";
+
 export interface UnmaximizeTakeoverState {
-  // The effect is for an un-maximize (Meta.SizeChange.UNMAXIMIZE), not a
-  // maximize, fullscreen change or monitor move.
-  unmaximize: boolean;
+  change: SizeChangeKind;
   // The window is in the layout, and not floating.
   tiled: boolean;
   // Under a user grab: a drag that un-maximizes the window (dragging it off)
@@ -25,9 +27,14 @@ export interface UnmaximizeTakeoverState {
   // We have placed the window before; one that has never been placed is
   // still being mapped, and gets no animation of ours.
   placed: boolean;
-  // This un-maximize is one of ours (a settle is open for it): it already
-  // has its transition, and asked the shell to skip its effect.
+  // A settle is open for the window. Usually because we started this
+  // un-maximize ourselves, and then it already has its transition and asked
+  // the shell to skip its effect; but also when an earlier un-maximize has
+  // not landed yet (a slow client, up to the settle's cap), in which case the
+  // shell's stretch is kept too, harmlessly.
   ours: boolean;
+  // One of our transitions or settles is still in flight for the window.
+  inFlight: boolean;
   // The shell's map animation still owns the actor (PR-51).
   mapping: boolean;
   // The shell prepared a stretch for this window that has not started yet,
@@ -38,6 +45,12 @@ export interface UnmaximizeTakeoverState {
 }
 
 export type UnmaximizeTakeover =
+  // The window is being maximized or made fullscreen again while something
+  // of ours is still in flight for it (most often our un-maximize, before
+  // the client committed it): cancel our transition and settle. While that
+  // commit is still pending, the caller abandons the shell's effect too,
+  // whose stretch would start at it, sized for the tile.
+  | { action: "cancel" }
   // Abandon the shell's stretch and play our transition to the tile.
   | { action: "transition" }
   // Abandon the shell's stretch and animate nothing: with our animations off,
@@ -47,7 +60,10 @@ export type UnmaximizeTakeover =
   | { action: "leave"; reason: string };
 
 export function decideUnmaximizeTakeover(s: UnmaximizeTakeoverState): UnmaximizeTakeover {
-  if (!s.unmaximize) return { action: "leave", reason: "not an un-maximize" };
+  if (s.change === "maximize" || s.change === "fullscreen") {
+    return s.inFlight ? { action: "cancel" } : { action: "leave", reason: "nothing of ours in flight" };
+  }
+  if (s.change !== "unmaximize") return { action: "leave", reason: "not an un-maximize" };
   if (!s.tiled) return { action: "leave", reason: "not tiled" };
   if (s.ours) return { action: "leave", reason: "our own un-maximize" };
   if (s.dragging) return { action: "leave", reason: "dragged off" };

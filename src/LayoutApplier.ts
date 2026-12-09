@@ -9,7 +9,7 @@ import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
-import { decideUnmaximizeTakeover } from "./UnmaximizeTakeover.js";
+import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
@@ -67,6 +67,16 @@ interface ShellWM {
 
 const shellWM = (): ShellWM | undefined =>
   (global as unknown as { window_manager?: ShellWM }).window_manager;
+
+// What a ShellWM size-change effect is for.
+function sizeChangeKind(which: unknown): SizeChangeKind {
+  switch (which) {
+    case Meta.SizeChange.UNMAXIMIZE: return "unmaximize";
+    case Meta.SizeChange.MAXIMIZE: return "maximize";
+    case Meta.SizeChange.FULLSCREEN: return "fullscreen";
+    default: return "other";
+  }
+}
 
 // The frame a size-change effect starts from, as ShellWM passes it (an
 // Mtk.Rectangle), or null if it is not one.
@@ -830,17 +840,41 @@ export class LayoutApplier {
     const wm = Main.wm;
     const pending = wm._resizePending;
     const decision = decideUnmaximizeTakeover({
-      unmaximize: which === Meta.SizeChange.UNMAXIMIZE,
+      change: sizeChangeKind(which),
       tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window),
       dragging: this.hooks.isDragging?.(window) ?? false,
       placed: this.placedWindows.has(window),
       ours: this.settles.has(window),
+      inFlight: this.settles.has(window) || this.transitions.isActive(window),
       mapping: this.transitions.isMapping(window),
       shellPending: pending instanceof Set && pending.has(actor) &&
         typeof wm._sizeChangeWindowDone === "function",
       animationsOn: this.settings?.animationsEnabled !== false,
     });
     const title = window.get_title?.() ?? "unknown";
+    if (decision.action === "cancel") {
+      // Maximized (or made fullscreen) again while our un-maximize is still
+      // in flight. Nothing else would stop our transition: the relayout that
+      // would supersede it skips a kept-maximized window. And the shell's
+      // own stretch for this maximize, prepared just before this, starts at
+      // the client's next commit, which is the un-maximize still pending:
+      // it scales the actor for the tile (2.03 for a half), and the
+      // maximize's full-screen buffer then lands under that scale, drawn up
+      // to 3630px wide for its 250ms (seen on main too, within ~2ms of the
+      // un-maximize). So while that commit is pending, both go, and the
+      // window goes back to full screen unanimated. Once it has landed, the
+      // shell's stretch starts at the maximize's own commit, and plays.
+      const commitPending = this.settles.get(window)?.committed === false;
+      this.transitions.cancel(window);
+      this.endSettle(window);
+      const abandon = commitPending && pending instanceof Set && pending.has(actor);
+      if (abandon) wm._sizeChangeWindowDone?.(shellWM(), actor);
+      this.log.debug(
+        "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
+        title, abandon ? "abandoned (un-maximize commit still pending)" : "kept",
+      );
+      return;
+    }
     if (decision.action === "leave") {
       if (which === Meta.SizeChange.UNMAXIMIZE && this.placedWindows.has(window)) {
         this.log.debug("un-maximize of %s: shell effect kept (%s)", title, decision.reason);

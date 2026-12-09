@@ -12,7 +12,9 @@ declare module "gi://Meta" {
     };
     // What a ShellWM `size-change` effect is for.
     SizeChange: {
+      MAXIMIZE: number;
       UNMAXIMIZE: number;
+      FULLSCREEN: number;
     };
     LaterType: {
       BEFORE_REDRAW: number;
