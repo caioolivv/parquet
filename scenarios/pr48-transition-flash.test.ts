@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type Session, withSession } from "./lib/session.js";
-import { movesAwayFromTarget, parseTrace } from "./lib/trace.js";
+import { movesAwayFromTarget } from "./lib/trace.js";
 
 // Two windows side by side, swapped back and forth `swaps` times, `gapMs`
 // apart; returns the paints where a window moved away from its frame.
@@ -27,7 +27,7 @@ async function swapAndTrace(s: Session, swaps: number, gapMs: number, minWidth?:
   await s.traceStart();
   await s.keySequence(chords, gapMs);
   await s.settled({ timeoutMs: 20000 });
-  return movesAwayFromTarget(parseTrace(await s.traceStop()));
+  return movesAwayFromTarget(await s.traceStop());
 }
 
 test("PR-48 control: swaps that do not overlap never jump", async (t) => {

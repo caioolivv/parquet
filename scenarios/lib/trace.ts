@@ -1,60 +1,154 @@
-// Parsing `test-session.sh trace` output: one line per window whose drawing
-// changed in a painted frame, e.g.
-//   12.3ms #45 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 frame 948x1032+964+40
-// `drawn` is the actor's transformed extents (where it is on screen, shadow
-// margins included); `frame` is Mutter's frame rect, where the window is.
+// Parsing `test-session.sh trace` output: one line per window layer whose
+// drawing changed in a painted frame, e.g.
+//   12.3ms #45 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40
+//   12.3ms #45 c123: "title" drawn 948x1032+8+40 op=255 frame 948x1032+964+40 target 948x1032+964+40
+//   12.3ms #46 c123: gone
+// `w<id>` is the window's actor, `c<id>` the WindowTransition snapshot clone
+// standing in for it (named after the window, so it can be told apart from
+// another window's). `drawn` is the layer's transformed extents (where it is
+// on screen; an actor's include its shadow margins, a clone's do not), and
+// an actor's `at` is where its frame is drawn within them, which is what a
+// clone's `drawn` is too;
+// `frame` is Mutter's frame rect, where the window is; `target` its tile in
+// the layout model, where it was last asked to go (Mutter's frame follows a
+// resize only once the client commits it). `target` is absent for a window
+// the layout does not place, and on builds without the debug snapshot.
 
 import type { Rect } from "./session.js";
 
 export type TraceEntry = {
   ms: string;
   paint: number;
+  layer: "actor" | "clone";
   id: number;
   title: string;
   drawn: Rect;
   opacity: number;
+  // Actors only; absent in traces from before it was recorded.
+  at?: Rect;
   frame: Rect;
+  target?: Rect;
 };
 
 const RE =
-  /^([\d.]+)ms #(\d+) w(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .* frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)$/;
+  /^([\d.]+)ms #(\d+) ([wc])(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .*frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)(?: target (\d+)x(\d+)\+(-?\d+)\+(-?\d+))?$/;
+const AT = / at (\d+)x(\d+)\+(-?\d+)\+(-?\d+) /;
+const GONE = /^([\d.]+)ms #(\d+) ([wc])(\d+): gone$/;
 
+type Gone = { ms: string; paint: number; layer: "actor" | "clone"; id: number; gone: true };
+
+function parseLine(l: string): TraceEntry | Gone | null {
+  const g = GONE.exec(l);
+  if (g) {
+    return { ms: g[1], paint: Number(g[2]), layer: g[3] === "w" ? "actor" : "clone", id: Number(g[4]), gone: true };
+  }
+  const m = RE.exec(l);
+  if (!m) return null;
+  const n = (i: number): number => Number(m[i]);
+  const a = AT.exec(l);
+  return {
+    ms: m[1], paint: n(2), layer: m[3] === "w" ? "actor" : "clone", id: n(4),
+    title: JSON.parse(m[5]) as string,
+    drawn: { width: n(6), height: n(7), x: n(8), y: n(9) },
+    opacity: n(10),
+    frame: { width: n(11), height: n(12), x: n(13), y: n(14) },
+    ...(a ? { at: { width: Number(a[1]), height: Number(a[2]), x: Number(a[3]), y: Number(a[4]) } } : {}),
+    ...(m[15] ? { target: { width: n(15), height: n(16), x: n(17), y: n(18) } } : {}),
+  };
+}
+
+// Every drawn line, actors and clones alike (`layer` tells them apart).
 export function parseTrace(lines: string[]): TraceEntry[] {
   return lines.flatMap((l) => {
-    const m = RE.exec(l);
-    if (!m) return [];
-    const n = (i: number): number => Number(m[i]);
-    return [{
-      ms: m[1], paint: n(2), id: n(3), title: JSON.parse(m[4]) as string,
-      drawn: { width: n(5), height: n(6), x: n(7), y: n(8) },
-      opacity: n(9),
-      frame: { width: n(10), height: n(11), x: n(12), y: n(13) },
-    }];
+    const e = parseLine(l);
+    return e && !("gone" in e) ? [e] : [];
   });
 }
 
 const centre = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-// Paints where a visible window was drawn *further* from where Mutter has it
-// than on its previous paint. An ease only ever closes that distance, so an
-// increase is a jump the wrong way: a transition restarted from a stale
-// position (PR-48), say. Measured centre to centre, against the target at the
-// later paint; `tol` px allows rounding.
-export function movesAwayFromTarget(entries: TraceEntry[], tol = 4): string[] {
-  const prev = new Map<number, TraceEntry>();
+// Paints where a window was drawn *further* from where it is going than on
+// its previous paint: its target tile when the trace has one, else Mutter's
+// frame. An ease only ever closes that distance, so an increase is a jump the
+// wrong way: an animation restarted from a stale position (PR-48), say.
+//
+// What counts as "where the window is drawn" is its visible layer: the actor
+// when it is visible, otherwise the snapshot clone standing in for it (a
+// WindowTransition hides the actor until the client commits, and the clone is
+// then all there is to see). Both are visible during a crossfade, when the
+// actor, coming in, is the one followed. An actor is placed by where its
+// frame is drawn (`at`), so that handing over between the two layers does not
+// read as a move by the width of a scaled shadow. Measured centre to centre,
+// against the target at the later paint; `tol` px allows rounding.
+//
+// One kind of move away is not a jump: an ease carrying on as it was. The
+// layout model changes when the key is pressed and the relayout runs on an
+// idle after it, so a paint can fall in between, with the target already new
+// and the window still easing toward the old one. A step in the same
+// direction as the previous one and no longer (an ease-out only slows down)
+// is that. A restart from a stale position is many times longer.
+export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
+  const actors = new Map<number, TraceEntry>();
+  const clones = new Map<number, TraceEntry>();
+  const targets = new Map<number, Rect>();
+  const shown = new Map<number, { pos: [number, number]; layer: TraceEntry["layer"] }>();
+  const steps = new Map<number, [number, number]>();
   const out: string[] = [];
-  for (const e of entries) {
-    const p = prev.get(e.id);
-    if (p && p.opacity > 0 && e.opacity > 0) {
-      const target = centre(e.frame);
-      const before = dist(centre(p.drawn), target);
-      const after = dist(centre(e.drawn), target);
-      if (after > before + tol) {
-        out.push(`${e.ms}ms #${e.paint} ${e.title}: ${before.toFixed(0)} -> ${after.toFixed(0)}px from its frame`);
+
+  const visible = (id: number): TraceEntry | undefined => {
+    const a = actors.get(id);
+    if (a && a.opacity > 0) return a;
+    const c = clones.get(id);
+    return c && c.opacity > 0 ? c : undefined;
+  };
+
+  // Lines come in paint order; a paint's lines are applied together, then
+  // every window they touched is judged once.
+  const parsed = lines.map(parseLine).filter((e): e is TraceEntry | Gone => e !== null);
+  for (let i = 0; i < parsed.length;) {
+    const paint = parsed[i].paint;
+    const touched = new Set<number>();
+    for (; i < parsed.length && parsed[i].paint === paint; i++) {
+      const e = parsed[i];
+      const map = e.layer === "actor" ? actors : clones;
+      touched.add(e.id);
+      if ("gone" in e) {
+        map.delete(e.id);
+        continue;
       }
+      map.set(e.id, e);
+      // Both layers' lines carry the window's frame and target, read at the
+      // same paint.
+      targets.set(e.id, e.target ?? e.frame);
     }
-    prev.set(e.id, e);
+    for (const id of touched) {
+      const now = visible(id);
+      if (!now) {
+        shown.delete(id);
+        steps.delete(id);
+        continue;
+      }
+      const pos = centre(now.at ?? now.drawn);
+      const last = shown.get(id);
+      if (last) {
+        const was = last.pos;
+        const target = centre(targets.get(id) ?? now.frame);
+        const before = dist(was, target);
+        const after = dist(pos, target);
+        const step: [number, number] = [pos[0] - was[0], pos[1] - was[1]];
+        const prev = steps.get(id);
+        const carriesOn = prev !== undefined &&
+          step[0] * prev[0] + step[1] * prev[1] > 0 &&
+          Math.hypot(...step) <= Math.hypot(...prev) + tol;
+        if (after > before + tol && !carriesOn) {
+          const via = last.layer === now.layer ? now.layer : `${last.layer} -> ${now.layer}`;
+          out.push(`${now.ms}ms #${paint} ${now.title} (${via}): ${before.toFixed(0)} -> ${after.toFixed(0)}px from its target`);
+        }
+        if (step[0] !== 0 || step[1] !== 0) steps.set(id, step);
+      }
+      shown.set(id, { pos, layer: now.layer });
+    }
   }
   return out;
 }

@@ -63,7 +63,7 @@ for (const { label, args, todo } of cases) {
       await s.settled();
       const lines = await s.traceStop();
       const newest = ws.sort((a, b) => a.id - b.id)[count - 1];
-      const drawn = parseTrace(lines).filter((e) => e.id === newest.id);
+      const drawn = parseTrace(lines).filter((e) => e.layer === "actor" && e.id === newest.id);
       assert.ok(drawn.length > 0, `no trace lines for ${newest.title}`);
       const rest = drawn[drawn.length - 1].drawn;
       const outside = drawn

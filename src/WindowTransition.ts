@@ -277,7 +277,9 @@ export class WindowTransitions {
     }
     if (!content) return null;
 
-    const clone = new St.Widget({ reactive: false, content });
+    // Named after its window so a frame trace can tell whose stand-in it is
+    // (test-session.sh trace, PR-48).
+    const clone = new St.Widget({ reactive: false, content, name: `gnome-tiling-clone:${window.get_id?.() ?? 0}` });
     // Composite the clone as one flat image so the opacity fade does not
     // dissolve its parts separately.
     clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);

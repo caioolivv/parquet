@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { movesAwayFromTarget, parseTrace } from "../scenarios/lib/trace.js";
+
+// Frames: the left and right halves of a 1920px monitor.
+const LEFT = "948x1032+8+40";
+const RIGHT = "948x1032+964+40";
+
+const actor = (paint: number, x: number, op: number, frame: string): string =>
+  `${paint}.0ms #${paint} w7: "a" drawn 948x1032+${x}+40 op=${op} scale=1.000,1.000 frame ${frame}`;
+const clone = (paint: number, x: number, op: number, frame: string): string =>
+  `${paint}.0ms #${paint} c7: "a" drawn 948x1032+${x}+40 op=${op} frame ${frame}`;
+
+describe("parseTrace", () => {
+  it("reads actor and clone lines, and skips gone and unnamed ones", () => {
+    const entries = parseTrace([
+      actor(1, 8, 255, LEFT),
+      clone(1, 8, 255, RIGHT),
+      "1.0ms #1 clone@3: drawn 10x10+0+0 op=255",
+      "2.0ms #2 c7: gone",
+    ]);
+    assert.deepEqual(entries.map((e) => [e.layer, e.id, e.frame.x]), [["actor", 7, 8], ["clone", 7, 964]]);
+  });
+});
+
+describe("movesAwayFromTarget", () => {
+  it("accepts an ease toward the frame", () => {
+    assert.deepEqual(movesAwayFromTarget([
+      actor(1, 8, 255, RIGHT),
+      actor(2, 400, 255, RIGHT),
+      actor(3, 964, 255, RIGHT),
+    ]), []);
+  });
+
+  it("flags a restart from the logical frame (a cascade superseded mid-flight)", () => {
+    // Heading right, drawn at 600; the swap back sends it left, and the new
+    // cascade starts from the old logical position (964) instead of 600.
+    const out = movesAwayFromTarget([
+      actor(1, 600, 255, RIGHT),
+      actor(2, 964, 255, LEFT),
+    ]);
+    assert.equal(out.length, 1);
+    assert.match(out[0], /a \(actor\): 592 -> 956px/);
+  });
+
+  it("follows the clone while the actor is hidden, and flags it jumping", () => {
+    // A crossfade mid-flight (actor visible at 600), superseded: the actor is
+    // hidden and a fresh clone appears at the logical frame (964).
+    const out = movesAwayFromTarget([
+      actor(1, 600, 255, RIGHT),
+      actor(2, 964, 0, LEFT),
+      clone(2, 964, 255, LEFT),
+    ]);
+    assert.equal(out.length, 1);
+    assert.match(out[0], /actor -> clone/);
+  });
+
+  it("judges against the target tile, which a resize reaches before the frame", () => {
+    // From a real trace: a crossfade mid-flight toward the left 70% tile is
+    // superseded by a swap back to the right 30%. The restart puts a fresh
+    // clone at the old frame, which Mutter still reports, since the client
+    // has not committed the resize yet. Only the target shows the jump.
+    const w = (paint: number, drawn: string, op: number, frame: string, target?: string): string =>
+      `${paint}.0ms #${paint} w7: "a" drawn ${drawn} op=${op} scale=1.000,1.000 frame ${frame}` +
+      (target ? ` target ${target}` : "");
+    const c = (paint: number, drawn: string, frame: string, target?: string): string =>
+      `${paint}.0ms #${paint} c7: "a" drawn ${drawn} op=255 frame ${frame}` + (target ? ` target ${target}` : "");
+    const WIDE = "1332x1032+8+40";
+    const NARROW = "564x1032+1348+40";
+    const lines = (withTarget: boolean): string[] => [
+      w(7, "1078x1061+476+28", 255, WIDE, withTarget ? WIDE : undefined),
+      w(8, "1360x1061+-6+28", 0, WIDE, withTarget ? NARROW : undefined),
+      c(8, WIDE, WIDE, withTarget ? NARROW : undefined),
+    ];
+    assert.equal(movesAwayFromTarget(lines(true)).length, 1);
+    assert.deepEqual(movesAwayFromTarget(lines(false)), []);
+  });
+
+  it("accepts a transition taking over in place", () => {
+    // At rest on the right; the transition hides the actor behind a clone
+    // where it was, then crossfades left, and the clone goes.
+    assert.deepEqual(movesAwayFromTarget([
+      actor(1, 964, 255, RIGHT),
+      actor(2, 964, 0, LEFT),
+      clone(2, 964, 255, LEFT),
+      actor(3, 700, 255, LEFT),
+      clone(3, 700, 128, LEFT),
+      actor(4, 8, 255, LEFT),
+      "4.0ms #4 c7: gone",
+    ]), []);
+  });
+
+  it("lets an ease carry on for a paint after its target changed", () => {
+    // The key was pressed (new target: left) but the relayout has not run
+    // yet: the cascade toward the right goes on for one more paint, slowing.
+    const a = (paint: number, x: number, target: string): string =>
+      `${paint}.0ms #${paint} w7: "a" drawn 976x1061+${x - 14}+28 op=255 scale=1.000,1.000 ` +
+      `at 948x1032+${x}+40 frame ${RIGHT} target ${target}`;
+    assert.deepEqual(movesAwayFromTarget([
+      a(1, 500, RIGHT),
+      a(2, 560, RIGHT),
+      a(3, 610, LEFT),
+      a(4, 560, LEFT),
+    ]), []);
+    // ... but not a jump the same way, longer than the step before it.
+    assert.equal(movesAwayFromTarget([
+      a(1, 500, RIGHT),
+      a(2, 560, RIGHT),
+      a(3, 964, LEFT),
+    ]).length, 1);
+  });
+
+  it("places an actor by its drawn frame, not its shadow-inclusive extents", () => {
+    // A crossfade handing over from clone to actor at the same spot: the
+    // actor's extents are off-centre by its scaled shadow, its frame is not.
+    assert.deepEqual(movesAwayFromTarget([
+      clone(1, 600, 255, LEFT),
+      `2.0ms #2 w7: "a" drawn 1100x1061+560+28 op=255 scale=1.900,1.000 at 948x1032+600+40 frame ${LEFT}`,
+    ]), []);
+  });
+
+  it("ignores a window with no visible layer", () => {
+    assert.deepEqual(movesAwayFromTarget([
+      actor(1, 600, 0, RIGHT),
+      actor(2, 8, 0, RIGHT),
+    ]), []);
+  });
+});

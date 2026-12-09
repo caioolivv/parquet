@@ -56,6 +56,8 @@ declare module "gi://St" {
       reactive?: boolean;
       style_class?: string;
       content?: unknown;
+      // ClutterActor:name, for telling an actor apart when debugging.
+      name?: string;
     }) => StWidget;
   };
   export default St;
