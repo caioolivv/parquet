@@ -3,6 +3,7 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import { Logger } from "./Logger.js";
+import { transformOnto } from "./VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
 const TRANSITION_DURATION_MS = 250;
@@ -363,13 +364,19 @@ export class WindowTransitions {
     );
 
     actor.opacity = restorableOpacity(transition.originalOpacity);
-    // Default pivot (top-left) is what makes these deltas correct: they are
-    // pure corner offsets, so the scale must anchor at the same corner.
+    // Superimpose the real window's *frame* on the snapshot. The actor is
+    // allocated at its buffer rect, shadow margins included, and scales about
+    // that rect's corner, so the translation has to carry the margin scaled
+    // too: a plain `from - to` left the window off its snapshot by
+    // margin x (1/scale - 1), a double image at every crossfade's first frame
+    // (PR-48). The default pivot (top-left) is the one transformOnto assumes.
+    const buffer = window.get_buffer_rect?.();
+    const start = transformOnto(to, buffer ? copyRect(buffer) : to, from);
     actor.set_pivot_point?.(0, 0);
-    actor.translation_x = dx;
-    actor.translation_y = dy;
-    actor.scale_x = 1 / scaleX;
-    actor.scale_y = 1 / scaleY;
+    actor.translation_x = start.translationX;
+    actor.translation_y = start.translationY;
+    actor.scale_x = start.scaleX;
+    actor.scale_y = start.scaleY;
 
     clone.ease({
       x: to.x,
