@@ -83,6 +83,9 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   start. `FUZZ_SEEDS` (default `1,2,3`) and `FUZZ_STEPS` (default 30) set the
   random session's seeds and length: a failure prints its seed and steps,
   and `FUZZ_SEEDS=<seed> FUZZ_STEPS=<n> SCENARIO=random` replays it.
+  `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
+  un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
+  `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
 - **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
   the trace if one was running, `spawn-N.log` per client) and prints its path
   with the last `[gnome-tiling]` log lines. Every scenario also fails on any
@@ -279,7 +282,8 @@ Gotchas:
   opacity, scale, Mutter frame rect and its tile in the layout model
   (`target`, which a resize reaches before Mutter's frame does), plus every
   WindowTransition snapshot clone as `c<window id>` (any other clone in the
-  window group as `clone@N`). A flash is a line whose drawn rectangle leaves
+  window group as `clone@N`), and the shell's own size-change snapshot (its
+  un-maximize stretch) as `s<window id>`. A flash is a line whose drawn rectangle leaves
   the tile; `movesAwayFromTarget` in `scenarios/lib/trace.ts` finds a window
   jumping away from where it is going, following whichever layer is visible. The `#` counter advances once per monitor per vsync, since
   each monitor's view paints separately. `rec` is GNOME's own screencast at

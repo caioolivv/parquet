@@ -1,4 +1,5 @@
 import GLib from "gi://GLib";
+import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade } from "./Animations.js";
@@ -8,6 +9,7 @@ import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
+import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
@@ -58,6 +60,35 @@ export interface ApplyOptions {
   skipAnimation?: boolean;
 }
 
+interface ShellWM {
+  connect(signal: string, cb: (...args: unknown[]) => void): number;
+  disconnect(id: number): void;
+}
+
+const shellWM = (): ShellWM | undefined =>
+  (global as unknown as { window_manager?: ShellWM }).window_manager;
+
+// What a ShellWM size-change effect is for.
+function sizeChangeKind(which: unknown): SizeChangeKind {
+  switch (which) {
+    case Meta.SizeChange.UNMAXIMIZE: return "unmaximize";
+    case Meta.SizeChange.MAXIMIZE: return "maximize";
+    case Meta.SizeChange.FULLSCREEN: return "fullscreen";
+    default: return "other";
+  }
+}
+
+// The frame a size-change effect starts from, as ShellWM passes it (an
+// Mtk.Rectangle), or null if it is not one.
+function rectFrom(value: unknown): WorkAreaRect | null {
+  const r = value as Partial<WorkAreaRect> | null;
+  if (!r || typeof r.width !== "number" || typeof r.height !== "number" ||
+    typeof r.x !== "number" || typeof r.y !== "number" || r.width <= 0 || r.height <= 0) {
+    return null;
+  }
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
+
 // An un-maximize whose client has not finished answering yet, and the
 // placement waiting on it.
 //
@@ -82,6 +113,11 @@ interface Settle {
   moved: boolean;
   // A WindowTransition owns the animation (see unmaximizeAndSettle).
   viaTransition: boolean;
+  // Lands without any animation of ours, whatever the placement asks: the
+  // shell's effect was abandoned (see onShellSizeChange) and no transition
+  // replaced it. A cascade from the restored frame would translate the
+  // window before its move commits, drawing it off its monitor.
+  still: boolean;
   // The actor we asked the shell not to animate, until that request is either
   // consumed or withdrawn.
   skippedActor: unknown;
@@ -153,6 +189,8 @@ export class LayoutApplier {
   private readonly lastTarget = new Map<MetaWindow, WorkAreaRect>();
   // At most one per window, from its first placement until SPAWN_GUARD_MS.
   private readonly spawnGuards = new Map<MetaWindow, SpawnGuard>();
+  // Our ShellWM `size-change` handler (see start()), or 0.
+  private shellSizeChangeId = 0;
 
   constructor(
     floating?: FloatingState,
@@ -267,7 +305,7 @@ export class LayoutApplier {
       }
       const retargeted = !this.sameRect(settle.target, target);
       settle.target = target;
-      settle.animate = animate && !isFirstPlacement && !settle.viaTransition;
+      settle.animate = animate && !isFirstPlacement && !settle.viaTransition && !settle.still;
       settle.allowFloating = allowFloating;
 
       if (!settle.committed) {
@@ -562,8 +600,25 @@ export class LayoutApplier {
     this.unmaximizeTrace.forget(window);
   }
 
+  // Starts listening for the shell's size-change effects (PR-65). The shell
+  // connected its own handler when it started, so ours runs right after it:
+  // once the shell has prepared its stretch, and before the client commits.
+  start(): void {
+    const wm = shellWM();
+    if (!wm || this.shellSizeChangeId !== 0) return;
+    this.shellSizeChangeId = wm.connect(
+      "size-change",
+      (_wm: unknown, actor: unknown, which: unknown, oldFrame: unknown) =>
+        this.onShellSizeChange(actor, which, oldFrame),
+    );
+  }
+
   // Call on extension disable so no settle fires after teardown.
   destroy(): void {
+    if (this.shellSizeChangeId !== 0) {
+      shellWM()?.disconnect(this.shellSizeChangeId);
+      this.shellSizeChangeId = 0;
+    }
     for (const window of [...this.settles.keys()]) {
       this.endSettle(window);
     }
@@ -753,6 +808,115 @@ export class LayoutApplier {
     );
   }
 
+  // The shell has just prepared its size-change effect for a window (ShellWM
+  // `size-change`, which reaches us right after the shell's own handler).
+  // For an un-maximize of a tiled window that we did not start ourselves
+  // (Super+Down, the title bar, the app's own button), the prepared stretch
+  // is abandoned and replaced by the same transition the maximize policy
+  // plays: one motion from the maximized frame to the tile (PR-65).
+  //
+  // The shell's stretch heads for the frame the client restores to, which is
+  // the tile only when the layout did not change while the window was
+  // maximized. Where it did, the settle's move to the tile at the commit cut
+  // the stretch before its first frame, and its cascade, started from the
+  // restored frame before the move committed, drew the window off its
+  // monitor; an X11 client, which commits inside unmaximize(), got the
+  // shell's stretch for a frame and then our transition from the restored
+  // frame. Where it did not, the stretch still drew the window's frame past
+  // the work area for its first frames: it scales the actor about its buffer
+  // corner, shadow margins included, which our transitions correct for
+  // (VisualFrame, PR-48). So every such un-maximize is taken over.
+  //
+  // The stretch is abandoned through the shell's own end of an effect, which
+  // for one not yet started destroys its snapshot, thaws the actor and tells
+  // Mutter the effect is complete. Both are private shell API, used only when
+  // present, and the stretch is pending here (it starts at `size-changed`,
+  // once the client commits), so nothing of it has been drawn. The settle
+  // opened here makes the relayout's move wait for that commit, and the
+  // relayout supplies the transition's target (see place()).
+  private onShellSizeChange(actor: unknown, which: unknown, oldFrame: unknown): void {
+    const window = (actor as { meta_window?: MetaWindow } | null)?.meta_window;
+    if (!window) return;
+    const wm = Main.wm;
+    const pending = wm._resizePending;
+    const decision = decideUnmaximizeTakeover({
+      change: sizeChangeKind(which),
+      tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window),
+      dragging: this.hooks.isDragging?.(window) ?? false,
+      placed: this.placedWindows.has(window),
+      ours: this.settles.has(window),
+      inFlight: this.settles.has(window) || this.transitions.isActive(window),
+      mapping: this.transitions.isMapping(window),
+      shellPending: pending instanceof Set && pending.has(actor) &&
+        typeof wm._sizeChangeWindowDone === "function",
+      animationsOn: this.settings?.animationsEnabled !== false,
+    });
+    const title = window.get_title?.() ?? "unknown";
+    if (decision.action === "cancel") {
+      // Maximized (or made fullscreen) again while our un-maximize is still
+      // in flight. Nothing else would stop our transition: the relayout that
+      // would supersede it skips a kept-maximized window. And the shell's
+      // own stretch for this maximize, prepared just before this, starts at
+      // the client's next commit, which is the un-maximize still pending:
+      // it scales the actor for the tile (2.03 for a half), and the
+      // maximize's full-screen buffer then lands under that scale, drawn up
+      // to 3630px wide for its 250ms (seen on main too, within ~2ms of the
+      // un-maximize). So while that commit is pending, both go, and the
+      // window goes back to full screen unanimated. Once it has landed, the
+      // shell's stretch starts at the maximize's own commit, and plays.
+      const commitPending = this.settles.get(window)?.committed === false;
+      this.transitions.cancel(window);
+      this.endSettle(window);
+      const abandon = commitPending && pending instanceof Set && pending.has(actor);
+      if (abandon) wm._sizeChangeWindowDone?.(shellWM(), actor);
+      this.log.debug(
+        "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
+        title, abandon ? "abandoned (un-maximize commit still pending)" : "kept",
+      );
+      return;
+    }
+    if (decision.action === "leave") {
+      if (which === Meta.SizeChange.UNMAXIMIZE && this.placedWindows.has(window)) {
+        this.log.debug("un-maximize of %s: shell effect kept (%s)", title, decision.reason);
+      }
+      return;
+    }
+
+    // The frame the shell's snapshot was taken from: still the maximized one,
+    // since the client has not committed yet.
+    const from = rectFrom(oldFrame) ?? this.readFrame(window);
+    wm._sizeChangeWindowDone?.(shellWM(), actor);
+    const settle = this.newSettle(window, null, false, false);
+    this.settles.set(window, settle);
+    this.armSettle(settle);
+    if (decision.action === "transition" && this.startRetileTransition(settle, from, () => {})) {
+      this.log.debug("un-maximize of %s: shell effect replaced by own transition", title);
+      return;
+    }
+    settle.still = true;
+    this.log.debug(
+      "un-maximize of %s: shell effect abandoned, no animation (%s)",
+      title, decision.action === "abandon" ? "animations off" : "transition refused",
+    );
+  }
+
+  // Covers an un-maximize whose target the relayout has yet to supply with
+  // one transition from `from` (the maximized frame) to wherever the window
+  // lands. `apply` is the un-maximize itself, or nothing when it is already
+  // under way. The transition waits for the window to arrive, so the
+  // intermediate restore never shows.
+  private startRetileTransition(settle: Settle, from: WorkAreaRect, apply: () => void): boolean {
+    const started = this.transitions.start(
+      settle.window,
+      from,
+      null,
+      apply,
+      { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
+    );
+    if (started) settle.viaTransition = true;
+    return started;
+  }
+
   // Un-maximizes a kept-maximized window for the maximize policy
   // (Coordinator.scheduleUnmaximize), so that the relayout re-tiling it lands
   // through a settle, with one transition from full screen to the tile.
@@ -786,16 +950,7 @@ export class LayoutApplier {
       if (!this.placedWindows.has(window)) fallback = "never placed";
       else if (this.transitions.isMapping(window)) fallback = "map animation in flight";
       else if (!this.skipShellEffect(settle)) fallback = "shell effect cannot be skipped";
-      else if (
-        this.transitions.start(
-          window,
-          this.readFrame(window),
-          null,
-          unmaximize,
-          { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
-        )
-      ) {
-        settle.viaTransition = true;
+      else if (this.startRetileTransition(settle, this.readFrame(window), unmaximize)) {
         this.log.debug("policy un-maximize for %s: own transition", title);
         return;
       } else {
@@ -803,7 +958,15 @@ export class LayoutApplier {
         this.releaseSkip(settle);
       }
     }
-    this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    // With our animations off, no animation at all: the shell's stretch
+    // heads for the frame the client restores to, and where the tile changed
+    // while the window was maximized, the move at the commit cut it short,
+    // drawing the window off its monitor (PR-65).
+    if (!animationsOn && this.skipShellEffect(settle)) {
+      this.log.debug("policy un-maximize for %s: no animation (animations off)", title);
+    } else {
+      this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    }
     unmaximize();
   }
 
@@ -859,7 +1022,9 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
-    if (firstPlacement) this.skipShellEffect(settle);
+    // A first placement, or our animations off: no animation of the shell's
+    // either (see unmaximizeForRetile for the animations-off case).
+    if (firstPlacement || this.settings?.animationsEnabled === false) this.skipShellEffect(settle);
     unmaximize();
   }
 
@@ -921,6 +1086,7 @@ export class LayoutApplier {
       committed: false,
       moved: false,
       viaTransition: false,
+      still: false,
       skippedActor: null,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -1058,6 +1224,15 @@ export class LayoutApplier {
       if (this.transitions.isMapping(window)) {
         this.log.debug(
           "deferred resize for %s lands without animation: shell map animation in flight",
+          title,
+        );
+      } else if (this.isSizeChange(current, target)) {
+        // A cascade only translates: its offset applies at once, while the
+        // window is still drawn at the size it is leaving until the client
+        // commits the new one, so it would be drawn off its tile, even off
+        // its monitor (PR-65 (a): 948px wide at x=1920). Land it unanimated.
+        this.log.debug(
+          "deferred resize for %s lands without animation: size changes, a cascade cannot animate it",
           title,
         );
       } else {

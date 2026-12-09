@@ -474,6 +474,7 @@ export class Coordinator {
     );
 
     this.dragController.start();
+    this.applier.start();
 
     this.requestRelayout();
   }

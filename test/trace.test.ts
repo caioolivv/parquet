@@ -21,6 +21,15 @@ describe("parseTrace", () => {
     ]);
     assert.deepEqual(entries.map((e) => [e.layer, e.id, e.frame.x]), [["actor", 7, 8], ["clone", 7, 964]]);
   });
+
+  it("reads the shell's own size-change snapshot, and skips it while pending", () => {
+    const entries = parseTrace([
+      `1.0ms #1 s7: "a" pending frame 1920x1048+0+32`,
+      `2.0ms #2 s7: "a" drawn 1920x1048+0+32 op=255 frame ${RIGHT} target ${RIGHT}`,
+      "3.0ms #3 s7: gone",
+    ]);
+    assert.deepEqual(entries.map((e) => [e.layer, e.id, e.drawn.width, e.target?.x]), [["shell", 7, 1920, 964]]);
+  });
 });
 
 describe("movesAwayFromTarget", () => {
@@ -123,6 +132,15 @@ describe("movesAwayFromTarget", () => {
     assert.deepEqual(movesAwayFromTarget([
       actor(1, 600, 0, RIGHT),
       actor(2, 8, 0, RIGHT),
+    ]), []);
+  });
+
+  it("follows the actor, not the shell's own snapshot over it", () => {
+    assert.deepEqual(movesAwayFromTarget([
+      actor(1, 600, 255, RIGHT),
+      `1.0ms #1 s7: "a" drawn 948x1032+8+40 op=255 frame ${RIGHT}`,
+      actor(2, 800, 255, RIGHT),
+      `2.0ms #2 s7: "a" drawn 948x1032+0+40 op=200 frame ${RIGHT}`,
     ]), []);
   });
 });

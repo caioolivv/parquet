@@ -420,7 +420,9 @@ trace)
   # (WindowTransition's St.Widget siblings in the window group) are recorded
   # too: as "c<window id>" with the window's frame when named after their
   # window ("gnome-tiling-clone:<id>"), else as "clone@<index>" (a retiring
-  # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). Windows are
+  # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). The shell's
+  # own size-change snapshot (un-maximize stretch) is recorded as "s<window
+  # id>", "pending" until the shell shows it. Windows are
   # keyed by id, not title, so two windows with the same title do not share
   # one entry; the title is printed alongside. Kept in the shell's memory,
   # capped at TRACE_MAX lines and 30s, and written out on stop. Pixels are
@@ -474,6 +476,21 @@ trace)
               ' at ' + at +
               ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y +
               (targets.has(w.get_id()) ? ' target ' + targets.get(w.get_id()) : ''));
+            // The shell's own size-change effect (windowManager.js
+            // _prepareAnimationInfo): a snapshot of the old frame, parented
+            // to Main.uiGroup once the effect starts easing, so it is not in
+            // the window group. Recorded as s<window id>; 'pending' until it
+            // is shown.
+            try {
+              const info = a.__animationInfo;
+              if (info && info.clone) {
+                const c = info.clone;
+                note('s' + w.get_id(), JSON.stringify(w.get_title() || '') +
+                  (c.get_parent() ? ' drawn ' + r(c.get_transformed_extents()) + ' op=' + c.opacity : ' pending') +
+                  ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y +
+                  (targets.has(w.get_id()) ? ' target ' + targets.get(w.get_id()) : ''));
+              }
+            } catch (e) { /* shell-private state; the trace must not throw from a paint handler */ }
           } else if (a.content) {
             const m = /^gnome-tiling-clone:([0-9]+)/.exec(a.name || '');
             const owner = m && global.get_window_actors().find((x) => String(x.meta_window.get_id()) === m[1]);

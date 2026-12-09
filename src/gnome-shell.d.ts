@@ -10,6 +10,12 @@ declare module "gi://Meta" {
     MaximizeFlags: {
       BOTH: number;
     };
+    // What a ShellWM `size-change` effect is for.
+    SizeChange: {
+      MAXIMIZE: number;
+      UNMAXIMIZE: number;
+      FULLSCREEN: number;
+    };
     LaterType: {
       BEFORE_REDRAW: number;
     };
@@ -161,6 +167,14 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     // Where skipNextEffect records the actor until an effect consumes it.
     // Private shell state, feature-detected before use.
     _skippedActors?: Set<unknown>;
+    // Actors whose size-change effect the shell has prepared (snapshot taken,
+    // actor frozen) but not started yet: it starts at ShellWM `size-changed`.
+    // Private shell state, feature-detected before use.
+    _resizePending?: Set<unknown>;
+    // The shell's own end of a size-change effect, also what it runs on
+    // `kill-window-effects`: for a pending one, it destroys the snapshot,
+    // thaws the actor and tells Mutter the effect is complete. Private.
+    _sizeChangeWindowDone?(shellwm: unknown, actor: unknown): void;
   };
   export const uiGroup: {
     add_child(actor: unknown): void;
