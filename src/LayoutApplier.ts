@@ -407,7 +407,7 @@ export class LayoutApplier {
     else this.transitions.cancel(frame.window);
     // A first buffer that is not the tile's size stays hidden until the
     // client redraws at the tile (PR-54).
-    if (isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window);
+    if (isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window, animate);
     applyGeometry();
 
     if (animatable) {

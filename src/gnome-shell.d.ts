@@ -3,6 +3,10 @@ declare module "gi://Meta" {
     WindowType: {
       NORMAL: number;
     };
+    WindowClientType: {
+      WAYLAND: number;
+      X11: number;
+    };
     MaximizeFlags: {
       BOTH: number;
     };

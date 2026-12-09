@@ -1,5 +1,6 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
+import Meta from "gi://Meta";
 import { Logger } from "./Logger.js";
 import type { MetaWindow } from "./types.js";
 
@@ -9,9 +10,6 @@ const HOLD_CAP_MS = 200;
 
 // The fade that shows a held window once released.
 const REVEAL_MS = 100;
-
-// Meta.WindowClientType.WAYLAND.
-const CLIENT_WAYLAND = 0;
 
 // The window actor's only child: the surface container, which holds
 // everything the client draws, client-side shadow included.
@@ -23,6 +21,7 @@ interface SurfaceContainer {
 
 interface Hold {
   container: SurfaceContainer;
+  fade: boolean;
   sizeChangedId: number;
   unmanagedId: number;
   capId: number;
@@ -51,10 +50,11 @@ export class SpawnHold {
   private readonly holds = new Map<MetaWindow, Hold>();
 
   // Called at a window's first placement, before its geometry is applied,
-  // when its frame is not the size it is being given.
-  hold(window: MetaWindow): void {
+  // when its frame is not the size it is being given. `fade` is whether the
+  // reveal animates (the extension's animations setting).
+  hold(window: MetaWindow, fade: boolean): void {
     if (this.holds.has(window)) return;
-    if (window.get_client_type?.() !== CLIENT_WAYLAND) return;
+    if (window.get_client_type?.() !== Meta.WindowClientType.WAYLAND) return;
     const actor = window.get_compositor_private?.() as
       | { get_first_child?: () => SurfaceContainer | null }
       | null
@@ -66,7 +66,7 @@ export class SpawnHold {
     const heldSize = frame ? `${frame.width}x${frame.height}` : "";
     container.remove_transition("opacity");
     container.opacity = 0;
-    const hold: Hold = { container, sizeChangedId: 0, unmanagedId: 0, capId: 0 };
+    const hold: Hold = { container, fade, sizeChangedId: 0, unmanagedId: 0, capId: 0 };
     this.holds.set(window, hold);
 
     hold.sizeChangedId = window.connect("size-changed", () => {
@@ -108,7 +108,7 @@ export class SpawnHold {
     }
     if (hold.capId !== 0) GLib.source_remove(hold.capId);
     try {
-      if (fade) {
+      if (fade && hold.fade) {
         hold.container.ease({
           opacity: 255,
           duration: REVEAL_MS,
