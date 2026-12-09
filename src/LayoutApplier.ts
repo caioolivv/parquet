@@ -140,7 +140,9 @@ export class LayoutApplier {
   // Debug-only timeline of every new window's geometry (PR-50).
   readonly spawnTrace = new SpawnTrace();
   // New windows kept hidden until their client redraws at their tile (PR-54).
-  private readonly spawnHold = new SpawnHold();
+  private readonly spawnHold = new SpawnHold({
+    atTarget: (window): boolean => this.isAtLastTarget(window),
+  });
   // Windows that entered the layout at their first frame and have not been
   // placed yet: the only ones the spawn hold may hide (not windows adopted
   // at enable, which are already on screen).
@@ -198,6 +200,7 @@ export class LayoutApplier {
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
+    if (previous && !this.sameRect(previous, wanted)) this.spawnHold.retarget(frame.window);
     const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
     const guard = this.spawnGuards.get(frame.window);
     if (guard && previous && !this.sameRect(previous, wanted)) {
@@ -1115,6 +1118,13 @@ export class LayoutApplier {
       axisLanded(current.width, target.width, reachable.width) &&
       axisLanded(current.height, target.height, reachable.height)
     );
+  }
+
+  // Whether the window is at the tile it was last given, or as close as its
+  // client's minimum size lets it get.
+  private isAtLastTarget(window: MetaWindow): boolean {
+    const target = this.lastTarget.get(window);
+    return !!target && this.matchesTarget(window, this.readFrame(window), target, true);
   }
 
   private truncRect(frame: WorkAreaRect): WorkAreaRect {

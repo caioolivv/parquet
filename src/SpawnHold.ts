@@ -5,8 +5,12 @@ import { Logger } from "./Logger.js";
 import type { MetaWindow } from "./types.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
-// its tile.
+// its tile, from the hold or from the last new tile it was given.
 const HOLD_CAP_MS = 200;
+
+// The longest a window is kept hidden in all, however often it is given a new
+// tile while held (a burst of windows opening around it).
+const HOLD_CEILING_MS = 400;
 
 // The fade that shows a held window once released.
 const REVEAL_MS = 100;
@@ -19,9 +23,17 @@ interface SurfaceContainer {
   remove_transition(name: string): void;
 }
 
+export interface SpawnHoldHooks {
+  // Whether the window is at the tile it was last given, or as close as its
+  // client's minimum size lets it get.
+  atTarget(window: MetaWindow): boolean;
+}
+
 interface Hold {
   container: SurfaceContainer;
   fade: boolean;
+  // GLib monotonic time the hold began, in microseconds.
+  startedUs: number;
   sizeChangedId: number;
   unmanagedId: number;
   capId: number;
@@ -37,9 +49,13 @@ interface Hold {
 //
 // The hold hides the actor's surface container rather than the actor: the
 // shell's map animation owns the actor's opacity and scale (PR-51), and runs
-// on untouched. It ends at the client's next commit of a new size, at
-// HOLD_CAP_MS, when the window goes, and on disable, always restoring the
-// container's opacity. Wayland only: an X11 window is resized at once.
+// on: a client that commits within it still grows into place, a slower one
+// has grown, hidden, by the time it is shown. The hold ends when the window
+// is at its latest tile, HOLD_CAP_MS after it was last given one (within
+// HOLD_CEILING_MS in all), when the window goes, and on disable, always
+// restoring the container's opacity. Wayland only: an X11 window is resized
+// at once. Only windows arriving at their first frame are held, never ones
+// adopted at enable (the caller decides).
 //
 // Resizing the window before its first buffer instead (the tile in Mutter's
 // initial configure) was built and dropped: it cost float toggle the size a
@@ -48,6 +64,8 @@ interface Hold {
 export class SpawnHold {
   private readonly log = new Logger("SpawnHold");
   private readonly holds = new Map<MetaWindow, Hold>();
+
+  constructor(private readonly hooks: SpawnHoldHooks) {}
 
   // Called at a window's first placement, before its geometry is applied,
   // when its frame is not the size it is being given. `fade` is whether the
@@ -66,24 +84,31 @@ export class SpawnHold {
     const heldSize = frame ? `${frame.width}x${frame.height}` : "";
     container.remove_transition("opacity");
     container.opacity = 0;
-    const hold: Hold = { container, fade, sizeChangedId: 0, unmanagedId: 0, capId: 0 };
+    const hold: Hold = {
+      container, fade, startedUs: GLib.get_monotonic_time(), sizeChangedId: 0, unmanagedId: 0, capId: 0,
+    };
     this.holds.set(window, hold);
 
+    // At its latest tile, not merely redrawn: a client given a new tile
+    // while held can first commit the one it is leaving.
     hold.sizeChangedId = window.connect("size-changed", () => {
-      const now = window.get_frame_rect?.();
-      if (now && `${now.width}x${now.height}` === heldSize) return;
-      this.release(window, "redrawn");
+      if (this.hooks.atTarget(window)) this.release(window, "at its tile");
     });
     hold.unmanagedId = window.connect("unmanaged", () => this.release(window, "gone", false));
-    hold.capId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOLD_CAP_MS, () => {
-      hold.capId = 0;
-      this.release(window, "cap");
-      return GLib.SOURCE_REMOVE;
-    });
+    this.armCap(window, hold, HOLD_CAP_MS);
     this.log.debug(
       "holding %s hidden until it redraws at its tile (its first buffer is %s)",
       window.get_title?.() ?? "unknown", heldSize,
     );
+  }
+
+  // Called when a held window is given a new tile: its client needs another
+  // commit to reach it, so the cap starts again, within HOLD_CEILING_MS.
+  retarget(window: MetaWindow): void {
+    const hold = this.holds.get(window);
+    if (!hold) return;
+    const leftMs = HOLD_CEILING_MS - (GLib.get_monotonic_time() - hold.startedUs) / 1000;
+    this.armCap(window, hold, Math.max(0, Math.min(HOLD_CAP_MS, Math.round(leftMs))));
   }
 
   forget(window: MetaWindow): void {
@@ -92,6 +117,15 @@ export class SpawnHold {
 
   destroy(): void {
     for (const window of [...this.holds.keys()]) this.release(window, "disabled", false);
+  }
+
+  private armCap(window: MetaWindow, hold: Hold, ms: number): void {
+    if (hold.capId !== 0) GLib.source_remove(hold.capId);
+    hold.capId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+      hold.capId = 0;
+      this.release(window, "cap");
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   private release(window: MetaWindow, why: string, fade = true): void {

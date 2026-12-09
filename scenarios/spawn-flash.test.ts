@@ -39,7 +39,9 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
 // inside its tile but at a size it chose itself is still a flash, the window
 // growing into its tile. The shell's map animation only scales a buffer
 // already at that size, so it passes.
-const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boolean }> = [
+// `every` also checks the arrival of every window the case opens, not only
+// the newest: while visible it is only ever at the size of a tile it was given.
+const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boolean; every?: boolean }> = [
   { label: "spawn: the sole window", args: ["1", "0", "1"] },
   // PR-54: before its fix, intermittently (about 1 run in 15), the second
   // window was drawn during the shell's fade-in at its spawn geometry, centred
@@ -51,6 +53,17 @@ const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boo
   // (352x234+784+539 at opacity 133, up to 654x420+633+353 at 249). A client
   // over the hold's 200ms cap would still be shown at its own size.
   { label: "PR-54: a second window from a slow client", args: ["2", "300", "1", "--slow-commit", "100"], ownSize: true },
+  // Three windows in a burst from one client, 90ms slow to commit: a guard
+  // only (it passes before the review fix too). The client redraws its
+  // windows one after another, so the last waits for the others' commits; from
+  // about 115ms a window waits past the hold's 200ms cap and is shown at its
+  // own size, centred, before its tile: the cap's accepted limit.
+  {
+    label: "PR-54: windows opened in a burst from a slow client",
+    args: ["3", "30", "1", "--slow-commit", "90"],
+    ownSize: true,
+    every: true,
+  },
   // PR-43: the shell's un-maximize stretch was sized for the restore rect, so
   // a window maximized at creation was drawn past the screen's edges (2004x
   // 1124, then 2210x1184) on its way into its tile. Fails on PR-43's parent.
@@ -66,7 +79,7 @@ const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boo
   },
 ];
 
-for (const { label, args, todo, ownSize } of cases) {
+for (const { label, args, todo, ownSize, every } of cases) {
   test(`${label} is never drawn outside its tile while it appears`, { todo }, async (t) => {
     await withSession(t, {}, async (s) => {
       await s.traceStart();
@@ -75,8 +88,10 @@ for (const { label, args, todo, ownSize } of cases) {
       const ws = await s.waitForWindows(count);
       await s.settled();
       const lines = await s.traceStop();
-      const newest = ws.sort((a, b) => a.id - b.id)[count - 1];
-      const layers = parseTrace(lines).filter((e) => e.id === newest.id);
+      const sorted = ws.sort((a, b) => a.id - b.id);
+      const newest = sorted[count - 1];
+      const all = parseTrace(lines);
+      const layers = all.filter((e) => e.id === newest.id);
       const drawn = layers.filter((e) => e.layer === "actor");
       assert.ok(drawn.length > 0, `no trace lines for ${newest.title}`);
       const rest = drawn[drawn.length - 1].drawn;
@@ -94,6 +109,76 @@ for (const { label, args, todo, ownSize } of cases) {
           .map((d) => `${d.ms}ms #${d.paint}: frame ${rect(d.frame)} op=${d.opacity}`);
         assert.deepEqual(resized, [], `${newest.title} shown at a size other than ${size.width}x${size.height}`);
       }
+      // Every window, not only the newest: while visible, it is only ever at
+      // the size of a tile the layout gave it (a later window changes that
+      // tile, and its relayout is a placed window's transition), never at a
+      // size of its own, and never before it has a tile at all.
+      if (every) {
+        for (const win of sorted) {
+          const mine = all.filter((x) => x.id === win.id);
+          const sizes = mine.flatMap((x) => (x.target ? [x.target] : []));
+          const tiled = (f: Rect): boolean =>
+            sizes.some((t) => Math.abs(f.width - t.width) <= 2 && Math.abs(f.height - t.height) <= 2);
+          const off = mine
+            .filter((e) => e.opacity > 0 && (!e.target || !tiled(e.frame)))
+            .map((e) => `${e.ms}ms #${e.paint}: ${e.layer} at ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`);
+          assert.deepEqual(off, [], `${win.title} shown at a size of its own`);
+        }
+      }
     });
   });
 }
+
+// A window still hidden by the hold is given a new tile before its client has
+// redrawn at the first one: 30ms after its first frame, Super+E turns the
+// split it shares with the window already open from side by side to stacked.
+// Its client (90ms slow to commit) then commits the old tile first and the
+// new one about 90ms later. Before the review fix, the hold let it go at the
+// first commit, and it was shown at the old tile (948x1032) before moving to
+// its new one; now it stays hidden until it reaches the new tile.
+test("PR-54: a held window given a new tile is first shown at the new one", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("1", "0", "1");
+    const [first] = await s.waitForWindows(1);
+    await s.settled();
+    await s.keys("Shift_L");
+    // Armed in the shell, so the chord lands at a fixed time after the new
+    // window's first frame instead of after a log poll and a round trip.
+    await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      global._testRetargeted = false;
+      const id = global.display.connect("window-created", (_d, w) => {
+        global.display.disconnect(id);
+        const actor = w.get_compositor_private();
+        const ff = actor.connect("first-frame", () => {
+          actor.disconnect(ff);
+          const evs = [[C.KEY_Super_L, C.KeyState.PRESSED], [C.KEY_e, C.KeyState.PRESSED],
+            [C.KEY_e, C.KeyState.RELEASED], [C.KEY_Super_L, C.KeyState.RELEASED]];
+          evs.forEach(([k, st], j) => G.timeout_add(G.PRIORITY_DEFAULT, 30 + j * 10, () => {
+            global._testKb.notify_keyval(G.get_monotonic_time(), k, st);
+            if (j === evs.length - 1) global._testRetargeted = true;
+            return G.SOURCE_REMOVE;
+          }));
+        });
+      });
+      0`);
+    await s.traceStart();
+    s.spawn("1", "0", "1", "--slow-commit", "90");
+    await s.waitFor(() => s.eval<boolean>("global._testRetargeted"), (v) => v, { what: "Super+E to be sent" });
+    const ws = await s.waitForWindows(2);
+    await s.settled();
+    const lines = await s.traceStop();
+    const win = ws.find((w) => w.id !== first.id)!;
+    const drawn = parseTrace(lines).filter((e) => e.id === win.id);
+    const actor = drawn.filter((e) => e.layer === "actor");
+    assert.ok(actor.length > 0, `no trace lines for ${win.title}`);
+    const rest = actor[actor.length - 1];
+    const off = drawn
+      .filter((e) => e.opacity > 0 && (!inside(e.drawn, rest.drawn) ||
+        Math.abs(e.frame.width - rest.frame.width) > 2 || Math.abs(e.frame.height - rest.frame.height) > 2))
+      .map((e) => `${e.ms}ms #${e.paint}: ${e.layer} ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`);
+    assert.deepEqual(off, [], `${win.title} shown before it reached ${rect(rest.frame)}`);
+    // Precondition, last: the chord did give it a new tile, stacked.
+    assert.ok(rest.frame.width > rest.frame.height, `${win.title} was not restacked: ${rect(rest.frame)}`);
+  });
+});
+
