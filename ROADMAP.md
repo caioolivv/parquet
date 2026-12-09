@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR. As PRs merge, they get checked off with the merge commit SHA and date.
 
-**Status:** 32 / 60 PRs complete.
+**Status:** 37 / 62 PRs complete.
 
 ---
 
