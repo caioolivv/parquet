@@ -9,7 +9,6 @@ import { applyGaps } from "./LayoutEngine.js";
 import {
   findLeaf,
   flattenToFrames,
-  insertNextTo,
   leafRect,
   makeLeaf,
   splitNodeRect,
@@ -396,42 +395,23 @@ export class DragController {
       }
 
       case "split-insert": {
-        // Re-resolve target leaf at end-time.
-        const targetTreeBefore = ctx.model.treeFor(session.workspaceId, resolved.targetMon);
-        if (!targetTreeBefore) {
+        // The splits above the new tile are refit to make room for it. A
+        // window that would not fit on the side the preview showed, even
+        // then, is refused rather than stacked some other way (PR-35): the
+        // model is left exactly as it was, and the relayout snaps a tiled
+        // window back to its tile. A floating one stays floating where it
+        // was dropped, and is un-floated only once the insert is accepted.
+        if (!ctx.tryInsertNextTo(
+          session.workspaceId, session.window, resolved.targetMon, resolved.target,
+          resolved.axis, resolved.place,
+        )) {
           ctx.requestRelayout();
           return;
         }
-        const targetLeaf = findLeaf(targetTreeBefore, resolved.target);
-        if (!targetLeaf) {
-          ctx.requestRelayout();
-          return;
-        }
-
         if (session.wasFloating) {
-          // Un-float: drop saved frame, then insert.
           ctx.floating.restore(session.window);
           ctx.forgetFloatOrigin(session.window);
-        } else {
-          ctx.model.removeWindow(session.window);
         }
-
-        const targetTree = ctx.model.treeFor(session.workspaceId, resolved.targetMon);
-        if (!targetTree) {
-          // Edge case: target tree vanished between remove and re-fetch.
-          ctx.requestRelayout();
-          return;
-        }
-        const newRoot = insertNextTo(
-          targetTree,
-          targetLeaf,
-          makeLeaf(session.window),
-          resolved.axis,
-          0.5,
-          resolved.place,
-        );
-        ctx.model.setTree(session.workspaceId, resolved.targetMon, newRoot);
-
         if (resolved.targetMon !== session.sourceMon) {
           ctx.markPendingCrossMonitor(session.window);
         }

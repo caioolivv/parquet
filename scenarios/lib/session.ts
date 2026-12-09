@@ -386,6 +386,91 @@ export class Session {
     );
   }
 
+  // Drags the window `id` with a virtual pointer: presses the button at
+  // `from`, starts the grab, moves to `to` in `steps` steps `stepMs` apart,
+  // and releases. `op` is a Meta.GrabOp name: MOVING for a drag-to-move,
+  // RESIZING_E / RESIZING_W / ... for a drag-resize, with `from` on that
+  // edge. `ctrl` holds Control throughout (a floating window tiles on drop
+  // only with Ctrl). Returns once the button is released; wait for the
+  // effect next (`drag end`, `resize end`, `refused drop` in the log).
+  //
+  // A synthetic press does not start a grab by itself: a window's title bar
+  // and resize edges belong to its client, which would have to ask for the
+  // grab. So the grab is started here, the way the shell's own top-bar drag
+  // does (ui/panel.js): begin_grab_op with the pointer's sprite and position.
+  // A null sprite segfaults the shell, although Mutter's introspection data
+  // marks it nullable.
+  //
+  // Hot corners are turned off first: a new virtual pointer starts at (0, 0),
+  // the hot corner, so the overview would open, skew the grab and take the
+  // keyboard focus for its search.
+  async drag(
+    id: number,
+    from: [number, number],
+    to: [number, number],
+    opts: { op?: string; ctrl?: boolean; steps?: number; stepMs?: number } = {},
+  ): Promise<void> {
+    const op = opts.op ?? "MOVING";
+    if (!/^[A-Z_]+$/.test(op)) throw new Error(`bad grab op: ${op}`);
+    const steps = Math.max(1, opts.steps ?? 8);
+    const stepMs = Math.max(16, opts.stepMs ?? 40);
+    const ctrl = opts.ctrl ?? false;
+    // Through `keys` once, so the virtual keyboard exists for Ctrl.
+    if (ctrl) await this.keys("Shift_L");
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
+        .set_boolean("enable-hot-corners", false);
+      const backend = global.stage.get_context().get_backend();
+      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
+      const now = () => G.get_monotonic_time();
+      global._testPtr.notify_absolute_motion(now(), ${from[0]}, ${from[1]});
+      ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.PRESSED);" : ""}
+      global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
+      0`);
+    // The press is delivered on a later turn. A grab started before it is
+    // ended by it at once (drag end -> none, a few ms after drag begin).
+    const button1 = 1 << 8; // Clutter.ModifierType.BUTTON1_MASK
+    await this.waitFor(
+      () => this.eval<number[]>("global.get_pointer()"),
+      ([x, y, mods]) => x === from[0] && y === from[1] && (mods & button1) !== 0,
+      { what: "the virtual button to be down" },
+    );
+    const started = await this.eval<boolean>(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      const Meta = imports.gi.Meta, Graphene = imports.gi.Graphene;
+      const backend = global.stage.get_context().get_backend();
+      const w = global.get_window_actors().map(a => a.meta_window)
+        .find(w => Number(w.get_id()) === ${id});
+      if (!w) throw new Error("no window ${id}");
+      const now = () => G.get_monotonic_time();
+      const ok = w.begin_grab_op(Meta.GrabOp.${op}, backend.get_pointer_sprite(global.stage),
+        global.get_current_time(), new Graphene.Point({ x: ${from[0]}, y: ${from[1]} }));
+      if (!ok) {
+        global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
+        ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.RELEASED);" : ""}
+      } else {
+        global._testDragPending = ${steps + 1};
+        for (let i = 1; i <= ${steps}; i++) {
+          const x = ${from[0]} + (${to[0] - from[0]}) * i / ${steps};
+          const y = ${from[1]} + (${to[1] - from[1]}) * i / ${steps};
+          G.timeout_add(G.PRIORITY_DEFAULT, i * ${stepMs}, () => {
+            global._testPtr.notify_absolute_motion(now(), Math.round(x), Math.round(y));
+            global._testDragPending -= 1; return G.SOURCE_REMOVE; });
+        }
+        // Held a little past the last step, so the drag's 16ms tick sees it.
+        G.timeout_add(G.PRIORITY_DEFAULT, ${steps * stepMs + 100}, () => {
+          global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
+          ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.RELEASED);" : ""}
+          global._testDragPending -= 1; return G.SOURCE_REMOVE; });
+      }
+      ok`);
+    if (!started) throw new Error(`begin_grab_op(${op}) refused for window ${id}`);
+    await this.waitFor(
+      () => this.eval<number>("global._testDragPending ?? 0"),
+      (n) => n === 0,
+      { what: "the drag to be released", timeoutMs: steps * stepMs + 10000 },
+    );
+  }
+
   // Runs scripts/spawn-windows.js in the session. Its windows live until the
   // returned client is closed (teardown closes any left open).
   spawn(...args: string[]): SpawnedClient {

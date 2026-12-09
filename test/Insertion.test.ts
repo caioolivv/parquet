@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chooseInsertion, PERP_TOL } from "../src/Insertion.js";
+import { chooseInsertion, isCentredOn, PERP_TOL } from "../src/Insertion.js";
 import type { WindowFrame, WorkAreaRect } from "../src/types.js";
 import { fakeWindow } from "./helpers.js";
 
@@ -145,5 +145,30 @@ describe("chooseInsertion", () => {
       const leftHalf = frame(0, 1080, 1280, 1440);
       assert.deepEqual(chooseInsertion("up", leftHalf, tgt, lower, upper), { axis: "vertical", place: "before" });
     });
+  });
+});
+
+describe("isCentredOn", () => {
+  const tile = { x: 0, y: 32, width: 2560, height: 1408 };
+
+  it("is true for a window centred on the tile (Mutter moving it back after a scale change)", () => {
+    assert.equal(isCentredOn({ x: 328, y: 188, width: 1904, height: 1064 }, tile), true);
+  });
+
+  it("is false for a window that landed in the tile's left quarter", () => {
+    assert.equal(isCentredOn({ x: 8, y: 40, width: 600, height: 1392 }, tile), false);
+  });
+
+  it("is false for a half-width window moved across monitors (PR-35(b)'s repro)", () => {
+    // Its centre is a quarter of the way into monitor 1's full-width tile.
+    assert.equal(isCentredOn({ x: 1928, y: 24, width: 948, height: 1032 }, { x: 1920, y: 0, width: 1920, height: 1080 }), false);
+  });
+
+  it("is false for a window that landed in the tile's bottom quarter", () => {
+    assert.equal(isCentredOn({ x: 800, y: 1200, width: 960, height: 200 }, tile), false);
+  });
+
+  it("is false for an empty tile", () => {
+    assert.equal(isCentredOn({ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: 0, height: 0 }), false);
   });
 });

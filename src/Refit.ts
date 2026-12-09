@@ -1,5 +1,5 @@
 import { applyGaps } from "./LayoutEngine.js";
-import { flattenToFrames, splitNodeRect, type SplitNode, type TreeNode } from "./LayoutTree.js";
+import { extractWindows, flattenToFrames, splitNodeRect, type SplitNode, type TreeNode } from "./LayoutTree.js";
 import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
@@ -176,4 +176,70 @@ function depth(node: TreeNode): number {
   let d = 0;
   for (let up = node.parent; up; up = up.parent) d += 1;
   return d;
+}
+
+// What fitInsertion did.
+// "Every window" here means the windows the insert touched: the new one and
+// those in the tile it split.
+//   "fits":      every window already fitted; nothing changed.
+//   "refit":     the inserted leaf's ancestors moved and every window fits.
+//   "flipped":   only stacking the inserted leaf the other way fits; done.
+//   "overflows": no split position or axis fits every window. The ancestors
+//                moved as far as they could without any window overflowing
+//                by more than it did right after the insert; the axis is
+//                left as the strategy chose it.
+export type InsertionFit = "fits" | "refit" | "flipped" | "overflows";
+
+// Makes room for a window just inserted next to a tile (PR-35(a)). The
+// insert halves a tile, so either side can be handed less than its minimum:
+// the new window, as for a 1200px-minimum window opening into a 948px half,
+// or the window it split. Unlike PR-55's changes, an insert cannot be
+// refused, so this only ever makes things better:
+//
+//   1. refit() the leaf's ancestors, judged against the tree as the insert
+//      left it, so no window ends up overflowing more than it did then.
+//   2. If some window still overflows, flip the split the insert created
+//      (stack instead of side by side, or the reverse) and re-fit the splits
+//      around it. Kept only if every window then fits: a flip that merely
+//      trades one overflow for another is not a better layout, only a
+//      different one from what the strategy picked.
+//   3. Otherwise leave it. The caller's relayout keeps an overflowing window
+//      on its own monitor (containFrame).
+export function fitInsertion(
+  root: TreeNode,
+  inserted: TreeNode,
+  workArea: WorkAreaRect,
+  env: FitEnv,
+): InsertionFit {
+  const tree: FitTree = { root, workArea };
+  // Only the windows the insert touched: the new one and those in the tile
+  // it split. A window elsewhere that already overflowed (one contained
+  // after an earlier no-fit) must not make every later insert on its
+  // monitor read as a failure; refit's "no worse" already protects it.
+  const touched = new Set(extractWindows(inserted.parent ?? inserted));
+  const overflowing = (): boolean => {
+    for (const [window, o] of measureOverflow([tree], env)) {
+      if (touched.has(window) && (o.width > 0 || o.height > 0)) return true;
+    }
+    return false;
+  };
+  if (!overflowing()) return "fits";
+
+  refit([{ ...tree, splits: ancestorSplits(inserted) }], env, measureOverflow([tree], env));
+  if (!overflowing()) return "refit";
+
+  const parent = inserted.parent;
+  if (!parent) return "overflows";
+  const around = splitsAround(parent);
+  const saved = around.map((split) => split.ratio);
+  const axis = parent.axis;
+  parent.axis = axis === "vertical" ? "horizontal" : "vertical";
+  parent.ratio = 0.5;
+  refit([{ ...tree, splits: around }], env, measureOverflow([tree], env));
+  if (!overflowing()) return "flipped";
+  parent.axis = axis;
+  around.forEach((split, i) => {
+    split.ratio = saved[i];
+  });
+  return "overflows";
 }

@@ -13,6 +13,7 @@ import {
   insertNextTo,
   leafRect,
   makeLeaf,
+  reattach,
   removeWindow,
   splitNodeRect,
   swapWindowsInTrees,
@@ -144,6 +145,34 @@ describe("LayoutTree", () => {
       const root = split("vertical", 0.5, leaf(a), leaf(b));
       assert.equal(removeWindow(root, stranger), root);
       assert.equal(shape(root), "V(a, b)");
+    });
+  });
+
+  describe("reattach", () => {
+    it("undoes removeWindow at the root, restoring the same split", () => {
+      const [a, b] = windows("a", "b");
+      const la = leaf(a);
+      const root = split("vertical", 0.3, la, leaf(b));
+      const before = shape(root);
+      assert.equal(shape(removeWindow(root, a)), "b");
+      assert.equal(reattach(la, root), root);
+      assert.equal(shape(root), before);
+      assert.equal(root.first, la);
+      assert.equal(root.ratio, 0.3);
+      assertTreeConsistent(root);
+    });
+
+    it("undoes removeWindow deep in the tree, beside a subtree", () => {
+      const [a, b, c, d] = windows("a", "b", "c", "d");
+      const lc = leaf(c);
+      const inner = split("horizontal", 0.7, split("vertical", 0.5, leaf(a), leaf(b)), lc);
+      const root = split("vertical", 0.5, leaf(d), inner);
+      const before = shape(root);
+      removeWindow(root, c);
+      assert.equal(reattach(lc, inner), root);
+      assert.equal(shape(root), before);
+      assert.equal(root.second, inner);
+      assertTreeConsistent(root);
     });
   });
 

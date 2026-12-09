@@ -5,6 +5,7 @@ import { swapWindowsInTrees, type SplitNode } from "../src/LayoutTree.js";
 import type { MinFrameSize } from "../src/MinSize.js";
 import {
   ancestorSplits,
+  fitInsertion,
   measureOverflow,
   refit,
   splitsAround,
@@ -208,5 +209,83 @@ describe("worsened", () => {
       [c, { width: 3, height: 0 }],
     ]);
     assert.deepEqual(worsened(before, after), [a, c]);
+  });
+});
+
+describe("fitInsertion", () => {
+  it("changes nothing when every window fits", () => {
+    const e = env({ b: { width: 500 } });
+    const nb = leaf(b);
+    const root = split("vertical", 0.5, leaf(a), nb);
+    assert.equal(fitInsertion(root, nb, AREA, e), "fits");
+    assert.equal(root.ratio, 0.5);
+  });
+
+  it("widens the new window's half to its minimum (the 1200px repro)", () => {
+    const e = env({ b: { width: 1200 } });
+    const nb = leaf(b);
+    const root = split("vertical", 0.5, leaf(a), nb);
+    assert.equal(fitInsertion(root, nb, AREA, e), "refit");
+    assert.equal(root.axis, "vertical");
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0] });
+  });
+
+  it("makes room for the window the insert split, too", () => {
+    // a filled the monitor; c's insert halved it below its 1200px minimum.
+    const e = env({ a: { width: 1200 } });
+    const nc = leaf(c);
+    const root = split("vertical", 0.5, leaf(a), nc);
+    assert.equal(fitInsertion(root, nc, AREA, e), "refit");
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], c: [0, 0] });
+  });
+
+  it("moves the ancestors of a nested insert", () => {
+    // V(a, H(b, c)) with c new and 1200px wide: only the root can give it room.
+    const e = env({ c: { width: 1200 } });
+    const nc = leaf(c);
+    const root = split("vertical", 0.5, leaf(a), split("horizontal", 0.5, leaf(b), nc));
+    assert.equal(fitInsertion(root, nc, AREA, e), "refit");
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0], c: [0, 0] });
+    assertTreeConsistent(root);
+  });
+
+  it("stacks the pair when side by side cannot fit", () => {
+    // Both at least 1100px wide: never side by side on 1920px, but stacked
+    // each gets the full width.
+    const e = env({ a: { width: 1100 }, b: { width: 1100, height: 300 } });
+    const nb = leaf(b);
+    const root = split("vertical", 0.5, leaf(a), nb);
+    assert.equal(fitInsertion(root, nb, AREA, e), "flipped");
+    assert.equal(root.axis, "horizontal");
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [0, 0] });
+  });
+
+  it("is not held back by a window elsewhere that already overflows", () => {
+    // V(H(a, b), c): a and b, both 700px tall, never fit stacked in 1080px
+    // (a contained no-fit). d, inserted next to c, needs the stack: 1000px
+    // each never fit side by side on 1920px.
+    const e = env({
+      a: { height: 700 }, b: { height: 700 },
+      c: { width: 1000 }, d: { width: 1000, height: 300 },
+    });
+    const nd = leaf(d);
+    const root = split("vertical", 0.5, split("horizontal", 0.5, leaf(a), leaf(b)), split("vertical", 0.5, leaf(c), nd));
+    assert.equal(fitInsertion(root, nd, AREA, e), "flipped");
+    const now = overflowOf(root, AREA, e);
+    assert.deepEqual([now.c, now.d], [[0, 0], [0, 0]]);
+  });
+
+  it("leaves the axis when neither way fits, and makes nothing worse", () => {
+    const e = env({ a: { width: 1200, height: 600 }, b: { width: 1200, height: 600 } });
+    const nb = leaf(b);
+    const root = split("vertical", 0.5, leaf(a), nb);
+    const after = overflowOf(root, AREA, e);
+    assert.equal(fitInsertion(root, nb, AREA, e), "overflows");
+    assert.equal(root.axis, "vertical");
+    assert.equal(root.ratio, 0.5);
+    const now = overflowOf(root, AREA, e);
+    for (const name of ["a", "b"]) {
+      assert.ok(now[name][0] <= after[name][0] && now[name][1] <= after[name][1], `${name} got worse`);
+    }
   });
 });

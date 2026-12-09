@@ -128,6 +128,26 @@ export function removeWindow(root: TreeNode, window: MetaWindow): TreeNode | nul
   return root;
 }
 
+// Undoes removeWindow for `leaf`, whose parent split was `parent`: puts that
+// same split node back where its other child now sits, with its axis, ratio
+// and sides as they were. removeWindow leaves the split's own fields alone,
+// so they still describe it. Only valid while the tree around the sibling is
+// as removeWindow left it (undo anything inserted since, first). Returns the
+// tree's root. Used to refuse a move whose window would not fit (PR-35).
+export function reattach(leaf: LeafNode, parent: SplitNode): TreeNode {
+  const sibling = parent.first === leaf ? parent.second : parent.first;
+  const grandparent = parent.parent;
+  if (grandparent) {
+    if (grandparent.first === sibling) grandparent.first = parent;
+    else if (grandparent.second === sibling) grandparent.second = parent;
+  }
+  sibling.parent = parent;
+  leaf.parent = parent;
+  let root: TreeNode = parent;
+  while (root.parent) root = root.parent;
+  return root;
+}
+
 // Traverses from root to find the rect occupied by a target SplitNode.
 // Returns the full rect that the split node governs (both halves combined).
 export function splitNodeRect(
