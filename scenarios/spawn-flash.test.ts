@@ -53,14 +53,16 @@ const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boo
   // (352x234+784+539 at opacity 133, up to 654x420+633+353 at 249). A client
   // over the hold's 200ms cap would still be shown at its own size.
   { label: "PR-54: a second window from a slow client", args: ["2", "300", "1", "--slow-commit", "100"], ownSize: true },
-  // Three windows in a burst from one client, 90ms slow to commit: a guard
+  // Three windows in a burst from one client, 45ms slow to commit: a guard
   // only (it passes before the review fix too). The client redraws its
-  // windows one after another, so the last waits for the others' commits; from
-  // about 115ms a window waits past the hold's 200ms cap and is shown at its
-  // own size, centred, before its tile: the cap's accepted limit.
+  // windows one after another, and the first two are each given a second tile
+  // while held, so the last commit waits behind up to four others. From about
+  // 60ms per commit (machine-dependent: 60ms fails sometimes, 75ms always) a
+  // window waits past the hold's 200ms cap and is shown at its own size,
+  // centred, before its tile: the cap's accepted limit.
   {
     label: "PR-54: windows opened in a burst from a slow client",
-    args: ["3", "30", "1", "--slow-commit", "90"],
+    args: ["3", "30", "1", "--slow-commit", "45"],
     ownSize: true,
     every: true,
   },
@@ -181,4 +183,3 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
     assert.ok(rest.frame.width > rest.frame.height, `${win.title} was not restacked: ${rect(rest.frame)}`);
   });
 });
-
