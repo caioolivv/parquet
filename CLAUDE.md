@@ -279,7 +279,8 @@ Gotchas:
   opacity, scale, Mutter frame rect and its tile in the layout model
   (`target`, which a resize reaches before Mutter's frame does), plus every
   WindowTransition snapshot clone as `c<window id>` (any other clone in the
-  window group as `clone@N`). A flash is a line whose drawn rectangle leaves
+  window group as `clone@N`), and the shell's own size-change snapshot (its
+  un-maximize stretch) as `s<window id>`. A flash is a line whose drawn rectangle leaves
   the tile; `movesAwayFromTarget` in `scenarios/lib/trace.ts` finds a window
   jumping away from where it is going, following whichever layer is visible. The `#` counter advances once per monitor per vsync, since
   each monitor's view paints separately. `rec` is GNOME's own screencast at

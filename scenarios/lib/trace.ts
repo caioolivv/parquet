@@ -3,12 +3,15 @@
 //   12.3ms #45 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40
 //   12.3ms #45 c123: "title" drawn 948x1032+8+40 op=255 frame 948x1032+964+40 target 948x1032+964+40
 //   12.3ms #46 c123: gone
+//   12.3ms #45 s123: "title" drawn 1920x1048+0+32 op=255 frame 948x1032+964+40
 // `w<id>` is the window's actor, `c<id>` the WindowTransition snapshot clone
 // standing in for it (named after the window, so it can be told apart from
-// another window's). `drawn` is the layer's transformed extents (where it is
-// on screen; an actor's include its shadow margins, a clone's do not), and
-// an actor's `at` is where its frame is drawn within them, which is what a
-// clone's `drawn` is too;
+// another window's), `s<id>` the shell's own size-change snapshot (its
+// un-maximize stretch, windowManager.js `_prepareAnimationInfo`; a "pending"
+// line, before the shell shows it, is not a drawn line). `drawn` is the
+// layer's transformed extents (where it is on screen; an actor's include its
+// shadow margins, a clone's do not), and an actor's `at` is where its frame
+// is drawn within them, which is what a clone's `drawn` is too;
 // `frame` is Mutter's frame rect, where the window is; `target` its tile in
 // the layout model, where it was last asked to go (Mutter's frame follows a
 // resize only once the client commits it). `target` is absent for a window
@@ -16,10 +19,14 @@
 
 import type { Rect } from "./session.js";
 
+export type Layer = "actor" | "clone" | "shell";
+
+const LAYERS: Record<string, Layer> = { w: "actor", c: "clone", s: "shell" };
+
 export type TraceEntry = {
   ms: string;
   paint: number;
-  layer: "actor" | "clone";
+  layer: Layer;
   id: number;
   title: string;
   drawn: Rect;
@@ -31,23 +38,23 @@ export type TraceEntry = {
 };
 
 const RE =
-  /^([\d.]+)ms #(\d+) ([wc])(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .*frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)(?: target (\d+)x(\d+)\+(-?\d+)\+(-?\d+))?$/;
+  /^([\d.]+)ms #(\d+) ([wcs])(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .*frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)(?: target (\d+)x(\d+)\+(-?\d+)\+(-?\d+))?$/;
 const AT = / at (\d+)x(\d+)\+(-?\d+)\+(-?\d+) /;
-const GONE = /^([\d.]+)ms #(\d+) ([wc])(\d+): gone$/;
+const GONE = /^([\d.]+)ms #(\d+) ([wcs])(\d+): gone$/;
 
-type Gone = { ms: string; paint: number; layer: "actor" | "clone"; id: number; gone: true };
+type Gone = { ms: string; paint: number; layer: Layer; id: number; gone: true };
 
 function parseLine(l: string): TraceEntry | Gone | null {
   const g = GONE.exec(l);
   if (g) {
-    return { ms: g[1], paint: Number(g[2]), layer: g[3] === "w" ? "actor" : "clone", id: Number(g[4]), gone: true };
+    return { ms: g[1], paint: Number(g[2]), layer: LAYERS[g[3]], id: Number(g[4]), gone: true };
   }
   const m = RE.exec(l);
   if (!m) return null;
   const n = (i: number): number => Number(m[i]);
   const a = AT.exec(l);
   return {
-    ms: m[1], paint: n(2), layer: m[3] === "w" ? "actor" : "clone", id: n(4),
+    ms: m[1], paint: n(2), layer: LAYERS[m[3]], id: n(4),
     title: JSON.parse(m[5]) as string,
     drawn: { width: n(6), height: n(7), x: n(8), y: n(9) },
     opacity: n(10),
@@ -57,7 +64,8 @@ function parseLine(l: string): TraceEntry | Gone | null {
   };
 }
 
-// Every drawn line, actors and clones alike (`layer` tells them apart).
+// Every drawn line, actors and clones alike, the shell's too (`layer` tells
+// them apart).
 export function parseTrace(lines: string[]): TraceEntry[] {
   return lines.flatMap((l) => {
     const e = parseLine(l);
@@ -111,6 +119,9 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
     const touched = new Set<number>();
     for (; i < parsed.length && parsed[i].paint === paint; i++) {
       const e = parsed[i];
+      // The shell's own stretch is judged elsewhere: what is followed here is
+      // where our layout and transitions put the window.
+      if (e.layer === "shell") continue;
       const map = e.layer === "actor" ? actors : clones;
       touched.add(e.id);
       if ("gone" in e) {
