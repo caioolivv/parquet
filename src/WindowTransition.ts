@@ -29,7 +29,9 @@ const MAX_CONCURRENT = 8;
 // slow client acks them one by one (Firefox takes 40-120ms per commit in a
 // real session), so the newest target can take several commits to arrive.
 // The snapshot is a still image of the window, so the cap bounds how long
-// its content can look frozen.
+// its content can look frozen. A client that never lands within 8px of the
+// target (size increments: terminals snap to whole cells) is held for the
+// whole cap, up to 400ms, before the crossfade runs from where it did land.
 const RETARGET_CAP_FACTOR = 4;
 
 // How long a superseded transition's snapshot takes to fade out. It is cut

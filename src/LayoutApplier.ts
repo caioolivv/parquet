@@ -209,9 +209,11 @@ export class LayoutApplier {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
       // its tile under a stale clone. Same below on every path that writes
-      // geometry without starting a new transition. (The isEqual short-circuit
-      // is deliberately not one of them — it writes nothing, and a transition
-      // running there is animating toward this very frame.)
+      // geometry without starting a new transition. (The isEqual branch is
+      // deliberately not one of them: a transition still waiting for its
+      // commit is handled before it, and one past its commit is animating
+      // toward this very frame. When it does write, to supersede a request in
+      // flight, nothing is animating there.)
       this.transitions.cancel(frame.window);
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
@@ -324,7 +326,9 @@ export class LayoutApplier {
       // good (a swap and a swap straight back, on a client slower than the
       // transition's commit wait). Send this one anyway, to supersede it.
       // Harmless when there is nothing in flight: the window is already
-      // there. No animation: as far as the frame shows, nothing moves.
+      // there. No animation: as far as the frame shows, nothing moves. Also
+      // sent when the two differ by the 1px isEqual tolerates, which is a
+      // correction of that pixel, not a move.
       if (previous && !this.sameRect(previous, wanted)) {
         applyGeometry();
         this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
