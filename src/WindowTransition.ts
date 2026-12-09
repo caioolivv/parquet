@@ -23,6 +23,12 @@ const COMMIT_TIMEOUT_MS = 100;
 // many in flight, callers fall back to the plain cascade.
 const MAX_CONCURRENT = 8;
 
+// How long, as a multiple of the commit wait, a transition that keeps being
+// retargeted before its commit may keep the window hidden behind its
+// snapshot (PR-48). The snapshot is a still image of the window, so the cap
+// bounds how long its content can look frozen.
+const RETARGET_CAP_FACTOR = 2;
+
 // How long a superseded transition's snapshot takes to fade out. It is cut
 // short mid-crossfade, already partly transparent, so a short fade is enough
 // to keep it from vanishing in a single frame (PR-48).
@@ -65,6 +71,12 @@ interface Transition {
   positionChangedId: number;
   actorDestroyId: number;
   timeoutId: number | null;
+  // The commit wait, and when it began (ms, monotonic): a retarget restarts
+  // the wait, but never past RETARGET_CAP_FACTOR times its length from the
+  // start, so a run of retargets cannot keep the window hidden behind its
+  // snapshot.
+  timeoutMs: number;
+  startedAt: number;
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
@@ -102,6 +114,13 @@ export class WindowTransitions {
     return this.active.has(window);
   }
 
+  // Whether a transition is still waiting for its client to commit: the real
+  // window is hidden, and its snapshot stands where it was.
+  isPending(window: MetaWindow): boolean {
+    const transition = this.active.get(window);
+    return transition !== undefined && !transition.animating;
+  }
+
   // Where the window is drawn right now, when an animation of ours has it
   // somewhere other than its frame; null when it is drawn at its frame (or
   // the actor's transform is not ours to read). A placement that supersedes
@@ -131,6 +150,44 @@ export class WindowTransitions {
     if (!frame) return null;
     const buffer = window.get_buffer_rect?.() ?? frame;
     return drawnFrame(copyRect(frame), copyRect(buffer), t);
+  }
+
+  // Points a transition still waiting for its commit at a new target and
+  // applies it. Returns false, doing nothing, when there is no such
+  // transition.
+  //
+  // The snapshot stays where it is, so nothing moves on screen until the
+  // client commits the *new* target, which is then animated to from the
+  // snapshot like any other. Restarting instead would re-snapshot the hidden
+  // window at its frame, which Mutter does not move until the commit.
+  //
+  // Only arrival at the new target counts from here on: the client may
+  // still commit the superseded one first (PR-50 saw Firefox commit an older
+  // target after a newer one), and crossfading to that would land the window
+  // on a tile it is about to leave. The commit wait restarts, since the new
+  // target was only just sent, but within a cap from the first start. The
+  // geometry is applied even when it equals the window's frame: a swap
+  // straight back must still override the configure in flight.
+  supersedePending(window: MetaWindow, target: WorkAreaRect, applyGeometry: () => void): boolean {
+    const transition = this.active.get(window);
+    if (!transition || transition.animating) return false;
+    // A relayout that asks for the target already in flight (another
+    // window's change, a focus change) has nothing to add: sending it again
+    // would only queue one more configure for a client that is already slow.
+    if (transition.target !== null && sameRect(transition.target, target)) return true;
+    transition.target = copyRect(target);
+    transition.awaitArrival = true;
+    this.rearmWithinCap(window, transition);
+    applyGeometry();
+    return true;
+  }
+
+  // Restarts a retargeted transition's commit wait, but never past
+  // RETARGET_CAP_FACTOR x the wait from its start.
+  private rearmWithinCap(window: MetaWindow, transition: Transition): void {
+    const elapsed = GLib.get_monotonic_time() / 1000 - transition.startedAt;
+    const left = RETARGET_CAP_FACTOR * transition.timeoutMs - elapsed;
+    this.armTimeout(window, transition, Math.max(1, Math.min(transition.timeoutMs, left)));
   }
 
   // Ends a window's transition for a placement that takes over from it. Like
@@ -233,6 +290,8 @@ export class WindowTransitions {
       positionChangedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
+      timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
+      startedAt: GLib.get_monotonic_time() / 1000,
       animating: false,
     };
 
@@ -258,26 +317,29 @@ export class WindowTransitions {
       this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
-    transition.timeoutId = GLib.timeout_add(
-      GLib.PRIORITY_DEFAULT,
-      options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
-      () => {
-        const live = this.active.get(window);
-        if (live) {
-          live.timeoutId = null;
-          this.log.debug(
-            "commit timeout for %s; animating from last known geometry",
-            window.get_title?.() ?? "unknown",
-          );
-        }
-        this.beginCrossfade(window, "timeout", true);
-        return GLib.SOURCE_REMOVE;
-      },
-    );
+    this.armTimeout(window, transition, transition.timeoutMs);
 
     this.active.set(window, transition);
     applyGeometry();
     return true;
+  }
+
+  // (Re)arms the commit wait: when it runs out, the crossfade starts from
+  // wherever the window is, committed or not.
+  private armTimeout(window: MetaWindow, transition: Transition, ms: number): void {
+    if (transition.timeoutId !== null) GLib.source_remove(transition.timeoutId);
+    transition.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+      // Only the live transition's own source: a superseded one was removed.
+      if (this.active.get(window) === transition) {
+        transition.timeoutId = null;
+        this.log.debug(
+          "commit timeout for %s; animating from last known geometry",
+          window.get_title?.() ?? "unknown",
+        );
+        this.beginCrossfade(window, "timeout", true);
+      }
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   // Gives a transition that has not started its crossfade a new target, for a
@@ -577,4 +639,8 @@ function restorableOpacity(recorded: number): number {
 // the animation rather than failing.
 function copyRect(rect: WorkAreaRect): WorkAreaRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}
+
+function sameRect(a: WorkAreaRect, b: WorkAreaRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

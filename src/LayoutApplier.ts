@@ -284,6 +284,35 @@ export class LayoutApplier {
     }
 
     const current = this.readFrame(frame.window);
+    const newX = Math.trunc(frame.x);
+    const newY = Math.trunc(frame.y);
+    const newW = Math.max(1, Math.trunc(frame.width));
+    const newH = Math.max(1, Math.trunc(frame.height));
+
+    const target = { x: newX, y: newY, width: newW, height: newH };
+    const applyGeometry = (): void =>
+      frame.window.move_resize_frame(false, newX, newY, newW, newH);
+
+    // A transition is still waiting for this window's client to commit an
+    // earlier target (PR-48). Its snapshot stays where it is and the
+    // transition is pointed here instead: anything else would make the
+    // window jump, either to a fresh snapshot or (through the cascade) from
+    // a hidden actor. Ahead of isEqual on purpose: until the commit,
+    // Mutter's frame is still the one the window is leaving, so a target
+    // equal to it is a swap straight back, which must still be sent to
+    // override the configure in flight.
+    if (this.transitions.isPending(frame.window)) {
+      const reachable = this.clampToMinSize(frame.window, target);
+      if (animate && this.transitions.supersedePending(frame.window, reachable, applyGeometry)) {
+        this.logPlacement(frame.window, current, target, reachable, "transition (waiting for its commit)");
+        return;
+      }
+      this.transitions.cancel(frame.window);
+      applyGeometry();
+      this.logPlacement(frame.window, current, target, reachable, "none (animations off)");
+      return;
+    }
+
     if (this.isEqual(current, frame)) {
       // Even if the frame is unchanged, mark the window as placed so that
       // if it later moves we use the cascade animation (not the skip path).
@@ -293,15 +322,6 @@ export class LayoutApplier {
 
     const isFirstPlacement = !this.placedWindows.has(frame.window);
     this.placedWindows.add(frame.window);
-
-    const newX = Math.trunc(frame.x);
-    const newY = Math.trunc(frame.y);
-    const newW = Math.max(1, Math.trunc(frame.width));
-    const newH = Math.max(1, Math.trunc(frame.height));
-
-    const target = { x: newX, y: newY, width: newW, height: newH };
-    const applyGeometry = (): void =>
-      frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
     // What the window will actually end up at. A client that has declared a
     // minimum size will refuse anything smaller, so asking for it produces no
