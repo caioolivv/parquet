@@ -1182,6 +1182,15 @@ export class LayoutApplier {
           "deferred resize for %s lands without animation: shell map animation in flight",
           title,
         );
+      } else if (this.isSizeChange(current, target)) {
+        // A cascade only translates: its offset applies at once, while the
+        // window is still drawn at the size it is leaving until the client
+        // commits the new one, so it would be drawn off its tile, even off
+        // its monitor (PR-65 (a): 948px wide at x=1920). Land it unanimated.
+        this.log.debug(
+          "deferred resize for %s lands without animation: size changes, a cascade cannot animate it",
+          title,
+        );
       } else {
         this.animateTo(window, current, target.x, target.y);
       }
