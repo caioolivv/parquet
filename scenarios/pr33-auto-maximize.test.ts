@@ -58,6 +58,7 @@ test("PR-33: a window auto-maximized at creation is tiled without a long flash",
     const outside = drawn
       .filter((d) => d.opacity > 0 && !inside(d.drawn, rest))
       .map((d) => `${d.ms}ms #${d.paint}: ${rect(d.drawn)} op=${d.opacity}`);
+    // One paint is PR-54's flash; make this `=== 0` when PR-54 lands.
     assert.ok(outside.length <= 1, `${w.title} drawn outside ${rect(rest)}:\n${outside.join("\n")}`);
 
     assert.deepEqual(await checkInvariants(s), []);
