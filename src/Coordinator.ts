@@ -1632,7 +1632,7 @@ export class Coordinator {
       // relayouts (incl. workspace round-trips) until focus moves to a
       // different window on its own workspace and monitor, it is moved, or
       // it is un-maximized.
-      const frames = this.tileFrames(tree, workspaceId, monitorIndex).filter(
+      const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
         (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
       );
       allFrames.push(...frames);
@@ -1674,7 +1674,14 @@ export class Coordinator {
   // from the frame's top-left corner, so near the monitor's far edge it would
   // spill onto the next monitor. Its frame is shifted back to keep it inside
   // the work area (PR-35, see containFrame), within the outer gap.
-  private tileFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
+  // `logContained` is for performRelayout only: debugSnapshot comes through
+  // here on every scenario poll, and would repeat the line each time.
+  private tileFrames(
+    tree: TreeNode,
+    workspaceId: number,
+    monitorIndex: number,
+    logContained = false,
+  ): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     let frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
     const gapOuter = Math.max(0, this.settings?.gapOuter ?? 0);
@@ -1687,7 +1694,7 @@ export class Coordinator {
     };
     return frames.map((frame) => {
       const contained = containFrame(frame, this.applier.minFrameSize(frame.window), inner);
-      if (contained !== frame) {
+      if (logContained && contained !== frame) {
         this.log.debug(
           "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
           frame.window.get_title?.() ?? "unknown", monitorIndex,
