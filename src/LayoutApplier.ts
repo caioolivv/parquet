@@ -317,6 +317,18 @@ export class LayoutApplier {
       // Even if the frame is unchanged, mark the window as placed so that
       // if it later moves we use the cascade animation (not the skip path).
       this.placedWindows.add(frame.window);
+      // The frame already matches, but our last request was for somewhere
+      // else: Mutter moves a resized window's frame only when the client
+      // commits, so that request can still be in flight, and its commit
+      // would land the window on the tile it was just asked to leave, for
+      // good (a swap and a swap straight back, on a client slower than the
+      // transition's commit wait). Send this one anyway, to supersede it.
+      // Harmless when there is nothing in flight: the window is already
+      // there. No animation: as far as the frame shows, nothing moves.
+      if (previous && !this.sameRect(previous, wanted)) {
+        applyGeometry();
+        this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
+      }
       return;
     }
 
