@@ -414,7 +414,7 @@ trace)
   # screenshots and event logs miss. On every stage paint, each window actor's
   # *transformed* extents (where it is drawn, translation and scale included;
   # "at" is where its frame is drawn within them, shadow margins excluded),
-  # its opacity, its Mutter frame rect and its tile in the layout model
+  # its opacity (times its surface container's), its Mutter frame rect and its tile in the layout model
   # ("target", where it was last asked to go) are compared with the previous
   # paint, and a line is kept only when something changed. Snapshot clones
   # (WindowTransition's St.Widget siblings in the window group) are recorded
@@ -463,8 +463,13 @@ trace)
             const sx = e.get_width() / Math.max(1, b.width), sy = e.get_height() / Math.max(1, b.height);
             const at = Math.round(f.width * sx) + 'x' + Math.round(f.height * sy) + '+' +
               Math.round(e.get_x() + (f.x - b.x) * sx) + '+' + Math.round(e.get_y() + (f.y - b.y) * sy);
+            // Effective opacity: the actor's, times its surface container's,
+            // which a spawn hold (PR-54) lowers while the shell fades the
+            // actor itself in.
+            const inner = a.get_first_child();
+            const op = Math.round(a.opacity * (inner ? inner.opacity : 255) / 255);
             note('w' + w.get_id(), JSON.stringify(w.get_title() || '') +
-              ' drawn ' + r(e) + ' op=' + a.opacity +
+              ' drawn ' + r(e) + ' op=' + op +
               ' scale=' + a.scale_x.toFixed(3) + ',' + a.scale_y.toFixed(3) +
               ' at ' + at +
               ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y +
