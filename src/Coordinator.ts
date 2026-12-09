@@ -1390,8 +1390,16 @@ export class Coordinator {
 
   // Makes room for `window`, just inserted into the (workspace, monitor) tree,
   // and for the window whose tile it split (PR-35(a)): see fitInsertion. Call
-  // after every insert, before the relayout. A no-op when the window is not
-  // in that tree or everything already fits.
+  // after every automatic insert, before the relayout. A no-op when the
+  // window is not in that tree or everything already fits.
+  //
+  // Automatic means the layout chose the tile: a new window, the seed at
+  // enable(), a re-home, an un-float. The re-home and the un-float pick a
+  // side from where the window is (insertAtFrame), and the flip may still
+  // stack it: nothing showed the user that side, and a window that fits
+  // stacked beats one drawn over its neighbour. A drop or a keyboard move,
+  // whose side the user chose, goes through tryInsertNextTo instead, which
+  // never flips and refuses what cannot fit.
   private fitInserted(what: string, workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const root = this.model.treeFor(workspaceId, monitorIndex);
     const leaf = root ? findLeaf(root, window) : null;
