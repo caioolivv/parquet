@@ -533,6 +533,34 @@ export class Session {
       .set_value(${JSON.stringify(key)}, new imports.gi.GLib.Variant(${JSON.stringify(type)}, ${JSON.stringify(value)})); 0`);
   }
 
+  // Locks and unlocks the session as the extension sees it. The sandbox has
+  // no logind, so the shell builds no screen shield and cannot really lock;
+  // what reaches the extension is the session mode switching to and from
+  // `unlock-dialog`, which these drive directly. That switch is what PR-41
+  // broke on: the shell disables any extension that does not list the mode
+  // in its metadata's session-modes. Not covered: the shield itself, and
+  // what a real lock does to the monitors (simulate a monitor going away
+  // with applyMonitors instead, as the PR-52/53 scenarios do).
+  async lock(): Promise<void> {
+    await this.eval(`Main.sessionMode.pushMode("unlock-dialog"); 0`);
+    await this.waitFor(() => this.eval<boolean>("Main.sessionMode.isLocked"), (v) => v === true, {
+      what: "the session to lock",
+    });
+  }
+
+  async unlock(): Promise<void> {
+    await this.eval(`Main.sessionMode.popMode("unlock-dialog"); 0`);
+    await this.waitFor(() => this.eval<boolean>("Main.sessionMode.isLocked"), (v) => v === false, {
+      what: "the session to unlock",
+    });
+  }
+
+  // The extension's state as the shell's extension manager reports it:
+  // 1 is ACTIVE (ExtensionState in extensionUtils.js).
+  extensionState(): Promise<number> {
+    return this.eval<number>(`Main.extensionManager.lookup("${UUID}").state`);
+  }
+
   // GNOME binds Super+H to minimize, which fires along with our focus-left
   // in the sandbox (schema-default keybindings). Clear it before driving H.
   async clearMinimizeBinding(): Promise<void> {

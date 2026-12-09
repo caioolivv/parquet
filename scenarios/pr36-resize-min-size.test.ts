@@ -33,3 +33,28 @@ test("PR-36: keyboard resize stops at the neighbour's minimum width", async (t) 
     assert.ok(r.frame.width >= 800, `${right.title} below its minimum: ${rect(r.frame)}`);
   });
 });
+
+// The same bound for the mouse: DragController's tick bounds the ratio by
+// the same minimum sizes. Driven with Session.drag, which starts the resize
+// grab on the left window's right edge the way the shell would.
+test("PR-36: drag-resize stops at the neighbour's minimum width", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1", "--min-width", "800");
+    await s.waitForWindows(2);
+    const [left, right] = await putOnRight(s, "test-window r1 w2 min800");
+
+    const edge = left.frame.x + left.frame.width - 1;
+    const y = left.frame.y + Math.floor(left.frame.height / 2);
+    const mark = s.logMark();
+    // Far past where the right window reaches its minimum (x = 1912 - 800).
+    await s.drag(left.id, [edge, y], [1700, y], { op: "RESIZING_E" });
+    await s.waitForLog(/resize end/, mark);
+    const ws = await s.settled();
+    const l = ws.find((w) => w.id === left.id)!;
+    const r = ws.find((w) => w.id === right.id)!;
+    assert.ok(l.frame.width > left.frame.width, `${left.title} did not grow: ${rect(l.frame)}`);
+    assert.ok(r.frame.width >= 800, `${right.title} below its minimum: ${rect(r.frame)}`);
+    assert.ok(r.frame.x + r.frame.width <= 1920, `${right.title} pushed off screen: ${rect(r.frame)}`);
+    assertNoOverlap(ws);
+  });
+});

@@ -51,3 +51,28 @@ test("PR-55(b): a swap into a too-narrow tile refits the split", async (t) => {
     assertNoOverlap(after);
   });
 });
+
+// The drag-and-drop swap shares trySwap with the keyboard: dropped on the
+// centre of the narrow tile, the wide window swaps into it and the split
+// refits.
+test("PR-55(b): a drag swap into a too-narrow tile refits the split", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1", "--min-width", "700");
+    await s.waitForWindows(2);
+    const [narrow, wide] = await putOnRight(s, "test-window r1 w2 min700");
+    await resizeUntil(s, narrow.title, ["Super_L", "Control_L", "h"], (w) => w.frame.width <= 400);
+    const small = await s.window(narrow.title);
+
+    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] =>
+      [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
+    const mark = s.logMark();
+    await s.drag(wide.id, centre((await s.window(wide.title)).frame), centre(small.frame));
+    await s.waitForLog(/drag end: .* -> swap/, mark);
+    const after = await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === wide.id)!.frame.x < small.frame.x + 50, {
+      what: "the swap",
+    });
+    const wideNow = after.find((w) => w.id === wide.id)!;
+    assert.ok(wideNow.frame.width >= 700, `the 700px-minimum window got ${rect(wideNow.frame)}`);
+    assertNoOverlap(after);
+  });
+});

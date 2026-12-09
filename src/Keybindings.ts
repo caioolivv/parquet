@@ -60,7 +60,10 @@ export class KeybindingRegistry {
       this.settings.raw,
       Meta.KeyBindingFlags.NONE,
       Shell.ActionMode.NORMAL,
-      entry.callback,
+      () => {
+        this.log.debug("keybinding %s", name);
+        entry.callback();
+      },
     );
     this.log.debug("bound %s -> %s", name, entry.schemaKey);
   }
