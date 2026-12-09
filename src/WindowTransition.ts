@@ -392,6 +392,9 @@ export class WindowTransitions {
   // crossfade had it. Torn down by destroy() if the extension goes first.
   private retire(clone: StWidget): void {
     clone.remove_all_transitions();
+    // Renamed so a frame trace does not take it for the window's current
+    // snapshot, which carries the same name while both are on screen.
+    clone.name = clone.name.replace(/^gnome-tiling-clone:/, "gnome-tiling-clone-retiring:");
     this.retiring.add(clone);
     // Its parent can go first (a workspace's window group, say), taking it.
     clone.connect("destroy", () => this.retiring.delete(clone));

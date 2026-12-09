@@ -419,7 +419,8 @@ trace)
   # paint, and a line is kept only when something changed. Snapshot clones
   # (WindowTransition's St.Widget siblings in the window group) are recorded
   # too: as "c<window id>" with the window's frame when named after their
-  # window ("gnome-tiling-clone:<id>"), else as "clone@<index>". Windows are
+  # window ("gnome-tiling-clone:<id>"), else as "clone@<index>" (a retiring
+  # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). Windows are
   # keyed by id, not title, so two windows with the same title do not share
   # one entry; the title is printed alongside. Kept in the shell's memory,
   # capped at TRACE_MAX lines and 30s, and written out on stop. Pixels are

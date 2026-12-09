@@ -49,6 +49,8 @@ declare module "gi://St" {
     y: number;
     scale_x: number;
     scale_y: number;
+    // ClutterActor:name.
+    name: string;
   }
   const St: {
     // `content` is a writable Clutter.Actor property, not a construct-only
