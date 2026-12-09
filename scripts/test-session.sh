@@ -239,8 +239,9 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL debug \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
-  # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds the wait for the
-  # bus and for the extension, for a slow machine.
+  # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds each of the waits
+  # below, for a slow machine: for the bus, for the extension, and for the
+  # shell's normal action mode. Each also stops early if the shell has died.
   timeout="${TEST_SESSION_START_TIMEOUT:-30}"
   case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
   tries=$((timeout * 2))
@@ -261,6 +262,8 @@ EOF
   i=0
   until [ "$(raw_eval "Main.extensionManager.lookup('$UUID')?.state")" = "(true, '1')" ]; do
     i=$((i + 1))
+    kill -0 $pid 2>/dev/null || {
+      echo "the shell exited while the extension loaded; see $dir/session.log" >&2; exit 1; }
     [ $i -lt $tries ] || {
       echo "extension did not load: $(raw_eval "const e = Main.extensionManager.lookup('$UUID'); e ? 'state ' + e.state + ': ' + e.error : 'not found'")" >&2
       kill $pid; exit 1; }
@@ -277,6 +280,8 @@ EOF
   until [ "$(raw_eval "Main.overview.hide();
       Main.actionMode === imports.gi.Shell.ActionMode.NORMAL")" = "(true, 'true')" ]; do
     i=$((i + 1))
+    kill -0 $pid 2>/dev/null || {
+      echo "the shell exited during its startup; see $dir/session.log" >&2; exit 1; }
     [ $i -lt $((tries * 5)) ] || {
       echo "shell never reached its normal action mode: $(raw_eval 'Main.actionMode')" >&2
       kill $pid; exit 1; }
