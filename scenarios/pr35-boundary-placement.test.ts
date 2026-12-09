@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import { assertNoOverlap, rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { withSession, type Rect, type WindowState } from "./lib/session.js";
+import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 
 const inside = (a: Rect, b: Rect): boolean =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
@@ -126,6 +126,91 @@ test("PR-35: a move beside a window it cannot fit next to is refused, not stacke
       assert.equal(now.monitor, w.monitor, `${w.title} stayed on its monitor`);
     }
     assert.ok(s.logSince(mark).some((l) => /refused move left/.test(l)), "the move was refused");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+// The drag drop shares tryInsertNextTo with the keyboard move. Two windows
+// with a 1200px minimum, one per monitor: any drop of one beside the other
+// cannot fit on 1904px.
+async function oneWidePerMonitor(s: Session): Promise<[WindowState, WindowState]> {
+  s.spawn("1", "0", "1", "--min-width", "1200");
+  const [first] = await s.waitForWindows(1);
+  await s.settled();
+  // Not Super+Alt+L: a session's first chord is sometimes lost (a harness
+  // flake, seen in PR-56's scenario too), and the move is not under test.
+  await s.eval(`global.get_window_actors().map(a => a.meta_window)
+    .find(w => Number(w.get_id()) === ${first.id}).move_to_monitor(1); 0`);
+  await s.waitFor(() => s.window(first.title), (w) => w.monitor === 1, { what: `${first.title} on monitor 1` });
+  await s.settled();
+  s.spawn("1", "0", "1", "--min-width", "1200");
+  await s.waitForWindows(2);
+  const all = await s.settled();
+  return [all.find((w) => w.monitor === 0)!, all.find((w) => w.monitor === 1)!];
+}
+
+const centre = (r: Rect): [number, number] => [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
+// Inside the right-hand drop zone of a tile (the last quarter of its width).
+const rightZone = (r: Rect): [number, number] => [r.x + Math.floor(r.width * 0.9), r.y + Math.floor(r.height / 2)];
+
+test("PR-35: a drop beside a window it cannot fit next to snaps back", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    const [host, dragged] = await oneWidePerMonitor(s);
+    const mark = s.logMark();
+    await s.drag(dragged.id, centre(dragged.frame), rightZone(host.frame));
+    await s.waitForLog(/drag end: .* -> split-insert/, mark);
+    const after = await s.settled();
+    for (const w of [host, dragged]) {
+      const now = after.find((x) => x.id === w.id)!;
+      assert.equal(rect(now.frame), rect(w.frame), `${w.title} on monitor ${w.monitor} did not move`);
+      assert.equal(now.monitor, w.monitor, `${w.title} stayed on its monitor`);
+    }
+    assert.ok(s.logSince(mark).some((l) => /refused drop/.test(l)), "the drop was refused");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("PR-35: a floating window dropped where it cannot fit stays floating", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    const [host, dragged] = await oneWidePerMonitor(s);
+    await s.focus(dragged.title);
+    await s.keys("Super_L", "g");
+    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === dragged.id), {
+      what: `${dragged.title} to float`,
+    });
+    const floated = await s.window(dragged.title);
+
+    const mark = s.logMark();
+    // A floating window tiles on drop only with Ctrl held.
+    await s.drag(dragged.id, centre(floated.frame), rightZone(host.frame), { ctrl: true });
+    await s.waitForLog(/drag end: .* -> split-insert/, mark);
+    await s.settled();
+    const snap = await s.snapshot();
+    assert.ok(snap.floating.some((f) => f.id === dragged.id), `${dragged.title} is still floating`);
+    assert.ok(!snap.tiles.some((t) => t.id === dragged.id), `${dragged.title} has no tile`);
+    assert.equal(rect((await s.window(host.title)).frame), rect(host.frame), `${host.title} did not move`);
+    assert.ok(s.logSince(mark).some((l) => /refused drop/.test(l)), "the drop was refused");
+  });
+});
+
+// The control: a drop that fits still goes where the preview showed. Passes
+// on main as well; it guards against refusing drops that fit.
+test("PR-35: a drop that fits is still placed where it was dropped", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("2", "300", "1");
+    await s.waitForWindows(2);
+    const [left, right] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
+    const mark = s.logMark();
+    // Onto the bottom zone of the left window: the pair stacks there.
+    const bottom: [number, number] = [left.frame.x + Math.floor(left.frame.width / 2), left.frame.y + Math.floor(left.frame.height * 0.9)];
+    await s.drag(right.id, centre(right.frame), bottom);
+    await s.waitForLog(/drag end: .* -> split-insert/, mark);
+    const after = await s.waitFor(() => s.settled(), (ws) => {
+      const a = ws.find((w) => w.id === left.id)!, b = ws.find((w) => w.id === right.id)!;
+      return a.frame.x === b.frame.x && b.frame.y > a.frame.y;
+    }, { what: `${right.title} stacked below ${left.title}` });
+    assertNoOverlap(after);
+    assert.ok(!s.logSince(mark).some((l) => /refused drop/.test(l)), "the drop was accepted");
     assert.deepEqual(await checkInvariants(s), []);
   });
 });
