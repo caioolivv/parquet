@@ -327,3 +327,30 @@ test("PR-65: a window maximized again mid un-maximize is never drawn past the wo
     assert.deepEqual(wideAll, [], "drawn wider than the work area");
   });
 });
+
+// With the extension's animations off, an un-maximize the extension starts
+// (here the focus policy's, when a new window opens beside a maximized one)
+// is not animated either. Before its fix it played the shell's stretch,
+// which heads for the frame the client restores to, and, the tile having
+// changed meanwhile, was cut short by the move to the tile at the commit.
+test("PR-65: with animations off, the focus policy's un-maximize is not animated", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await autoMaximizeOff(s);
+    await s.setSetting("animations-enabled", "b", false);
+    const { other, win } = await maximizedBesideAnother(s);
+    await s.closeWindow(other.id);
+    await s.settled();
+    const [{ workArea }] = await s.monitors();
+    await s.traceStart();
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(1, "test-window");
+    await s.waitFor(() => byId(s, win.id), (w) => !w.maximized, { what: "the policy to un-maximize the window" });
+    await s.settled();
+    const entries = parseTrace(await s.traceStop()).filter((e) => e.id === win.id);
+    await landsOnTile(s, win.id);
+    assertInside(entries, workArea);
+    const stretched = entries.filter((e) => e.layer === "shell" && e.opacity > 0).map(describe);
+    assert.deepEqual(stretched, [], "the shell's stretch was drawn");
+    await assertShellEffectsClear(s, win.id);
+  });
+});

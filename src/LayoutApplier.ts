@@ -958,7 +958,15 @@ export class LayoutApplier {
         this.releaseSkip(settle);
       }
     }
-    this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    // With our animations off, no animation at all: the shell's stretch
+    // heads for the frame the client restores to, and where the tile changed
+    // while the window was maximized, the move at the commit cut it short,
+    // drawing the window off its monitor (PR-65).
+    if (!animationsOn && this.skipShellEffect(settle)) {
+      this.log.debug("policy un-maximize for %s: no animation (animations off)", title);
+    } else {
+      this.log.debug("policy un-maximize for %s: shell effect (%s)", title, fallback);
+    }
     unmaximize();
   }
 
@@ -1014,7 +1022,9 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
-    if (firstPlacement) this.skipShellEffect(settle);
+    // A first placement, or our animations off: no animation of the shell's
+    // either (see unmaximizeForRetile for the animations-off case).
+    if (firstPlacement || this.settings?.animationsEnabled === false) this.skipShellEffect(settle);
     unmaximize();
   }
 
