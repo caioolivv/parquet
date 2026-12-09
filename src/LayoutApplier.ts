@@ -141,6 +141,10 @@ export class LayoutApplier {
   readonly spawnTrace = new SpawnTrace();
   // New windows kept hidden until their client redraws at their tile (PR-54).
   private readonly spawnHold = new SpawnHold();
+  // Windows that entered the layout at their first frame and have not been
+  // placed yet: the only ones the spawn hold may hide (not windows adopted
+  // at enable, which are already on screen).
+  private readonly arriving = new Set<MetaWindow>();
   // The frame each window was last asked to take, by apply() or
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
@@ -194,6 +198,7 @@ export class LayoutApplier {
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
+    const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
     const guard = this.spawnGuards.get(frame.window);
     if (guard && previous && !this.sameRect(previous, wanted)) {
       guard.issued.push(previous);
@@ -407,7 +412,7 @@ export class LayoutApplier {
     else this.transitions.cancel(frame.window);
     // A first buffer that is not the tile's size stays hidden until the
     // client redraws at the tile (PR-54).
-    if (isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window, animate);
+    if (arriving && isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window, animate);
     applyGeometry();
 
     if (animatable) {
@@ -509,10 +514,17 @@ export class LayoutApplier {
     animateCascade(actor, from.x, from.y, x, y);
   }
 
+  // Marks a window that has just entered the layout at its first frame, for
+  // its first placement (see `arriving`).
+  noteArriving(window: MetaWindow): void {
+    if (!this.placedWindows.has(window)) this.arriving.add(window);
+  }
+
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
+    this.arriving.delete(window);
     this.spawnHold.forget(window);
     this.lastTarget.delete(window);
     this.endSpawnGuard(window);
@@ -532,6 +544,7 @@ export class LayoutApplier {
       this.endSpawnGuard(window);
     }
     this.lastTarget.clear();
+    this.arriving.clear();
     this.spawnHold.destroy();
     this.spawnTrace.destroy();
     this.transitions.destroy();

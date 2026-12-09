@@ -267,6 +267,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
         this.captureNaturalSize(window, ctx.timing);
+        if (ctx.timing === "first-frame") this.applier.noteArriving(window);
         if (this.filter.shouldFloatByDefault(window)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
