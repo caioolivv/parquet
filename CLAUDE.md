@@ -108,6 +108,21 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   install the fix's parent and check that the scenario **fails** there; a
   scenario that passes on both proves nothing. If it cannot fail there, say
   so in its header (as `pr43-maximized-spawn` and `spawn-flash` do).
+  A parent older than GNOME 51 support refuses to load: add `"51"` to its
+  `metadata.json` `shell-version` in a worktree before installing it, and
+  make sure the scenario fails on the bug itself, not on a log line or helper
+  the parent lacks (assert the outcome first, the precondition last).
+- **Drags, locks and auto-maximize.** `drag(id, from, to, { op })` presses a
+  virtual pointer and starts the grab the way the shell's top bar does
+  (`begin_grab_op` with the pointer sprite), so drag-to-move, the drop swap
+  and drag-resize (`op: "RESIZING_E"` and the like) are drivable; it turns
+  hot corners off first, since a new pointer at (0, 0) opens the overview.
+  Wait on `drag end` / `resize end` in the log next. `lock()` and `unlock()`
+  push and pop the `unlock-dialog` session mode, which is what the extension
+  sees on a real lock (there is no shield without logind).
+  `extensionState()` reads its state in between. Mutter's auto-maximize is on
+  in the sandbox (schema default): `spawn --size 1800x1000` opens a window
+  over 80% of the work area, which Mutter maximizes before its first frame.
 - **Known failures stay in the suite.** A scenario that reproduces an open
   ROADMAP bug is kept, named after that item and marked with `node:test`'s
   `todo` option (`{ todo: "known failure, tracked by PR-NN" }`): it runs and
@@ -122,11 +137,11 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   mapping (`spawn --dialog toplevel --maximize-at N --dialog-at 600000`) to
   get one that stays maximized.
 - **Manual only.** The sandbox cannot drive these, so they are still checked
-  by hand: lock/unlock (PR-41, PR-53's unlock case; no logind), PR-50's
-  Firefox size restore (does not reproduce in the sandbox), drag-to-move,
-  drag-to-resize and the drop swap (PR-13, PR-14, PR-37, PR-55's drop: the
-  synthetic pointer does not start a grab), and PR-33's flash for a window
-  auto-maximized at creation.
+  by hand: the real lock screen and a multi-monitor unlock (PR-53's case; the
+  session-mode switch covers what the extension sees, not the shield or a
+  monitor waking from DPMS), PR-50's Firefox size restore (does not
+  reproduce in the sandbox), and how drags *feel* (PR-37's 8px threshold and
+  the preview while the pointer moves, beyond what the frame trace shows).
 
 Everything else that needs the shell is verified by hand. Do that in a nested
 GNOME Shell session:
@@ -173,6 +188,7 @@ $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
 $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
+$T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T app   $D firefox                  # also blackbox; run again for a 2nd window
@@ -192,9 +208,19 @@ background `start` task; the sandbox dies with it.
 Gotchas:
 
 - **No real system services in the sandbox.** Screen lock is unavailable
-  (no logind), so lock/unlock work such as PR-41's, and anything else that
-  needs logind, UPower, NetworkManager or BlueZ, must be tested in the visible
-  nested session instead. GTK apps use the default light theme.
+  (no logind). What the extension sees of a lock, the `unlock-dialog` session
+  mode, can be pushed from `eval` (`Main.sessionMode.pushMode` /
+  `popMode`, as `Session.lock()` does); the shield itself, and anything else
+  that needs logind, UPower, NetworkManager or BlueZ, must be tested in the
+  visible nested session instead. GTK apps use the default light theme.
+- **Keybindings work only once startup has finished.** The shell runs our
+  bindings in `Shell.ActionMode.NORMAL` only, and `Main.actionMode` stays
+  `NONE` until the layout manager's `startup-complete`. `start` waits for
+  it, hiding the startup overview on the way; an `eval` that opens the
+  overview or a modal dialog takes the keys away again.
+- **Synthetic drags:** use `Session.drag` (or copy its `eval`). A pointer
+  press alone does not start a grab, and `begin_grab_op` with a null sprite
+  segfaults the shell.
 - **Settings are schema defaults, not the user's.** The session keeps settings
   in memory, so the keybindings are the schema's (`Super+Shift+H` swap,
   `Super+Alt+H/J/K/L` move, `Super+Ctrl+H/J/K/L` resize) even if the user has rebound them, and any
