@@ -3,6 +3,7 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import { Logger } from "./Logger.js";
+import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
 const TRANSITION_DURATION_MS = 250;
@@ -21,6 +22,22 @@ const COMMIT_TIMEOUT_MS = 100;
 // monitor hot-plug merge — and each transition costs a GPU snapshot. Past this
 // many in flight, callers fall back to the plain cascade.
 const MAX_CONCURRENT = 8;
+
+// How long, as a multiple of the commit wait, a transition that keeps being
+// retargeted before its commit may keep the window hidden behind its
+// snapshot (PR-48). Each retarget sends the client another configure, and a
+// slow client acks them one by one (Firefox takes 40-120ms per commit in a
+// real session), so the newest target can take several commits to arrive.
+// The snapshot is a still image of the window, so the cap bounds how long
+// its content can look frozen. A client that never lands within 8px of the
+// target (size increments: terminals snap to whole cells) is held for the
+// whole cap, up to 400ms, before the crossfade runs from where it did land.
+const RETARGET_CAP_FACTOR = 4;
+
+// How long a superseded transition's snapshot takes to fade out. It is cut
+// short mid-crossfade, already partly transparent, so a short fade is enough
+// to keep it from vanishing in a single frame (PR-48).
+const RETIRE_FADE_MS = 100;
 
 // Minimum size delta, per axis, that counts as the client having committed the
 // resize. Matches LayoutApplier's threshold for taking this path at all.
@@ -59,6 +76,15 @@ interface Transition {
   positionChangedId: number;
   actorDestroyId: number;
   timeoutId: number | null;
+  // The commit wait, and when it began (ms, monotonic): a retarget restarts
+  // the wait, but never past RETARGET_CAP_FACTOR times its length from the
+  // start, so a run of retargets cannot keep the window hidden behind its
+  // snapshot.
+  timeoutMs: number;
+  startedAt: number;
+  // Given a newer target while still waiting for its commit (see
+  // supersedePending).
+  retargeted: boolean;
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
@@ -84,6 +110,8 @@ interface Transition {
 export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
   private readonly active = new Map<MetaWindow, Transition>();
+  // Snapshots of superseded transitions, fading out (see retire).
+  private readonly retiring = new Set<StWidget>();
 
   get count(): number {
     return this.active.size;
@@ -92,6 +120,93 @@ export class WindowTransitions {
   // Whether a transition is in flight for this window, holding its actor.
   isActive(window: MetaWindow): boolean {
     return this.active.has(window);
+  }
+
+  // Whether a transition is still waiting for its client to commit: the real
+  // window is hidden, and its snapshot stands where it was.
+  isPending(window: MetaWindow): boolean {
+    const transition = this.active.get(window);
+    return transition !== undefined && !transition.animating;
+  }
+
+  // Where the window is drawn right now, when an animation of ours has it
+  // somewhere other than its frame; null when it is drawn at its frame (or
+  // the actor's transform is not ours to read). A placement that supersedes
+  // an animation starts the next one from here, not from the frame: starting
+  // from the frame is the jump PR-48 was about, the window leaping back from
+  // mid-flight to where it was before easing on.
+  //
+  // While a transition waits for its commit, what is seen is the snapshot,
+  // standing at `from`. Once it crossfades, the real window is the layer
+  // coming in, so its transform is the one read. Without a transition, only
+  // a translation can be ours (the cascade's); a scale belongs to the shell's
+  // own animations, which we do not take over.
+  drawnFrame(window: MetaWindow): WorkAreaRect | null {
+    const transition = this.active.get(window);
+    if (transition && !transition.animating) return copyRect(transition.from);
+    const actor = window.get_compositor_private?.();
+    if (!actor || actor.is_destroyed?.() === true) return null;
+    const t = {
+      translationX: actor.translation_x ?? 0,
+      translationY: actor.translation_y ?? 0,
+      scaleX: actor.scale_x ?? 1,
+      scaleY: actor.scale_y ?? 1,
+    };
+    if (isIdentity(t)) return null;
+    if (!transition && !isIdentity({ ...t, translationX: 0, translationY: 0 })) return null;
+    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!frame) return null;
+    const buffer = window.get_buffer_rect?.() ?? frame;
+    return drawnFrame(copyRect(frame), copyRect(buffer), t);
+  }
+
+  // Points a transition still waiting for its commit at a new target and
+  // applies it. Returns false, doing nothing, when there is no such
+  // transition.
+  //
+  // The snapshot stays where it is, so nothing moves on screen until the
+  // client commits the *new* target, which is then animated to from the
+  // snapshot like any other. Restarting instead would re-snapshot the hidden
+  // window at its frame, which Mutter does not move until the commit.
+  //
+  // Only arrival at the new target counts from here on: the client may
+  // still commit the superseded one first (PR-50 saw Firefox commit an older
+  // target after a newer one), and crossfading to that would land the window
+  // on a tile it is about to leave. The commit wait restarts, since the new
+  // target was only just sent, but within a cap from the first start. The
+  // geometry is applied even when it equals the window's frame: a swap
+  // straight back must still override the configure in flight.
+  supersedePending(window: MetaWindow, target: WorkAreaRect, applyGeometry: () => void): boolean {
+    const transition = this.active.get(window);
+    if (!transition || transition.animating) return false;
+    // A relayout that asks for the target already in flight (another
+    // window's change, a focus change) has nothing to add: sending it again
+    // would only queue one more configure for a client that is already slow.
+    if (transition.target !== null && sameRect(transition.target, target)) return true;
+    transition.target = copyRect(target);
+    transition.awaitArrival = true;
+    transition.retargeted = true;
+    this.rearmWithinCap(window, transition);
+    applyGeometry();
+    return true;
+  }
+
+  // Restarts a retargeted transition's commit wait, but never past
+  // RETARGET_CAP_FACTOR x the wait from its start.
+  private rearmWithinCap(window: MetaWindow, transition: Transition): void {
+    const elapsed = GLib.get_monotonic_time() / 1000 - transition.startedAt;
+    const left = RETARGET_CAP_FACTOR * transition.timeoutMs - elapsed;
+    this.armTimeout(window, transition, Math.max(1, Math.min(transition.timeoutMs, left)));
+  }
+
+  // Ends a window's transition for a placement that takes over from it. Like
+  // cancel(), except that a snapshot already crossfading fades out instead of
+  // vanishing in one frame. The caller reads drawnFrame() first: this resets
+  // the actor.
+  supersede(window: MetaWindow): void {
+    const transition = this.active.get(window);
+    if (!transition) return;
+    this.finish(transition, { restoreActor: true, retireClone: transition.animating });
   }
 
   // Whether the shell's window-open (map) animation still owns this window's
@@ -160,9 +275,14 @@ export class WindowTransitions {
     }
 
     // A transition already running for this window is stale the moment a new
-    // target arrives: cancel it (restoring the actor) before snapshotting, or
-    // the snapshot would capture a half-faded frame.
-    this.cancel(window);
+    // target arrives: end it (restoring the actor) before snapshotting, or
+    // the snapshot would capture a half-faded frame. Its own snapshot, if it
+    // was crossfading, fades out rather than vanishing. The caller passes
+    // `from` as where the window was drawn (drawnFrame), so the new snapshot
+    // takes over at that spot rather than at the frame (PR-48); the snapshot
+    // itself is unscaled whatever the actor's transform, since
+    // paint_to_content paints the actor's own content.
+    this.supersede(window);
 
     const clone = this.snapshot(window, actor, from);
     if (!clone) return false;
@@ -179,6 +299,9 @@ export class WindowTransitions {
       positionChangedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
+      timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
+      startedAt: GLib.get_monotonic_time() / 1000,
+      retargeted: false,
       animating: false,
     };
 
@@ -204,26 +327,29 @@ export class WindowTransitions {
       this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
-    transition.timeoutId = GLib.timeout_add(
-      GLib.PRIORITY_DEFAULT,
-      options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
-      () => {
-        const live = this.active.get(window);
-        if (live) {
-          live.timeoutId = null;
-          this.log.debug(
-            "commit timeout for %s; animating from last known geometry",
-            window.get_title?.() ?? "unknown",
-          );
-        }
-        this.beginCrossfade(window, "timeout", true);
-        return GLib.SOURCE_REMOVE;
-      },
-    );
+    this.armTimeout(window, transition, transition.timeoutMs);
 
     this.active.set(window, transition);
     applyGeometry();
     return true;
+  }
+
+  // (Re)arms the commit wait: when it runs out, the crossfade starts from
+  // wherever the window is, committed or not.
+  private armTimeout(window: MetaWindow, transition: Transition, ms: number): void {
+    if (transition.timeoutId !== null) GLib.source_remove(transition.timeoutId);
+    transition.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+      // Only the live transition's own source: a superseded one was removed.
+      if (this.active.get(window) === transition) {
+        transition.timeoutId = null;
+        this.log.debug(
+          "commit timeout for %s; animating from last known geometry",
+          window.get_title?.() ?? "unknown",
+        );
+        this.beginCrossfade(window, "timeout", true);
+      }
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   // Gives a transition that has not started its crossfade a new target, for a
@@ -253,6 +379,35 @@ export class WindowTransitions {
       this.finish(transition, { restoreActor: true });
     }
     this.active.clear();
+    for (const clone of [...this.retiring]) {
+      // Deleted first, so the fade's onStopped, fired by the destroy, finds
+      // nothing left to do.
+      this.retiring.delete(clone);
+      clone.destroy();
+    }
+  }
+
+  // Lets a superseded transition's snapshot fade out where it is. It was
+  // crossfading toward a target that is no longer the window's, so its
+  // movement stops: carried on, a reversal would send it the wrong way while
+  // the window heads the right one. Only its opacity eases, from wherever the
+  // crossfade had it. Torn down by destroy() if the extension goes first.
+  private retire(clone: StWidget): void {
+    clone.remove_all_transitions();
+    // Renamed so a frame trace does not take it for the window's current
+    // snapshot, which carries the same name while both are on screen.
+    clone.name = clone.name.replace(/^gnome-tiling-clone:/, "gnome-tiling-clone-retiring:");
+    this.retiring.add(clone);
+    // Its parent can go first (a workspace's window group, say), taking it.
+    clone.connect("destroy", () => this.retiring.delete(clone));
+    clone.ease({
+      opacity: 0,
+      duration: RETIRE_FADE_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onStopped: () => {
+        if (this.retiring.delete(clone)) clone.destroy();
+      },
+    });
   }
 
   // Builds the clone of the window's current pixels and parents it over the
@@ -277,7 +432,9 @@ export class WindowTransitions {
     }
     if (!content) return null;
 
-    const clone = new St.Widget({ reactive: false, content });
+    // Named after its window so a frame trace can tell whose stand-in it is
+    // (test-session.sh trace, PR-48).
+    const clone = new St.Widget({ reactive: false, content, name: `gnome-tiling-clone:${window.get_id?.() ?? 0}` });
     // Composite the clone as one flat image so the opacity fade does not
     // dissolve its parts separately.
     clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
@@ -323,7 +480,17 @@ export class WindowTransitions {
     // would compute scale 1 and animate nothing, and the window would jump
     // when the real size arrived — the very failure this class exists to fix.
     // Keep waiting instead; the timeout fires forced and animates regardless.
-    if (!forced && !this.geometryLanded(transition, to)) return;
+    //
+    // For a retargeted transition, a commit that has not arrived is the
+    // client working through the configures it was sent before the newest:
+    // it acks each in turn, the superseded ones first. The wait restarts on
+    // each, so it measures the client's silence rather than the queue's
+    // length; ending it while commits are still coming would show the window
+    // at a superseded tile for a frame, on its way to the newest.
+    if (!forced && !this.geometryLanded(transition, to)) {
+      if (transition.retargeted) this.rearmWithinCap(window, transition);
+      return;
+    }
 
     transition.animating = true;
     // Stop listening: further size/position changes belong to whatever happens
@@ -361,13 +528,19 @@ export class WindowTransitions {
     );
 
     actor.opacity = restorableOpacity(transition.originalOpacity);
-    // Default pivot (top-left) is what makes these deltas correct: they are
-    // pure corner offsets, so the scale must anchor at the same corner.
+    // Superimpose the real window's *frame* on the snapshot. The actor is
+    // allocated at its buffer rect, shadow margins included, and scales about
+    // that rect's corner, so the translation has to carry the margin scaled
+    // too: a plain `from - to` left the window off its snapshot by
+    // margin x (1/scale - 1), a double image at every crossfade's first frame
+    // (PR-48). The default pivot (top-left) is the one transformOnto assumes.
+    const buffer = window.get_buffer_rect?.();
+    const start = transformOnto(to, buffer ? copyRect(buffer) : to, from);
     actor.set_pivot_point?.(0, 0);
-    actor.translation_x = dx;
-    actor.translation_y = dy;
-    actor.scale_x = 1 / scaleX;
-    actor.scale_y = 1 / scaleY;
+    actor.translation_x = start.translationX;
+    actor.translation_y = start.translationY;
+    actor.scale_x = start.scaleX;
+    actor.scale_y = start.scaleY;
 
     clone.ease({
       x: to.x,
@@ -405,7 +578,7 @@ export class WindowTransitions {
   // signal handlers, the timeout, the actor's opacity and transform — is
   // released here, so nothing can fire against a torn-down extension or leave a
   // window invisible.
-  private finish(transition: Transition, options: { restoreActor: boolean }): void {
+  private finish(transition: Transition, options: { restoreActor: boolean; retireClone?: boolean }): void {
     this.active.delete(transition.window);
     this.disconnectSignals(transition);
 
@@ -414,7 +587,8 @@ export class WindowTransitions {
       transition.actorDestroyId = 0;
     }
 
-    transition.clone.destroy();
+    if (options.retireClone) this.retire(transition.clone);
+    else transition.clone.destroy();
 
     if (!options.restoreActor) return;
 
@@ -488,4 +662,8 @@ function restorableOpacity(recorded: number): number {
 // the animation rather than failing.
 function copyRect(rect: WorkAreaRect): WorkAreaRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+}
+
+function sameRect(a: WorkAreaRect, b: WorkAreaRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

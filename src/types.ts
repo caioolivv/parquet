@@ -39,6 +39,9 @@ export type MetaWindow = {
   get_monitor?(): number;
   get_frame_rect?(): WorkAreaRect;
   get_frame?(): WorkAreaRect;
+  // The rect the window actor is allocated at: the frame plus, for a
+  // client-side-decorated window, its shadow margins (see VisualFrame).
+  get_buffer_rect?(): WorkAreaRect;
   get_compositor_private?(): MetaWindowActor | null;
   // Null until the client has set a title, which on Wayland is *after*
   // window-created — the same window that reports a null wm_class there also

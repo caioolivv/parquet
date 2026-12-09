@@ -360,9 +360,17 @@ export class Session {
   // rather than by separate `keys` calls (whose round trips vary): for faults
   // that need one action to land while the previous one is still animating.
   // Each chord's keys are 10ms apart. Waits until every event is sent.
+  //
+  // A chord must be over before the next one starts: Mutter ignores a second
+  // press of a key the virtual keyboard still holds ("Received multiple
+  // virtual key presses"), so overlapping chords silently lose their effect.
   async keySequence(chords: string[][], gapMs: number): Promise<void> {
     for (const k of chords.flat()) {
       if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
+    }
+    const chordMs = Math.max(...chords.map((c) => 2 * c.length * 10));
+    if (chords.length > 1 && gapMs < chordMs) {
+      throw new Error(`keySequence: ${gapMs}ms between chords, but a chord takes ${chordMs}ms to send`);
     }
     // Through `keys` once, so the virtual keyboard exists and is on the seat.
     await this.keys("Shift_L");

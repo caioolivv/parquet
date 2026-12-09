@@ -187,6 +187,7 @@ $T start $D 2 size=1920x1080,2560x1440 # or: monitors of different resolutions
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
 $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
+$T spawn $D 2 100 1 --slow-commit 70 # every resize committed 70ms late
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
@@ -273,9 +274,13 @@ Gotchas:
   lasts one frame is missed by screenshots and by event logs. `trace` hooks
   the stage's `after-paint` and records, whenever it changes, each window
   actor's *drawn* rectangle (transformed extents, so translation and scale
-  included), opacity, scale and Mutter frame rect, plus every snapshot clone
-  in the window group as `clone@N`. A flash is a line whose drawn rectangle
-  leaves the tile. The `#` counter advances once per monitor per vsync, since
+  included), where its frame is drawn within them (`at`, shadow excluded),
+  opacity, scale, Mutter frame rect and its tile in the layout model
+  (`target`, which a resize reaches before Mutter's frame does), plus every
+  WindowTransition snapshot clone as `c<window id>` (any other clone in the
+  window group as `clone@N`). A flash is a line whose drawn rectangle leaves
+  the tile; `movesAwayFromTarget` in `scenarios/lib/trace.ts` finds a window
+  jumping away from where it is going, following whichever layer is visible. The `#` counter advances once per monitor per vsync, since
   each monitor's view paints separately. `rec` is GNOME's own screencast at
   60fps, recording only frames that change. Give it a name without an
   extension, since the recorder appends one (`rec` → `rec.mp4`). Look at it

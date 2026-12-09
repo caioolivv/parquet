@@ -209,9 +209,11 @@ export class LayoutApplier {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
       // its tile under a stale clone. Same below on every path that writes
-      // geometry without starting a new transition. (The isEqual short-circuit
-      // is deliberately not one of them — it writes nothing, and a transition
-      // running there is animating toward this very frame.)
+      // geometry without starting a new transition. (The isEqual branch is
+      // deliberately not one of them: a transition still waiting for its
+      // commit is handled before it, and one past its commit is animating
+      // toward this very frame. When it does write, to supersede a request in
+      // flight, nothing is animating there.)
       this.transitions.cancel(frame.window);
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
@@ -284,16 +286,6 @@ export class LayoutApplier {
     }
 
     const current = this.readFrame(frame.window);
-    if (this.isEqual(current, frame)) {
-      // Even if the frame is unchanged, mark the window as placed so that
-      // if it later moves we use the cascade animation (not the skip path).
-      this.placedWindows.add(frame.window);
-      return;
-    }
-
-    const isFirstPlacement = !this.placedWindows.has(frame.window);
-    this.placedWindows.add(frame.window);
-
     const newX = Math.trunc(frame.x);
     const newY = Math.trunc(frame.y);
     const newW = Math.max(1, Math.trunc(frame.width));
@@ -302,6 +294,50 @@ export class LayoutApplier {
     const target = { x: newX, y: newY, width: newW, height: newH };
     const applyGeometry = (): void =>
       frame.window.move_resize_frame(false, newX, newY, newW, newH);
+
+    // A transition is still waiting for this window's client to commit an
+    // earlier target (PR-48). Its snapshot stays where it is and the
+    // transition is pointed here instead: anything else would make the
+    // window jump, either to a fresh snapshot or (through the cascade) from
+    // a hidden actor. Ahead of isEqual on purpose: until the commit,
+    // Mutter's frame is still the one the window is leaving, so a target
+    // equal to it is a swap straight back, which must still be sent to
+    // override the configure in flight.
+    if (this.transitions.isPending(frame.window)) {
+      const reachable = this.clampToMinSize(frame.window, target);
+      if (animate && this.transitions.supersedePending(frame.window, reachable, applyGeometry)) {
+        this.logPlacement(frame.window, current, target, reachable, "transition (waiting for its commit)");
+        return;
+      }
+      this.transitions.cancel(frame.window);
+      applyGeometry();
+      this.logPlacement(frame.window, current, target, reachable, "none (animations off)");
+      return;
+    }
+
+    if (this.isEqual(current, frame)) {
+      // Even if the frame is unchanged, mark the window as placed so that
+      // if it later moves we use the cascade animation (not the skip path).
+      this.placedWindows.add(frame.window);
+      // The frame already matches, but our last request was for somewhere
+      // else: Mutter moves a resized window's frame only when the client
+      // commits, so that request can still be in flight, and its commit
+      // would land the window on the tile it was just asked to leave, for
+      // good (a swap and a swap straight back, on a client slower than the
+      // transition's commit wait). Send this one anyway, to supersede it.
+      // Harmless when there is nothing in flight: the window is already
+      // there. No animation: as far as the frame shows, nothing moves. Also
+      // sent when the two differ by the 1px isEqual tolerates, which is a
+      // correction of that pixel, not a move.
+      if (previous && !this.sameRect(previous, wanted)) {
+        applyGeometry();
+        this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
+      }
+      return;
+    }
+
+    const isFirstPlacement = !this.placedWindows.has(frame.window);
+    this.placedWindows.add(frame.window);
 
     // What the window will actually end up at. A client that has declared a
     // minimum size will refuse anything smaller, so asking for it produces no
@@ -342,22 +378,36 @@ export class LayoutApplier {
       );
     }
     const animatable = animate && !isFirstPlacement && !mapping;
-    const sizeChange = this.isSizeChange(current, reachable);
+
+    // Where the window is drawn, which is not its frame while an animation of
+    // ours is still running: the next one starts from there, or the window
+    // jumps back to its frame for a frame first (PR-48). Read before anything
+    // below resets the actor. The size counts too: a window caught
+    // mid-crossfade is drawn at an in-between size, which only a transition
+    // can carry to the target, even when its frame already has that size.
+    const drawn = animatable ? this.transitions.drawnFrame(frame.window) : null;
+    const from = drawn ?? current;
+    const sizeChange = this.isSizeChange(from, reachable);
     if (
       animatable &&
       sizeChange &&
-      this.transitions.start(frame.window, current, reachable, applyGeometry)
+      this.transitions.start(frame.window, from, reachable, applyGeometry)
     ) {
-      this.logPlacement(frame.window, current, target, reachable, "transition");
+      this.logPlacement(frame.window, current, target, reachable, drawn ? "transition (from mid-flight)" : "transition");
       return;
     }
 
-    this.transitions.cancel(frame.window);
+    // Animated, a running transition hands over to the cascade and its
+    // snapshot fades out under it. Not animated, nothing should fade:
+    // cancel it, as before PR-48.
+    if (animatable) this.transitions.supersede(frame.window);
+    else this.transitions.cancel(frame.window);
     applyGeometry();
 
     if (animatable) {
-      this.logPlacement(frame.window, current, target, reachable, sizeChange ? "cascade (transition refused)" : "cascade");
-      this.animateTo(frame.window, current, newX, newY);
+      const path = sizeChange ? "cascade (transition refused)" : "cascade";
+      this.logPlacement(frame.window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
+      this.animateTo(frame.window, from, newX, newY);
     } else {
       this.logPlacement(
         frame.window, current, target, reachable,
@@ -437,19 +487,20 @@ export class LayoutApplier {
   }
 
   // Slides the actor from its old position for a change that has *already*
-  // been applied via move_resize_frame. `current` must be the frame the window
-  // occupied immediately before that call. Only for moves: a size change goes
-  // through WindowTransitions instead.
+  // been applied via move_resize_frame. `from` must be where the window was
+  // drawn immediately before that call: its frame, or wherever a cascade
+  // still in flight had it (WindowTransitions.drawnFrame). Only for moves: a
+  // size change goes through WindowTransitions instead.
   private animateTo(
     window: MetaWindow,
-    current: WorkAreaRect,
+    from: WorkAreaRect,
     x: number,
     y: number,
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
 
-    animateCascade(actor, current.x, current.y, x, y);
+    animateCascade(actor, from.x, from.y, x, y);
   }
 
   // Call when a window is removed so it is treated as a fresh placement if

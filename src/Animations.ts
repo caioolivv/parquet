@@ -5,7 +5,10 @@ const CASCADE_DURATION_MS = 200;
 
 // Slide the actor from its old position to its new position.
 // Call immediately after move_resize_frame: the translation offsets the actor
-// back to where it was visually and then eases it to (0,0).
+// back to where it was visually and then eases it to (0,0). `from` is where
+// the window was *drawn* before the move, which is not its old frame when a
+// cascade was still in flight: starting from the frame there made the window
+// jump back for a frame before easing on (PR-48).
 //
 // For placements that only *move* a window. A size change cannot be animated
 // on the actor alone — its pixels are the wrong size for part of the flight

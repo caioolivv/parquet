@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--maximized]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -23,6 +23,10 @@
 //           default and so in the sandbox: --size 1800x1000 on a 1920x1080
 //           monitor opens one maximized at its first frame (PR-33's case).
 //           Titles get " size<W>x<H>".
+//   --slow-commit MS
+//           every window takes MS longer to commit a new size (it sleeps in
+//           the draw of that size), like a slow client: a relayout then lands
+//           while our transition still waits for the previous commit (PR-48)
 //   --maximized
 //           ask for every window to be maximized *before* it is first shown, so
 //           it is already maximized at its first frame, like an app restoring a
@@ -65,6 +69,7 @@ const sizeOption = takeOption("--size");
 const sizeMatch = sizeOption === undefined ? null : /^(\d+)x(\d+)$/.exec(sizeOption);
 if (sizeOption !== undefined && !sizeMatch) throw new Error(`--size wants WxH, got ${sizeOption}`);
 const [defaultWidth, defaultHeight] = sizeMatch ? [Number(sizeMatch[1]), Number(sizeMatch[2])] : [640, 400];
+const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
@@ -91,7 +96,24 @@ function openWindow(round, index) {
     if (minWidth > 0) win.set_title(`${win.get_title()} min${minWidth}`);
     if (minHeight > 0) win.set_title(`${win.get_title()} minh${minHeight}`);
   }
-  win.set_child(label);
+  if (slowCommit > 0) {
+    // GTK draws a resized window before it commits it, so sleeping in the
+    // draw of a new size holds the commit back by that long.
+    const area = new Gtk.DrawingArea({ hexpand: true, vexpand: true });
+    let last = "";
+    area.set_draw_func((_area, _cr, width, height) => {
+      const size = `${width}x${height}`;
+      if (last && size !== last) GLib.usleep(slowCommit * 1000);
+      last = size;
+    });
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    box.append(label);
+    box.append(area);
+    win.set_child(box);
+    win.set_title(`${win.get_title()} slow${slowCommit}`);
+  } else {
+    win.set_child(label);
+  }
   if (spawnMaximized) {
     win.maximize();
     win.set_title(`${win.get_title()} max`);

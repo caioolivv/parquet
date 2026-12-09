@@ -40,6 +40,8 @@ declare module "gi://St" {
     destroy(): void;
     set_offscreen_redirect(redirect: number): void;
     ease(props: Record<string, unknown>): void;
+    remove_all_transitions(): void;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
     reactive: boolean;
     visible: boolean;
     opacity: number;
@@ -47,6 +49,8 @@ declare module "gi://St" {
     y: number;
     scale_x: number;
     scale_y: number;
+    // ClutterActor:name.
+    name: string;
   }
   const St: {
     // `content` is a writable Clutter.Actor property, not a construct-only
@@ -56,6 +60,8 @@ declare module "gi://St" {
       reactive?: boolean;
       style_class?: string;
       content?: unknown;
+      // ClutterActor:name, for telling an actor apart when debugging.
+      name?: string;
     }) => StWidget;
   };
   export default St;

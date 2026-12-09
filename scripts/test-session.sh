@@ -412,13 +412,19 @@ trace)
   # A per-frame record of what is actually on screen, for single-frame faults
   # (a window drawn outside its tile for one frame, a scale that jumps) that
   # screenshots and event logs miss. On every stage paint, each window actor's
-  # *transformed* extents (where it is drawn, translation and scale included),
-  # its opacity and its Mutter frame rect are compared with the previous
+  # *transformed* extents (where it is drawn, translation and scale included;
+  # "at" is where its frame is drawn within them, shadow margins excluded),
+  # its opacity, its Mutter frame rect and its tile in the layout model
+  # ("target", where it was last asked to go) are compared with the previous
   # paint, and a line is kept only when something changed. Snapshot clones
   # (WindowTransition's St.Widget siblings in the window group) are recorded
-  # too, as "clone". Windows are keyed by id, not title, so two windows with
-  # the same title do not share one entry; the title is printed alongside. Kept in the shell's memory, capped at TRACE_MAX lines and
-  # 30s, and written out on stop. Pixels are never read.
+  # too: as "c<window id>" with the window's frame when named after their
+  # window ("gnome-tiling-clone:<id>"), else as "clone@<index>" (a retiring
+  # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). Windows are
+  # keyed by id, not title, so two windows with the same title do not share
+  # one entry; the title is printed alongside. Kept in the shell's memory,
+  # capped at TRACE_MAX lines and 30s, and written out on stop. Pixels are
+  # never read.
   guard
   case "${1:-}" in
   start)
@@ -426,12 +432,21 @@ trace)
       if (global._testTrace) global.stage.disconnect(global._testTrace.id);
       const t0 = G.get_monotonic_time(), lines = [], last = new Map();
       let frame = 0;
+      const r2 = (t) => t.width + 'x' + t.height + '+' + t.x + '+' + t.y;
       const r = (b) => Math.round(b.get_width()) + 'x' + Math.round(b.get_height()) + '+' + Math.round(b.get_x()) + '+' + Math.round(b.get_y());
       const id = global.stage.connect('after-paint', () => {
         frame++;
         if (lines.length > 20000 || G.get_monotonic_time() - t0 > 30e6) return;
         const ms = ((G.get_monotonic_time() - t0) / 1000).toFixed(1);
         const seen = new Set();
+        // Each window's tile as the layout model has it, i.e. where it was
+        // last asked to go: Mutter's frame lags that until the client commits
+        // a resize. Absent on builds without debugSnapshot (before PR-59).
+        const targets = new Map();
+        try {
+          const snap = Main.extensionManager.lookup('$UUID')?.stateObj?.debugSnapshot?.();
+          for (const t of snap?.tiles ?? []) if (!t.excluded) targets.set(t.id, r2(t));
+        } catch (e) { /* the trace must not throw from a paint handler */ }
         const note = (key, text) => {
           seen.add(key);
           if (last.get(key) === text) return;
@@ -441,13 +456,31 @@ trace)
         global.window_group.get_children().forEach((a, i) => {
           if (!a.visible) return;
           if (a instanceof Meta.WindowActor) {
-            const w = a.meta_window, f = w.get_frame_rect();
+            const w = a.meta_window, f = w.get_frame_rect(), b = w.get_buffer_rect();
+            // Where the frame itself is drawn: the extents cover the buffer
+            // (shadow margins included), scaled about wherever the pivot is.
+            const e = a.get_transformed_extents();
+            const sx = e.get_width() / Math.max(1, b.width), sy = e.get_height() / Math.max(1, b.height);
+            const at = Math.round(f.width * sx) + 'x' + Math.round(f.height * sy) + '+' +
+              Math.round(e.get_x() + (f.x - b.x) * sx) + '+' + Math.round(e.get_y() + (f.y - b.y) * sy);
             note('w' + w.get_id(), JSON.stringify(w.get_title() || '') +
-              ' drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
+              ' drawn ' + r(e) + ' op=' + a.opacity +
               ' scale=' + a.scale_x.toFixed(3) + ',' + a.scale_y.toFixed(3) +
-              ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y);
+              ' at ' + at +
+              ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y +
+              (targets.has(w.get_id()) ? ' target ' + targets.get(w.get_id()) : ''));
           } else if (a.content) {
-            note('clone@' + i, 'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity);
+            const m = /^gnome-tiling-clone:([0-9]+)/.exec(a.name || '');
+            const owner = m && global.get_window_actors().find((x) => String(x.meta_window.get_id()) === m[1]);
+            if (owner) {
+              const w = owner.meta_window, f = w.get_frame_rect();
+              note('c' + m[1], JSON.stringify(w.get_title() || '') +
+                ' drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity +
+                ' frame ' + f.width + 'x' + f.height + '+' + f.x + '+' + f.y +
+                (targets.has(w.get_id()) ? ' target ' + targets.get(w.get_id()) : ''));
+            } else {
+              note('clone@' + i, 'drawn ' + r(a.get_transformed_extents()) + ' op=' + a.opacity);
+            }
           }
         });
         for (const key of [...last.keys()]) {
