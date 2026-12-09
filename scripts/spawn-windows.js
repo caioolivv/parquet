@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -32,6 +32,11 @@
 //           it is already maximized at its first frame, like an app restoring a
 //           maximized window (PR-43). Not the same as --maximize-at below, which
 //           maximizes a window that is already mapped.
+//   --fixed
+//           make the *last* window of each round non-resizable, which GTK
+//           sends as an xdg-toplevel maximum size equal to its minimum: a
+//           client that never grows to a tile larger than its own size.
+//           Titles get " fixed".
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
 //
@@ -73,6 +78,8 @@ const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
+const fixedLast = args.includes("--fixed");
+if (fixedLast) args.splice(args.indexOf("--fixed"), 1);
 const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
@@ -91,6 +98,10 @@ function openWindow(round, index) {
     default_height: defaultHeight,
   });
   const label = new Gtk.Label({ label: `round ${round}, window ${index}` });
+  if (fixedLast && index === count) {
+    win.set_resizable(false);
+    win.set_title(`${win.get_title()} fixed`);
+  }
   if ((minWidth > 0 || minHeight > 0) && index === count) {
     label.set_size_request(minWidth > 0 ? minWidth : -1, minHeight > 0 ? minHeight : -1);
     if (minWidth > 0) win.set_title(`${win.get_title()} min${minWidth}`);

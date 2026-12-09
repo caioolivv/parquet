@@ -190,6 +190,7 @@ $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
 $T spawn $D 2 100 1 --slow-commit 70 # every resize committed 70ms late
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
+$T spawn $D 2 300 1 --fixed          # last window non-resizable (max size = its own)
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T app   $D firefox                  # also blackbox; run again for a 2nd window

@@ -70,6 +70,9 @@ export type MetaWindow = {
   // known is false (and the sizes 0) when the client never declared one.
   // It is in client coordinates, not frame ones: see client_rect_to_frame_rect.
   get_min_size?(): [boolean, number, number];
+  // The same for the client's maximum size (a non-resizable window declares
+  // its own size as both).
+  get_max_size?(): [boolean, number, number];
   // Converts a client rect (what the client's size hints describe) to the
   // frame rect Mutter positions: it adds server-side decorations and removes
   // client-side shadow margins. Takes and returns an Mtk.Rectangle.

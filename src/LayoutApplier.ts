@@ -6,6 +6,7 @@ import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
@@ -138,6 +139,14 @@ export class LayoutApplier {
   readonly unmaximizeTrace = new UnmaximizeTrace();
   // Debug-only timeline of every new window's geometry (PR-50).
   readonly spawnTrace = new SpawnTrace();
+  // New windows kept hidden until their client redraws at their tile (PR-54).
+  private readonly spawnHold = new SpawnHold({
+    atTarget: (window): boolean => this.isAtLastTarget(window),
+  });
+  // Windows that entered the layout at their first frame and have not been
+  // placed yet: the only ones the spawn hold may hide (not windows adopted
+  // at enable, which are already on screen).
+  private readonly arriving = new Set<MetaWindow>();
   // The frame each window was last asked to take, by apply() or
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
@@ -191,6 +200,8 @@ export class LayoutApplier {
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
+    if (previous && !this.sameRect(previous, wanted)) this.spawnHold.retarget(frame.window);
+    const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
     const guard = this.spawnGuards.get(frame.window);
     if (guard && previous && !this.sameRect(previous, wanted)) {
       guard.issued.push(previous);
@@ -402,6 +413,13 @@ export class LayoutApplier {
     // cancel it, as before PR-48.
     if (animatable) this.transitions.supersede(frame.window);
     else this.transitions.cancel(frame.window);
+    // A first buffer that is not the tile's size stays hidden until the
+    // client redraws at the tile (PR-54). Not when the client's maximum size
+    // already keeps it at the size it has: no commit would ever end the hold.
+    if (arriving && isFirstPlacement && sizeChange &&
+      this.isSizeChange(from, this.clampToMaxSize(frame.window, reachable))) {
+      this.spawnHold.hold(frame.window, animate);
+    }
     applyGeometry();
 
     if (animatable) {
@@ -457,6 +475,27 @@ export class LayoutApplier {
     };
   }
 
+  // The target as far as the client's maximum size lets the window grow
+  // towards it. Only the spawn hold reads it: elsewhere Mutter's own clamp is
+  // left to show up as a commit (no max-limited client was seen fighting it).
+  private clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+    const limits = window.get_max_size?.();
+    if (!limits || limits[0] !== true) return target;
+    const [, maxWidth, maxHeight] = limits;
+    if (maxWidth <= 0 && maxHeight <= 0) return target;
+    const max = window.client_rect_to_frame_rect
+      ? window.client_rect_to_frame_rect(
+        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
+      )
+      : { width: maxWidth, height: maxHeight };
+    return {
+      x: target.x,
+      y: target.y,
+      width: maxWidth > 0 ? Math.min(target.width, max.width) : target.width,
+      height: maxHeight > 0 ? Math.min(target.height, max.height) : target.height,
+    };
+  }
+
   // The smallest frame the window's client accepts, in frame coordinates, 0 on
   // an axis without a declared minimum. See clampToMinSize for the conversion.
   // Also read by the resize paths, which bound split ratios by it (PR-36).
@@ -503,10 +542,18 @@ export class LayoutApplier {
     animateCascade(actor, from.x, from.y, x, y);
   }
 
+  // Marks a window that has just entered the layout at its first frame, for
+  // its first placement (see `arriving`).
+  noteArriving(window: MetaWindow): void {
+    if (!this.placedWindows.has(window)) this.arriving.add(window);
+  }
+
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
+    this.arriving.delete(window);
+    this.spawnHold.forget(window);
     this.lastTarget.delete(window);
     this.endSpawnGuard(window);
     this.spawnTrace.forget(window);
@@ -525,6 +572,8 @@ export class LayoutApplier {
       this.endSpawnGuard(window);
     }
     this.lastTarget.clear();
+    this.arriving.clear();
+    this.spawnHold.destroy();
     this.spawnTrace.destroy();
     this.transitions.destroy();
     this.unmaximizeTrace.destroy();
@@ -1094,6 +1143,14 @@ export class LayoutApplier {
       axisLanded(current.width, target.width, reachable.width) &&
       axisLanded(current.height, target.height, reachable.height)
     );
+  }
+
+  // Whether the window is at the tile it was last given, or as close as its
+  // client's minimum and maximum sizes let it get.
+  private isAtLastTarget(window: MetaWindow): boolean {
+    const target = this.lastTarget.get(window);
+    return !!target &&
+      this.matchesTarget(window, this.readFrame(window), this.clampToMaxSize(window, target), true);
   }
 
   private truncRect(frame: WorkAreaRect): WorkAreaRect {
