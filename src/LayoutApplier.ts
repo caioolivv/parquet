@@ -6,6 +6,7 @@ import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
@@ -138,6 +139,8 @@ export class LayoutApplier {
   readonly unmaximizeTrace = new UnmaximizeTrace();
   // Debug-only timeline of every new window's geometry (PR-50).
   readonly spawnTrace = new SpawnTrace();
+  // New windows kept hidden until their client redraws at their tile (PR-54).
+  private readonly spawnHold = new SpawnHold();
   // The frame each window was last asked to take, by apply() or
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
@@ -402,6 +405,9 @@ export class LayoutApplier {
     // cancel it, as before PR-48.
     if (animatable) this.transitions.supersede(frame.window);
     else this.transitions.cancel(frame.window);
+    // A first buffer that is not the tile's size stays hidden until the
+    // client redraws at the tile (PR-54).
+    if (isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window);
     applyGeometry();
 
     if (animatable) {
@@ -507,6 +513,7 @@ export class LayoutApplier {
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.placedWindows.delete(window);
+    this.spawnHold.forget(window);
     this.lastTarget.delete(window);
     this.endSpawnGuard(window);
     this.spawnTrace.forget(window);
@@ -525,6 +532,7 @@ export class LayoutApplier {
       this.endSpawnGuard(window);
     }
     this.lastTarget.clear();
+    this.spawnHold.destroy();
     this.spawnTrace.destroy();
     this.transitions.destroy();
     this.unmaximizeTrace.destroy();
