@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--maximized]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--maximized]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -16,6 +16,13 @@
 //           the same for height: the last window refuses any tile shorter
 //           than N px (a tall minimum, like VS Code's, for stacked splits).
 //           Combines with --min-width.
+//   --size WxH
+//           every window's initial (default) size, 640x400 otherwise. Mutter
+//           auto-maximizes a new window covering over 80% of the work area's
+//           *area* when org.gnome.mutter auto-maximize is on, as it is by
+//           default and so in the sandbox: --size 1800x1000 on a 1920x1080
+//           monitor opens one maximized at its first frame (PR-33's case).
+//           Titles get " size<W>x<H>".
 //   --maximized
 //           ask for every window to be maximized *before* it is first shown, so
 //           it is already maximized at its first frame, like an app restoring a
@@ -54,6 +61,10 @@ function takeOption(name) {
 }
 const minWidth = Number.parseInt(takeOption("--min-width") ?? "0", 10) || 0;
 const minHeight = Number.parseInt(takeOption("--min-height") ?? "0", 10) || 0;
+const sizeOption = takeOption("--size");
+const sizeMatch = sizeOption === undefined ? null : /^(\d+)x(\d+)$/.exec(sizeOption);
+if (sizeOption !== undefined && !sizeMatch) throw new Error(`--size wants WxH, got ${sizeOption}`);
+const [defaultWidth, defaultHeight] = sizeMatch ? [Number(sizeMatch[1]), Number(sizeMatch[2])] : [640, 400];
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
@@ -70,9 +81,9 @@ let open = [];
 
 function openWindow(round, index) {
   const win = new Gtk.Window({
-    title: `test-window r${round} w${index}`,
-    default_width: 640,
-    default_height: 400,
+    title: `test-window r${round} w${index}${sizeMatch ? ` size${defaultWidth}x${defaultHeight}` : ""}`,
+    default_width: defaultWidth,
+    default_height: defaultHeight,
   });
   const label = new Gtk.Label({ label: `round ${round}, window ${index}` });
   if ((minWidth > 0 || minHeight > 0) && index === count) {
