@@ -185,19 +185,25 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
 });
 
 // A window that cannot grow to its tile (non-resizable, so its maximum size
-// is its own) is not kept hidden for a commit that never comes. Before the
-// fix it was held, and shown only at the hold's 200ms cap.
+// is its own) is not kept hidden for a commit that never comes: it is visible
+// soon after it is first traced. Before the fix it was held, and shown only at
+// the hold's 200ms cap.
 test("PR-54: a window kept from its tile by its maximum size is not held to the cap", async (t) => {
   await withSession(t, {}, async (s) => {
-    const mark = s.logMark();
+    await s.traceStart();
     s.spawn("2", "300", "1", "--fixed");
     const ws = await s.waitForWindows(2);
     await s.settled();
-    const capped = s.tilingLog(mark).filter((l) => /\[SpawnHold\] released .* fixed \(cap\)/.test(l));
-    assert.deepEqual(capped, [], "held until the cap");
-    // Precondition, last: the fixed window really is smaller than its tile.
+    const lines = await s.traceStop();
     const fixed = ws.find((w) => w.title.endsWith(" fixed"));
     assert.ok(fixed, "no fixed window");
+    const mine = parseTrace(lines).filter((e) => e.id === fixed.id && e.layer === "actor");
+    assert.ok(mine.length > 0, `no trace lines for ${fixed.title}`);
+    const shown = mine.find((e) => e.opacity > 0);
+    assert.ok(shown, `${fixed.title} never shown`);
+    const waitMs = Number(shown.ms) - Number(mine[0].ms);
+    assert.ok(waitMs < 150, `${fixed.title} hidden for ${waitMs.toFixed(0)}ms after it was first traced`);
+    // Precondition, last: the fixed window really is smaller than its tile.
     assert.ok(fixed.frame.width < 900, `fixed window grew to ${rect(fixed.frame)}`);
   });
 });
