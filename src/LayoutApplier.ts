@@ -342,22 +342,32 @@ export class LayoutApplier {
       );
     }
     const animatable = animate && !isFirstPlacement && !mapping;
-    const sizeChange = this.isSizeChange(current, reachable);
+
+    // Where the window is drawn, which is not its frame while an animation of
+    // ours is still running: the next one starts from there, or the window
+    // jumps back to its frame for a frame first (PR-48). Read before anything
+    // below resets the actor. The size counts too: a window caught
+    // mid-crossfade is drawn at an in-between size, which only a transition
+    // can carry to the target, even when its frame already has that size.
+    const drawn = animatable ? this.transitions.drawnFrame(frame.window) : null;
+    const from = drawn ?? current;
+    const sizeChange = this.isSizeChange(from, reachable);
     if (
       animatable &&
       sizeChange &&
-      this.transitions.start(frame.window, current, reachable, applyGeometry)
+      this.transitions.start(frame.window, from, reachable, applyGeometry)
     ) {
-      this.logPlacement(frame.window, current, target, reachable, "transition");
+      this.logPlacement(frame.window, current, target, reachable, drawn ? "transition (from mid-flight)" : "transition");
       return;
     }
 
-    this.transitions.cancel(frame.window);
+    this.transitions.supersede(frame.window);
     applyGeometry();
 
     if (animatable) {
-      this.logPlacement(frame.window, current, target, reachable, sizeChange ? "cascade (transition refused)" : "cascade");
-      this.animateTo(frame.window, current, newX, newY);
+      const path = sizeChange ? "cascade (transition refused)" : "cascade";
+      this.logPlacement(frame.window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
+      this.animateTo(frame.window, from, newX, newY);
     } else {
       this.logPlacement(
         frame.window, current, target, reachable,
@@ -437,19 +447,20 @@ export class LayoutApplier {
   }
 
   // Slides the actor from its old position for a change that has *already*
-  // been applied via move_resize_frame. `current` must be the frame the window
-  // occupied immediately before that call. Only for moves: a size change goes
-  // through WindowTransitions instead.
+  // been applied via move_resize_frame. `from` must be where the window was
+  // drawn immediately before that call: its frame, or wherever a cascade
+  // still in flight had it (WindowTransitions.drawnFrame). Only for moves: a
+  // size change goes through WindowTransitions instead.
   private animateTo(
     window: MetaWindow,
-    current: WorkAreaRect,
+    from: WorkAreaRect,
     x: number,
     y: number,
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
 
-    animateCascade(actor, current.x, current.y, x, y);
+    animateCascade(actor, from.x, from.y, x, y);
   }
 
   // Call when a window is removed so it is treated as a fresh placement if

@@ -3,7 +3,7 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import { Logger } from "./Logger.js";
-import { transformOnto } from "./VisualFrame.js";
+import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
 const TRANSITION_DURATION_MS = 250;
@@ -22,6 +22,11 @@ const COMMIT_TIMEOUT_MS = 100;
 // monitor hot-plug merge — and each transition costs a GPU snapshot. Past this
 // many in flight, callers fall back to the plain cascade.
 const MAX_CONCURRENT = 8;
+
+// How long a superseded transition's snapshot takes to fade out. It is cut
+// short mid-crossfade, already partly transparent, so a short fade is enough
+// to keep it from vanishing in a single frame (PR-48).
+const RETIRE_FADE_MS = 100;
 
 // Minimum size delta, per axis, that counts as the client having committed the
 // resize. Matches LayoutApplier's threshold for taking this path at all.
@@ -85,6 +90,8 @@ interface Transition {
 export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
   private readonly active = new Map<MetaWindow, Transition>();
+  // Snapshots of superseded transitions, fading out (see retire).
+  private readonly retiring = new Set<StWidget>();
 
   get count(): number {
     return this.active.size;
@@ -93,6 +100,47 @@ export class WindowTransitions {
   // Whether a transition is in flight for this window, holding its actor.
   isActive(window: MetaWindow): boolean {
     return this.active.has(window);
+  }
+
+  // Where the window is drawn right now, when an animation of ours has it
+  // somewhere other than its frame; null when it is drawn at its frame (or
+  // the actor's transform is not ours to read). A placement that supersedes
+  // an animation starts the next one from here, not from the frame: starting
+  // from the frame is the jump PR-48 was about, the window leaping back from
+  // mid-flight to where it was before easing on.
+  //
+  // While a transition waits for its commit, what is seen is the snapshot,
+  // standing at `from`. Once it crossfades, the real window is the layer
+  // coming in, so its transform is the one read. Without a transition, only
+  // a translation can be ours (the cascade's); a scale belongs to the shell's
+  // own animations, which we do not take over.
+  drawnFrame(window: MetaWindow): WorkAreaRect | null {
+    const transition = this.active.get(window);
+    if (transition && !transition.animating) return copyRect(transition.from);
+    const actor = window.get_compositor_private?.();
+    if (!actor || actor.is_destroyed?.() === true) return null;
+    const t = {
+      translationX: actor.translation_x ?? 0,
+      translationY: actor.translation_y ?? 0,
+      scaleX: actor.scale_x ?? 1,
+      scaleY: actor.scale_y ?? 1,
+    };
+    if (isIdentity(t)) return null;
+    if (!transition && !isIdentity({ ...t, translationX: 0, translationY: 0 })) return null;
+    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    if (!frame) return null;
+    const buffer = window.get_buffer_rect?.() ?? frame;
+    return drawnFrame(copyRect(frame), copyRect(buffer), t);
+  }
+
+  // Ends a window's transition for a placement that takes over from it. Like
+  // cancel(), except that a snapshot already crossfading fades out instead of
+  // vanishing in one frame. The caller reads drawnFrame() first: this resets
+  // the actor.
+  supersede(window: MetaWindow): void {
+    const transition = this.active.get(window);
+    if (!transition) return;
+    this.finish(transition, { restoreActor: true, retireClone: transition.animating });
   }
 
   // Whether the shell's window-open (map) animation still owns this window's
@@ -161,9 +209,14 @@ export class WindowTransitions {
     }
 
     // A transition already running for this window is stale the moment a new
-    // target arrives: cancel it (restoring the actor) before snapshotting, or
-    // the snapshot would capture a half-faded frame.
-    this.cancel(window);
+    // target arrives: end it (restoring the actor) before snapshotting, or
+    // the snapshot would capture a half-faded frame. Its own snapshot, if it
+    // was crossfading, fades out rather than vanishing. The caller passes
+    // `from` as where the window was drawn (drawnFrame), so the new snapshot
+    // takes over at that spot rather than at the frame (PR-48); the snapshot
+    // itself is unscaled whatever the actor's transform, since
+    // paint_to_content paints the actor's own content.
+    this.supersede(window);
 
     const clone = this.snapshot(window, actor, from);
     if (!clone) return false;
@@ -254,6 +307,32 @@ export class WindowTransitions {
       this.finish(transition, { restoreActor: true });
     }
     this.active.clear();
+    for (const clone of [...this.retiring]) {
+      // Deleted first, so the fade's onStopped, fired by the destroy, finds
+      // nothing left to do.
+      this.retiring.delete(clone);
+      clone.destroy();
+    }
+  }
+
+  // Lets a superseded transition's snapshot fade out where it is. It was
+  // crossfading toward a target that is no longer the window's, so its
+  // movement stops: carried on, a reversal would send it the wrong way while
+  // the window heads the right one. Only its opacity eases, from wherever the
+  // crossfade had it. Torn down by destroy() if the extension goes first.
+  private retire(clone: StWidget): void {
+    clone.remove_all_transitions();
+    this.retiring.add(clone);
+    // Its parent can go first (a workspace's window group, say), taking it.
+    clone.connect("destroy", () => this.retiring.delete(clone));
+    clone.ease({
+      opacity: 0,
+      duration: RETIRE_FADE_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onStopped: () => {
+        if (this.retiring.delete(clone)) clone.destroy();
+      },
+    });
   }
 
   // Builds the clone of the window's current pixels and parents it over the
@@ -414,7 +493,7 @@ export class WindowTransitions {
   // signal handlers, the timeout, the actor's opacity and transform — is
   // released here, so nothing can fire against a torn-down extension or leave a
   // window invisible.
-  private finish(transition: Transition, options: { restoreActor: boolean }): void {
+  private finish(transition: Transition, options: { restoreActor: boolean; retireClone?: boolean }): void {
     this.active.delete(transition.window);
     this.disconnectSignals(transition);
 
@@ -423,7 +502,8 @@ export class WindowTransitions {
       transition.actorDestroyId = 0;
     }
 
-    transition.clone.destroy();
+    if (options.retireClone) this.retire(transition.clone);
+    else transition.clone.destroy();
 
     if (!options.restoreActor) return;
 

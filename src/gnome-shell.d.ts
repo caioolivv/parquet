@@ -40,6 +40,8 @@ declare module "gi://St" {
     destroy(): void;
     set_offscreen_redirect(redirect: number): void;
     ease(props: Record<string, unknown>): void;
+    remove_all_transitions(): void;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
     reactive: boolean;
     visible: boolean;
     opacity: number;
