@@ -414,8 +414,12 @@ export class LayoutApplier {
     if (animatable) this.transitions.supersede(frame.window);
     else this.transitions.cancel(frame.window);
     // A first buffer that is not the tile's size stays hidden until the
-    // client redraws at the tile (PR-54).
-    if (arriving && isFirstPlacement && sizeChange) this.spawnHold.hold(frame.window, animate);
+    // client redraws at the tile (PR-54). Not when the client's maximum size
+    // already keeps it at the size it has: no commit would ever end the hold.
+    if (arriving && isFirstPlacement && sizeChange &&
+      this.isSizeChange(from, this.clampToMaxSize(frame.window, reachable))) {
+      this.spawnHold.hold(frame.window, animate);
+    }
     applyGeometry();
 
     if (animatable) {
@@ -468,6 +472,27 @@ export class LayoutApplier {
       y: target.y,
       width: Math.max(target.width, min.width),
       height: Math.max(target.height, min.height),
+    };
+  }
+
+  // The target as far as the client's maximum size lets the window grow
+  // towards it. Only the spawn hold reads it: elsewhere Mutter's own clamp is
+  // left to show up as a commit (no max-limited client was seen fighting it).
+  private clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+    const limits = window.get_max_size?.();
+    if (!limits || limits[0] !== true) return target;
+    const [, maxWidth, maxHeight] = limits;
+    if (maxWidth <= 0 && maxHeight <= 0) return target;
+    const max = window.client_rect_to_frame_rect
+      ? window.client_rect_to_frame_rect(
+        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
+      )
+      : { width: maxWidth, height: maxHeight };
+    return {
+      x: target.x,
+      y: target.y,
+      width: maxWidth > 0 ? Math.min(target.width, max.width) : target.width,
+      height: maxHeight > 0 ? Math.min(target.height, max.height) : target.height,
     };
   }
 
@@ -1121,10 +1146,11 @@ export class LayoutApplier {
   }
 
   // Whether the window is at the tile it was last given, or as close as its
-  // client's minimum size lets it get.
+  // client's minimum and maximum sizes let it get.
   private isAtLastTarget(window: MetaWindow): boolean {
     const target = this.lastTarget.get(window);
-    return !!target && this.matchesTarget(window, this.readFrame(window), target, true);
+    return !!target &&
+      this.matchesTarget(window, this.readFrame(window), this.clampToMaxSize(window, target), true);
   }
 
   private truncRect(frame: WorkAreaRect): WorkAreaRect {

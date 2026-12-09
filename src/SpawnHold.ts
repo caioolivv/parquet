@@ -25,7 +25,7 @@ interface SurfaceContainer {
 
 export interface SpawnHoldHooks {
   // Whether the window is at the tile it was last given, or as close as its
-  // client's minimum size lets it get.
+  // client's minimum and maximum sizes let it get.
   atTarget(window: MetaWindow): boolean;
 }
 

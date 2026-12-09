@@ -183,3 +183,21 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
     assert.ok(rest.frame.width > rest.frame.height, `${win.title} was not restacked: ${rect(rest.frame)}`);
   });
 });
+
+// A window that cannot grow to its tile (non-resizable, so its maximum size
+// is its own) is not kept hidden for a commit that never comes. Before the
+// fix it was held, and shown only at the hold's 200ms cap.
+test("PR-54: a window kept from its tile by its maximum size is not held to the cap", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const mark = s.logMark();
+    s.spawn("2", "300", "1", "--fixed");
+    const ws = await s.waitForWindows(2);
+    await s.settled();
+    const capped = s.tilingLog(mark).filter((l) => /\[SpawnHold\] released .* fixed \(cap\)/.test(l));
+    assert.deepEqual(capped, [], "held until the cap");
+    // Precondition, last: the fixed window really is smaller than its tile.
+    const fixed = ws.find((w) => w.title.endsWith(" fixed"));
+    assert.ok(fixed, "no fixed window");
+    assert.ok(fixed.frame.width < 900, `fixed window grew to ${rect(fixed.frame)}`);
+  });
+});
