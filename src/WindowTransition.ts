@@ -25,9 +25,12 @@ const MAX_CONCURRENT = 8;
 
 // How long, as a multiple of the commit wait, a transition that keeps being
 // retargeted before its commit may keep the window hidden behind its
-// snapshot (PR-48). The snapshot is a still image of the window, so the cap
-// bounds how long its content can look frozen.
-const RETARGET_CAP_FACTOR = 2;
+// snapshot (PR-48). Each retarget sends the client another configure, and a
+// slow client acks them one by one (Firefox takes 40-120ms per commit in a
+// real session), so the newest target can take several commits to arrive.
+// The snapshot is a still image of the window, so the cap bounds how long
+// its content can look frozen.
+const RETARGET_CAP_FACTOR = 4;
 
 // How long a superseded transition's snapshot takes to fade out. It is cut
 // short mid-crossfade, already partly transparent, so a short fade is enough
@@ -77,6 +80,9 @@ interface Transition {
   // snapshot.
   timeoutMs: number;
   startedAt: number;
+  // Given a newer target while still waiting for its commit (see
+  // supersedePending).
+  retargeted: boolean;
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
@@ -177,6 +183,7 @@ export class WindowTransitions {
     if (transition.target !== null && sameRect(transition.target, target)) return true;
     transition.target = copyRect(target);
     transition.awaitArrival = true;
+    transition.retargeted = true;
     this.rearmWithinCap(window, transition);
     applyGeometry();
     return true;
@@ -292,6 +299,7 @@ export class WindowTransitions {
       timeoutId: null,
       timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       startedAt: GLib.get_monotonic_time() / 1000,
+      retargeted: false,
       animating: false,
     };
 
@@ -467,7 +475,17 @@ export class WindowTransitions {
     // would compute scale 1 and animate nothing, and the window would jump
     // when the real size arrived — the very failure this class exists to fix.
     // Keep waiting instead; the timeout fires forced and animates regardless.
-    if (!forced && !this.geometryLanded(transition, to)) return;
+    //
+    // For a retargeted transition, a commit that has not arrived is the
+    // client working through the configures it was sent before the newest:
+    // it acks each in turn, the superseded ones first. The wait restarts on
+    // each, so it measures the client's silence rather than the queue's
+    // length; ending it while commits are still coming would show the window
+    // at a superseded tile for a frame, on its way to the newest.
+    if (!forced && !this.geometryLanded(transition, to)) {
+      if (transition.retargeted) this.rearmWithinCap(window, transition);
+      return;
+    }
 
     transition.animating = true;
     // Stop listening: further size/position changes belong to whatever happens
