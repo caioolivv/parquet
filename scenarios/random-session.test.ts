@@ -6,10 +6,17 @@
 //   FUZZ_SEEDS=<seed> FUZZ_STEPS=<n> SCENARIO=random npm run test:scenarios
 // replays it. The defaults (three seeds, 30 steps each) keep the suite short;
 // raise them for a longer hunt.
+//
+// Focus mode (PR-57b): before some steps, an extra action toggles it or
+// clicks a thumbnail. Those come from a second generator seeded from the same
+// seed, so the main sequence is the same with them or without, and
+// FUZZ_FOCUS=0 turns them off (to replay a failure from before they existed,
+// or to tell whether one is focus mode's).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { centre, toggle } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, withSession } from "./lib/session.js";
 
@@ -66,8 +73,32 @@ function pickAction(r: () => number, count: number): Action {
   return chord("flip", "Super_L", "e");
 }
 
+// An extra focus-mode action before about one step in five, or null. The
+// history gets what it did: a click with no thumbnail shown is recorded as
+// skipped.
+function pickFocusAction(r: () => number, history: string[], label: string): Action | null {
+  const roll = r();
+  if (roll < 0.1) return { name: "focus mode toggle", run: toggle };
+  if (roll < 0.2) {
+    return {
+      name: "click a thumbnail",
+      run: async (s): Promise<void> => {
+        const thumbs = (await s.thumbnails()).filter((t) => t.visible);
+        if (thumbs.length === 0) {
+          history[history.length - 1] = `${label}. click a thumbnail (none shown, skipped)`;
+          return;
+        }
+        const thumb = thumbs[Math.floor(r() * thumbs.length)];
+        await s.click(...centre(thumb.rect));
+      },
+    };
+  }
+  return null;
+}
+
 const seeds = (process.env.FUZZ_SEEDS ?? "1,2,3").split(",").map((x) => Number(x.trim()));
 const steps = Number(process.env.FUZZ_STEPS ?? "30");
+const withFocusMode = process.env.FUZZ_FOCUS !== "0";
 
 for (const seed of seeds) {
   // About 0.6s a step: past node's default (--test-timeout in package.json)
@@ -76,12 +107,20 @@ for (const seed of seeds) {
     await withSession(t, { monitors: 2 }, async (s) => {
       await s.clearMinimizeBinding();
       const r = rng(seed);
+      const rf = rng(seed ^ 0x5bd1e995);
       s.spawn("3", "100", "1");
       await s.waitForWindows(3);
       const history: string[] = [];
       const first = await checkInvariants(s);
       assert.deepEqual(first, [], "invariants before any step");
       for (let i = 1; i <= steps; i++) {
+        const extra = withFocusMode ? pickFocusAction(rf, history, `${i}a`) : null;
+        if (extra) {
+          history.push(`${i}a. ${extra.name}`);
+          await extra.run(s);
+          const bad = await checkInvariants(s);
+          assert.deepEqual(bad, [], `seed ${seed}, after step ${i}a:\n${history.join("\n")}\n`);
+        }
         const action = pickAction(r, await windowCount(s));
         history.push(`${i}. ${action.name}`);
         await action.run(s);
