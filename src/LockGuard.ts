@@ -13,6 +13,7 @@ export class LockGuard {
   private sessionModeSignalId: number | null = null;
   private wasLocked = false;
   private readonly unlockedListeners = new Set<VoidCallback>();
+  private readonly lockedListeners = new Set<VoidCallback>();
 
   start(): void {
     if (this.sessionModeSignalId !== null) return;
@@ -24,10 +25,8 @@ export class LockGuard {
 
       this.log.debug("session lock state changed: %s -> %s", this.wasLocked, locked);
       this.wasLocked = locked;
-      if (!locked) {
-        for (const callback of this.unlockedListeners) {
-          callback();
-        }
+      for (const callback of locked ? this.lockedListeners : this.unlockedListeners) {
+        callback();
       }
     });
   }
@@ -48,11 +47,23 @@ export class LockGuard {
     };
   }
 
+  // Fires once per unlocked -> locked transition. The extension stays enabled
+  // on the lock screen (its session-modes include unlock-dialog), so this is
+  // where state the user must not come back to, such as hidden windows, is
+  // undone.
+  onLocked(callback: VoidCallback): () => void {
+    this.lockedListeners.add(callback);
+    return () => {
+      this.lockedListeners.delete(callback);
+    };
+  }
+
   destroy(): void {
     if (this.sessionModeSignalId !== null) {
       Main.sessionMode.disconnect(this.sessionModeSignalId);
       this.sessionModeSignalId = null;
     }
     this.unlockedListeners.clear();
+    this.lockedListeners.clear();
   }
 }
