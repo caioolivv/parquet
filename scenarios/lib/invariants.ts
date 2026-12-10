@@ -16,7 +16,9 @@ const inside = (a: Rect, b: Rect): boolean =>
 // - each window has exactly one leaf, and only open windows have leaves;
 // - every tiled window lies within its monitor.
 // Floating and kept-maximized windows are exempt from the tile and overlap
-// rules: they are meant to sit over others.
+// rules: they are meant to sit over others. So are focus mode's thumbnail
+// windows (PR-57), which share the centred window's frame: they must be
+// hidden instead.
 export function violations(
   snap: Snapshot,
   windows: WindowState[],
@@ -24,6 +26,7 @@ export function violations(
 ): string[] {
   const out: string[] = [];
   const floating = new Set(snap.floating.map((f) => f.id));
+  const thumbnails = new Set((snap.focusMode ?? []).flatMap((m) => m.thumbnails.map((t) => t.id)));
   const active = windows.filter((w) => w.workspace === snap.activeWorkspace && !w.minimized);
   const tiled: WindowState[] = [];
   for (const t of snap.tiles) {
@@ -34,7 +37,11 @@ export function violations(
       continue;
     }
     if (t.excluded) continue;
-    tiled.push(w);
+    if (thumbnails.has(w.id)) {
+      if (w.actor?.visible) out.push(`thumbnail window ${w.title} (${w.id}) is visible`);
+    } else {
+      tiled.push(w);
+    }
     if (!nearlySame(w.frame, t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
     const mon = monitors[t.monitor]?.geometry;
     if (mon && !inside(w.frame, mon)) out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);

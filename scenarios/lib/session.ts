@@ -479,6 +479,46 @@ export class Session {
     );
   }
 
+  // A primary-button click at (x, y), from the virtual pointer drag() uses
+  // (hot corners off for the same reason). Returns once the release is sent;
+  // wait for its effect next.
+  async click(x: number, y: number): Promise<void> {
+    await this.pointTo(x, y);
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
+      global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
+      0`);
+  }
+
+  // Moves the virtual pointer to (x, y), without a click, and waits until the
+  // shell has it there (hot corners off, as for drag()).
+  async pointTo(x: number, y: number): Promise<void> {
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
+        .set_boolean("enable-hot-corners", false);
+      const backend = global.stage.get_context().get_backend();
+      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
+      global._testPtr.notify_absolute_motion(G.get_monotonic_time(), ${Math.round(x)}, ${Math.round(y)});
+      0`);
+    await this.waitFor(
+      () => this.eval<number[]>("global.get_pointer()"),
+      ([px, py]) => px === Math.round(x) && py === Math.round(y),
+      { what: "the virtual pointer to arrive" },
+    );
+  }
+
+  // Focus mode's thumbnails (PR-57): each clone's window id and where it is
+  // drawn on the stage, read from the clone actors themselves.
+  thumbnails(): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
+    return this.eval(`global.window_group.get_children()
+      .filter(c => (c.name ?? "").startsWith("gnome-tiling-thumb:"))
+      .map(c => {
+        const [x, y] = c.get_transformed_position(), [w, h] = c.get_transformed_size();
+        return { id: Number(c.name.split(":")[1]), visible: c.visible,
+          rect: { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) } };
+      })`);
+  }
+
   // Runs scripts/spawn-windows.js in the session. Its windows live until the
   // returned client is closed (teardown closes any left open).
   spawn(...args: string[]): SpawnedClient {
