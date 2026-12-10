@@ -275,6 +275,7 @@ declare module "gi://Clutter" {
       TOUCH_BEGIN: number;
     };
     AnimationMode: {
+      LINEAR: number;
       EASE_OUT_QUAD: number;
     };
     OffscreenRedirect: {
