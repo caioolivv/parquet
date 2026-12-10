@@ -26,12 +26,25 @@ export type SnapshotTile = WindowRef & {
 
 export type SnapshotTree = { workspace: number; monitor: number; tree: SnapshotNode | null };
 
+// One (workspace, monitor) in focus mode (PR-57). Its tiles above are the
+// frames the relayout gives its windows then: the centred frame, for all of
+// them, since the hidden ones keep it too.
+export type SnapshotFocusMode = {
+  workspace: number;
+  monitor: number;
+  centred: WindowRef;
+  // Most recently used first.
+  thumbnails: WindowRef[];
+};
+
 export type Snapshot = {
   activeWorkspace: number;
   trees: SnapshotTree[];
   // Every leaf's target frame, gaps applied, as performRelayout computes it.
   tiles: SnapshotTile[];
   floating: WindowRef[];
+  // Absent before PR-57.
+  focusMode?: SnapshotFocusMode[];
 };
 
 export type Identify = (window: MetaWindow) => WindowRef;
@@ -63,5 +76,17 @@ export function describeTiles(
     width: f.width,
     height: f.height,
     excluded: isExcluded(f.window),
+  }));
+}
+
+export function describeFocusMode(
+  modes: ReadonlyArray<{ workspaceId: number; monitorIndex: number; centred: MetaWindow; thumbnails: MetaWindow[] }>,
+  identify: Identify,
+): SnapshotFocusMode[] {
+  return modes.map((m) => ({
+    workspace: m.workspaceId,
+    monitor: m.monitorIndex,
+    centred: identify(m.centred),
+    thumbnails: m.thumbnails.map(identify),
   }));
 }

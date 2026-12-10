@@ -19,6 +19,9 @@ declare module "gi://Meta" {
     LaterType: {
       BEFORE_REDRAW: number;
     };
+    TabList: {
+      NORMAL: number;
+    };
     KeyBindingFlags: {
       NONE: number;
     };
@@ -61,6 +64,25 @@ declare module "gi://St" {
     scale_y: number;
     // ClutterActor:name.
     name: string;
+    add_child(child: unknown): void;
+    set_pivot_point(x: number, y: number): void;
+    set_scale(x: number, y: number): void;
+    disconnect(id: number): void;
+    is_destroyed?(): boolean;
+    // StWidget:track-hover and :hover, for the focus-mode thumbnails' hover.
+    track_hover: boolean;
+    readonly hover: boolean;
+    width: number;
+    height: number;
+    insert_child_below(child: unknown, sibling: unknown | null): void;
+    get_preferred_width(forHeight: number): [number, number];
+    get_preferred_height(forWidth: number): [number, number];
+    ensure_style(): void;
+    contains(descendant: unknown): boolean;
+  }
+  export interface StLabel extends StWidget {
+    text: string;
+    clutter_text: { ellipsize: number; single_line_mode: boolean };
   }
   const St: {
     // `content` is a writable Clutter.Actor property, not a construct-only
@@ -72,15 +94,29 @@ declare module "gi://St" {
       content?: unknown;
       // ClutterActor:name, for telling an actor apart when debugging.
       name?: string;
+      style?: string;
+      track_hover?: boolean;
     }) => StWidget;
+    Button: new (params: {
+      style_class?: string;
+      icon_name?: string;
+      opacity?: number;
+    }) => StWidget;
+    Label: new (params: { style_class?: string; text?: string; opacity?: number }) => StLabel;
   };
   export default St;
 }
 
 declare module "gi://Shell" {
+  import type { StWidget } from "gi://St";
   const Shell: {
     ActionMode: {
       NORMAL: number;
+    };
+    WindowTracker: {
+      get_default(): {
+        get_window_app(window: unknown): { create_icon_texture(size: number): StWidget } | null;
+      };
     };
   };
   export default Shell;
@@ -195,7 +231,45 @@ declare const console: {
 };
 
 declare module "gi://Clutter" {
+  // A Clutter.Clone: draws its source actor's pixels, live, at its own
+  // position and scale. The source does not have to be visible (FocusMode).
+  export interface ClutterClone {
+    x: number;
+    y: number;
+    scale_x: number;
+    scale_y: number;
+    visible: boolean;
+    name: string;
+    set_position(x: number, y: number): void;
+    set_scale(x: number, y: number): void;
+    set_pivot_point(x: number, y: number): void;
+    set_size(width: number, height: number): void;
+    width: number;
+    height: number;
+    add_effect_with_name(name: string, effect: unknown): void;
+    remove_effect_by_name(name: string): void;
+    get_transformed_position(): [number, number];
+    ease(props: Record<string, unknown>): void;
+    remove_all_transitions(): void;
+    connect(signal: string, cb: (...args: unknown[]) => unknown): number;
+    disconnect(id: number): void;
+    destroy(): void;
+    is_destroyed?(): boolean;
+  }
+  // A Clutter.ShaderEffect: paints its actor offscreen, then through the
+  // Cogl snippet its subclass returns from vfunc_get_static_snippet.
+  export interface ClutterShaderEffect {
+    set_uniform_float(name: string, components: number, values: number[]): void;
+    queue_repaint(): void;
+  }
   const Clutter: {
+    ShaderEffect: new () => ClutterShaderEffect;
+    Clone: new (params: { source: unknown; reactive?: boolean; name?: string }) => ClutterClone;
+    EVENT_STOP: boolean;
+    EVENT_PROPAGATE: boolean;
+    EventType: {
+      TOUCH_BEGIN: number;
+    };
     AnimationMode: {
       EASE_OUT_QUAD: number;
     };
@@ -208,10 +282,15 @@ declare module "gi://Clutter" {
 
 declare const global: {
   get_current_time(): number;
+  stage: {
+    // The actor an input event is delivered to.
+    get_event_actor?(event: unknown): unknown;
+  };
   window_group: {
     add_child(actor: unknown): void;
     remove_child(actor: unknown): void;
     set_child_above_sibling(child: unknown, sibling: unknown | null): void;
+    set_child_below_sibling(child: unknown, sibling: unknown | null): void;
   };
   get_pointer(): [number, number, number];
   display: {
@@ -221,6 +300,8 @@ declare const global: {
     get_n_monitors?: () => number;
     focus_window?: unknown;
     end_grab_op?: (time: number) => void;
+    // Windows in most-recently-used order, as the window switcher lists them.
+    get_tab_list?: (type: number, workspace: unknown) => import("./types.js").MetaWindow[];
   };
   workspace_manager: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
@@ -235,3 +316,23 @@ declare const global: {
     };
   };
 };
+
+declare module "gi://GObject" {
+  const GObject: {
+    registerClass<T extends abstract new (...args: never[]) => object>(meta: { GTypeName?: string }, klass: T): T;
+  };
+  export default GObject;
+}
+
+declare module "gi://Cogl" {
+  const Cogl: {
+    SnippetHook: { FRAGMENT: number };
+    Snippet: { new: (hook: number, declarations: string, post: string) => unknown };
+  };
+  export default Cogl;
+}
+
+declare module "gi://Pango" {
+  const Pango: { EllipsizeMode: { END: number } };
+  export default Pango;
+}

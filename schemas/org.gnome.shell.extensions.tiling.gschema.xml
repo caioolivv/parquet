@@ -110,6 +110,12 @@
       <description>Keyboard shortcut to grow the focused window horizontally by adjusting the nearest vertical ancestor split's ratio (i3-style: H/L act on width, sign chosen so the focused tile grows)</description>
     </key>
 
+    <key type="as" name="keybinding-toggle-focus-mode">
+      <default>["&lt;Shift&gt;&lt;Super&gt;f"]</default>
+      <summary>Toggle focus mode</summary>
+      <description>Keyboard shortcut to toggle focus mode on the focused window's workspace and monitor: the focused window is centred and nearly maximized, and every other tiled window there is shown as a small live thumbnail around it. Toggling it off restores the tiling layout as it was.</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>
@@ -219,6 +225,33 @@
       <default>0.4</default>
       <summary>Default floating size, as a fraction of the work area</summary>
       <description>Size given to a floated window when its own spawn size is unknown or unusable, as a fraction of the monitor work area in each axis.</description>
+    </key>
+
+    <!-- Focus mode -->
+    <key type="d" name="focus-mode-fraction">
+      <range min="0.5" max="1.0"/>
+      <default>0.9</default>
+      <summary>Size of the centred window in focus mode</summary>
+      <description>Share of the work area beside the thumbnail strip that the centred window takes in focus mode, on each axis.</description>
+    </key>
+
+    <key type="s" name="focus-mode-side">
+      <choices>
+        <choice value="left"/>
+        <choice value="right"/>
+        <choice value="top"/>
+        <choice value="bottom"/>
+      </choices>
+      <default>"right"</default>
+      <summary>Side of the screen for focus mode's thumbnails</summary>
+      <description>Which edge of the work area the strip of window thumbnails runs along in focus mode.</description>
+    </key>
+
+    <key type="i" name="focus-mode-thumbnail-size">
+      <range min="64" max="512"/>
+      <default>200</default>
+      <summary>Size of focus mode's thumbnails, in pixels</summary>
+      <description>Side of each square thumbnail in focus mode, and the thickness of their strip. Thumbnails shrink when there are too many to fit along the strip; the strip never takes more than a third of the screen across it.</description>
     </key>
 
     <!-- Animations -->

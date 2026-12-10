@@ -199,6 +199,8 @@ export class DragController {
 
   private grabBeginId: number | null = null;
   private grabEndId: number | null = null;
+  // A centred focus-mode window under a move grab, put back at grab end.
+  private pinnedMove: MetaWindow | null = null;
   private timerId: number | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
@@ -254,6 +256,7 @@ export class DragController {
     this.tearDownOverlay();
     this.session = null;
     this.resizeSession = null;
+    this.pinnedMove = null;
   }
 
   private onGrabBegin(window: MetaWindow, op: number): void {
@@ -286,6 +289,15 @@ export class DragController {
     const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
     const sourceMon = ctx.workspaceManager.getMonitorIndexForWindow(window);
     const wasFloating = ctx.floating.isFloating(window);
+    // Focus mode (PR-57): the centred window is held like a tile, but has no
+    // tiles to be dropped on. Mutter moves it for the grab, and the relayout
+    // at its end puts it back.
+    if (!wasFloating && ctx.isFocusMode(workspaceId, sourceMon)) {
+      ctx.markDragging(window);
+      this.pinnedMove = window;
+      this.log.debug("drag begin in focus mode: %s snaps back", window.get_title?.() ?? "?");
+      return;
+    }
 
     let sourceFrame: Rect | null = null;
     if (!wasFloating) {
@@ -337,6 +349,14 @@ export class DragController {
   private onGrabEnd(window: MetaWindow): void {
     if (this.resizeSession && this.resizeSession.window === window) {
       this.finalizeResize();
+      return;
+    }
+    if (this.pinnedMove === window) {
+      this.pinnedMove = null;
+      const ctx = this.coordinator.dragContext();
+      ctx.unmarkDragging(window);
+      ctx.requestRelayout();
+      this.log.debug("drag end in focus mode: %s", window.get_title?.() ?? "?");
       return;
     }
 
@@ -496,6 +516,13 @@ export class DragController {
     const gapInner = ctx.settings?.gapInner ?? 0;
     const gapOuter = ctx.settings?.gapOuter ?? 0;
 
+    // A monitor in focus mode takes no drops: its tiles are not on screen.
+    if (ctx.isFocusMode(session.workspaceId, cursorMon)) {
+      session.resolved = { kind: "none" };
+      this.hideOverlay();
+      return;
+    }
+
     const tree = ctx.model.treeFor(session.workspaceId, cursorMon);
     if (!tree) {
       // Empty monitor: dragged window becomes the root tile. Preview matches
@@ -635,10 +662,15 @@ export class DragController {
 
     const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = ctx.workspaceManager.getMonitorIndexForWindow(window);
-
     let session: ResizeSession;
     let needsTick = true;
-    if (isCorner) {
+    if (ctx.isFocusMode(workspaceId, monitorIndex)) {
+      // Focus mode (PR-57): no splits to resize. The centred window is held
+      // like a tile: Mutter resizes it for the grab, and the relayout at its
+      // end puts it back.
+      session = { kind: "snap-back", window };
+      needsTick = false;
+    } else if (isCorner) {
       const corner = cornerForOp(op);
       if (!corner) return;
       const [px, py] = global.get_pointer();

@@ -63,6 +63,12 @@ export type MetaWindow = {
   // any caller that still supplies one.
   unmaximize?(flags?: number): void;
   focus(timestamp: number): void;
+  // Focuses and raises the window, switching to its workspace if needed:
+  // what clicking it in the dock or the switcher does.
+  activate?(timestamp: number): void;
+  delete?(timestamp: number): void;
+  is_fullscreen?(): boolean;
+  is_on_all_workspaces?(): boolean;
   // Raise to the top of the stack. Optional because availability varies by
   // Mutter version; callers must tolerate its absence.
   raise?(): void;
@@ -111,6 +117,10 @@ export interface WindowFrame {
   y: number;
   width: number;
   height: number;
+  // Place without any animation, whatever the settings say: the window is
+  // hidden (a focus-mode thumbnail, PR-57), and a transition would snapshot
+  // it and draw that snapshot in the open.
+  instant?: boolean;
 }
 
 export type SplitAxis = "vertical" | "horizontal";

@@ -20,6 +20,11 @@ import { WindowTransitions } from "./WindowTransition.js";
 // unmaximize(). This is only the fallback for a client that never signals one.
 const UNMAXIMIZE_SETTLE_CAP_MS = 200;
 
+// How long an animateFrom hint stays good: long enough for the relayout it
+// was set for (the same turn, or the next idle), short enough that a hint
+// stranded by a lock never fires.
+const ANIMATE_FROM_TTL_US = 500_000;
+
 // How long a settle's own transition (see unmaximizeAndSettle) waits for the
 // window to reach its target: the settle cap, plus room for the second commit.
 const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
@@ -187,6 +192,13 @@ export class LayoutApplier {
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
   private readonly lastTarget = new Map<MetaWindow, WorkAreaRect>();
+  // Where a window's next animated placement starts, when that is not where
+  // the window is drawn: a focus-mode thumbnail being promoted or released
+  // (PR-57) is shown at its own frame and must grow out of its thumbnail.
+  // One-shot, and only good for ANIMATE_FROM_TTL_US: a hint left behind
+  // (the session locked before the relayout) must not animate a window from
+  // a thumbnail long gone.
+  private readonly animateFromHints = new Map<MetaWindow, { rect: WorkAreaRect; at: number }>();
   // At most one per window, from its first placement until SPAWN_GUARD_MS.
   private readonly spawnGuards = new Map<MetaWindow, SpawnGuard>();
   // Our ShellWM `size-change` handler (see start()), or 0.
@@ -213,7 +225,7 @@ export class LayoutApplier {
       if (this.floating?.isFloating(frame.window)) {
         continue;
       }
-      this.place(frame, animationsOn, false);
+      this.place(frame, animationsOn && frame.instant !== true, false);
     }
   }
 
@@ -434,7 +446,10 @@ export class LayoutApplier {
     // below resets the actor. The size counts too: a window caught
     // mid-crossfade is drawn at an in-between size, which only a transition
     // can carry to the target, even when its frame already has that size.
-    const drawn = animatable ? this.transitions.drawnFrame(frame.window) : null;
+    const hint = this.animateFromHints.get(frame.window);
+    this.animateFromHints.delete(frame.window);
+    const hinted = hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
+    const drawn = animatable ? hinted ?? this.transitions.drawnFrame(frame.window) : null;
     const from = drawn ?? current;
     const sizeChange = this.isSizeChange(from, reachable);
     if (
@@ -586,9 +601,16 @@ export class LayoutApplier {
     if (!this.placedWindows.has(window)) this.arriving.add(window);
   }
 
+  // The next animated placement of `window` starts drawn at `rect` (see
+  // animateFromHints).
+  animateFrom(window: MetaWindow, rect: WorkAreaRect): void {
+    this.animateFromHints.set(window, { rect: { ...rect }, at: GLib.get_monotonic_time() });
+  }
+
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
+    this.animateFromHints.delete(window);
     this.placedWindows.delete(window);
     this.arriving.delete(window);
     this.spawnHold.forget(window);
@@ -627,6 +649,7 @@ export class LayoutApplier {
       this.endSpawnGuard(window);
     }
     this.lastTarget.clear();
+    this.animateFromHints.clear();
     this.arriving.clear();
     this.spawnHold.destroy();
     this.spawnTrace.destroy();
