@@ -11,74 +11,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Snapshot } from "../src/DebugSnapshot.js";
+import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { UUID, withSession, type Rect, type Session, type WindowState } from "./lib/session.js";
-
-const toggle = (s: Session): Promise<void> => s.keys("Shift_L", "Super_L", "f");
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
-
-function centre(r: Rect): [number, number] {
-  return [r.x + r.width / 2, r.y + r.height / 2];
-}
-
-async function waitForMode(s: Session, on: boolean): Promise<Snapshot> {
-  return s.waitFor(() => s.snapshot(), (sn) => (sn.focusMode?.length ?? 0) === (on ? 1 : 0), {
-    what: `focus mode ${on ? "on" : "off"}`,
-  });
-}
-
-async function waitForCentred(s: Session, id: number): Promise<Snapshot> {
-  return s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.centred.id === id, {
-    what: `window ${id} to be centred`,
-  });
-}
-
-// Waits for rest and checks what focus mode promises, beyond the invariants:
-// the centred window is shown, every other one hidden behind a thumbnail,
-// and the thumbnails sit around it, inside the monitor.
-async function assertFocusMode(s: Session, centredId: number): Promise<WindowState[]> {
-  assert.deepEqual(await checkInvariants(s), [], "invariants");
-  const ws = await s.settled();
-  const snap = await s.snapshot();
-  const mode = snap.focusMode?.[0];
-  assert.ok(mode, "focus mode is on");
-  assert.equal(mode.centred.id, centredId, "the expected window is centred");
-  const centred = ws.find((w) => w.id === centredId)!;
-  assert.ok(centred.actor?.visible, "the centred window is shown");
-  const [mon] = await s.monitors();
-  const thumbs = await s.thumbnails();
-  assert.deepEqual(
-    thumbs.map((t) => t.id).sort(),
-    mode.thumbnails.map((t) => t.id).sort(),
-    "one thumbnail per hidden window",
-  );
-  for (const t of thumbs) {
-    const w = ws.find((x) => x.id === t.id)!;
-    assert.equal(w.actor?.visible, false, `${w.title} hidden`);
-    assert.ok(t.visible, `${w.title}'s thumbnail shown`);
-    const [cx, cy] = centre(t.rect);
-    assert.ok(!overlaps({ x: cx, y: cy, width: 1, height: 1 }, centred.frame), `${w.title}'s thumbnail clear of the centred window`);
-    assert.ok(overlaps(t.rect, mon.workArea), `${w.title}'s thumbnail on the monitor`);
-    assert.ok(t.rect.width < centred.frame.width / 2, `${w.title}'s thumbnail is small`);
-    assert.ok(Math.abs(t.rect.width - t.rect.height) <= 1, `${w.title}'s thumbnail is square`);
-    assert.ok(Math.abs(w.frame.width - w.frame.height) <= 1, `${w.title} has a square frame`);
-  }
-  // Directly below the centred window in the stack, so whatever covers it
-  // (a dialog, a floating window) covers the thumbnails too, and the window
-  // itself covers them once it maximizes.
-  const order = await s.eval<string[]>(`global.window_group.get_children()
-    .map(c => c.meta_window ? "w" + Number(c.meta_window.get_id()) : (c.name ?? ""))`);
-  const at = order.indexOf(`w${centredId}`);
-  for (const t of thumbs) {
-    const i = order.indexOf(`gnome-tiling-thumb:${t.id}`);
-    assert.ok(i >= 0 && i < at, `thumbnail ${t.id} below the centred window (${i} vs ${at})`);
-  }
-  return ws;
-}
+import { UUID, withSession, type Rect } from "./lib/session.js";
 
 test("PR-57: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -271,15 +206,17 @@ test("PR-57: disabling or locking with focus mode on leaves no window hidden", a
     assert.deepEqual(await s.thumbnails(), [], "no thumbnail left on lock");
     assert.deepEqual((await s.snapshot()).focusMode, [], "focus mode ended on lock");
     await s.unlock();
-    assert.deepEqual(await checkInvariants(s), [], "tiled again after unlock");
-
-    await toggle(s);
+    // Restored on unlock (PR-57b): the next scenario file checks how.
     await waitForMode(s, true);
-    await s.settled();
-    const tiles = (await s.snapshot()).trees;
+
+    // Disable with the mode on, after reading where the tiles are.
     await toggle(s);
     await waitForMode(s, false);
     const tiled = await s.settled();
+    const tiles = (await s.snapshot()).trees;
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
     await s.waitFor(() => s.extensionState(), (st) => st !== 1, { what: "the extension disabled" });
     const off = await s.settled();
@@ -317,9 +254,8 @@ test("PR-57: thumbnails are live", async (t) => {
   });
 });
 
-// Until PR-57b's interaction rules: commands that would change the suspended
-// layout do nothing, and a new window on that monitor ends the mode.
-test("PR-57: layout commands do nothing in focus mode, and a new window ends it", async (t) => {
+// Commands that would change the suspended layout do nothing.
+test("PR-57: layout commands do nothing in focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -334,39 +270,6 @@ test("PR-57: layout commands do nothing in focus mode, and a new window ends it"
     await s.keys("Super_L", "Control_L", "l");
     await s.waitForLog(/resize: ignored, monitor 0 is in focus mode/, mark);
     assert.deepEqual((await s.snapshot()).trees, on.trees, "the tree is untouched");
-
-    s.spawn("1", "0", "1");
-    await s.waitForWindows(3);
-    await waitForMode(s, false);
-    const ws = await s.settled();
-    for (const w of ws) assert.ok(w.actor?.visible, `${w.title} shown`);
-    assert.deepEqual(await checkInvariants(s), [], "all three tiled");
-  });
-});
-
-// A maximized window stays over the whole monitor, out of the relayout's
-// reach: focus mode there would hide every other window under it, with
-// nothing of the mode on screen and the tiling shortcuts blocked. The toggle
-// is refused instead (review of PR-57a).
-test("PR-57: focus mode does not start on a maximized window", async (t) => {
-  await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
-    await s.focus(ws[0].title);
-    await s.eval(`global.get_window_actors().map(a => a.meta_window)
-      .find(w => Number(w.get_id()) === ${ws[0].id}).maximize(); 0`);
-    await s.waitFor(() => s.window(ws[0].title), (w) => w.maximized, { what: "the window to be maximized" });
-    await s.settled();
-
-    const mark = s.logMark();
-    await toggle(s);
-    await s.waitForLog(/keybinding toggle-focus-mode/, mark);
-    const after = await s.settled();
-    assert.equal((await s.snapshot()).focusMode?.length ?? 0, 0, "focus mode stays off");
-    assert.deepEqual(await s.thumbnails(), [], "no thumbnail");
-    for (const w of after) assert.ok(w.actor?.visible, `${w.title} shown`);
-    assert.ok(s.logSince(mark).some((l) => /focus mode: .* is maximized or fullscreen/.test(l)), "refused, and said why");
   });
 });
 

@@ -3,6 +3,7 @@ import Meta from "gi://Meta";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import type { FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
@@ -162,6 +163,9 @@ export class FocusMode {
   private pendingReleases: Thumb[] = [];
   // display `restacked`, connected while any thumbnail may exist.
   private restackedId: number | null = null;
+  // Main.uiGroup `child-added`, connected with `restacked`: where the
+  // workspace-switch slide adds its layers (addToSlide).
+  private uiGroupChildAddedId: number | null = null;
 
   constructor(hooks: FocusModeHooks) {
     this.hooks = hooks;
@@ -179,8 +183,10 @@ export class FocusMode {
     return this.states.get(key(workspaceId, monitorIndex))?.centred ?? null;
   }
 
-  // Picks the centred window outright, for the relayout when the one it had
-  // is no longer there (closed, released). No-op without a state.
+  // Picks the centred window outright: for the relayout when the one it had
+  // is no longer there (closed, released), and for a focused window that
+  // joins the key (opened or moved there). The one it replaces becomes a
+  // thumbnail at the next sync. No-op without a state.
   setCentred(workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const state = this.states.get(key(workspaceId, monitorIndex));
     if (state) state.centred = window;
@@ -213,12 +219,21 @@ export class FocusMode {
     }));
   }
 
-  enter(workspaceId: number, monitorIndex: number, centred: MetaWindow): void {
+  // `order` seeds the thumbnails' slots (a state restored after unlock);
+  // windows not in it are placed most recently used first, as usual.
+  enter(workspaceId: number, monitorIndex: number, centred: MetaWindow, order: MetaWindow[] = []): void {
     const k = key(workspaceId, monitorIndex);
     if (this.states.has(k)) return;
-    this.states.set(k, { workspaceId, monitorIndex, centred, shown: null, order: [], thumbs: new Map() });
+    this.states.set(k, { workspaceId, monitorIndex, centred, shown: null, order: [...order], thumbs: new Map() });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
+      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: unknown, child: unknown) => {
+        try {
+          this.addToSlide(child);
+        } catch (e) {
+          this.log.debug("workspace slide: %s", String(e));
+        }
+      });
     }
     this.log.info(
       "on: workspace %d monitor %d, centred %s",
@@ -252,13 +267,68 @@ export class FocusMode {
   flushReleases(): void {
     const thumbs = this.pendingReleases;
     this.pendingReleases = [];
-    const animate = this.hooks.animationsEnabled();
-    for (const thumb of thumbs) {
-      const from = animate && !isDestroyed(thumb.box) ? this.drawnRect(thumb) : null;
-      this.release(thumb, true);
-      if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
+    for (const thumb of thumbs) this.releaseFromThumbnail(thumb);
+    this.disconnectIfIdle();
+  }
+
+  // Drops thumbnails whose windows are no longer in their key's tree (moved
+  // to another monitor or workspace), on every state, re-picks a centred
+  // window that left, and ends any state left with fewer than two windows.
+  // The relayout's sync does the same for the states it lays out, which are
+  // on the active workspace only; this keeps a state on another workspace
+  // from holding on to a window that left it. `membersOf` gives a key's tree
+  // windows.
+  prune(membersOf: (workspaceId: number, monitorIndex: number) => MetaWindow[]): void {
+    for (const state of [...this.states.values()]) {
+      const members = new Set(membersOf(state.workspaceId, state.monitorIndex));
+      for (const [window, thumb] of [...state.thumbs]) {
+        if (members.has(window)) continue;
+        this.releaseFromThumbnail(thumb);
+        state.thumbs.delete(window);
+      }
+      if (members.size < 2) {
+        this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
+      } else if (!members.has(state.centred)) {
+        // The centred window left (sent to another workspace, followed
+        // there): the most recently used one left takes its place, so no
+        // window is named in two states and the slide finds its clone.
+        state.centred = this.mostRecentFirst([...members])[0];
+      }
     }
-    this.disconnectRestackedIfIdle();
+  }
+
+  // Monitors changed. A state whose monitor is gone (its index is now past
+  // the last one) moves, thumbnails and all, to the key its centred window
+  // was merged into. If that key has a state of its own, the moved state
+  // ends instead, and its windows join that one's strip at the next sync.
+  rehome(
+    monitorCount: number,
+    whereIs: (window: MetaWindow) => { workspaceId: number; monitorIndex: number },
+  ): void {
+    for (const state of [...this.states.values()]) {
+      if (state.monitorIndex < monitorCount) continue;
+      const to = whereIs(state.centred);
+      const from = key(state.workspaceId, state.monitorIndex);
+      if (this.states.has(key(to.workspaceId, to.monitorIndex))) {
+        this.exit(state.workspaceId, state.monitorIndex, "its monitor is gone");
+        continue;
+      }
+      this.states.delete(from);
+      state.workspaceId = to.workspaceId;
+      state.monitorIndex = to.monitorIndex;
+      this.states.set(key(to.workspaceId, to.monitorIndex), state);
+      this.log.info("moved: %s -> workspace %d monitor %d (its monitor is gone)", from, to.workspaceId, to.monitorIndex);
+    }
+  }
+
+  // Shows a thumbnail's window again, its next placement starting from where
+  // the thumbnail is drawn, so it grows out of it rather than jumping out
+  // from behind the centred window. The relayout that places it must follow
+  // in the same turn (it does: every caller runs inside one).
+  private releaseFromThumbnail(thumb: Thumb): void {
+    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? this.drawnRect(thumb) : null;
+    this.release(thumb, true);
+    if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
 
   // Makes `window` the centred window of the state it belongs to, if it is a
@@ -303,7 +373,7 @@ export class FocusMode {
 
     for (const [window, thumb] of [...state.thumbs]) {
       if (!memberSet.has(window)) {
-        this.release(thumb, true);
+        this.releaseFromThumbnail(thumb);
         state.thumbs.delete(window);
       }
     }
@@ -313,7 +383,11 @@ export class FocusMode {
     const promoted = state.thumbs.get(state.centred);
     if (promoted) {
       state.thumbs.delete(state.centred);
-      const from = animate ? this.drawnRect(promoted) : null;
+      // A maximized or fullscreen window keeps its frame and is not placed,
+      // so no placement would take up a hint.
+      const keepsFrame = Boolean(promoted.window.maximized_horizontally || promoted.window.maximized_vertically) ||
+        promoted.window.is_fullscreen?.() === true;
+      const from = animate && !keepsFrame ? this.drawnRect(promoted) : null;
       this.release(promoted, true);
       if (from) this.hooks.animateFrom(promoted.window, from);
     }
@@ -336,7 +410,8 @@ export class FocusMode {
   }
 
   // The thumbnails' order after a sync, kept in the state. The window that
-  // was centred takes over the slot of the one that replaced it; windows that
+  // was centred takes over the slot of the one that replaced it, or the first
+  // slot when that one had none (it opened or moved in centred); windows that
   // left free their slots, and the rest close up behind them; windows that
   // joined are added at the end, most recently used first (as all of them
   // are when the mode starts).
@@ -344,9 +419,12 @@ export class FocusMode {
     const previous = state.shown;
     if (previous !== state.centred) {
       const i = state.order.indexOf(state.centred);
+      const stays = previous !== null && memberSet.has(previous);
       if (i >= 0) {
-        if (previous && memberSet.has(previous)) state.order[i] = previous;
+        if (stays) state.order[i] = previous;
         else state.order.splice(i, 1);
+      } else if (stays) {
+        state.order.unshift(previous);
       }
     }
     const order = state.order.filter((w) => memberSet.has(w) && w !== state.centred);
@@ -376,7 +454,7 @@ export class FocusMode {
     const thumbs = this.pendingReleases;
     this.pendingReleases = [];
     for (const thumb of thumbs) this.release(thumb, true);
-    this.disconnectRestackedIfIdle();
+    this.disconnectIfIdle();
   }
 
   // Most recently used first, as GNOME's own window switcher orders them.
@@ -395,10 +473,59 @@ export class FocusMode {
     );
   }
 
-  private disconnectRestackedIfIdle(): void {
+  private disconnectIfIdle(): void {
     if (this.states.size === 0 && this.pendingReleases.length === 0 && this.restackedId !== null) {
       global.display.disconnect(this.restackedId);
       this.restackedId = null;
+      if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
+      this.uiGroupChildAddedId = null;
+    }
+  }
+
+  // The shell's workspace-switch slide (workspaceAnimation.js) draws each
+  // monitor as a MonitorGroup, added to Main.uiGroup above the window group,
+  // holding a WorkspaceGroup per workspace made of clones of window actors.
+  // The thumbnails are not window actors, so they would be missing from the
+  // slide, and only appear once it ends (PR-57b). Each state's thumbnails are
+  // cloned into its workspace's layer, just below the centred window's clone
+  // as in the window group. That holds when the slide starts: a restack
+  // during it re-stacks the window clones and may put the thumbnails' above
+  // the centred one, which is harmless since they do not overlap. The layer
+  // is destroyed, clones and all, when the slide ends. Reads the shell's
+  // private `_workspaceGroups` and `_monitor`: anything unexpected leaves the
+  // slide as the shell made it.
+  private addToSlide(child: unknown): void {
+    const group = child as {
+      has_style_class_name?(name: string): boolean;
+      _workspaceGroups?: unknown[];
+    };
+    if (group.has_style_class_name?.("workspace-animation") !== true) return;
+    for (const layer of group._workspaceGroups ?? []) {
+      const ws = layer as {
+        workspace?: { index(): number } | null;
+        _monitor?: { index: number; x: number; y: number };
+        get_children(): Array<{ source?: unknown }>;
+        add_child(actor: unknown): void;
+        insert_child_below(actor: unknown, sibling: unknown): void;
+      };
+      const monitor = ws._monitor;
+      const workspaceId = ws.workspace?.index();
+      if (!monitor || workspaceId === undefined) continue;
+      const state = this.states.get(key(workspaceId, monitor.index));
+      if (!state) continue;
+      const centred = state.centred.get_compositor_private?.();
+      const anchor = ws.get_children().find((c) => c.source !== undefined && c.source === centred) ?? null;
+      for (const thumb of state.thumbs.values()) {
+        if (isDestroyed(thumb.box)) continue;
+        const clone = new Clutter.Clone({ source: thumb.box });
+        clone.set_size(thumb.box.width, thumb.box.height);
+        clone.set_pivot_point(0, 0);
+        clone.set_scale(thumb.box.scale_x, thumb.box.scale_y);
+        clone.set_position(thumb.box.x - monitor.x, thumb.box.y - monitor.y);
+        if (anchor) ws.insert_child_below(clone, anchor);
+        else ws.add_child(clone);
+      }
+      this.log.debug("workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, workspaceId, monitor.index);
     }
   }
 

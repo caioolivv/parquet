@@ -215,6 +215,8 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
   export const uiGroup: {
     add_child(actor: unknown): void;
     remove_child(actor: unknown): void;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
   };
   export const sessionMode: {
     readonly isLocked: boolean;
@@ -298,6 +300,7 @@ declare const global: {
     disconnect(id: number): void;
     get_primary_monitor?: () => number;
     get_n_monitors?: () => number;
+    get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;
     end_grab_op?: (time: number) => void;
     // Windows in most-recently-used order, as the window switcher lists them.

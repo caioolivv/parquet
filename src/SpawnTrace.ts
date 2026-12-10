@@ -127,6 +127,14 @@ export class SpawnTrace {
       for (const signal of ["first-frame", "notify::width", "notify::height"]) {
         trace.actorIds.push(trace.actor.connect(signal, () => this.note(window, `actor ${signal}`)));
       }
+      // A window closed early can have its actor destroyed, and its wrapper
+      // disposed, before "unmanaged" reaches end(): touching it there (even
+      // is_destroyed()) logs a GJS critical. Its handlers die with it, so
+      // forget it here instead.
+      trace.actorIds.push(trace.actor.connect("destroy", () => {
+        trace.actor = null;
+        trace.actorIds = [];
+      }));
     }
 
     trace.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TRACE_WINDOW_MS, () => {
@@ -149,7 +157,7 @@ export class SpawnTrace {
         // The window was finalized under us; nothing left to disconnect.
       }
     }
-    if (trace.actor && trace.actor.is_destroyed?.() !== true) {
+    if (trace.actor) {
       for (const id of trace.actorIds) trace.actor.disconnect(id);
     }
   }
