@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeTiles, describeTree, type Identify } from "../src/DebugSnapshot.js";
+import { describeFocusMode, describeTiles, describeTree, type Identify } from "../src/DebugSnapshot.js";
 import { flattenToFrames } from "../src/LayoutTree.js";
 import { leaf, nameOf, split, windows } from "./helpers.js";
 
@@ -45,5 +45,23 @@ describe("describeTiles", () => {
       { id: 1, title: "a", workspace: 0, monitor: 1, x: 0, y: 32, width: 960, height: 1048, excluded: false },
       { id: 2, title: "b", workspace: 0, monitor: 1, x: 960, y: 32, width: 960, height: 1048, excluded: true },
     ]);
+  });
+});
+
+describe("describeFocusMode", () => {
+  it("names each mode's centred window and its thumbnails, in order", () => {
+    assert.deepEqual(
+      describeFocusMode([{ workspaceId: 0, monitorIndex: 1, centred: b, thumbnails: [c, a] }], identify),
+      [{
+        workspace: 0,
+        monitor: 1,
+        centred: { id: 2, title: "b" },
+        thumbnails: [{ id: 3, title: "c" }, { id: 1, title: "a" }],
+      }],
+    );
+  });
+
+  it("is empty when no monitor is in focus mode", () => {
+    assert.deepEqual(describeFocusMode([], identify), []);
   });
 });
