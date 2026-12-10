@@ -1881,6 +1881,13 @@ export class Coordinator {
       this.log.debug("focus mode: %s is not tiled", focused.get_title?.() ?? "unknown");
       return;
     }
+    // A maximized or fullscreen window stays over the whole monitor, out of
+    // the relayout's reach, and would cover the thumbnails: the mode would be
+    // on, with nothing of it on screen and the tiling shortcuts blocked.
+    if (focused.maximized_horizontally || focused.maximized_vertically || focused.is_fullscreen?.() === true) {
+      this.log.debug("focus mode: %s is maximized or fullscreen", focused.get_title?.() ?? "unknown");
+      return;
+    }
     if (extractWindows(tree).length < 2) {
       this.log.debug("focus mode: nothing to show as a thumbnail on monitor %d", monitorIndex);
       return;

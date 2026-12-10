@@ -344,6 +344,32 @@ test("PR-57: layout commands do nothing in focus mode, and a new window ends it"
   });
 });
 
+// A maximized window stays over the whole monitor, out of the relayout's
+// reach: focus mode there would hide every other window under it, with
+// nothing of the mode on screen and the tiling shortcuts blocked. The toggle
+// is refused instead (review of PR-57a).
+test("PR-57: focus mode does not start on a maximized window", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await s.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${ws[0].id}).maximize(); 0`);
+    await s.waitFor(() => s.window(ws[0].title), (w) => w.maximized, { what: "the window to be maximized" });
+    await s.settled();
+
+    const mark = s.logMark();
+    await toggle(s);
+    await s.waitForLog(/keybinding toggle-focus-mode/, mark);
+    const after = await s.settled();
+    assert.equal((await s.snapshot()).focusMode?.length ?? 0, 0, "focus mode stays off");
+    assert.deepEqual(await s.thumbnails(), [], "no thumbnail");
+    for (const w of after) assert.ok(w.actor?.visible, `${w.title} shown`);
+    assert.ok(s.logSince(mark).some((l) => /focus mode: .* is maximized or fullscreen/.test(l)), "refused, and said why");
+  });
+});
+
 // Mutter shows window actors again when their workspace comes back, which
 // would put every hidden window back on screen, full size, under the
 // thumbnails: each is hidden again from its notify::visible. The overview

@@ -67,6 +67,7 @@ export type MetaWindow = {
   // what clicking it in the dock or the switcher does.
   activate?(timestamp: number): void;
   delete?(timestamp: number): void;
+  is_fullscreen?(): boolean;
   is_on_all_workspaces?(): boolean;
   // Raise to the top of the stack. Optional because availability varies by
   // Mutter version; callers must tolerate its absence.
