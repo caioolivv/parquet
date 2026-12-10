@@ -349,9 +349,6 @@ export class Coordinator {
         // (the window was already on that monitor, as after a drag that
         // crossed monitors mid-grab) swallow the window's next genuine move.
         const hadPendingMove = this.pendingCrossMonitorSwap.delete(window);
-        // A window leaving or joining a key in focus mode ends the mode on
-        // both, until the interaction rules land (PR-57b).
-        this.exitFocusModeAround(window, "a window moved");
         // Suppress while locked: DPMS/monitor blanking during a long lock can
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
@@ -441,6 +438,10 @@ export class Coordinator {
             this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
           }
           this.fitInserted("re-home", workspaceId, monitorIndex, window);
+          // Joining a key in focus mode (PR-57b): centred if it has focus, a
+          // thumbnail otherwise. The key it left drops its thumbnail, or
+          // centres another window, at the relayout.
+          this.joinFocusMode(window, workspaceId, monitorIndex, "moved in");
         }
         this.requestRelayout();
       }),
@@ -1696,6 +1697,13 @@ export class Coordinator {
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
     const monitorCount = this.workspaceManager.getMonitorCount();
 
+    // Windows that left a key in focus mode leave its strip, on every
+    // workspace (PR-57b); the active one's states are synced below too.
+    this.focusMode.prune((ws, mon) => {
+      const tree = this.model.treeFor(ws, mon);
+      return tree ? extractWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
+    });
+
     const allFrames: WindowFrame[] = [];
     for (let monitorIndex = 0; monitorIndex < monitorCount; monitorIndex += 1) {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
@@ -1921,20 +1929,6 @@ export class Coordinator {
     if (!this.focusMode.isActive(workspaceId, monitorIndex)) return false;
     this.log.debug("%s: ignored, monitor %d is in focus mode", command, monitorIndex);
     return true;
-  }
-
-  // A window moved: ends focus mode on the key it was part of, and on the one
-  // it is on now, when the two differ. Strict reads, so a window with no
-  // workspace is ignored: Mutter takes a closing window off its workspace
-  // just before it is unmanaged, and that is a close (onRemoved), not a move.
-  private exitFocusModeAround(window: MetaWindow, reason: string): void {
-    const ws = this.workspaceManager.getWorkspaceIdForWindowStrict(window);
-    const mon = this.workspaceManager.getMonitorIndexForWindowStrict(window);
-    if (ws === null || mon === null) return;
-    const was = this.focusMode.keyOf(window);
-    if (was && was.workspaceId === ws && was.monitorIndex === mon) return;
-    if (was) this.focusMode.exit(was.workspaceId, was.monitorIndex, reason);
-    this.focusMode.exit(ws, mon, reason);
   }
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {

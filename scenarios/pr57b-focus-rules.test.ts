@@ -10,8 +10,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
+import type { Snapshot } from "../src/DebugSnapshot.js";
 import { assertFocusMode, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
-import { withSession } from "./lib/session.js";
+import { checkInvariants } from "./lib/invariants.js";
+import { type Session, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";
 
 function inside(a: { x: number; y: number; width: number; height: number }, b: typeof a, tol = 2): boolean {
@@ -57,3 +59,83 @@ test("PR-57b: a new window opens centred, and the old centred window takes the f
     assert.deepEqual(outside, [], `the new window drawn outside ${rect(rest)}`);
   });
 });
+
+// Runs `method` on the MetaWindow with this id, in the shell.
+async function onWindow(s: Session, id: number, method: string): Promise<void> {
+  await s.eval(`global.get_window_actors().map(a => a.meta_window)
+    .find(w => Number(w.get_id()) === ${id}).${method}; 0`);
+}
+
+// A window moved into a monitor in focus mode by something other than our
+// layout (here the window itself, through move_frame; GNOME's move-to-monitor
+// takes the same path, but refuses a window taller than the target's work
+// area, as these are): with focus it is centred (the user is looking at it),
+// without it joins the strip. The mode stays on.
+test("PR-57b: a window moved in is centred if focused, and a thumbnail if not", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("5", "100", "1");
+    const ws = await s.waitForWindows(5);
+    await s.settled();
+    const [a, b, c, d, e] = ws.sort((x, y) => x.id - y.id);
+    for (const w of [d, e]) {
+      await onWindow(s, w.id, "move_to_monitor(1)");
+      await s.waitFor(() => s.window(w.title), (x) => x.monitor === 1, { what: `${w.title} on monitor 1` });
+    }
+    await s.settled();
+    await s.focus(a.title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, a.id);
+
+    // Unfocused: d joins as the last thumbnail, and a stays centred.
+    await onWindow(s, d.id, "move_frame(true, 300, 300)");
+    await s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.thumbnails.some((x) => x.id === d.id) ?? false, {
+      what: `${d.title} to join the strip`,
+    });
+    let mode = (await assertFocusModeSnap(s, a.id)).focusMode![0];
+    assert.equal(mode.thumbnails[mode.thumbnails.length - 1].id, d.id, "an unfocused window joins at the end");
+
+    // Focused: e is centred, and a takes the first slot.
+    await s.focus(e.title);
+    await onWindow(s, e.id, "move_frame(true, 300, 300)");
+    await waitForCentred(s, e.id);
+    mode = (await assertFocusModeSnap(s, e.id)).focusMode![0];
+    assert.equal(mode.thumbnails[0].id, a.id, "the old centred window takes the first slot");
+    assert.deepEqual(mode.thumbnails.map((x) => x.id).sort(), [a.id, b.id, c.id, d.id].sort(), "all four in the strip");
+  });
+});
+
+// A thumbnail's window sent to another workspace leaves the strip, and is
+// shown there; the mode stays on with the rest.
+test("PR-57b: a thumbnail moved to another workspace leaves the strip and is shown there", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    const [a, b, c] = ws.sort((x, y) => x.id - y.id);
+    await s.focus(a.title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, a.id);
+
+    await onWindow(s, c.id, "change_workspace_by_index(1, false)");
+    await s.waitFor(() => s.snapshot(), (sn) => {
+      const m = sn.focusMode?.[0];
+      return m !== undefined && m.thumbnails.length === 1 && m.thumbnails[0].id === b.id;
+    }, { what: `${c.title} to leave the strip` });
+    await assertFocusMode(s, a.id);
+
+    await s.eval(`global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time()); 0`);
+    const there = await s.waitFor(() => s.window(c.title), (w) => w.actor?.visible === true && w.actor.opacity === 255, {
+      what: `${c.title} shown on workspace 2`,
+    });
+    assert.equal(there.workspace, 1, "on workspace 2");
+    assert.deepEqual(await checkInvariants(s), [], "tiled on workspace 2");
+  });
+});
+
+// assertFocusMode, then the snapshot it checked.
+async function assertFocusModeSnap(s: Session, centredId: number): Promise<Snapshot> {
+  await assertFocusMode(s, centredId);
+  return s.snapshot();
+}

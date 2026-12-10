@@ -254,13 +254,36 @@ export class FocusMode {
   flushReleases(): void {
     const thumbs = this.pendingReleases;
     this.pendingReleases = [];
-    const animate = this.hooks.animationsEnabled();
-    for (const thumb of thumbs) {
-      const from = animate && !isDestroyed(thumb.box) ? this.drawnRect(thumb) : null;
-      this.release(thumb, true);
-      if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
-    }
+    for (const thumb of thumbs) this.releaseFromThumbnail(thumb);
     this.disconnectRestackedIfIdle();
+  }
+
+  // Drops thumbnails whose windows are no longer in their key's tree (moved
+  // to another monitor or workspace), on every state, and ends any state
+  // left with fewer than two windows. The relayout's sync does the same for
+  // the states it lays out, which are on the active workspace only; this
+  // keeps a state on another workspace from holding on to a window that left
+  // it. `membersOf` gives a key's tree windows.
+  prune(membersOf: (workspaceId: number, monitorIndex: number) => MetaWindow[]): void {
+    for (const state of [...this.states.values()]) {
+      const members = new Set(membersOf(state.workspaceId, state.monitorIndex));
+      for (const [window, thumb] of [...state.thumbs]) {
+        if (members.has(window)) continue;
+        this.releaseFromThumbnail(thumb);
+        state.thumbs.delete(window);
+      }
+      if (members.size < 2) this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
+    }
+  }
+
+  // Shows a thumbnail's window again, its next placement starting from where
+  // the thumbnail is drawn, so it grows out of it rather than jumping out
+  // from behind the centred window. The relayout that places it must follow
+  // in the same turn (it does: every caller runs inside one).
+  private releaseFromThumbnail(thumb: Thumb): void {
+    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? this.drawnRect(thumb) : null;
+    this.release(thumb, true);
+    if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
 
   // Makes `window` the centred window of the state it belongs to, if it is a
@@ -305,7 +328,7 @@ export class FocusMode {
 
     for (const [window, thumb] of [...state.thumbs]) {
       if (!memberSet.has(window)) {
-        this.release(thumb, true);
+        this.releaseFromThumbnail(thumb);
         state.thumbs.delete(window);
       }
     }
