@@ -217,7 +217,8 @@ test("PR-57b: a thumbnail that maximizes is promoted and stays maximized", async
 
 // The same for full screen: the thumbnail's window comes to the centre and
 // stays full screen, covering the monitor, rather than being pulled back to
-// the centred frame.
+// the centred frame. Leaving full screen puts it on the centred frame, not
+// back at the hidden square it went full screen from (review of PR-57b).
 test("PR-57b: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
@@ -226,7 +227,7 @@ test("PR-57b: a thumbnail that goes full screen is promoted and stays full scree
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
-    await assertFocusMode(s, ws[0].id);
+    const centredFrame = (await assertFocusMode(s, ws[0].id)).find((w) => w.id === ws[0].id)!.frame;
 
     const thumb = ws[1];
     const fullscreen = (): Promise<boolean> => s.eval(`global.get_window_actors().map(a => a.meta_window)
@@ -241,6 +242,12 @@ test("PR-57b: a thumbnail that goes full screen is promoted and stays full scree
     assert.deepEqual(now.frame, mon.geometry, "covers the monitor");
     assert.ok(now.actor?.visible, "shown");
     assert.equal(await s.focusedId(), thumb.id, "it has focus");
+
+    await onWindow(s, thumb.id, "unmake_fullscreen()");
+    await s.waitFor(fullscreen, (x) => !x, { what: `${thumb.title} to leave full screen` });
+    await s.settled();
+    assert.deepEqual((await s.window(thumb.title)).frame, centredFrame, "back on the centred frame");
+    await assertFocusMode(s, thumb.id);
   });
 });
 

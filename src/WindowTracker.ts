@@ -53,6 +53,7 @@ export class WindowTracker {
   private readonly focusChangedListeners = new Set<WindowCallback>();
   private readonly maximizeClearedListeners = new Set<WindowCallback>();
   private readonly maximizedListeners = new Set<WindowCallback>();
+  private readonly fullscreenClearedListeners = new Set<WindowCallback>();
   private readonly untrackedFocusListeners = new Set<WindowCallback>();
 
   // Focus at window-created time, keyed by window, until first-frame fires.
@@ -143,6 +144,7 @@ export class WindowTracker {
     this.focusChangedListeners.clear();
     this.maximizeClearedListeners.clear();
     this.maximizedListeners.clear();
+    this.fullscreenClearedListeners.clear();
     this.untrackedFocusListeners.clear();
     this.pendingFocusAtCreation.clear();
     this.lastKnownMonitor.clear();
@@ -197,6 +199,16 @@ export class WindowTracker {
     this.maximizedListeners.add(callback);
     return () => {
       this.maximizedListeners.delete(callback);
+    };
+  }
+
+  // Fires when an added window leaves full screen. Mutter restores it to the
+  // frame it had before, which for a focus-mode thumbnail that went full
+  // screen is its hidden square, not where the layout now puts it (PR-57b).
+  onFullscreenCleared(callback: WindowCallback): () => void {
+    this.fullscreenClearedListeners.add(callback);
+    return () => {
+      this.fullscreenClearedListeners.delete(callback);
     };
   }
 
@@ -324,7 +336,9 @@ export class WindowTracker {
     const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
     const fullscreenId = window.connect("notify::fullscreen", () => {
-      if (window.is_fullscreen?.() === true && this.addedWindows.has(window)) this.emitMaximized(window);
+      if (!this.addedWindows.has(window)) return;
+      if (window.is_fullscreen?.() === true) this.emitMaximized(window);
+      else this.emitFullscreenCleared(window);
     });
 
     this.lastKnownMonitor.set(window, this.readMonitor(window));
@@ -545,6 +559,12 @@ export class WindowTracker {
 
   private emitUntrackedFocus(window: MetaWindow): void {
     for (const listener of this.untrackedFocusListeners) {
+      listener(window);
+    }
+  }
+
+  private emitFullscreenCleared(window: MetaWindow): void {
+    for (const listener of this.fullscreenClearedListeners) {
       listener(window);
     }
   }

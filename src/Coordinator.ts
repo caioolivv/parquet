@@ -505,6 +505,20 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
+      this.tracker.onFullscreenCleared((window) => {
+        // Left full screen: Mutter restores the frame the window had before,
+        // which is not always its place in the layout now. A thumbnail
+        // promoted by going full screen (PR-57b) had its hidden square, and
+        // would stay there, visible, until some other relayout. Re-placed as
+        // an un-maximize is, waiting for the client's commit first.
+        const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+        const g = global.display.get_monitor_geometry?.(monitorIndex);
+        if (g) this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
+        this.requestRelayout();
+      }),
+    );
+
+    this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.focusMode.onActiveWorkspaceChanged();
         this.requestRelayout();

@@ -300,6 +300,7 @@ declare const global: {
     disconnect(id: number): void;
     get_primary_monitor?: () => number;
     get_n_monitors?: () => number;
+    get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;
     end_grab_op?: (time: number) => void;
     // Windows in most-recently-used order, as the window switcher lists them.
