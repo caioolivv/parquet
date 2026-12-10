@@ -1,7 +1,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed] [--animate]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -37,6 +37,11 @@
 //           sends as an xdg-toplevel maximum size equal to its minimum: a
 //           client that never grows to a tile larger than its own size.
 //           Titles get " fixed".
+//   --animate
+//           every window repaints itself every 100ms, cycling its whole
+//           background through a colour wheel, so a scaled-down copy of it
+//           (a focus-mode thumbnail, PR-57) can be checked for staying live
+//           by comparing two screenshots. Titles get " anim".
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
 //
@@ -56,6 +61,7 @@
 //     filechooser  an in-process Gtk.FileChooserDialog (no portal needed)
 //     toplevel     an ordinary, unrelated second window of the same app: the
 //                  negative control, which *should* un-maximize the parent
+import Cairo from "cairo";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk?version=4.0";
 
@@ -78,6 +84,8 @@ const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
+const animate = args.includes("--animate");
+if (animate) args.splice(args.indexOf("--animate"), 1);
 const fixedLast = args.includes("--fixed");
 if (fixedLast) args.splice(args.indexOf("--fixed"), 1);
 const dialogMode = takeOption("--dialog");
@@ -122,6 +130,27 @@ function openWindow(round, index) {
     box.append(area);
     win.set_child(box);
     win.set_title(`${win.get_title()} slow${slowCommit}`);
+  } else if (animate) {
+    // The colour comes from the wall clock, not a per-draw counter, so a
+    // frozen copy and a live one differ however often each is painted.
+    const area = new Gtk.DrawingArea({ hexpand: true, vexpand: true });
+    area.set_draw_func((_area, cr) => {
+      // Offset per window, so a copy of one is told apart from another.
+      const hue = (GLib.get_monotonic_time() / 1e6 + index * 0.37) % 1;
+      const [r, g, b] = [0, 1 / 3, 2 / 3].map((o) => 0.5 + 0.5 * Math.cos(2 * Math.PI * (hue + o)));
+      cr.setSourceRGB(r, g, b);
+      cr.setOperator(Cairo.Operator.SOURCE);
+      cr.paint();
+    });
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      area.queue_draw();
+      return GLib.SOURCE_CONTINUE;
+    });
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+    box.append(label);
+    box.append(area);
+    win.set_child(box);
+    win.set_title(`${win.get_title()} anim`);
   } else {
     win.set_child(label);
   }
