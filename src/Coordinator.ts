@@ -1888,7 +1888,9 @@ export class Coordinator {
       this.log.debug("focus mode: %s is maximized or fullscreen", focused.get_title?.() ?? "unknown");
       return;
     }
-    if (extractWindows(tree).length < 2) {
+    // Counted as focusFrames counts them, so the mode is not entered only to
+    // end again in its first relayout.
+    if (extractWindows(tree).filter((w) => this.tracker.isManaged(w)).length < 2) {
       this.log.debug("focus mode: nothing to show as a thumbnail on monitor %d", monitorIndex);
       return;
     }
