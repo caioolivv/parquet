@@ -273,10 +273,11 @@ export class FocusMode {
 
   // Drops thumbnails whose windows are no longer in their key's tree (moved
   // to another monitor or workspace), on every state, re-picks a centred
-  // window that left, and ends any state left with fewer than two windows. The relayout's sync does the same for
-  // the states it lays out, which are on the active workspace only; this
-  // keeps a state on another workspace from holding on to a window that left
-  // it. `membersOf` gives a key's tree windows.
+  // window that left, and ends any state left with fewer than two windows.
+  // The relayout's sync does the same for the states it lays out, which are
+  // on the active workspace only; this keeps a state on another workspace
+  // from holding on to a window that left it. `membersOf` gives a key's tree
+  // windows.
   prune(membersOf: (workspaceId: number, monitorIndex: number) => MetaWindow[]): void {
     for (const state of [...this.states.values()]) {
       const members = new Set(membersOf(state.workspaceId, state.monitorIndex));
