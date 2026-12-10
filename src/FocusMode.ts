@@ -272,8 +272,8 @@ export class FocusMode {
   }
 
   // Drops thumbnails whose windows are no longer in their key's tree (moved
-  // to another monitor or workspace), on every state, and ends any state
-  // left with fewer than two windows. The relayout's sync does the same for
+  // to another monitor or workspace), on every state, re-picks a centred
+  // window that left, and ends any state left with fewer than two windows. The relayout's sync does the same for
   // the states it lays out, which are on the active workspace only; this
   // keeps a state on another workspace from holding on to a window that left
   // it. `membersOf` gives a key's tree windows.
@@ -285,7 +285,14 @@ export class FocusMode {
         this.releaseFromThumbnail(thumb);
         state.thumbs.delete(window);
       }
-      if (members.size < 2) this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
+      if (members.size < 2) {
+        this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
+      } else if (!members.has(state.centred)) {
+        // The centred window left (sent to another workspace, followed
+        // there): the most recently used one left takes its place, so no
+        // window is named in two states and the slide finds its clone.
+        state.centred = this.mostRecentFirst([...members])[0];
+      }
     }
   }
 

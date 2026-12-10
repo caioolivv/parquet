@@ -134,6 +134,42 @@ test("PR-57b: a thumbnail moved to another workspace leaves the strip and is sho
   });
 });
 
+// The centred window sent to another workspace, with the view following it:
+// the state it left, no longer laid out, gets a new centred window at once
+// rather than keeping the one that left (review of PR-57b), and shows it on
+// the way back.
+test("PR-57b: the centred window sent to another workspace is replaced in the state it left", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    const [a, b, c] = ws.sort((x, y) => x.id - y.id);
+    await s.focus(a.title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, a.id);
+
+    // In one turn, as Super+Shift+PageDown does: no relayout of workspace 1
+    // between the move and the switch.
+    await s.eval(`const w = global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${a.id});
+      w.change_workspace_by_index(1, false);
+      global.workspace_manager.get_workspace_by_index(1).activate_with_focus(w, global.get_current_time()); 0`);
+    await s.waitFor(() => s.window(a.title), (w) => w.workspace === 1 && w.actor?.visible === true, {
+      what: `${a.title} on workspace 2`,
+    });
+    await s.settled();
+    const left = (await s.snapshot()).focusMode?.find((m) => m.workspace === 0);
+    assert.ok(left, "the mode stays on on workspace 1");
+    assert.ok([b.id, c.id].includes(left.centred.id), `a window still there is centred, not ${left.centred.id}`);
+    assert.ok(!left.thumbnails.some((x) => x.id === a.id), "the window that left is not a thumbnail");
+
+    await s.eval(`global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 0`);
+    await s.waitFor(() => s.window(b.title), (w) => w.workspace === 0, { what: "back on workspace 1" });
+    await assertFocusMode(s, left.centred.id);
+  });
+});
+
 // assertFocusMode, then the snapshot it checked.
 async function assertFocusModeSnap(s: Session, centredId: number): Promise<Snapshot> {
   await assertFocusMode(s, centredId);
