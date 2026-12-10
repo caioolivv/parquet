@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Assertions shared by the scenarios. They compare Mutter's state (where each
 // window actually is) with the layout model's (where it should be).
 

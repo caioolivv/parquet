@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-57b: focus mode's interaction rules, which replace PR-57a's safe
 // defaults (where a new window, a move, a monitor change or a lock simply
 // ended the mode).

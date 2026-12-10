@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What to do with the shell's own size-change effect when a window we tile is
 // un-maximized by something other than the extension: Super+Down, a
 // double-click on the title bar, the app's own button (PR-65).

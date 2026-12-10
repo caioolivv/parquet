@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { MetaWindow } from "./types.js";
 
 // Blacklist and float-list rule matching (PR-04, PR-49), kept free of gi://

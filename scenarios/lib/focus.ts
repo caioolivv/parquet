@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Shared checks for the focus-mode scenarios (PR-57a, PR-57b).
 
 import assert from "node:assert/strict";

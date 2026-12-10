@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Monitors of different resolutions and scales: a window alone on a monitor
 // fills exactly that monitor's work area (less the outer gaps), whatever its
 // size, also after the monitor's scale changes at runtime.

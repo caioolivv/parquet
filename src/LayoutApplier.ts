@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";

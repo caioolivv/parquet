@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { WorkAreaRect } from "./types.js";
 
 // Where a window is *drawn*, as opposed to where Mutter has it (PR-48).

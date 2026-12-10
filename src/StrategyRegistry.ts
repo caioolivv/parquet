@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { DwindleStrategy } from "./strategies/DwindleStrategy.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-45 (and PR-40): a child window (modal, nested modal, a dialog given its
 // parent a turn late, a file chooser) opened over a maximized window must not
 // be tiled, and must not un-maximize its parent, during its life or after it

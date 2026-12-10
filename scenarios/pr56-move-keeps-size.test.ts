@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-56: in a 70/30 split, Super+Alt+H/L toward the sibling exchanged the
 // windows but left the tiles where they were, so the wide window became the
 // narrow one (1332px before, 564px after): move behaved like swap. Now the

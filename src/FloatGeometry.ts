@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { WorkAreaRect } from "./types.js";
 
 // Absolute floor for a floated window, in pixels. This is a guard against

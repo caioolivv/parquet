@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-61: two windows side by side on monitor 0; moving the right one to the
 // empty monitor 1 (Super+Alt+L) and back (Super+Alt+H) stacked it above its
 // old neighbour instead of returning it to its column, because the top bar

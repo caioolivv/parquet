@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { Direction } from "./LayoutTree.js";
 import type { SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 

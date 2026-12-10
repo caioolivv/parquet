@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-55: split ratios were checked against minimum sizes only on resize, so
 // a flip or a swap could put a window into a tile smaller than its minimum,
 // where Mutter drew it over its neighbour. Now the touched splits are

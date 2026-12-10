@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import GLib from "gi://GLib";
 import { describeFocusMode, describeTiles, describeTree, type Snapshot, type SnapshotTile, type SnapshotTree, type WindowRef } from "./DebugSnapshot.js";
 import { DeferredRaise } from "./DeferredRaise.js";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Clutter, { type ClutterClone } from "gi://Clutter";
 import Meta from "gi://Meta";
 import Pango from "gi://Pango";

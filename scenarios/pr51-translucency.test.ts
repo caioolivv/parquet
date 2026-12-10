@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-51: a window opened ~100ms after another was sometimes left partly
 // translucent for good (or invisible): a relayout sampled the shell's fade-in
 // and our transition restored the sample after the shell's own 255.

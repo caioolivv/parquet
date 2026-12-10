@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #

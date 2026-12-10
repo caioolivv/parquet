@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Disabling the extension with windows open leaves them where they are and
 // as they are (no actor left mid-animation, no snapshot clone behind), and
 // enabling it again adopts and tiles them.

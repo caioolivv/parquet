@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-36(c): Super+Ctrl+H/J/K/L moved the split ratio by resize-step up to 0.9
 // whatever the windows could take, so once the neighbour reached its minimum
 // size the focused window kept growing over it, and the neighbour, refusing

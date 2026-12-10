@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-35: (a) a window whose minimum size is larger than the tile it opens
 // into was drawn at that minimum from the tile's corner. In the right half of
 // monitor 0 a 1200px-minimum window reached x=2164, onto monitor 1. Now the

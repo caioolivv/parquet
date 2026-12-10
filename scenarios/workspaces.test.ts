@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Workspaces: each workspace tiles its own windows, and a window sent to
 // another workspace leaves its old layout and joins the new one.
 

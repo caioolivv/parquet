@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Finds the extension's warnings and errors in a session log. Pure (no
 // gi://, no node:fs), so it is unit-tested under `npm test`.
 //
