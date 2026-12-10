@@ -87,6 +87,18 @@ export class Settings {
     return this.gsettings.get_double("float-default-fraction");
   }
 
+  get focusModeFraction(): number {
+    return this.gsettings.get_double("focus-mode-fraction");
+  }
+
+  get focusModeSide(): string {
+    return this.gsettings.get_string("focus-mode-side");
+  }
+
+  get focusModeThumbnailSize(): number {
+    return this.gsettings.get_int("focus-mode-thumbnail-size");
+  }
+
   get animationsEnabled(): boolean {
     return this.gsettings.get_boolean("animations-enabled");
   }
@@ -154,6 +166,18 @@ export class Settings {
 
   set floatDefaultFraction(value: number) {
     this.gsettings.set_double("float-default-fraction", value);
+  }
+
+  set focusModeFraction(value: number) {
+    this.gsettings.set_double("focus-mode-fraction", value);
+  }
+
+  set focusModeSide(value: string) {
+    this.gsettings.set_string("focus-mode-side", value);
+  }
+
+  set focusModeThumbnailSize(value: number) {
+    this.gsettings.set_int("focus-mode-thumbnail-size", value);
   }
 
   set animationsEnabled(value: boolean) {
