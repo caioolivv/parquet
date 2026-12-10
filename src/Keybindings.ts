@@ -11,6 +11,9 @@ type Entry = { schemaKey: string; callback: () => void };
 export class KeybindingRegistry {
   private readonly log = new Logger("Keybindings");
   private readonly entries = new Map<string, Entry>();
+  // Mutter's action id for each bound name, to recognize our shortcuts in a
+  // key event read under a grab (PR-57c), where they do not fire.
+  private readonly actions = new Map<number, string>();
   private settings: Settings | null = null;
   private enabled = false;
 
@@ -47,6 +50,12 @@ export class KeybindingRegistry {
     }
     this.enabled = false;
     this.settings = null;
+    this.actions.clear();
+  }
+
+  // The name registered for a keybinding action, or null.
+  nameOfAction(action: number): string | null {
+    return this.actions.get(action) ?? null;
   }
 
   updateAccelerator(name: string, accelerator: string): void {
@@ -57,7 +66,7 @@ export class KeybindingRegistry {
 
   private bind(name: string, entry: Entry): void {
     if (!this.settings) return;
-    Main.wm.addKeybinding(
+    const action = Main.wm.addKeybinding(
       entry.schemaKey,
       this.settings.raw,
       Meta.KeyBindingFlags.NONE,
@@ -67,6 +76,7 @@ export class KeybindingRegistry {
         entry.callback();
       },
     );
-    this.log.debug("bound %s -> %s", name, entry.schemaKey);
+    if (action) this.actions.set(action, name);
+    this.log.debug("bound %s -> %s (action %d)", name, entry.schemaKey, action);
   }
 }

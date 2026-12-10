@@ -73,14 +73,18 @@ declare module "gi://St" {
     is_destroyed?(): boolean;
     // StWidget:track-hover and :hover, for the focus-mode thumbnails' hover.
     track_hover: boolean;
-    readonly hover: boolean;
+    hover: boolean;
     width: number;
     height: number;
     insert_child_below(child: unknown, sibling: unknown | null): void;
+    insert_child_above(child: unknown, sibling: unknown | null): void;
+    add_effect_with_name(name: string, effect: unknown): void;
     get_preferred_width(forHeight: number): [number, number];
     get_preferred_height(forWidth: number): [number, number];
     ensure_style(): void;
     contains(descendant: unknown): boolean;
+    // Re-reads :hover from the pointer, after :reactive changes.
+    sync_hover(): void;
   }
   export interface StLabel extends StWidget {
     text: string;
@@ -103,7 +107,10 @@ declare module "gi://St" {
       style_class?: string;
       icon_name?: string;
       opacity?: number;
-    }) => StWidget;
+      reactive?: boolean;
+      can_focus?: boolean;
+      label?: string;
+    }) => StWidget & { label: string };
     Label: new (params: { style_class?: string; text?: string; opacity?: number }) => StLabel;
   };
   export default St;
@@ -220,6 +227,14 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
   };
+  // Takes all input for `actor`, focusing it for keys (PR-57c's keyboard
+  // selection, as the window switcher does). Returns the Clutter grab.
+  export function pushModal(actor: unknown, params?: { actionMode?: number }): unknown;
+  export function popModal(grab: unknown): void;
+  export const layoutManager: {
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
+  };
   export const sessionMode: {
     readonly isLocked: boolean;
     connect(signal: string, cb: (...args: unknown[]) => void): number;
@@ -260,21 +275,99 @@ declare module "gi://Clutter" {
     destroy(): void;
     is_destroyed?(): boolean;
   }
+  export interface ClutterActor {
+    connect(signal: string, cb: (...args: unknown[]) => unknown): number;
+    disconnect(id: number): void;
+    add_action(action: unknown): void;
+    add_constraint(constraint: unknown): void;
+    destroy(): void;
+  }
+  // A Clutter.Timeline: ticks once per frame of its actor's stage view, for
+  // an animation no property ease can express (FocusMode's thumbnail flight).
+  export interface ClutterTimeline {
+    connect(signal: "new-frame" | "completed" | "stopped", cb: () => void): number;
+    set_progress_mode(mode: number): void;
+    get_progress(): number;
+    start(): void;
+    stop(): void;
+  }
+  export interface ClutterKeyController {
+    connect(signal: "key-press", cb: (controller: ClutterKeyController) => boolean): number;
+    // [handled, keysym, keycode]
+    get_key(): [boolean, number, number];
+    // [handled, pressed, latched, locked] modifier masks
+    get_state(): [boolean, number, number, number];
+  }
   // A Clutter.ShaderEffect: paints its actor offscreen, then through the
   // Cogl snippet its subclass returns from vfunc_get_static_snippet.
   export interface ClutterShaderEffect {
     set_uniform_float(name: string, components: number, values: number[]): void;
     queue_repaint(): void;
   }
+  // What RoundedClip's effect draws with (paint nodes, GNOME 51).
+  export interface ClutterPaintNode {
+    add_child(child: ClutterPaintNode): void;
+    add_texture_rectangle(box: unknown, x1: number, y1: number, x2: number, y2: number): void;
+  }
+  export interface ClutterPaintContext {
+    get_framebuffer(): CoglFramebuffer;
+  }
+  export interface CoglFramebuffer {
+    get_modelview_matrix(): GrapheneMatrix;
+    get_projection_matrix(): GrapheneMatrix;
+    // [x, y, width, height], in the framebuffer's pixels.
+    get_viewport4fv(): [number, number, number, number];
+  }
+  export interface GrapheneMatrix {
+    multiply(other: GrapheneMatrix): GrapheneMatrix;
+    transform_vec4(v: unknown): { get_x(): number; get_y(): number; get_w(): number };
+    equal_fast(other: GrapheneMatrix): boolean;
+  }
+  // The base of an effect that paints through vfunc_paint. Declared as a
+  // class so RoundedClip can extend it.
+  export class Effect {
+    constructor();
+    get_actor(): {
+      width: number;
+      height: number;
+      get_resource_scale(): number;
+      get_paint_opacity(): number;
+      get_context(): { get_backend(): { get_cogl_context(): unknown } };
+    } | null;
+    queue_repaint(): void;
+    vfunc_set_actor(actor: unknown): void;
+  }
   const Clutter: {
     ShaderEffect: new () => ClutterShaderEffect;
+    Effect: typeof Effect;
+    EffectPaintFlags: { ACTOR_DIRTY: number };
+    LayerNode: { new_to_framebuffer(framebuffer: unknown, pipeline: unknown): ClutterPaintNode };
+    ActorNode: { new: (actor: unknown, opacity: number) => ClutterPaintNode };
+    PipelineNode: { new: (pipeline: unknown) => ClutterPaintNode };
+    ActorBox: new () => { init(x1: number, y1: number, x2: number, y2: number): void };
     Clone: new (params: { source: unknown; reactive?: boolean; name?: string }) => ClutterClone;
     EVENT_STOP: boolean;
+    ScrollDirection: { UP: number; DOWN: number; LEFT: number; RIGHT: number; SMOOTH: number };
+    PickMode: { REACTIVE: number };
     EVENT_PROPAGATE: boolean;
     EventType: {
       TOUCH_BEGIN: number;
     };
+    // For focus mode's keyboard grab (PR-57c), as the window switcher
+    // builds its own: a plain actor the stage's size and a key controller.
+    Actor: new (params?: { reactive?: boolean; name?: string }) => ClutterActor;
+    KeyController: new () => ClutterKeyController;
+    Timeline: new (params: { duration: number; actor: unknown }) => ClutterTimeline;
+    BindConstraint: new (params: { source: unknown; coordinate: number }) => unknown;
+    BindCoordinate: {
+      ALL: number;
+    };
+    KEY_Escape: number;
+    KEY_Return: number;
+    KEY_KP_Enter: number;
+    KEY_ISO_Enter: number;
     AnimationMode: {
+      LINEAR: number;
       EASE_OUT_QUAD: number;
     };
     OffscreenRedirect: {
@@ -289,6 +382,8 @@ declare const global: {
   stage: {
     // The actor an input event is delivered to.
     get_event_actor?(event: unknown): unknown;
+    // A fresh pick of the actor at a stage point.
+    get_actor_at_pos?(mode: number, x: number, y: number): unknown;
   };
   window_group: {
     add_child(actor: unknown): void;
@@ -305,6 +400,9 @@ declare const global: {
     get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;
     end_grab_op?: (time: number) => void;
+    // The keybinding action a key press maps to, as the window switcher
+    // reads it under its grab (PR-57c).
+    get_keybinding_action?: (keycode: number, mask: number) => number;
     // Windows in most-recently-used order, as the window switcher lists them.
     get_tab_list?: (type: number, workspace: unknown) => import("./types.js").MetaWindow[];
   };
@@ -330,9 +428,28 @@ declare module "gi://GObject" {
 }
 
 declare module "gi://Cogl" {
+  export interface CoglPipeline {
+    add_snippet(snippet: unknown): void;
+    set_layer_filters(layer: number, min: number, mag: number): void;
+    set_layer_texture(layer: number, texture: unknown): void;
+    get_uniform_location(name: string): number;
+    set_uniform_float(location: number, components: number, count: number, values: number[]): void;
+    set_color(color: unknown): void;
+  }
+  export interface CoglOffscreen {
+    allocate(): boolean;
+    orthographic(x1: number, y1: number, x2: number, y2: number, near: number, far: number): void;
+    set_modelview_matrix(matrix: unknown): void;
+    get_texture(): unknown;
+  }
   const Cogl: {
     SnippetHook: { FRAGMENT: number };
     Snippet: { new: (hook: number, declarations: string, post: string) => unknown };
+    Pipeline: { new: (context: unknown) => CoglPipeline };
+    PipelineFilter: { LINEAR: number };
+    Offscreen: { new_with_texture(texture: unknown): CoglOffscreen };
+    Texture2D: { new_with_size(context: unknown, width: number, height: number): unknown };
+    Color: new () => { init_from_4f(r: number, g: number, b: number, a: number): void };
   };
   export default Cogl;
 }
@@ -340,4 +457,16 @@ declare module "gi://Cogl" {
 declare module "gi://Pango" {
   const Pango: { EllipsizeMode: { END: number } };
   export default Pango;
+}
+
+declare module "gi://Graphene" {
+  import type { GrapheneMatrix } from "gi://Clutter";
+  const Graphene: {
+    Vec4: new () => { init(x: number, y: number, z: number, w: number): unknown };
+    Matrix: new () => GrapheneMatrix & {
+      init_scale(x: number, y: number, z: number): GrapheneMatrix & { translate(point: unknown): void };
+    };
+    Point3D: new (params: { x: number; y: number; z: number }) => unknown;
+  };
+  export default Graphene;
 }

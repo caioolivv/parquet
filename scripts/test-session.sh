@@ -226,6 +226,9 @@ exec stdbuf -oL -eL gnome-shell --headless --wayland --unsafe-mode --force-anima
 EOF
   chmod 700 "$dir/inner.sh"
   uid=$(id -u)
+  # TEST_LOG_LEVEL sets the extension's log level (default debug); `info`
+  # measures timing without the cost of debug logging.
+  case "${TEST_LOG_LEVEL:-debug}" in debug|info|warn|error) ;; *) echo "TEST_LOG_LEVEL must be debug, info, warn or error" >&2; exit 2 ;; esac
   bwrap --unshare-all --die-with-parent --new-session --clearenv \
     --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
     --symlink usr/bin /bin --symlink usr/bin /sbin \
@@ -237,7 +240,7 @@ EOF
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
     --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SIZES "$sizes" --setenv TEST_SCREENCAST "$screencast" \
     --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
-    --setenv GNOME_TILING_LOG_LEVEL debug \
+    --setenv GNOME_TILING_LOG_LEVEL "${TEST_LOG_LEVEL:-debug}" \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
   # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds each of the waits

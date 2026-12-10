@@ -10,6 +10,10 @@ and the changelog are in [ROADMAP.md](ROADMAP.md).
 
 ## Acknowledgements
 
+- [Rounded Window Corners](https://github.com/ztrahmet/rounded-window-corners)
+  (GPL-3.0-or-later): focus mode's thumbnails stay sharp at fractional scales
+  thanks to the approach of its sharp mode, re-implemented in
+  [src/RoundedClip.ts](src/RoundedClip.ts).
 - [MosaicWM](https://github.com/CleoMenezesJr/MosaicWM): its miniatures
   inspired focus mode's thumbnails.
 

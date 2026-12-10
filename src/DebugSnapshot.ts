@@ -35,8 +35,10 @@ export type SnapshotFocusMode = {
   workspace: number;
   monitor: number;
   centred: WindowRef;
-  // Most recently used first.
+  // In slot order, first slot first.
   thumbnails: WindowRef[];
+  // The thumbnail selected from the keyboard (PR-57c). Absent before it.
+  selected?: WindowRef | null;
 };
 
 export type Snapshot = {
@@ -82,7 +84,13 @@ export function describeTiles(
 }
 
 export function describeFocusMode(
-  modes: ReadonlyArray<{ workspaceId: number; monitorIndex: number; centred: MetaWindow; thumbnails: MetaWindow[] }>,
+  modes: ReadonlyArray<{
+    workspaceId: number;
+    monitorIndex: number;
+    centred: MetaWindow;
+    thumbnails: MetaWindow[];
+    selected?: MetaWindow | null;
+  }>,
   identify: Identify,
 ): SnapshotFocusMode[] {
   return modes.map((m) => ({
@@ -90,5 +98,6 @@ export function describeFocusMode(
     monitor: m.monitorIndex,
     centred: identify(m.centred),
     thumbnails: m.thumbnails.map(identify),
+    selected: m.selected ? identify(m.selected) : null,
   }));
 }

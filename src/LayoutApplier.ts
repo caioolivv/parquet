@@ -190,6 +190,8 @@ export class LayoutApplier {
   // placed yet: the only ones the spawn hold may hide (not windows adopted
   // at enable, which are already on screen).
   private readonly arriving = new Set<MetaWindow>();
+  // See revealOnNextPlacement.
+  private readonly revealOnPlace = new Set<MetaWindow>();
   // The frame each window was last asked to take, by apply() or
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
@@ -227,7 +229,9 @@ export class LayoutApplier {
       if (this.floating?.isFloating(frame.window)) {
         continue;
       }
-      this.place(frame, animationsOn && frame.instant !== true, false);
+      const reveal = this.revealOnPlace.delete(frame.window);
+      this.place(frame, animationsOn && !reveal && frame.instant !== true, false);
+      if (reveal && animationsOn) this.revealAtTile(frame.window);
     }
   }
 
@@ -597,6 +601,18 @@ export class LayoutApplier {
     animateCascade(actor, from.x, from.y, x, y);
   }
 
+  // The next placement of `window` puts it at its tile unanimated, and
+  // shows it there only once its client has redrawn at the tile, as a new
+  // window is (PR-54), then fades it in: a focus-mode window shown again as
+  // the mode ends (PR-57c), still at its hidden square frame. One-shot.
+  revealOnNextPlacement(window: MetaWindow): void {
+    this.revealOnPlace.add(window);
+  }
+
+  private revealAtTile(window: MetaWindow): void {
+    if (this.isAtLastTarget(window) || !this.spawnHold.hold(window, true)) this.spawnHold.fadeIn(window);
+  }
+
   // Marks a window that has just entered the layout at its first frame, for
   // its first placement (see `arriving`).
   noteArriving(window: MetaWindow): void {
@@ -613,6 +629,7 @@ export class LayoutApplier {
   // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.animateFromHints.delete(window);
+    this.revealOnPlace.delete(window);
     this.placedWindows.delete(window);
     this.arriving.delete(window);
     this.spawnHold.forget(window);
@@ -652,6 +669,7 @@ export class LayoutApplier {
     }
     this.lastTarget.clear();
     this.animateFromHints.clear();
+    this.revealOnPlace.clear();
     this.arriving.clear();
     this.spawnHold.destroy();
     this.spawnTrace.destroy();

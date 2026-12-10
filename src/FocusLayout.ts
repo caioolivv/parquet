@@ -9,7 +9,10 @@ import type { WorkAreaRect } from "./types.js";
 //
 // The thumbnails' windows are hidden and given a square frame of their own
 // (`hidden`), so each app draws itself square and its clone fills its square
-// slot without cropping or letterboxing.
+// slot without cropping or letterboxing. When more thumbnails than fit at
+// MIN_THUMBNAIL_SHARE of the size are wanted, `capacity` of them are shown
+// and the strip scrolls through the rest (FocusMode); `slots` are those
+// shown, first to last.
 
 export type FocusSide = "left" | "right" | "top" | "bottom";
 
@@ -18,6 +21,15 @@ export const FOCUS_SIDES: readonly FocusSide[] = ["left", "right", "top", "botto
 // The strip never takes more than this share of the work area across it, so a
 // large thumbnail size on a small monitor still leaves room for the window.
 export const MAX_STRIP_SHARE = 1 / 3;
+
+// Thumbnails shrink to fit the strip down to this share of the thumbnail
+// size, and no further: past that, the strip shows as many as fit and
+// scrolls through the rest (PR-57c).
+export const MIN_THUMBNAIL_SHARE = 1 / 2;
+
+// The length along the strip of each overflow mark, the "+N" telling how many
+// thumbnails are scrolled out of sight beyond that end.
+export const OVERFLOW_MARK_PX = 36;
 
 export interface FocusLayoutInputs {
   // The work area, already inset by the outer gap.
@@ -42,8 +54,15 @@ export interface FocusLayout {
   centred: WorkAreaRect;
   // The square frame every hidden window is given, centred on `centred`.
   hidden: WorkAreaRect;
-  // One square per thumbnail, along the strip, centred on its length.
+  // One square per thumbnail shown, along the strip, centred on its length:
+  // every thumbnail while they fit, `capacity` of them when they do not.
   slots: WorkAreaRect[];
+  // How many thumbnails the strip shows at once: at least the count while
+  // they all fit.
+  capacity: number;
+  // Where the overflow marks go, at either end of the slots, when not every
+  // thumbnail fits; null when they do.
+  marks: { before: WorkAreaRect; after: WorkAreaRect } | null;
 }
 
 export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): FocusLayout {
@@ -82,23 +101,42 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
   };
 
   const slots: WorkAreaRect[] = [];
+  let capacity = count;
+  let marks: FocusLayout["marks"] = null;
   if (count > 0) {
     // Along a vertical strip, each square's icon hangs into the space before
     // the next one, and the last one's into the end of the strip.
     const step = gap + (vertical ? overhang : 0);
     const tail = vertical ? overhang : 0;
-    const size = Math.max(1, Math.min(room, Math.trunc((along - tail - (count - 1) * step) / count)));
-    const total = count * size + (count - 1) * step + tail;
+    const floor = Math.max(1, Math.min(room, Math.trunc(inputs.thumbnailSize * MIN_THUMBNAIL_SHARE)));
+    let size = Math.min(room, Math.trunc((along - tail - (count - 1) * step) / count));
+    if (size < floor) {
+      // Too many to fit at the floor: as many as fit between the marks.
+      size = floor;
+      const length = along - 2 * (OVERFLOW_MARK_PX + gap);
+      capacity = Math.max(1, Math.min(count, Math.trunc((length - tail + step) / (size + step))));
+    }
+    const shown = Math.min(count, capacity);
+    const total = shown * size + (shown - 1) * step + tail;
     const start = (vertical ? strip.y : strip.x) + Math.trunc((along - total) / 2);
     const cross = (vertical ? strip.x : strip.y) + Math.trunc((room - size) / 2);
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < shown; i += 1) {
       const at = start + i * (size + step);
       slots.push(vertical
         ? { x: cross, y: at, width: size, height: size }
         : { x: at, y: cross, width: size, height: size });
     }
+    if (shown < count) {
+      const before = start - gap - OVERFLOW_MARK_PX;
+      const after = start + total + gap;
+      const crossStart = vertical ? strip.x : strip.y;
+      const mark = (at: number): WorkAreaRect => vertical
+        ? { x: crossStart, y: at, width: room, height: OVERFLOW_MARK_PX }
+        : { x: at, y: crossStart, width: OVERFLOW_MARK_PX, height: room };
+      marks = { before: mark(before), after: mark(after) };
+    }
   }
-  return { strip, centred, hidden, slots };
+  return { strip, centred, hidden, slots, capacity, marks };
 }
 
 // `fraction` of `rest` on each axis, never under half of it, centred.
@@ -112,6 +150,22 @@ function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
     width,
     height,
   };
+}
+
+// The first thumbnail shown, kept where the strip can show `capacity` of
+// `count` from it.
+export function clampFirst(first: number, count: number, capacity: number): number {
+  return Math.max(0, Math.min(Math.trunc(first), count - Math.max(1, capacity)));
+}
+
+// The first thumbnail shown once thumbnail `index` is brought into view,
+// scrolling as little as possible.
+export function revealFirst(first: number, index: number, count: number, capacity: number): number {
+  const shown = Math.max(1, capacity);
+  let next = first;
+  if (index < first) next = index;
+  else if (index >= first + shown) next = index - shown + 1;
+  return clampFirst(next, count, capacity);
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {

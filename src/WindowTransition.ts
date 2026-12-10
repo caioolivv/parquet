@@ -41,6 +41,25 @@ const RETARGET_CAP_FACTOR = 4;
 // to keep it from vanishing in a single frame (PR-48).
 const RETIRE_FADE_MS = 100;
 
+// Past this ratio between the two areas, the crossfade stops showing the
+// layer it would have to magnify. Either layer is stretched from one size to
+// the other; for a small change that is the shell's own un-maximize stretch,
+// but a window growing from a 500px tile, or a focus-mode thumbnail, to the
+// centred frame (three to seven times) shows its old pixels blown up and
+// blurred for most of the animation, and shrinking back shows the new ones
+// the same way. Ordinary tiling stays under it (a split or a merge halves or
+// doubles a tile's area), so its crossfade is unchanged. Over the ratio, a
+// growing window's snapshot fades out within
+// GROWING_FADE_SHARE of the animation, while it is still near its own size,
+// and a shrinking window's snapshot stays opaque over it until the last
+// SHRINKING_FADE_SHARE, by when the window under it is near its own size.
+// The window itself stays opaque throughout: the two layers always cover
+// the same rect, so fading both would let what is behind them show through
+// mid-crossfade, a dip in the window's opacity as it settles.
+const LARGE_AREA_RATIO = 2.5;
+const GROWING_FADE_SHARE = 0.25;
+const SHRINKING_FADE_SHARE = 0.2;
+
 // Minimum size delta, per axis, that counts as the client having committed the
 // resize. Matches LayoutApplier's threshold for taking this path at all.
 const SIZE_LANDED_EPSILON_PX = 8;
@@ -529,6 +548,9 @@ export class WindowTransitions {
       scaleX.toFixed(2), scaleY.toFixed(2), trigger,
     );
 
+    const areaRatio = (to.width * to.height) / (from.width * from.height);
+    const growing = areaRatio >= LARGE_AREA_RATIO;
+    const shrinking = areaRatio <= 1 / LARGE_AREA_RATIO;
     actor.opacity = restorableOpacity(transition.originalOpacity);
     // Superimpose the real window's *frame* on the snapshot. The actor is
     // allocated at its buffer rect, shadow margins included, and scales about
@@ -549,10 +571,26 @@ export class WindowTransitions {
       y: to.y,
       scale_x: scaleX,
       scale_y: scaleY,
-      opacity: 0,
       duration: TRANSITION_DURATION_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
+    // The snapshot's fade, apart from its motion: see LARGE_AREA_RATIO.
+    if (growing) {
+      clone.ease({
+        opacity: 0,
+        duration: Math.round(TRANSITION_DURATION_MS * GROWING_FADE_SHARE),
+        mode: Clutter.AnimationMode.LINEAR,
+      });
+    } else if (shrinking) {
+      clone.ease({
+        opacity: 0,
+        delay: Math.round(TRANSITION_DURATION_MS * (1 - SHRINKING_FADE_SHARE)),
+        duration: Math.round(TRANSITION_DURATION_MS * SHRINKING_FADE_SHARE),
+        mode: Clutter.AnimationMode.LINEAR,
+      });
+    } else {
+      clone.ease({ opacity: 0, duration: TRANSITION_DURATION_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    }
 
     actor.ease({
       translation_x: 0,

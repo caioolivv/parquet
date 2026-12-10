@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import Gio from "gi://Gio";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import { readAccentHex } from "./Accent.js";
 import { Coordinate } from "./Coordinate.js";
 import type { Coordinator } from "./Coordinator.js";
 import { applyGaps } from "./LayoutEngine.js";
@@ -154,29 +154,6 @@ function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
     case "s": return frame.y + frame.height;
     case "w": return frame.x;
     case "e": return frame.x + frame.width;
-  }
-}
-
-// GNOME 47+ accent palette (Adwaita named colors).
-const ACCENT_HEX: Record<string, string> = {
-  blue:   "#3584e4",
-  teal:   "#2190a4",
-  green:  "#3a944a",
-  yellow: "#c88800",
-  orange: "#ed5b00",
-  red:    "#e62d42",
-  pink:   "#d56199",
-  purple: "#9141ac",
-  slate:  "#6f8396",
-};
-
-function readAccentHex(): string {
-  try {
-    const s = new Gio.Settings({ schema_id: "org.gnome.desktop.interface" });
-    const name = s.get_string("accent-color");
-    return ACCENT_HEX[name] ?? ACCENT_HEX.blue;
-  } catch {
-    return ACCENT_HEX.blue;
   }
 }
 

@@ -79,6 +79,8 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   (default the system temp dir, created if missing; keep it short, see
   below).
   `KEEP_SCENARIO_DIRS=1` keeps the directories of passing scenarios too.
+  `TEST_LOG_LEVEL` (default `debug`) sets the extension's log level in the
+  sandbox; `info` for timing measurements, which debug logging skews.
   `TEST_SESSION_START_TIMEOUT` (seconds, default 30) bounds the session's
   start. `FUZZ_SEEDS` (default `1,2,3`) and `FUZZ_STEPS` (default 30) set the
   random session's seeds and length: a failure prints its seed and steps,
