@@ -1902,11 +1902,6 @@ export class Coordinator {
     };
   }
 
-  // The frames of a key in focus mode: the centred frame for its centred
-  // window, and a square one, placed without animation, for the hidden ones. With `sync` (the
-  // relayout, not the debug snapshot), it also settles who is centred and
-  // brings the thumbnails in line, and ends the mode when there is nothing
-  // left to thumbnail. Null means "tile as usual".
   // Focus mode's geometry on one key for `thumbnails` thumbnails, from the
   // current settings and work area.
   private focusLayout(workspaceId: number, monitorIndex: number, thumbnails: number): FocusLayout {
@@ -1922,6 +1917,12 @@ export class Coordinator {
     }, thumbnails);
   }
 
+  // The frames of a key in focus mode: the centred frame for its centred
+  // window, and a square one, placed without animation, for the hidden ones
+  // in sight (one out of sight keeps its frame). With `sync` (the relayout,
+  // not the debug snapshot), it also settles who is centred and
+  // brings the thumbnails in line, and ends the mode when there is nothing
+  // left to thumbnail. Null means "tile as usual".
   private focusFrames(
     tree: TreeNode,
     workspaceId: number,
