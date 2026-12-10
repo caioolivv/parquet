@@ -335,3 +335,30 @@ test("PR-57b: focus mode follows its windows when their monitor goes away, and r
     await assertFocusMode(s, b.id);
   });
 });
+
+// Locking shows every window (nothing hidden under the lock screen); unlock
+// brings focus mode back as it was, minus a window closed meanwhile.
+test("PR-57b: unlock restores focus mode, without a window closed during the lock", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("4", "100", "1");
+    const ws = await s.waitForWindows(4);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, ws[0].id);
+    const before = (await s.snapshot()).focusMode![0].thumbnails.map((x) => x.id);
+
+    await s.lock();
+    await s.waitFor(() => s.windows(), (all) => all.every((w) => w.actor?.visible), { what: "every window shown on lock" });
+    const gone = before[1];
+    await s.closeWindow(gone);
+    await s.waitFor(() => s.windows(), (all) => !all.some((w) => w.id === gone), { what: "the window closed" });
+    await s.unlock();
+
+    await waitForMode(s, true);
+    await assertFocusMode(s, ws[0].id);
+    const after = (await s.snapshot()).focusMode![0].thumbnails.map((x) => x.id);
+    assert.deepEqual(after, before.filter((id) => id !== gone), "the same order, without the closed window");
+  });
+});

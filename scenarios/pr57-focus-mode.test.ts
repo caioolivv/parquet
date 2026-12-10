@@ -206,15 +206,17 @@ test("PR-57: disabling or locking with focus mode on leaves no window hidden", a
     assert.deepEqual(await s.thumbnails(), [], "no thumbnail left on lock");
     assert.deepEqual((await s.snapshot()).focusMode, [], "focus mode ended on lock");
     await s.unlock();
-    assert.deepEqual(await checkInvariants(s), [], "tiled again after unlock");
-
-    await toggle(s);
+    // Restored on unlock (PR-57b): the next scenario file checks how.
     await waitForMode(s, true);
-    await s.settled();
-    const tiles = (await s.snapshot()).trees;
+
+    // Disable with the mode on, after reading where the tiles are.
     await toggle(s);
     await waitForMode(s, false);
     const tiled = await s.settled();
+    const tiles = (await s.snapshot()).trees;
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
     await s.waitFor(() => s.extensionState(), (st) => st !== 1, { what: "the extension disabled" });
     const off = await s.settled();

@@ -219,10 +219,12 @@ export class FocusMode {
     }));
   }
 
-  enter(workspaceId: number, monitorIndex: number, centred: MetaWindow): void {
+  // `order` seeds the thumbnails' slots (a state restored after unlock);
+  // windows not in it are placed most recently used first, as usual.
+  enter(workspaceId: number, monitorIndex: number, centred: MetaWindow, order: MetaWindow[] = []): void {
     const k = key(workspaceId, monitorIndex);
     if (this.states.has(k)) return;
-    this.states.set(k, { workspaceId, monitorIndex, centred, shown: null, order: [], thumbs: new Map() });
+    this.states.set(k, { workspaceId, monitorIndex, centred, shown: null, order: [...order], thumbs: new Map() });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
       this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: unknown, child: unknown) => {

@@ -4,7 +4,7 @@ import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { computeFocusLayout, parseFocusSide } from "./FocusLayout.js";
-import { FocusMode, iconOverhang } from "./FocusMode.js";
+import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
 import { FloatingState } from "./FloatingState.js";
 import { chooseInsertion, isCentredOn } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
@@ -122,6 +122,9 @@ export class Coordinator {
   // Idle activations of thumbnails that maximized or went fullscreen
   // (PR-57b), by window, cancelled on removal and disable.
   private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
+  // Focus mode as it was when the screen locked, restored on unlock (PR-57b).
+  // The windows are shown for the lock, so nothing hidden sits under it.
+  private focusModeBeforeLock: FocusModeInfo[] = [];
   private started = false;
   private applying = false;
   // Set when a relayout is requested while performRelayout is already running
@@ -322,6 +325,7 @@ export class Coordinator {
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
+        this.forgetFromSavedFocusMode(window);
         this.deferredRaise.forget(window);
         this.naturalSizes.delete(window);
         this.floatPlacements.delete(window);
@@ -524,6 +528,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.lockGuard.onLocked(() => {
         if (this.focusMode.isEmpty()) return;
+        this.focusModeBeforeLock = this.focusMode.describe();
         this.focusMode.endAllNow("locked");
         this.pendingRelayoutWhileLocked = true;
       }),
@@ -545,6 +550,7 @@ export class Coordinator {
     // tiles at once. Left at the centred frame they share, they would all
     // overlap once the extension is off. Not while locked: no geometry is
     // written behind the lock screen, and locking already ended the mode.
+    this.focusModeBeforeLock = [];
     this.endFocusModeForDisable();
 
     this.started = false;
@@ -2169,6 +2175,36 @@ export class Coordinator {
     this.pendingRelayoutWhileLocked = false;
     this.pendingMonitorsChanged = false;
     this.log.debug("unlocked - draining deferred layout work");
+    this.restoreFocusModeAfterUnlock();
     this.handleMonitorsChanged();
+  }
+
+  // A window closed while the screen is locked leaves the focus mode saved
+  // for unlock; a centred one is replaced by the first thumbnail.
+  private forgetFromSavedFocusMode(window: MetaWindow): void {
+    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+      const thumbnails = info.thumbnails.filter((w) => w !== window);
+      if (info.centred !== window) return [{ ...info, thumbnails }];
+      const [centred, ...rest] = thumbnails;
+      return centred ? [{ ...info, centred, thumbnails: rest }] : [];
+    });
+  }
+
+  // Re-enters focus mode where it was on before the lock, with the same
+  // centred window and thumbnail order, minus windows that closed or moved
+  // away meanwhile. Before handleMonitorsChanged, whose re-home moves a
+  // state along with its windows if their monitor went away during the lock.
+  private restoreFocusModeAfterUnlock(): void {
+    const saved = this.focusModeBeforeLock;
+    this.focusModeBeforeLock = [];
+    for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      const members = tree ? extractWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
+      if (!members.includes(centred) || members.length < 2) {
+        this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
+        continue;
+      }
+      this.focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
+    }
   }
 }
