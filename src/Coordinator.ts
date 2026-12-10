@@ -2072,7 +2072,7 @@ export class Coordinator {
     const shown = nearestSlot(side, layout.slots, layout.centred);
     if (shown < 0) return false;
     const index = Math.min(windows.length - 1, this.focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
-    this.selectionGrab.begin();
+    if (!this.selectionGrab.begin()) return false;
     if (!this.focusMode.select(workspaceId, monitorIndex, windows[index])) {
       this.selectionGrab.end();
       return false;

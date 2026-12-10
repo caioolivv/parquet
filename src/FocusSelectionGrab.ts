@@ -46,8 +46,11 @@ export class FocusSelectionGrab {
     return this.grab !== null;
   }
 
-  begin(): void {
-    if (this.grab !== null) return;
+  // Returns false, holding nothing, when the grab does not take input:
+  // Main.pushModal has then still put the shell in a mode where none of our
+  // shortcuts fire, and Escape would never reach the selection.
+  begin(): boolean {
+    if (this.grab !== null) return true;
     const actor = new Clutter.Actor({ reactive: true, name: "gnome-tiling-selection-grab" });
     actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
     const keys = new Clutter.KeyController();
@@ -75,8 +78,16 @@ export class FocusSelectionGrab {
     Main.uiGroup.add_child(actor);
     this.actor = actor;
     this.grab = Main.pushModal(actor);
+    // Older shells checked the grab's seat state here (switcherPopup.js);
+    // in GNOME 51 a grab only says whether it was revoked.
+    if ((this.grab as { is_revoked?(): boolean }).is_revoked?.() === true) {
+      this.log.warn("the keyboard grab was revoked at once; no selection");
+      this.end();
+      return false;
+    }
     this.systemModalId = Main.layoutManager.connect("system-modal-opened", () => this.handlers.cancel("system modal"));
     this.log.debug("keyboard grabbed");
+    return true;
   }
 
   // Lets the keyboard go. Safe to call at any time, any number of times.
