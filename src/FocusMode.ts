@@ -487,9 +487,12 @@ export class FocusMode {
   // The thumbnails are not window actors, so they would be missing from the
   // slide, and only appear once it ends (PR-57b). Each state's thumbnails are
   // cloned into its workspace's layer, just below the centred window's clone
-  // as in the window group; the layer is destroyed, clones and all, when the
-  // slide ends. Reads the shell's private `_workspaceGroups` and `_monitor`:
-  // anything unexpected leaves the slide as the shell made it.
+  // as in the window group. That holds when the slide starts: a restack
+  // during it re-stacks the window clones and may put the thumbnails' above
+  // the centred one, which is harmless since they do not overlap. The layer
+  // is destroyed, clones and all, when the slide ends. Reads the shell's
+  // private `_workspaceGroups` and `_monitor`: anything unexpected leaves the
+  // slide as the shell made it.
   private addToSlide(child: unknown): void {
     const group = child as {
       has_style_class_name?(name: string): boolean;
