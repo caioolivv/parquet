@@ -151,3 +151,39 @@ test("PR-57c: a strip that does not fit stops shrinking, and scrolls", async (t)
     }
   });
 });
+
+// A window out of sight that maximizes is promoted and keeps its maximized
+// frame, so it is never placed at the centred frame. Its promotion used to
+// leave the reveal it would have had there pending, and the next placement
+// took it up: un-maximizing it held the window hidden until it redrew, under
+// the un-maximize transition. Fails on 3fdd47d.
+test("PR-57c: a window out of sight that maximizes is not hidden when it un-maximizes", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("14", "100", "1");
+    await s.waitForWindows(14);
+    const ws = await s.settled();
+    await s.clearMinimizeBinding();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+
+    const order = await strip(s);
+    const parked = order[order.length - 1];
+    assert.ok(!(await shown(s)).includes(parked), "the last window is out of sight");
+    const title = ws.find((w) => w.id === parked)!.title;
+    const call = (method: string): Promise<unknown> => s.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${parked}).${method}(); 0`);
+    await call("maximize");
+    await waitForCentred(s, parked);
+    await s.waitFor(() => s.window(title), (w) => w.maximized, { what: `${title} maximized` });
+    await s.settled();
+
+    const mark = s.logMark();
+    await call("unmaximize");
+    await s.waitFor(() => s.window(title), (w) => !w.maximized, { what: `${title} un-maximized` });
+    await s.settled();
+    const held = s.tilingLog(mark).filter((l) => l.includes(`holding ${title} hidden`));
+    assert.deepEqual(held, [], `${title} is not held hidden as it un-maximizes`);
+    await assertFocusMode(s, parked);
+  });
+});

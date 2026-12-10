@@ -239,6 +239,13 @@ function belongsOnScreen(window: MetaWindow): boolean {
   return window.is_on_all_workspaces?.() === true || window.get_workspace() === active;
 }
 
+// Whether a promoted window keeps its own frame: a maximized or fullscreen
+// one is not placed, so no placement would take up an animation hint or a
+// reveal, and a reveal left set would hide its next placement.
+function keepsFrame(window: MetaWindow): boolean {
+  return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen?.() === true;
+}
+
 function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
   return actor.is_destroyed?.() === true;
 }
@@ -847,11 +854,7 @@ export class FocusMode {
     const promoted = state.thumbs.get(state.centred);
     if (promoted) {
       state.thumbs.delete(state.centred);
-      // A maximized or fullscreen window keeps its frame and is not placed,
-      // so no placement would take up a hint.
-      const keepsFrame = Boolean(promoted.window.maximized_horizontally || promoted.window.maximized_vertically) ||
-        promoted.window.is_fullscreen?.() === true;
-      const from = animate && !keepsFrame ? this.drawnRect(promoted) : null;
+      const from = animate && !keepsFrame(promoted.window) ? this.drawnRect(promoted) : null;
       this.release(promoted, true);
       if (from) this.hooks.animateFrom(promoted.window, from);
     }
@@ -860,7 +863,8 @@ export class FocusMode {
     const promotedParked = state.parked.get(state.centred);
     if (promotedParked) {
       state.parked.delete(state.centred);
-      if (animate && belongsOnScreen(promotedParked.window)) this.hooks.revealOnNextPlacement(promotedParked.window);
+      const w = promotedParked.window;
+      if (animate && !keepsFrame(w) && belongsOnScreen(w)) this.hooks.revealOnNextPlacement(w);
       this.unpark(promotedParked, true);
     }
 
