@@ -72,15 +72,16 @@ export class SpawnHold {
   // Called at a window's first placement, before its geometry is applied,
   // when its frame is not the size it is being given. `fade` is whether the
   // reveal animates (the extension's animations setting).
-  hold(window: MetaWindow, fade: boolean): void {
-    if (this.holds.has(window)) return;
-    if (window.get_client_type?.() !== Meta.WindowClientType.WAYLAND) return;
+  // Returns whether the window is held (an X11 window never is).
+  hold(window: MetaWindow, fade: boolean): boolean {
+    if (this.holds.has(window)) return true;
+    if (window.get_client_type?.() !== Meta.WindowClientType.WAYLAND) return false;
     const actor = window.get_compositor_private?.() as
       | { get_first_child?: () => SurfaceContainer | null }
       | null
       | undefined;
     const container = actor?.get_first_child?.() ?? null;
-    if (!container) return;
+    if (!container) return false;
 
     const frame = window.get_frame_rect?.();
     const heldSize = frame ? `${frame.width}x${frame.height}` : "";
@@ -102,6 +103,29 @@ export class SpawnHold {
       "holding %s hidden until it redraws at its tile (its first buffer is %s)",
       window.get_title?.() ?? "unknown", heldSize,
     );
+    return true;
+  }
+
+  // Fades a window in that is already at its tile, as a hold's release
+  // does: a focus-mode window shown again at its tile (PR-57c).
+  fadeIn(window: MetaWindow): void {
+    if (this.holds.has(window)) return;
+    const actor = window.get_compositor_private?.() as
+      | { get_first_child?: () => SurfaceContainer | null }
+      | null
+      | undefined;
+    const container = actor?.get_first_child?.() ?? null;
+    if (!container) return;
+    container.remove_transition("opacity");
+    container.opacity = 0;
+    container.ease({
+      opacity: 255,
+      duration: REVEAL_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onStopped: () => {
+        container.opacity = 255;
+      },
+    });
   }
 
   // Called when a held window is given a new tile: its client needs another
