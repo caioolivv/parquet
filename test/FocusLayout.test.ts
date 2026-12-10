@@ -3,7 +3,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { computeFocusLayout, FOCUS_SIDES, parseFocusSide, type FocusLayoutInputs } from "../src/FocusLayout.js";
+import {
+  clampFirst,
+  computeFocusLayout,
+  FOCUS_SIDES,
+  OVERFLOW_MARK_PX,
+  parseFocusSide,
+  revealFirst,
+  type FocusLayoutInputs,
+} from "../src/FocusLayout.js";
 import type { WorkAreaRect } from "../src/types.js";
 
 // A 1920x1080 monitor's work area under the top bar, inset by an 8px outer gap.
@@ -62,6 +70,49 @@ describe("computeFocusLayout", () => {
     assert.ok(size < 200);
   });
 
+  it("has no overflow marks while every thumbnail fits", () => {
+    const l = computeFocusLayout(BASE, 8);
+    assert.equal(l.capacity, 8);
+    assert.equal(l.marks, null);
+  });
+
+  it("stops shrinking at half the thumbnail size, and shows as many as fit between the marks", () => {
+    // 1032px along: 100px squares 8px apart, between two marks and their gaps.
+    const l = computeFocusLayout(BASE, 20);
+    const length = 1032 - 2 * (OVERFLOW_MARK_PX + GAP);
+    const capacity = Math.trunc((length + GAP) / (100 + GAP));
+    assert.equal(l.capacity, capacity);
+    assert.equal(l.slots.length, capacity);
+    for (const s of l.slots) assert.equal(s.width, 100);
+    assert.ok(l.marks, "overflow marks");
+    const { before, after } = l.marks;
+    assert.ok(inside(before, l.strip) && inside(after, l.strip), "marks in the strip");
+    assert.ok(before.y + before.height <= l.slots[0].y, "before mark ahead of the first slot");
+    const last = l.slots[l.slots.length - 1];
+    assert.ok(after.y >= last.y + last.height, "after mark past the last slot");
+  });
+
+  for (const side of FOCUS_SIDES) {
+    it(`${side}, overflowing: slots and marks in the strip, clear of each other`, () => {
+      const l = computeFocusLayout({ ...BASE, side, iconOverhang: 30 }, 40);
+      assert.ok(l.capacity < 40 && l.capacity >= 1);
+      assert.ok(l.marks);
+      const rects = [l.marks.before, ...l.slots, l.marks.after];
+      for (const [i, r] of rects.entries()) {
+        assert.ok(inside(r, l.strip), `rect ${i} in the strip ${JSON.stringify(r)}`);
+        for (const [j, other] of rects.entries()) {
+          if (j > i) assert.ok(!overlaps(r, other), `rects ${i} and ${j} overlap`);
+        }
+      }
+    });
+  }
+
+  it("never shows fewer than one thumbnail", () => {
+    const l = computeFocusLayout({ ...BASE, area: { ...AREA, height: 120 } }, 5);
+    assert.equal(l.capacity, 1);
+    assert.equal(l.slots.length, 1);
+  });
+
   it("gives hidden windows a square frame centred on the window", () => {
     const l = computeFocusLayout(BASE, 1);
     assert.equal(l.hidden.width, l.hidden.height);
@@ -108,5 +159,21 @@ describe("parseFocusSide", () => {
     for (const side of FOCUS_SIDES) assert.equal(parseFocusSide(side), side);
     assert.equal(parseFocusSide("middle"), "right");
     assert.equal(parseFocusSide(undefined), "right");
+  });
+});
+
+describe("strip scrolling", () => {
+  it("clampFirst keeps a full strip in view", () => {
+    assert.equal(clampFirst(-3, 20, 7), 0);
+    assert.equal(clampFirst(5, 20, 7), 5);
+    assert.equal(clampFirst(18, 20, 7), 13);
+    assert.equal(clampFirst(4, 5, 7), 0, "everything fits");
+  });
+
+  it("revealFirst scrolls as little as possible", () => {
+    assert.equal(revealFirst(0, 3, 20, 7), 0, "already shown");
+    assert.equal(revealFirst(0, 7, 20, 7), 1, "one past the end");
+    assert.equal(revealFirst(0, 19, 20, 7), 13, "the last");
+    assert.equal(revealFirst(10, 4, 20, 7), 4, "before the first");
   });
 });
