@@ -601,14 +601,14 @@ export class LayoutApplier {
     if (!this.placedWindows.has(window)) this.arriving.add(window);
   }
 
-  // Call when a window is removed so it is treated as a fresh placement if
-  // it ever re-appears (e.g. after a workspace change).
   // The next animated placement of `window` starts drawn at `rect` (see
   // animateFromHints).
   animateFrom(window: MetaWindow, rect: WorkAreaRect): void {
     this.animateFromHints.set(window, { rect: { ...rect }, at: GLib.get_monotonic_time() });
   }
 
+  // Call when a window is removed so it is treated as a fresh placement if
+  // it ever re-appears (e.g. after a workspace change).
   forgetWindow(window: MetaWindow): void {
     this.animateFromHints.delete(window);
     this.placedWindows.delete(window);
