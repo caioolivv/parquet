@@ -73,14 +73,18 @@ declare module "gi://St" {
     is_destroyed?(): boolean;
     // StWidget:track-hover and :hover, for the focus-mode thumbnails' hover.
     track_hover: boolean;
-    readonly hover: boolean;
+    hover: boolean;
     width: number;
     height: number;
     insert_child_below(child: unknown, sibling: unknown | null): void;
+    insert_child_above(child: unknown, sibling: unknown | null): void;
+    add_effect_with_name(name: string, effect: unknown): void;
     get_preferred_width(forHeight: number): [number, number];
     get_preferred_height(forWidth: number): [number, number];
     ensure_style(): void;
     contains(descendant: unknown): boolean;
+    // Re-reads :hover from the pointer, after :reactive changes.
+    sync_hover(): void;
   }
   export interface StLabel extends StWidget {
     text: string;
@@ -103,7 +107,10 @@ declare module "gi://St" {
       style_class?: string;
       icon_name?: string;
       opacity?: number;
-    }) => StWidget;
+      reactive?: boolean;
+      can_focus?: boolean;
+      label?: string;
+    }) => StWidget & { label: string };
     Label: new (params: { style_class?: string; text?: string; opacity?: number }) => StLabel;
   };
   export default St;
@@ -220,6 +227,14 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
   };
+  // Takes all input for `actor`, focusing it for keys (PR-57c's keyboard
+  // selection, as the window switcher does). Returns the Clutter grab.
+  export function pushModal(actor: unknown, params?: { actionMode?: number }): unknown;
+  export function popModal(grab: unknown): void;
+  export const layoutManager: {
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
+  };
   export const sessionMode: {
     readonly isLocked: boolean;
     connect(signal: string, cb: (...args: unknown[]) => void): number;
@@ -259,6 +274,29 @@ declare module "gi://Clutter" {
     disconnect(id: number): void;
     destroy(): void;
     is_destroyed?(): boolean;
+  }
+  export interface ClutterActor {
+    connect(signal: string, cb: (...args: unknown[]) => unknown): number;
+    disconnect(id: number): void;
+    add_action(action: unknown): void;
+    add_constraint(constraint: unknown): void;
+    destroy(): void;
+  }
+  // A Clutter.Timeline: ticks once per frame of its actor's stage view, for
+  // an animation no property ease can express (FocusMode's thumbnail flight).
+  export interface ClutterTimeline {
+    connect(signal: "new-frame" | "completed" | "stopped", cb: () => void): number;
+    set_progress_mode(mode: number): void;
+    get_progress(): number;
+    start(): void;
+    stop(): void;
+  }
+  export interface ClutterKeyController {
+    connect(signal: "key-press", cb: (controller: ClutterKeyController) => boolean): number;
+    // [handled, keysym, keycode]
+    get_key(): [boolean, number, number];
+    // [handled, pressed, latched, locked] modifier masks
+    get_state(): [boolean, number, number, number];
   }
   // A Clutter.ShaderEffect: paints its actor offscreen, then through the
   // Cogl snippet its subclass returns from vfunc_get_static_snippet.
@@ -309,10 +347,25 @@ declare module "gi://Clutter" {
     ActorBox: new () => { init(x1: number, y1: number, x2: number, y2: number): void };
     Clone: new (params: { source: unknown; reactive?: boolean; name?: string }) => ClutterClone;
     EVENT_STOP: boolean;
+    ScrollDirection: { UP: number; DOWN: number; LEFT: number; RIGHT: number; SMOOTH: number };
+    PickMode: { REACTIVE: number };
     EVENT_PROPAGATE: boolean;
     EventType: {
       TOUCH_BEGIN: number;
     };
+    // For focus mode's keyboard grab (PR-57c), as the window switcher
+    // builds its own: a plain actor the stage's size and a key controller.
+    Actor: new (params?: { reactive?: boolean; name?: string }) => ClutterActor;
+    KeyController: new () => ClutterKeyController;
+    Timeline: new (params: { duration: number; actor: unknown }) => ClutterTimeline;
+    BindConstraint: new (params: { source: unknown; coordinate: number }) => unknown;
+    BindCoordinate: {
+      ALL: number;
+    };
+    KEY_Escape: number;
+    KEY_Return: number;
+    KEY_KP_Enter: number;
+    KEY_ISO_Enter: number;
     AnimationMode: {
       LINEAR: number;
       EASE_OUT_QUAD: number;
@@ -329,6 +382,8 @@ declare const global: {
   stage: {
     // The actor an input event is delivered to.
     get_event_actor?(event: unknown): unknown;
+    // A fresh pick of the actor at a stage point.
+    get_actor_at_pos?(mode: number, x: number, y: number): unknown;
   };
   window_group: {
     add_child(actor: unknown): void;
@@ -345,6 +400,9 @@ declare const global: {
     get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;
     end_grab_op?: (time: number) => void;
+    // The keybinding action a key press maps to, as the window switcher
+    // reads it under its grab (PR-57c).
+    get_keybinding_action?: (keycode: number, mask: number) => number;
     // Windows in most-recently-used order, as the window switcher lists them.
     get_tab_list?: (type: number, workspace: unknown) => import("./types.js").MetaWindow[];
   };

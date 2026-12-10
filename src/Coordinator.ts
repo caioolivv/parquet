@@ -5,8 +5,10 @@ import { describeFocusMode, describeTiles, describeTree, type Snapshot, type Sna
 import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
-import { computeFocusLayout, parseFocusSide } from "./FocusLayout.js";
+import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
+import { awayFromStrip, nearestSlot, step, towardStrip } from "./FocusSelection.js";
+import { FocusSelectionGrab } from "./FocusSelectionGrab.js";
 import { FloatingState } from "./FloatingState.js";
 import { chooseInsertion, isCentredOn } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
@@ -171,6 +173,8 @@ export class Coordinator {
   // Per-(workspace, monitor) focus mode (PR-57). Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
+  // Holds the keyboard while a thumbnail is selected (PR-57c).
+  private readonly selectionGrab: FocusSelectionGrab;
   // Set instead of acting when a relayout / monitors-changed lands while the
   // session is locked; drained once by handleUnlocked() on the locked ->
   // unlocked edge. See LockGuard.
@@ -194,7 +198,21 @@ export class Coordinator {
       animationsEnabled: (): boolean => this.settings?.animationsEnabled !== false,
       activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
       animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
+      revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
+      selectionEnded: (): void => this.selectionGrab.end(),
+      relayout: (): void => this.requestRelayout(),
     });
+    this.selectionGrab = new FocusSelectionGrab(
+      (action) => this.keybindings.nameOfAction(action),
+      {
+        keybinding: (name): void => this.onSelectionKeybinding(name),
+        activate: (): void => this.promoteSelection(),
+        cancel: (reason): void => this.focusMode.clearSelection(reason),
+        click: (x, y): void => this.onSelectionClick(x, y),
+        motion: (x, y): void => this.focusMode.pointerMoved(x, y),
+        scroll: (event, x, y): void => this.focusMode.scrollDuringSelection(event, x, y),
+      },
+    );
     this.keybindings.register("toggle-focus-mode", "keybinding-toggle-focus-mode", () => this.toggleFocusMode());
     this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
       const focused = this.tracker.getFocusedManaged();
@@ -522,6 +540,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
+        this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
         this.requestRelayout();
       }),
@@ -583,6 +602,8 @@ export class Coordinator {
     // overlap once the extension is off. Not while locked: no geometry is
     // written behind the lock screen, and locking already ended the mode.
     this.focusModeBeforeLock = [];
+    this.focusMode.clearSelection("disabled");
+    this.selectionGrab.end();
     this.endFocusModeForDisable();
 
     this.started = false;
@@ -1107,6 +1128,7 @@ export class Coordinator {
   private focusInDirection(direction: Direction): void {
     const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
+    if (this.startSelection(focused, direction)) return;
     if (this.blockedByFocusMode(focused, "focus")) return;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
     const monitorCount = this.workspaceManager.getMonitorCount();
@@ -1885,6 +1907,21 @@ export class Coordinator {
   // relayout, not the debug snapshot), it also settles who is centred and
   // brings the thumbnails in line, and ends the mode when there is nothing
   // left to thumbnail. Null means "tile as usual".
+  // Focus mode's geometry on one key for `thumbnails` thumbnails, from the
+  // current settings and work area.
+  private focusLayout(workspaceId: number, monitorIndex: number, thumbnails: number): FocusLayout {
+    const inner = this.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
+    const thumbnailSize = this.settings?.focusModeThumbnailSize ?? DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE;
+    return computeFocusLayout({
+      area: inner,
+      side: parseFocusSide(this.settings?.focusModeSide),
+      thumbnailSize,
+      fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
+      gap: Math.max(0, this.settings?.gapInner ?? 0),
+      iconOverhang: iconOverhang(thumbnailSize),
+    }, thumbnails);
+  }
+
   private focusFrames(
     tree: TreeNode,
     workspaceId: number,
@@ -1906,24 +1943,20 @@ export class Coordinator {
         : this.focusMode.mostRecentFirst(members)[0];
       if (sync) this.focusMode.setCentred(workspaceId, monitorIndex, centred);
     }
-    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const inner = this.innerArea(workArea);
-    const thumbnailSize = this.settings?.focusModeThumbnailSize ?? DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE;
-    const layout = computeFocusLayout({
-      area: inner,
-      side: parseFocusSide(this.settings?.focusModeSide),
-      thumbnailSize,
-      fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
-      gap: Math.max(0, this.settings?.gapInner ?? 0),
-      iconOverhang: iconOverhang(thumbnailSize),
-    }, members.length - 1);
+    const inner = this.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
+    const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
     const centredFrame = containFrame(layout.centred, this.applier.minFrameSize(centred), inner);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
     // Every other window gets a square frame, hidden behind the centred one,
-    // so it draws itself square for its square thumbnail.
-    return members.map((window) => window === centred
-      ? { window, ...centredFrame }
-      : { window, ...layout.hidden, instant: true });
+    // so it draws itself square for its square thumbnail. One scrolled out
+    // of sight gets none: it keeps its frame until it is scrolled into view
+    // (PR-57c), which is what the debug snapshot reports for it.
+    return members.flatMap((window): WindowFrame[] => {
+      if (window === centred) return [{ window, ...centredFrame }];
+      if (!this.focusMode.isParked(window)) return [{ window, ...layout.hidden, instant: true }];
+      const frame = sync ? null : window.get_frame_rect?.();
+      return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
+    });
   }
 
   private endFocusModeForDisable(): void {
@@ -2019,6 +2052,91 @@ export class Coordinator {
       "focus mode: %s %s on monitor %d, %s",
       window.get_title?.() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
     );
+  }
+
+  // The focus key pointing at the strip selects the thumbnail nearest the
+  // centred window, and holds the keyboard until the selection ends
+  // (PR-57c). Returns whether it did.
+  private startSelection(focused: MetaWindow, direction: Direction): boolean {
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
+    if (!this.focusMode.isActive(workspaceId, monitorIndex)) return false;
+    const side = parseFocusSide(this.settings?.focusModeSide);
+    if (direction !== towardStrip(side)) return false;
+    const windows = this.focusMode.strip(workspaceId, monitorIndex);
+    if (windows.length === 0) return false;
+    // Computed now, not kept from the last sync: a thumbnail that just
+    // closed leaves its slot until the next relayout.
+    const layout = this.focusLayout(workspaceId, monitorIndex, windows.length);
+    // Among the thumbnails shown: the strip may be scrolled (PR-57c).
+    const shown = nearestSlot(side, layout.slots, layout.centred);
+    if (shown < 0) return false;
+    const index = Math.min(windows.length - 1, this.focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
+    this.selectionGrab.begin();
+    if (!this.focusMode.select(workspaceId, monitorIndex, windows[index])) {
+      this.selectionGrab.end();
+      return false;
+    }
+    return true;
+  }
+
+  // One of our shortcuts, pressed while a thumbnail is selected.
+  private onSelectionKeybinding(name: string): void {
+    const sel = this.focusMode.selected();
+    if (!sel) {
+      this.selectionGrab.end();
+      return;
+    }
+    const side = parseFocusSide(this.settings?.focusModeSide);
+    const [command, direction] = name.split("-") as [string, Direction | undefined];
+    if (name === "toggle-focus-mode") {
+      this.focusMode.clearSelection("toggle");
+      this.toggleFocusMode();
+      return;
+    }
+    if (command === "focus" && direction) {
+      const windows = this.focusMode.strip(sel.workspaceId, sel.monitorIndex);
+      const index = windows.indexOf(sel.window);
+      if (index < 0) {
+        this.focusMode.clearSelection("strip gone");
+        return;
+      }
+      const next = step(side, index, windows.length, direction);
+      if (next.kind === "end") this.focusMode.clearSelection("back to the centred window");
+      else if (next.kind === "select") this.focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
+      return;
+    }
+    // The swap shortcut aimed at the centred window swaps the selected
+    // thumbnail with it, as Return does.
+    if (command === "swap" && direction === awayFromStrip(side)) {
+      this.promoteSelection();
+      return;
+    }
+    this.log.debug("focus mode selection: %s does nothing here", name);
+  }
+
+  // Promotes the selected thumbnail, as a click does: the keyboard is
+  // released first, so the activated window gets it.
+  private promoteSelection(): void {
+    const sel = this.focusMode.selected();
+    this.focusMode.clearSelection("promoted");
+    this.selectionGrab.end();
+    sel?.window.activate?.(global.get_current_time());
+  }
+
+  // A click while a thumbnail is selected ends the selection; on a
+  // thumbnail, it also promotes that one, as it would without a selection.
+  private onSelectionClick(x: number, y: number): void {
+    // Read before the selection ends, while the close button still shows.
+    const closing = this.focusMode.closeButtonAt(x, y);
+    this.focusMode.clearSelection("click");
+    this.selectionGrab.end();
+    if (closing) {
+      closing.delete?.(global.get_current_time());
+      return;
+    }
+    const window = this.focusMode.thumbnailAt(x, y);
+    window?.activate?.(global.get_current_time());
   }
 
   // Layout commands do nothing on a key in focus mode: its tree is
@@ -2121,6 +2239,7 @@ export class Coordinator {
 
     const monitorCount = this.workspaceManager.getMonitorCount();
     this.log.info("monitors-changed: %d monitors", monitorCount);
+    this.focusMode.clearSelection("monitors changed");
     // Phase 1: collect orphan windows from trees keyed to removed monitors,
     // preserving the depth-first order they appeared in within each dying tree
     // so the merge can place them in a stable, predictable sequence.

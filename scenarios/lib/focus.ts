@@ -31,8 +31,9 @@ export async function waitForCentred(s: Session, id: number): Promise<Snapshot> 
 }
 
 // Waits for rest and checks what focus mode promises, beyond the invariants:
-// the centred window is shown, every other one hidden behind a thumbnail,
-// and the thumbnails sit around it, inside the monitor.
+// the centred window is shown, every other one hidden, behind a thumbnail
+// unless the strip is scrolled past it (PR-57c: the thumbnails shown are a
+// run of the strip), and the thumbnails sit around it, inside the monitor.
 export async function assertFocusMode(s: Session, centredId: number): Promise<WindowState[]> {
   assert.deepEqual(await checkInvariants(s), [], "invariants");
   const ws = await s.settled();
@@ -44,11 +45,15 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
   assert.ok(centred.actor?.visible, "the centred window is shown");
   const mon = (await s.monitors())[mode.monitor];
   const thumbs = await s.thumbnails();
-  assert.deepEqual(
-    thumbs.map((t) => t.id).sort(),
-    mode.thumbnails.map((t) => t.id).sort(),
-    "one thumbnail per hidden window",
-  );
+  const strip = mode.thumbnails.map((t) => t.id);
+  const shown = thumbs.map((t) => t.id).sort((a, b) => strip.indexOf(a) - strip.indexOf(b));
+  const first = strip.indexOf(shown[0]);
+  assert.ok(shown.length > 0 || strip.length === 0, "thumbnails shown");
+  assert.deepEqual(shown, strip.slice(first, first + shown.length), "the thumbnails shown are a run of the strip");
+  for (const id of strip) {
+    const w = ws.find((x) => x.id === id)!;
+    assert.equal(w.actor?.visible, false, `${w.title} hidden`);
+  }
   for (const t of thumbs) {
     const w = ws.find((x) => x.id === t.id)!;
     assert.equal(w.actor?.visible, false, `${w.title} hidden`);
@@ -71,4 +76,17 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
     assert.ok(i >= 0 && i < at, `thumbnail ${t.id} below the centred window (${i} vs ${at})`);
   }
   return ws;
+}
+
+// The thumbnail selected from the keyboard (PR-57c), or null; undefined on
+// a build without the selection.
+export async function selectedId(s: Session): Promise<number | null | undefined> {
+  const mode = (await s.snapshot()).focusMode?.[0];
+  if (!mode) return null;
+  return mode.selected === undefined ? undefined : mode.selected?.id ?? null;
+}
+
+// Who holds input: the shell's modal count and the stage's grab actor.
+export function modalState(s: Session): Promise<{ count: number; grab: string | null }> {
+  return s.eval(`({ count: Main.modalCount, grab: global.stage.get_grab_actor()?.name ?? null })`);
 }

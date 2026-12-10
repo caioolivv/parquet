@@ -59,8 +59,17 @@ describe("describeFocusMode", () => {
         monitor: 1,
         centred: { id: 2, title: "b" },
         thumbnails: [{ id: 3, title: "c" }, { id: 1, title: "a" }],
+        selected: null,
       }],
     );
+  });
+
+  it("names the thumbnail selected from the keyboard", () => {
+    const [mode] = describeFocusMode(
+      [{ workspaceId: 0, monitorIndex: 0, centred: b, thumbnails: [c, a], selected: a }],
+      identify,
+    );
+    assert.deepEqual(mode.selected, { id: 1, title: "a" });
   });
 
   it("is empty when no monitor is in focus mode", () => {

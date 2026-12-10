@@ -21,6 +21,7 @@ export type MetaWindowActor = {
   get_parent?(): {
     add_child(child: unknown): void;
     set_child_above_sibling(child: unknown, sibling: unknown | null): void;
+    set_child_below_sibling(child: unknown, sibling: unknown | null): void;
   } | null;
   // Snapshots the actor's current pixels as a ClutterContent. Throws on
   // failure (the GIR marks it throws="1") and may return null, so callers
