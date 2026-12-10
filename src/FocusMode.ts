@@ -706,11 +706,7 @@ export class FocusMode {
     if (clip && scale > 0) {
       const left = frame.x - buffer.x;
       const top = frame.y - buffer.y;
-      clip.update(
-        [sourceW, sourceH],
-        [left, top, left + frame.width, top + frame.height],
-        radius / scale,
-      );
+      clip.update([left, top, left + frame.width, top + frame.height], radius / scale);
     }
     // The shadow's own box is inset, so its background never shows past the
     // clone's anti-aliased corners.

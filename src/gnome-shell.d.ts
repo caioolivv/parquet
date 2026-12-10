@@ -266,8 +266,47 @@ declare module "gi://Clutter" {
     set_uniform_float(name: string, components: number, values: number[]): void;
     queue_repaint(): void;
   }
+  // What RoundedClip's effect draws with (paint nodes, GNOME 51).
+  export interface ClutterPaintNode {
+    add_child(child: ClutterPaintNode): void;
+    add_texture_rectangle(box: unknown, x1: number, y1: number, x2: number, y2: number): void;
+  }
+  export interface ClutterPaintContext {
+    get_framebuffer(): CoglFramebuffer;
+  }
+  export interface CoglFramebuffer {
+    get_modelview_matrix(): GrapheneMatrix;
+    get_projection_matrix(): GrapheneMatrix;
+    // [x, y, width, height], in the framebuffer's pixels.
+    get_viewport4fv(): [number, number, number, number];
+  }
+  export interface GrapheneMatrix {
+    multiply(other: GrapheneMatrix): GrapheneMatrix;
+    transform_vec4(v: unknown): { get_x(): number; get_y(): number; get_w(): number };
+    equal_fast(other: GrapheneMatrix): boolean;
+  }
+  // The base of an effect that paints through vfunc_paint. Declared as a
+  // class so RoundedClip can extend it.
+  export class Effect {
+    constructor();
+    get_actor(): {
+      width: number;
+      height: number;
+      get_resource_scale(): number;
+      get_paint_opacity(): number;
+      get_context(): { get_backend(): { get_cogl_context(): unknown } };
+    } | null;
+    queue_repaint(): void;
+    vfunc_set_actor(actor: unknown): void;
+  }
   const Clutter: {
     ShaderEffect: new () => ClutterShaderEffect;
+    Effect: typeof Effect;
+    EffectPaintFlags: { ACTOR_DIRTY: number };
+    LayerNode: { new_to_framebuffer(framebuffer: unknown, pipeline: unknown): ClutterPaintNode };
+    ActorNode: { new: (actor: unknown, opacity: number) => ClutterPaintNode };
+    PipelineNode: { new: (pipeline: unknown) => ClutterPaintNode };
+    ActorBox: new () => { init(x1: number, y1: number, x2: number, y2: number): void };
     Clone: new (params: { source: unknown; reactive?: boolean; name?: string }) => ClutterClone;
     EVENT_STOP: boolean;
     EVENT_PROPAGATE: boolean;
@@ -331,9 +370,28 @@ declare module "gi://GObject" {
 }
 
 declare module "gi://Cogl" {
+  export interface CoglPipeline {
+    add_snippet(snippet: unknown): void;
+    set_layer_filters(layer: number, min: number, mag: number): void;
+    set_layer_texture(layer: number, texture: unknown): void;
+    get_uniform_location(name: string): number;
+    set_uniform_float(location: number, components: number, count: number, values: number[]): void;
+    set_color(color: unknown): void;
+  }
+  export interface CoglOffscreen {
+    allocate(): boolean;
+    orthographic(x1: number, y1: number, x2: number, y2: number, near: number, far: number): void;
+    set_modelview_matrix(matrix: unknown): void;
+    get_texture(): unknown;
+  }
   const Cogl: {
     SnippetHook: { FRAGMENT: number };
     Snippet: { new: (hook: number, declarations: string, post: string) => unknown };
+    Pipeline: { new: (context: unknown) => CoglPipeline };
+    PipelineFilter: { LINEAR: number };
+    Offscreen: { new_with_texture(texture: unknown): CoglOffscreen };
+    Texture2D: { new_with_size(context: unknown, width: number, height: number): unknown };
+    Color: new () => { init_from_4f(r: number, g: number, b: number, a: number): void };
   };
   export default Cogl;
 }
@@ -341,4 +399,16 @@ declare module "gi://Cogl" {
 declare module "gi://Pango" {
   const Pango: { EllipsizeMode: { END: number } };
   export default Pango;
+}
+
+declare module "gi://Graphene" {
+  import type { GrapheneMatrix } from "gi://Clutter";
+  const Graphene: {
+    Vec4: new () => { init(x: number, y: number, z: number, w: number): unknown };
+    Matrix: new () => GrapheneMatrix & {
+      init_scale(x: number, y: number, z: number): GrapheneMatrix & { translate(point: unknown): void };
+    };
+    Point3D: new (params: { x: number; y: number; z: number }) => unknown;
+  };
+  export default Graphene;
 }
