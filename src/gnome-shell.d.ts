@@ -215,6 +215,8 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
   export const uiGroup: {
     add_child(actor: unknown): void;
     remove_child(actor: unknown): void;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    disconnect(id: number): void;
   };
   export const sessionMode: {
     readonly isLocked: boolean;

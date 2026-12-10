@@ -3,6 +3,7 @@ import Meta from "gi://Meta";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import type { FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
@@ -162,6 +163,9 @@ export class FocusMode {
   private pendingReleases: Thumb[] = [];
   // display `restacked`, connected while any thumbnail may exist.
   private restackedId: number | null = null;
+  // Main.uiGroup `child-added`, connected with `restacked`: where the
+  // workspace-switch slide adds its layers (addToSlide).
+  private uiGroupChildAddedId: number | null = null;
 
   constructor(hooks: FocusModeHooks) {
     this.hooks = hooks;
@@ -221,6 +225,13 @@ export class FocusMode {
     this.states.set(k, { workspaceId, monitorIndex, centred, shown: null, order: [], thumbs: new Map() });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
+      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: unknown, child: unknown) => {
+        try {
+          this.addToSlide(child);
+        } catch (e) {
+          this.log.debug("workspace slide: %s", String(e));
+        }
+      });
     }
     this.log.info(
       "on: workspace %d monitor %d, centred %s",
@@ -255,7 +266,7 @@ export class FocusMode {
     const thumbs = this.pendingReleases;
     this.pendingReleases = [];
     for (const thumb of thumbs) this.releaseFromThumbnail(thumb);
-    this.disconnectRestackedIfIdle();
+    this.disconnectIfIdle();
   }
 
   // Drops thumbnails whose windows are no longer in their key's tree (moved
@@ -409,7 +420,7 @@ export class FocusMode {
     const thumbs = this.pendingReleases;
     this.pendingReleases = [];
     for (const thumb of thumbs) this.release(thumb, true);
-    this.disconnectRestackedIfIdle();
+    this.disconnectIfIdle();
   }
 
   // Most recently used first, as GNOME's own window switcher orders them.
@@ -428,10 +439,56 @@ export class FocusMode {
     );
   }
 
-  private disconnectRestackedIfIdle(): void {
+  private disconnectIfIdle(): void {
     if (this.states.size === 0 && this.pendingReleases.length === 0 && this.restackedId !== null) {
       global.display.disconnect(this.restackedId);
       this.restackedId = null;
+      if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
+      this.uiGroupChildAddedId = null;
+    }
+  }
+
+  // The shell's workspace-switch slide (workspaceAnimation.js) draws each
+  // monitor as a MonitorGroup, added to Main.uiGroup above the window group,
+  // holding a WorkspaceGroup per workspace made of clones of window actors.
+  // The thumbnails are not window actors, so they would be missing from the
+  // slide, and only appear once it ends (PR-57b). Each state's thumbnails are
+  // cloned into its workspace's layer, just below the centred window's clone
+  // as in the window group; the layer is destroyed, clones and all, when the
+  // slide ends. Reads the shell's private `_workspaceGroups` and `_monitor`:
+  // anything unexpected leaves the slide as the shell made it.
+  private addToSlide(child: unknown): void {
+    const group = child as {
+      has_style_class_name?(name: string): boolean;
+      _workspaceGroups?: unknown[];
+    };
+    if (group.has_style_class_name?.("workspace-animation") !== true) return;
+    for (const layer of group._workspaceGroups ?? []) {
+      const ws = layer as {
+        workspace?: { index(): number } | null;
+        _monitor?: { index: number; x: number; y: number };
+        get_children(): Array<{ source?: unknown }>;
+        add_child(actor: unknown): void;
+        insert_child_below(actor: unknown, sibling: unknown): void;
+      };
+      const monitor = ws._monitor;
+      const workspaceId = ws.workspace?.index();
+      if (!monitor || workspaceId === undefined) continue;
+      const state = this.states.get(key(workspaceId, monitor.index));
+      if (!state) continue;
+      const centred = state.centred.get_compositor_private?.();
+      const anchor = ws.get_children().find((c) => c.source !== undefined && c.source === centred) ?? null;
+      for (const thumb of state.thumbs.values()) {
+        if (isDestroyed(thumb.box)) continue;
+        const clone = new Clutter.Clone({ source: thumb.box });
+        clone.set_size(thumb.box.width, thumb.box.height);
+        clone.set_pivot_point(0, 0);
+        clone.set_scale(thumb.box.scale_x, thumb.box.scale_y);
+        clone.set_position(thumb.box.x - monitor.x, thumb.box.y - monitor.y);
+        if (anchor) ws.insert_child_below(clone, anchor);
+        else ws.add_child(clone);
+      }
+      this.log.debug("workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, workspaceId, monitor.index);
     }
   }
 

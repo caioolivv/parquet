@@ -243,3 +243,53 @@ test("PR-57b: a thumbnail that goes full screen is promoted and stays full scree
     assert.equal(await s.focusedId(), thumb.id, "it has focus");
   });
 });
+
+// The workspace-switch slide draws windows from clones of their actors; the
+// thumbnails, which are not window actors, were missing from it until it
+// ended. Now each one is cloned into its workspace's layer, where the
+// thumbnail is drawn (relative to the monitor), below the centred window.
+test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, ws[0].id);
+    const thumbs = await s.thumbnails();
+
+    // The shell builds the slide synchronously as the workspace is activated,
+    // so it is read in the same turn.
+    const slide = await s.eval<Array<{ name: string; x: number; y: number; belowCentred: boolean }> | null>(`
+      global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time());
+      const group = Main.uiGroup.get_children().find(c => c.has_style_class_name?.("workspace-animation"));
+      if (!group) null; else {
+        const layer = group._workspaceGroups.find(g => g.workspace?.index() === 0);
+        const kids = layer.get_children();
+        const centred = kids.findIndex(c => c.source?.meta_window && Number(c.source.meta_window.get_id()) === ${ws[0].id});
+        kids.filter(c => (c.source?.name ?? "").startsWith("gnome-tiling-thumb:"))
+          .map(c => ({ name: c.source.name, x: Math.round(c.x), y: Math.round(c.y),
+            belowCentred: centred >= 0 && kids.indexOf(c) < centred }));
+      }`);
+    assert.ok(slide, "the slide ran (animations on)");
+    const [mon] = await s.monitors();
+    assert.deepEqual(
+      slide.map((c) => c.name).sort(),
+      thumbs.map((x) => `gnome-tiling-thumb:${x.id}`).sort(),
+      "every thumbnail is in the slide",
+    );
+    for (const c of slide) {
+      const thumb = thumbs.find((x) => `gnome-tiling-thumb:${x.id}` === c.name)!;
+      assert.ok(Math.abs(c.x - (thumb.rect.x - mon.geometry.x)) <= 1 &&
+        Math.abs(c.y - (thumb.rect.y - mon.geometry.y)) <= 1, `${c.name} drawn where its thumbnail is`);
+      assert.ok(c.belowCentred, `${c.name} below the centred window`);
+    }
+
+    await s.eval(`global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 0`);
+    await s.waitFor(() => s.eval<number>("global.workspace_manager.get_active_workspace_index()"), (i) => i === 0, {
+      what: "back on workspace 1",
+    });
+    await assertFocusMode(s, ws[0].id);
+  });
+});
