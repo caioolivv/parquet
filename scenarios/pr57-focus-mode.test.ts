@@ -252,9 +252,8 @@ test("PR-57: thumbnails are live", async (t) => {
   });
 });
 
-// Until PR-57b's interaction rules: commands that would change the suspended
-// layout do nothing, and a new window on that monitor ends the mode.
-test("PR-57: layout commands do nothing in focus mode, and a new window ends it", async (t) => {
+// Commands that would change the suspended layout do nothing.
+test("PR-57: layout commands do nothing in focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -269,13 +268,6 @@ test("PR-57: layout commands do nothing in focus mode, and a new window ends it"
     await s.keys("Super_L", "Control_L", "l");
     await s.waitForLog(/resize: ignored, monitor 0 is in focus mode/, mark);
     assert.deepEqual((await s.snapshot()).trees, on.trees, "the tree is untouched");
-
-    s.spawn("1", "0", "1");
-    await s.waitForWindows(3);
-    await waitForMode(s, false);
-    const ws = await s.settled();
-    for (const w of ws) assert.ok(w.actor?.visible, `${w.title} shown`);
-    assert.deepEqual(await checkInvariants(s), [], "all three tiled");
   });
 });
 

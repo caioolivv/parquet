@@ -298,13 +298,13 @@ export class Coordinator {
         }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-        // Until the interaction rules land (PR-57b), a new window simply ends
-        // focus mode where it opens, and is tiled as usual.
-        this.focusMode.exit(workspaceId, monitorIndex, "a window opened");
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
         const strategy = this.registry.getFor(workspaceId, monitorIndex);
         this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
         this.fitInserted("open", workspaceId, monitorIndex, window);
+        // In focus mode, the new window becomes the centred one, so its first
+        // frame is the centred frame (PR-57b).
+        this.joinFocusMode(window, workspaceId, monitorIndex, "opened");
         // Apply synchronously (not via idle): we're inside the first-frame
         // handler, and the idle path runs *after* the compositor redraw, so the
         // window would paint at its native size for a frame before snapping to
@@ -1896,6 +1896,20 @@ export class Coordinator {
     }
     this.focusMode.enter(workspaceId, monitorIndex, focused);
     this.requestRelayout();
+  }
+
+  // A window has just joined the tree of a key (it opened there, or moved
+  // there). In focus mode it is centred if it has focus, so focus never sits
+  // on a window hidden behind a thumbnail; otherwise the next sync makes it a
+  // thumbnail, at the end of the strip.
+  private joinFocusMode(window: MetaWindow, workspaceId: number, monitorIndex: number, how: string): void {
+    if (!this.focusMode.isActive(workspaceId, monitorIndex)) return;
+    const focused = global.display.focus_window === window;
+    if (focused) this.focusMode.setCentred(workspaceId, monitorIndex, window);
+    this.log.debug(
+      "focus mode: %s %s on monitor %d, %s",
+      window.get_title?.() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
+    );
   }
 
   // Layout commands do nothing on a key in focus mode: its tree is

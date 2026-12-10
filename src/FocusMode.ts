@@ -179,8 +179,10 @@ export class FocusMode {
     return this.states.get(key(workspaceId, monitorIndex))?.centred ?? null;
   }
 
-  // Picks the centred window outright, for the relayout when the one it had
-  // is no longer there (closed, released). No-op without a state.
+  // Picks the centred window outright: for the relayout when the one it had
+  // is no longer there (closed, released), and for a focused window that
+  // joins the key (opened or moved there). The one it replaces becomes a
+  // thumbnail at the next sync. No-op without a state.
   setCentred(workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const state = this.states.get(key(workspaceId, monitorIndex));
     if (state) state.centred = window;
@@ -336,7 +338,8 @@ export class FocusMode {
   }
 
   // The thumbnails' order after a sync, kept in the state. The window that
-  // was centred takes over the slot of the one that replaced it; windows that
+  // was centred takes over the slot of the one that replaced it, or the first
+  // slot when that one had none (it opened or moved in centred); windows that
   // left free their slots, and the rest close up behind them; windows that
   // joined are added at the end, most recently used first (as all of them
   // are when the mode starts).
@@ -344,9 +347,12 @@ export class FocusMode {
     const previous = state.shown;
     if (previous !== state.centred) {
       const i = state.order.indexOf(state.centred);
+      const stays = previous !== null && memberSet.has(previous);
       if (i >= 0) {
-        if (previous && memberSet.has(previous)) state.order[i] = previous;
+        if (stays) state.order[i] = previous;
         else state.order.splice(i, 1);
+      } else if (stays) {
+        state.order.unshift(previous);
       }
     }
     const order = state.order.filter((w) => memberSet.has(w) && w !== state.centred);
