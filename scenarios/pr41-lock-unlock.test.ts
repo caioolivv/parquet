@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-41: the layout was reset by a lock/unlock cycle: positions, sizes and
 // split ratios back to the defaults, floats and kept-maximized windows lost.
 // metadata.json declared no session-modes, so the shell disabled the

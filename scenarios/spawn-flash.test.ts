@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A new window is never drawn outside its tile while it appears: the
 // invariant behind PR-33's spawn flash and the open PR-48 / PR-54 flashes. One
 // frame is enough to see, and a screenshot or the event log misses it, so

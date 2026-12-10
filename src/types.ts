@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export type MetaWindowActor = {
   connect(signal: string, cb: (...args: unknown[]) => void): number;
   disconnect(id: number): void;

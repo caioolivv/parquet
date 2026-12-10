@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Coordinate } from "./Coordinate.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "./types.js";

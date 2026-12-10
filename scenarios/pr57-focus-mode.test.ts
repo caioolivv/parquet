@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-57: focus mode. Shift+Super+F centres the focused window and shows every
 // other tiled window on its workspace and monitor as a square, live thumbnail
 // in a strip along one side (right by default); a thumbnail's window is

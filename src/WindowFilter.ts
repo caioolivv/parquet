@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Meta from "gi://Meta";
 
 import { Logger } from "./Logger.js";

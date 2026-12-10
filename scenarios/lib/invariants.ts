@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What must hold after any sequence of actions, once the session is at rest.
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";

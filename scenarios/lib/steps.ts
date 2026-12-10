@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Multi-step driving helpers built on Session.
 
 import assert from "node:assert/strict";

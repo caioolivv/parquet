@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "../types.js";
 import type { TreeNode } from "../LayoutTree.js";
 import {

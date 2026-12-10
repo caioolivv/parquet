@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 UUID="tiling@archlinux.local"

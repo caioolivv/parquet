@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Floating (PR-05, PR-44, PR-46).
 // - Super+G floats a tiled window: centred on its monitor's work area, at the
 //   size the app opened at (640x400 for spawn-windows.js), while the window

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { WorkAreaRect } from "./types.js";
 
 // Geometry of focus mode (PR-57) for one (workspace, monitor): a strip of

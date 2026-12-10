@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-33: Mutter's auto-maximize maximizes a new window that covers over 80%
 // of the work area's area. A pre-emptive unmaximize() at window-created,
 // meant to undo it, flipped the maximize flags before the client had

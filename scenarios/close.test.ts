@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Closing a tiled window: its sibling takes exactly the space the two
 // shared, and every other window stays where it was.
 

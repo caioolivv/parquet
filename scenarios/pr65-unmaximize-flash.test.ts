@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-65: un-maximizing a tiled window by hand (Super+Down, the title bar)
 // must show one animation from full screen to its tile, never the window
 // drawn off its monitor, jumping, or past the work area.

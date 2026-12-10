@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-52 / PR-53: cross-monitor moves were read one step late (from
 // position-changed, before Mutter updates the main monitor), so a monitor
 // going away and coming back could start a window flip-flopping between

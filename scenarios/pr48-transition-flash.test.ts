@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-48: a relayout that supersedes an animation still in flight (a second
 // side swap before the first has finished) made the window jump. The old
 // animation was cut, which reset the actor, and the new one started from the

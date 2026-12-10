@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Parsing `test-session.sh trace` output: one line per window layer whose
 // drawing changed in a painted frame, e.g.
 //   12.3ms #45 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40

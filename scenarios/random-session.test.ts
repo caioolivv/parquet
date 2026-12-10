@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A seeded random keyboard session: focus, swap, move, resize, flip, float,
 // close and open windows on two monitors, checking every invariant after each
 // step (lib/invariants.ts). Not tied to one bug: it looks for new ones.

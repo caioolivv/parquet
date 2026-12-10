@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";

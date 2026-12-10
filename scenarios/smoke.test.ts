@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Smoke test: the extension loads, tiles three windows, lets them go when
 // they close, and disables cleanly, without a warning or error of its own.
 

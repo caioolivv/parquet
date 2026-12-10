@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Scenario-test harness (PR-59): starts a sandboxed headless shell through
 // scripts/test-session.sh, drives it and reads its state back through Eval.
 //

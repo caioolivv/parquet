@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import type { SplitAxis, WorkAreaRect } from "./types.js";
 
 export class Coordinate {

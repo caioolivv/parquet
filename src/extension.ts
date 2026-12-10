@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { Coordinator } from "./Coordinator.js";
 import type { Snapshot } from "./DebugSnapshot.js";

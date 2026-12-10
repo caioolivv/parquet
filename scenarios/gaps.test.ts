@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Gaps (PR-16): gap-inner between tiles, gap-outer to the work area's edge,
 // applied live when either setting changes, exact even for odd values.
 

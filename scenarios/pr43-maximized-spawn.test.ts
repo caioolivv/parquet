@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PR-43 / PR-34 / PR-42: windows that are maximized when they first appear.
 //
 // PR-43 replaced a blind 200ms wait between unmaximize() and the move with a
