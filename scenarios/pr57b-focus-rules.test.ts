@@ -293,3 +293,45 @@ test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => 
     await assertFocusMode(s, ws[0].id);
   });
 });
+
+// A monitor in focus mode goes away: the state follows its windows to the
+// monitor they are merged into, where that monitor's own windows join the
+// strip; then a scale change there re-fits the layout. The mode stays on
+// throughout.
+test("PR-57b: focus mode follows its windows when their monitor goes away, and re-fits to a new scale", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("4", "100", "1");
+    const ws = await s.waitForWindows(4);
+    await s.settled();
+    const [a, b, c, d] = ws.sort((x, y) => x.id - y.id);
+    for (const w of [b, c, d]) {
+      await onWindow(s, w.id, "move_to_monitor(1)");
+      await s.waitFor(() => s.window(w.title), (x) => x.monitor === 1, { what: `${w.title} on monitor 1` });
+    }
+    await s.settled();
+    await s.focus(b.title);
+    await toggle(s);
+    const on = await waitForMode(s, true);
+    assert.equal(on.focusMode![0].monitor, 1, "on monitor 1");
+    await assertFocusMode(s, b.id);
+
+    await s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-0" }]);
+    await s.waitFor(() => s.monitorCount(), (n) => n === 1, { what: "one monitor" });
+    const moved = await s.waitFor(() => s.snapshot(), (sn) => {
+      const m = sn.focusMode?.[0];
+      return m !== undefined && m.monitor === 0 && m.thumbnails.length === 3;
+    }, { what: "focus mode on monitor 0, with every other window in its strip" });
+    assert.equal(moved.focusMode![0].centred.id, b.id, "the same window centred");
+    assert.ok(moved.focusMode![0].thumbnails.some((x) => x.id === a.id), "monitor 0's own window joined the strip");
+    await assertFocusMode(s, b.id);
+
+    // Scale 2: a 960x540 logical monitor. The thumbnails shrink to fit.
+    await s.applyMonitors([{ x: 0, y: 0, scale: 2, primary: true, connector: "Meta-0" }]);
+    await s.waitFor(() => s.monitors(), ([m]) => m.geometry.width === 960, { what: "monitor 0 at scale 2" });
+    const thumbs = await s.waitFor(() => s.thumbnails(), (ts) => ts.length === 3 && ts.every((x) => x.rect.x + x.rect.width <= 960), {
+      what: "the thumbnails re-fitted to the scaled monitor",
+    });
+    assert.equal(thumbs.length, 3, "three thumbnails");
+    await assertFocusMode(s, b.id);
+  });
+});

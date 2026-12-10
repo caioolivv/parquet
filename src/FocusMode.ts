@@ -287,6 +287,30 @@ export class FocusMode {
     }
   }
 
+  // Monitors changed. A state whose monitor is gone (its index is now past
+  // the last one) moves, thumbnails and all, to the key its centred window
+  // was merged into. If that key has a state of its own, the moved state
+  // ends instead, and its windows join that one's strip at the next sync.
+  rehome(
+    monitorCount: number,
+    whereIs: (window: MetaWindow) => { workspaceId: number; monitorIndex: number },
+  ): void {
+    for (const state of [...this.states.values()]) {
+      if (state.monitorIndex < monitorCount) continue;
+      const to = whereIs(state.centred);
+      const from = key(state.workspaceId, state.monitorIndex);
+      if (this.states.has(key(to.workspaceId, to.monitorIndex))) {
+        this.exit(state.workspaceId, state.monitorIndex, "its monitor is gone");
+        continue;
+      }
+      this.states.delete(from);
+      state.workspaceId = to.workspaceId;
+      state.monitorIndex = to.monitorIndex;
+      this.states.set(key(to.workspaceId, to.monitorIndex), state);
+      this.log.info("moved: %s -> workspace %d monitor %d (its monitor is gone)", from, to.workspaceId, to.monitorIndex);
+    }
+  }
+
   // Shows a thumbnail's window again, its next placement starting from where
   // the thumbnail is drawn, so it grows out of it rather than jumping out
   // from behind the centred window. The relayout that places it must follow

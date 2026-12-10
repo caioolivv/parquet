@@ -2069,10 +2069,6 @@ export class Coordinator {
 
     const monitorCount = this.workspaceManager.getMonitorCount();
     this.log.info("monitors-changed: %d monitors", monitorCount);
-    // Work areas and monitor indices may all have moved: focus mode ends
-    // everywhere until the interaction rules handle it (PR-57b).
-    this.focusMode.exitAll("monitors changed");
-
     // Phase 1: collect orphan windows from trees keyed to removed monitors,
     // preserving the depth-first order they appeared in within each dying tree
     // so the merge can place them in a stable, predictable sequence.
@@ -2133,6 +2129,16 @@ export class Coordinator {
         windows.length, ws, mon,
       );
     }
+
+    // Focus mode follows its windows (PR-57b): a state whose monitor is gone
+    // moves to where its centred window was merged. Windows that left a
+    // state's tree leave its strip at the relayout (prune, sync), and a
+    // state left with fewer than two windows ends there; the slots re-fit to
+    // the new work areas on their own.
+    this.focusMode.rehome(monitorCount, (window) => ({
+      workspaceId: this.workspaceManager.getWorkspaceIdForWindow(window),
+      monitorIndex: this.workspaceManager.getMonitorIndexForWindow(window),
+    }));
 
     this.requestRelayout();
   }
