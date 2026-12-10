@@ -471,6 +471,22 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
+      this.tracker.onUntrackedFocus((window) => {
+        // A dialog took focus. If its parent (or an ancestor) is a thumbnail,
+        // the dialog sits over a window nobody can see: centre the parent,
+        // so the user sees what the dialog belongs to (PR-57b).
+        const ancestor = this.thumbnailAncestorOf(window);
+        if (ancestor && this.focusMode.promote(ancestor)) {
+          this.log.debug(
+            "focus mode: %s's dialog %s took focus, promoting it",
+            ancestor.get_title?.() ?? "unknown", window.get_title?.() ?? "unknown",
+          );
+          this.requestRelayout();
+        }
+      }),
+    );
+
+    this.unsubscribers.push(
       this.tracker.onMaximizeCleared((window) => {
         // The window un-maximized itself (Super+Down / titlebar), or the
         // maximize policy un-maximized it; re-tile so it lands in the current
@@ -953,6 +969,20 @@ export class Coordinator {
       return false;
     }
     return true;
+  }
+
+  // The nearest window up `window`'s transient chain that is a focus-mode
+  // thumbnail, cycle-safe like isDescendantOf.
+  private thumbnailAncestorOf(window: MetaWindow): MetaWindow | null {
+    const seen = new Set<MetaWindow>([window]);
+    let current = window.get_transient_for?.() ?? null;
+    for (let depth = 0; current && depth < 8; depth++) {
+      if (this.focusMode.isThumbnail(current)) return current;
+      if (seen.has(current)) return null;
+      seen.add(current);
+      current = current.get_transient_for?.() ?? null;
+    }
+    return null;
   }
 
   // Whether `window` is transient for `ancestor`, directly or through a chain

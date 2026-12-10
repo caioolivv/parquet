@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
 import type { Snapshot } from "../src/DebugSnapshot.js";
-import { assertFocusMode, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
+import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";
@@ -360,5 +360,50 @@ test("PR-57b: unlock restores focus mode, without a window closed during the loc
     await assertFocusMode(s, ws[0].id);
     const after = (await s.snapshot()).focusMode![0].thumbnails.map((x) => x.id);
     assert.deepEqual(after, before.filter((id) => id !== gone), "the same order, without the closed window");
+  });
+});
+
+// A dialog of a window hidden behind a thumbnail takes focus (the app opened
+// it, or the user activated the thumbnail of a window with a modal open):
+// its parent is centred, so the dialog is not over a window nobody can see.
+test("PR-57b: a thumbnail's dialog taking focus centres its parent", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    s.spawn("--dialog", "modal", "--maximize-at", "0", "--dialog-at", "5000");
+    const parent = (await s.waitForWindows(1, "test-dialog parent"))[0];
+    await s.settled();
+    const other = (await s.waitForWindows(2))[0];
+    await s.focus(other.title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, other.id);
+    assert.ok((await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === parent.id), "the parent is a thumbnail");
+
+    const dialog = await s.waitFor(
+      () => s.windows(),
+      (list) => list.some((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent"),
+      { what: "the dialog", timeoutMs: 10000 },
+    ).then((list) => list.find((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent")!);
+    await waitForCentred(s, parent.id);
+    await s.settled();
+    assert.equal(await s.focusedId(), dialog.id, "the dialog has focus");
+    assert.ok((await s.window(parent.title)).actor?.visible, "the parent is shown");
+    assert.ok((await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === other.id), "the old centred window is a thumbnail");
+
+    // With its dialog still open, the parent goes back to the strip, and a
+    // click on its thumbnail activates it: Mutter focuses the modal instead,
+    // which brings the parent back to the centre by the same path.
+    await s.focus(other.title);
+    await waitForCentred(s, other.id);
+    await s.settled();
+    if (process.env.PR57B_SHOT) await s.screenshot("dialog-orphan.png");
+    const thumb = (await s.thumbnails()).find((x) => x.id === parent.id);
+    assert.ok(thumb?.visible, "the parent has a thumbnail again");
+    await s.click(...centre(thumb.rect));
+    await waitForCentred(s, parent.id);
+    await s.settled();
+    assert.equal(await s.focusedId(), dialog.id, "the dialog has focus again");
+    assert.ok((await s.window(parent.title)).actor?.visible, "the parent is shown again");
   });
 });

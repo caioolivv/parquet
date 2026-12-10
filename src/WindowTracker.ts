@@ -53,6 +53,7 @@ export class WindowTracker {
   private readonly focusChangedListeners = new Set<WindowCallback>();
   private readonly maximizeClearedListeners = new Set<WindowCallback>();
   private readonly maximizedListeners = new Set<WindowCallback>();
+  private readonly untrackedFocusListeners = new Set<WindowCallback>();
 
   // Focus at window-created time, keyed by window, until first-frame fires.
   private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
@@ -93,6 +94,8 @@ export class WindowTracker {
           if (focused && this.addedWindows.has(focused)) {
             this.lastFocused = focused;
             this.emitFocusChanged(focused);
+          } else if (focused) {
+            this.emitUntrackedFocus(focused);
           }
         },
       );
@@ -140,6 +143,7 @@ export class WindowTracker {
     this.focusChangedListeners.clear();
     this.maximizeClearedListeners.clear();
     this.maximizedListeners.clear();
+    this.untrackedFocusListeners.clear();
     this.pendingFocusAtCreation.clear();
     this.lastKnownMonitor.clear();
     this.lastFocused = null;
@@ -193,6 +197,17 @@ export class WindowTracker {
     this.maximizedListeners.add(callback);
     return () => {
       this.maximizedListeners.delete(callback);
+    };
+  }
+
+  // Fires when focus moves to a window that is not in the layout: a dialog,
+  // a transient, or a window not yet at its first frame. lastFocused is left
+  // alone (see the focus handler); focus mode uses it to promote the parent
+  // of a dialog whose parent is a thumbnail (PR-57b).
+  onUntrackedFocus(callback: WindowCallback): () => void {
+    this.untrackedFocusListeners.add(callback);
+    return () => {
+      this.untrackedFocusListeners.delete(callback);
     };
   }
 
@@ -524,6 +539,12 @@ export class WindowTracker {
 
   private emitFocusChanged(window: MetaWindow): void {
     for (const listener of this.focusChangedListeners) {
+      listener(window);
+    }
+  }
+
+  private emitUntrackedFocus(window: MetaWindow): void {
+    for (const listener of this.untrackedFocusListeners) {
       listener(window);
     }
   }
