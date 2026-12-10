@@ -338,7 +338,11 @@ export class FocusMode {
     const promoted = state.thumbs.get(state.centred);
     if (promoted) {
       state.thumbs.delete(state.centred);
-      const from = animate ? this.drawnRect(promoted) : null;
+      // A maximized or fullscreen window keeps its frame and is not placed,
+      // so no placement would take up a hint.
+      const keepsFrame = Boolean(promoted.window.maximized_horizontally || promoted.window.maximized_vertically) ||
+        promoted.window.is_fullscreen?.() === true;
+      const from = animate && !keepsFrame ? this.drawnRect(promoted) : null;
       this.release(promoted, true);
       if (from) this.hooks.animateFrom(promoted.window, from);
     }

@@ -119,6 +119,9 @@ export class Coordinator {
   private readonly settings: Settings | undefined;
 
   private relayoutSourceId: number | null = null;
+  // Idle activations of thumbnails that maximized or went fullscreen
+  // (PR-57b), by window, cancelled on removal and disable.
+  private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
   private started = false;
   private applying = false;
   // Set when a relayout is requested while performRelayout is already running
@@ -318,6 +321,7 @@ export class Coordinator {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
         this.cancelPendingUnmaximize(window);
+        this.cancelThumbnailActivation(window);
         this.deferredRaise.forget(window);
         this.naturalSizes.delete(window);
         this.floatPlacements.delete(window);
@@ -459,6 +463,10 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
+      this.tracker.onMaximized((window) => this.onWindowMaximized(window)),
+    );
+
+    this.unsubscribers.push(
       this.tracker.onMaximizeCleared((window) => {
         // The window un-maximized itself (Super+Down / titlebar), or the
         // maximize policy un-maximized it; re-tile so it lands in the current
@@ -574,6 +582,10 @@ export class Coordinator {
       GLib.source_remove(sourceId);
     }
     this.pendingUnmaximize.clear();
+    for (const sourceId of this.pendingThumbnailActivations.values()) {
+      GLib.source_remove(sourceId);
+    }
+    this.pendingThumbnailActivations.clear();
     this.deferredRaise.cancel();
     this.applier.destroy();
   }
@@ -1714,7 +1726,11 @@ export class Coordinator {
       if (this.focusMode.isActive(workspaceId, monitorIndex)) {
         const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
         if (focusFrames) {
-          allFrames.push(...focusFrames.filter((f) => !this.isExcludedFromRelayout(f.window)));
+          // A fullscreen window is left where it is: forced back to the
+          // centred frame, it would leave fullscreen in all but name.
+          allFrames.push(...focusFrames.filter(
+            (f) => !this.isExcludedFromRelayout(f.window) && f.window.is_fullscreen?.() !== true,
+          ));
           continue;
         }
       }
@@ -1889,11 +1905,11 @@ export class Coordinator {
       this.log.debug("focus mode: %s is not tiled", focused.get_title?.() ?? "unknown");
       return;
     }
-    // A maximized or fullscreen window stays over the whole monitor, out of
-    // the relayout's reach, and would cover the thumbnails: the mode would be
-    // on, with nothing of it on screen and the tiling shortcuts blocked.
-    if (focused.maximized_horizontally || focused.maximized_vertically || focused.is_fullscreen?.() === true) {
-      this.log.debug("focus mode: %s is maximized or fullscreen", focused.get_title?.() ?? "unknown");
+    // A fullscreen window stays over the whole monitor, out of the
+    // relayout's reach, and would cover the thumbnails: the mode would be on,
+    // with nothing of it on screen and the tiling shortcuts blocked.
+    if (focused.is_fullscreen?.() === true) {
+      this.log.debug("focus mode: %s is fullscreen", focused.get_title?.() ?? "unknown");
       return;
     }
     // Counted as focusFrames counts them, so the mode is not entered only to
@@ -1903,7 +1919,40 @@ export class Coordinator {
       return;
     }
     this.focusMode.enter(workspaceId, monitorIndex, focused);
+    // A maximized window is un-maximized into the centred frame (PR-57b):
+    // the retile transition opened here takes the frame the relayout gives
+    // it as its target. A keybinding runs in its own turn, outside apply().
+    if (focused.maximized_horizontally || focused.maximized_vertically) {
+      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title?.() ?? "unknown");
+      this.cancelPendingUnmaximize(focused);
+      this.applier.unmaximizeForRetile(focused, "focus mode");
+    }
     this.requestRelayout();
+  }
+
+  // A window became maximized or fullscreen. A thumbnail that does is
+  // promoted, and keeps its maximize (PR-57b): it is focused, and focus is
+  // focus mode's one path to promotion. Deferred to an idle, out of Mutter's
+  // notify.
+  private onWindowMaximized(window: MetaWindow): void {
+    if (!this.focusMode.isThumbnail(window) || this.pendingThumbnailActivations.has(window)) return;
+    const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      this.pendingThumbnailActivations.delete(window);
+      if (!this.started || !this.tracker.isManaged(window) || !this.focusMode.isThumbnail(window)) {
+        return GLib.SOURCE_REMOVE;
+      }
+      this.log.debug("focus mode: %s maximized as a thumbnail, promoting", window.get_title?.() ?? "unknown");
+      window.activate?.(global.get_current_time());
+      return GLib.SOURCE_REMOVE;
+    });
+    this.pendingThumbnailActivations.set(window, sourceId);
+  }
+
+  private cancelThumbnailActivation(window: MetaWindow): void {
+    const sourceId = this.pendingThumbnailActivations.get(window);
+    if (sourceId === undefined) return;
+    GLib.source_remove(sourceId);
+    this.pendingThumbnailActivations.delete(window);
   }
 
   // A window has just joined the tree of a key (it opened there, or moved

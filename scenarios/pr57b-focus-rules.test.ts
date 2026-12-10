@@ -139,3 +139,107 @@ async function assertFocusModeSnap(s: Session, centredId: number): Promise<Snaps
   await assertFocusMode(s, centredId);
   return s.snapshot();
 }
+
+async function maximize(s: Session, id: number, title: string): Promise<void> {
+  await onWindow(s, id, "maximize()");
+  await s.waitFor(() => s.window(title), (w) => w.maximized, { what: `${title} to be maximized` });
+}
+
+// The toggle on a maximized window un-maximizes it into the centred frame
+// (PR-57a refused it).
+test("PR-57b: focus mode on a maximized window un-maximizes it into the centred frame", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await maximize(s, ws[0].id, ws[0].title);
+    await s.settled();
+
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.waitFor(() => s.window(ws[0].title), (w) => !w.maximized, { what: "the window to un-maximize" });
+    await assertFocusMode(s, ws[0].id);
+  });
+});
+
+// The centred window may maximize as usual: it covers the monitor, the mode
+// stays on, and un-maximizing puts it back on the centred frame. PR-57a
+// already allowed this, so unlike the others this one passes there too: it
+// guards the rule, it does not reproduce a bug.
+test("PR-57b: the centred window maximizes and un-maximizes with the mode on", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+    const centred = (await assertFocusMode(s, ws[0].id)).find((w) => w.id === ws[0].id)!.frame;
+
+    await maximize(s, ws[0].id, ws[0].title);
+    await s.settled();
+    const mode = (await s.snapshot()).focusMode?.[0];
+    assert.equal(mode?.centred.id, ws[0].id, "still on, with the same window centred");
+    assert.equal((await s.thumbnails()).length, 2, "the thumbnails are still there");
+
+    await onWindow(s, ws[0].id, "unmaximize()");
+    await s.waitFor(() => s.window(ws[0].title), (w) => !w.maximized, { what: "the window to un-maximize" });
+    await assertFocusMode(s, ws[0].id);
+    assert.deepEqual((await s.window(ws[0].title)).frame, centred, "back on the centred frame");
+  });
+});
+
+// A thumbnail whose window maximizes (its app, or anything else asking) is
+// promoted and stays maximized, with focus.
+test("PR-57b: a thumbnail that maximizes is promoted and stays maximized", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, ws[0].id);
+
+    const thumb = ws[1];
+    await maximize(s, thumb.id, thumb.title);
+    await waitForCentred(s, thumb.id);
+    await s.settled();
+    const now = await s.window(thumb.title);
+    assert.ok(now.maximized, "still maximized");
+    assert.ok(now.actor?.visible, "shown");
+    assert.equal(await s.focusedId(), thumb.id, "it has focus");
+    const mode = (await s.snapshot()).focusMode![0];
+    assert.ok(mode.thumbnails.some((x) => x.id === ws[0].id), "the old centred window is a thumbnail");
+  });
+});
+
+// The same for full screen: the thumbnail's window comes to the centre and
+// stays full screen, covering the monitor, rather than being pulled back to
+// the centred frame.
+test("PR-57b: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = await s.waitForWindows(3);
+    await s.settled();
+    await s.focus(ws[0].title);
+    await toggle(s);
+    await waitForMode(s, true);
+    await assertFocusMode(s, ws[0].id);
+
+    const thumb = ws[1];
+    const fullscreen = (): Promise<boolean> => s.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${thumb.id}).is_fullscreen()`);
+    await onWindow(s, thumb.id, "make_fullscreen()");
+    await s.waitFor(fullscreen, (x) => x, { what: `${thumb.title} to be full screen` });
+    await waitForCentred(s, thumb.id);
+    await s.settled();
+    assert.ok(await fullscreen(), "still full screen");
+    const now = await s.window(thumb.title);
+    const mon = (await s.monitors())[0];
+    assert.deepEqual(now.frame, mon.geometry, "covers the monitor");
+    assert.ok(now.actor?.visible, "shown");
+    assert.equal(await s.focusedId(), thumb.id, "it has focus");
+  });
+});

@@ -22,6 +22,7 @@ type WindowSignals = {
   monitorChanged: number;
   maximizedH: number;
   maximizedV: number;
+  fullscreen: number;
   firstFrame?: { actor: MetaWindowActor; id: number };
 };
 
@@ -51,6 +52,7 @@ export class WindowTracker {
   private readonly movedListeners = new Set<WindowCallback>();
   private readonly focusChangedListeners = new Set<WindowCallback>();
   private readonly maximizeClearedListeners = new Set<WindowCallback>();
+  private readonly maximizedListeners = new Set<WindowCallback>();
 
   // Focus at window-created time, keyed by window, until first-frame fires.
   private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
@@ -137,6 +139,7 @@ export class WindowTracker {
     this.movedListeners.clear();
     this.focusChangedListeners.clear();
     this.maximizeClearedListeners.clear();
+    this.maximizedListeners.clear();
     this.pendingFocusAtCreation.clear();
     this.lastKnownMonitor.clear();
     this.lastFocused = null;
@@ -181,6 +184,15 @@ export class WindowTracker {
     this.maximizeClearedListeners.add(callback);
     return () => {
       this.maximizeClearedListeners.delete(callback);
+    };
+  }
+
+  // Fires when an added window becomes maximized or fullscreen, by the user
+  // or by its app (focus mode promotes a thumbnail that does, PR-57b).
+  onMaximized(callback: WindowCallback): () => void {
+    this.maximizedListeners.add(callback);
+    return () => {
+      this.maximizedListeners.delete(callback);
     };
   }
 
@@ -296,6 +308,9 @@ export class WindowTracker {
     const onMaximizeNotify = (): void => this.handleMaximizeNotify(window);
     const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
+    const fullscreenId = window.connect("notify::fullscreen", () => {
+      if (window.is_fullscreen?.() === true && this.addedWindows.has(window)) this.emitMaximized(window);
+    });
 
     this.lastKnownMonitor.set(window, this.readMonitor(window));
     this.maximizedState.set(window, this.isWindowMaximized(window));
@@ -306,6 +321,7 @@ export class WindowTracker {
       monitorChanged: monitorChangedId,
       maximizedH: maximizedHId,
       maximizedV: maximizedVId,
+      fullscreen: fullscreenId,
     };
     this.windowSignals.set(window, signals);
 
@@ -387,6 +403,7 @@ export class WindowTracker {
     this.safeDisconnectWindow(window, signals.monitorChanged);
     this.safeDisconnectWindow(window, signals.maximizedH);
     this.safeDisconnectWindow(window, signals.maximizedV);
+    this.safeDisconnectWindow(window, signals.fullscreen);
     if (signals.firstFrame) {
       this.safeDisconnectActor(signals.firstFrame.actor, signals.firstFrame.id);
     }
@@ -511,6 +528,12 @@ export class WindowTracker {
     }
   }
 
+  private emitMaximized(window: MetaWindow): void {
+    for (const listener of this.maximizedListeners) {
+      listener(window);
+    }
+  }
+
   private emitMaximizeCleared(window: MetaWindow): void {
     for (const listener of this.maximizeClearedListeners) {
       listener(window);
@@ -540,6 +563,7 @@ export class WindowTracker {
       // and tile, not kept full-screen.
       if (this.addedWindows.has(window)) {
         this.maximizedWindows.add(window);
+        this.emitMaximized(window);
       }
       return;
     }
