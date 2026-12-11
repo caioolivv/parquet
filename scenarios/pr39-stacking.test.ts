@@ -296,6 +296,53 @@ test("PR-39: focus mode with a stack leaves its hidden windows alone, and disabl
   });
 });
 
+// Stacking a window onto a tile narrower than its minimum width: the window
+// took the tile anyway, and refusing it, was drawn over its neighbour.
+// Joining a stack now refits the splits as a move does, or is refused.
+test("PR-39: stacking a window onto a tile too small for it makes room for it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "300", "1", "--min-width", "1200");
+    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.settled();
+    const [w1, , w3] = ws;
+    await s.focus(w3.title);
+    const mark = s.logMark();
+    await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+    await s.waitForLog(/joins .* stack|refused stack/, mark);
+    const after = await s.settled();
+    const f3 = after.find((w) => w.id === w3.id)!.frame;
+    const f1 = after.find((w) => w.id === w1.id)!.frame;
+    assert.ok(f3.width >= 1200, `w3 keeps its minimum width: ${f3.width}`);
+    assert.deepEqual(await checkInvariants(s), [], `no window drawn over another (w1 ${JSON.stringify(f1)}, w3 ${JSON.stringify(f3)})`);
+  });
+});
+
+// The refusal, and its undo: a window whose frame is 1019px tall at least
+// (a 980px minimum for the client) cannot join a stack on a 1032px work
+// area, since the bar takes about 42px of it. The
+// command does nothing: both windows stay where they were.
+test("PR-39: stacking is refused, with nothing changed, when the window cannot fit under the bar", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "300", "1", "--min-height", "980");
+    const ws = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
+    const before = await s.settled();
+    const [, w2] = ws;
+    const shape = await s.snapshot().then((snap) => shapeOf(treeOn(snap, 0), short));
+    await s.focus(w2.title);
+    const mark = s.logMark();
+    await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+    await s.waitForLog(/joins .* stack|refused stack/, mark);
+    assert.ok(s.logSince(mark).some((l) => /refused stack left/.test(l)), "the stack was refused");
+    await waitForShape(s, shape);
+    const after = await s.settled();
+    for (const w of before) {
+      assert.deepEqual(after.find((x) => x.id === w.id)?.frame, w.frame, `${w.title} did not move`);
+    }
+    assert.deepEqual(await s.stackThumbnails(), [], "no stack bar");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
 // A stack's shown window starts below its strip, a strip and a gap inside
 // its tile. A drag of its top edge set the split from that edge as if it
 // were the tile's, so on release the window jumped back down by the strip.

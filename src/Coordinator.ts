@@ -1302,10 +1302,64 @@ export class Coordinator {
     // Resolved before the removal, which leaves the target's leaf in place.
     const targetLeaf = targetTree ? findLeaf(targetTree, target) : null;
     if (!targetLeaf || targetLeaf === (targetTree && findLeaf(targetTree, window))) return false;
-    const sourceMon = this.workspaceManager.getMonitorIndexForWindow(window);
+
+    // Where the window comes from, to put it back if it does not fit: a
+    // floating window is in no tree.
+    let sourceMon: number | null = null;
+    let sourceLeaf: LeafNode | null = null;
+    for (let m = 0; m < this.workspaceManager.getMonitorCount() && !sourceLeaf; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      sourceLeaf = tree ? findLeaf(tree, window) : null;
+      if (sourceLeaf) sourceMon = m;
+    }
+    const oldParent = sourceLeaf?.parent ?? null;
+    const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
+    const oldTarget = { stack: targetLeaf.stack ? [...targetLeaf.stack] : undefined, shown: targetLeaf.window };
+
+    // Joining a stack shrinks the tile twice over: the window takes the
+    // target's tile, and the bar takes its height off both. Measured and
+    // refit as any move is (PR-55), and refused when nothing fits.
+    const monitors = [...new Set(sourceMon === null ? [targetMon] : [sourceMon, targetMon])];
+    const env = this.fitEnv();
+    const trees = (): FitTree[] =>
+      monitors.flatMap((m) => {
+        const root = this.model.treeFor(workspaceId, m);
+        return root ? [{ root, workArea: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) }] : [];
+      });
+    const before = measureOverflow(trees(), env);
+
     this.model.removeWindow(window);
     stackInto(targetLeaf, window);
-    if (sourceMon !== targetMon) this.pendingCrossMonitorSwap.add(window);
+
+    const after = trees();
+    const splits = ancestorSplits(targetLeaf);
+    const carried = splits.map((split) => split.ratio);
+    if (!refit(after.map((t) => ({ ...t, splits })), env, before)) {
+      const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title?.() ?? "?");
+      targetLeaf.window = oldTarget.shown;
+      if (oldTarget.stack) targetLeaf.stack = oldTarget.stack;
+      else delete targetLeaf.stack;
+      if (sourceMon !== null && sourceLeaf) {
+        if (oldStack) {
+          sourceLeaf.stack = oldStack.members;
+          sourceLeaf.window = oldStack.shown;
+        } else {
+          this.model.setTree(workspaceId, sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
+        }
+      }
+      this.log.debug(
+        "refused %s: no room for %s in %s's stack (would overflow: %s)",
+        what, window.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown", names.join(", "),
+      );
+      return false;
+    }
+    splits.forEach((split, i) => {
+      if (split.ratio !== carried[i]) {
+        this.log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
+          what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
+      }
+    });
+    if (this.workspaceManager.getMonitorIndexForWindow(window) !== targetMon) this.pendingCrossMonitorSwap.add(window);
     this.log.info(
       "%s: %s joins %s's stack (%d windows)",
       what, window.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown", membersOf(targetLeaf).length,

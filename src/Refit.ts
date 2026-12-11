@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { applyGaps } from "./LayoutEngine.js";
-import { extractWindows, flattenToFrames, splitNodeRect, type SplitNode, type TreeNode } from "./LayoutTree.js";
+import { extractWindows, flattenToFrames, membersOf, splitNodeRect, stackLeaves, type SplitNode, type TreeNode } from "./LayoutTree.js";
 import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
@@ -40,20 +40,26 @@ export interface Overflow {
 }
 
 // Each window's overflow in the given trees, from the frames LayoutApplier
-// will actually send: the tree's tiles with the gaps taken off.
+// will actually send: the tree's tiles with the gaps taken off. Every member
+// of a stack is measured against the stack's tile (PR-39), the hidden ones
+// too, since cycling shows any of them there. The bar along the top is
+// counted by `env.minSize`, as for the bounds.
 export function measureOverflow(
   trees: Iterable<FitTree>,
   env: FitEnv,
 ): Map<MetaWindow, Overflow> {
   const result = new Map<MetaWindow, Overflow>();
   for (const { root, workArea } of trees) {
+    const stacks = new Map(stackLeaves(root).map((leaf) => [leaf.window, membersOf(leaf)]));
     const frames = applyGaps(flattenToFrames(root, workArea), workArea, env.gapInner, env.gapOuter);
     for (const frame of frames) {
-      const min = env.minSize(frame.window);
-      result.set(frame.window, {
-        width: Math.max(0, min.width - frame.width),
-        height: Math.max(0, min.height - frame.height),
-      });
+      for (const window of stacks.get(frame.window) ?? [frame.window]) {
+        const min = env.minSize(window);
+        result.set(window, {
+          width: Math.max(0, min.width - frame.width),
+          height: Math.max(0, min.height - frame.height),
+        });
+      }
     }
   }
   return result;
