@@ -114,6 +114,9 @@ export interface DragContext {
   // Puts a window in a stack with a tiled window (PR-39), or refuses with
   // nothing changed.
   stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
+  // How far a stack's shown window sits below the top of its tile, its
+  // strip and a gap (PR-39); 0 for a window in no stack.
+  stackInset: (window: MetaWindow) => number;
   // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
   // suspended, so drags neither start from it nor drop onto it.
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
@@ -297,6 +300,7 @@ export class Coordinator {
         axis: SplitAxis, place: "before" | "after",
       ): boolean => this.tryInsertNextTo("drop", workspaceId, window, targetMon, target, axis, place),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean => this.stackOnto(window, target, "drop"),
+      stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
     };
@@ -2069,6 +2073,20 @@ export class Coordinator {
         ...hiddenMembersOf(leaf).map((window) => ({ window, ...rect, instant: true })),
       ];
     });
+  }
+
+  // How far `window`, shown by a stack, sits below the top of its tile: the
+  // strip and the gap under it. 0 when it is in no stack.
+  private stackInset(window: MetaWindow): number {
+    const leaf = this.model.leafOf(window);
+    if (!leaf?.stack || leaf.window !== window) return 0;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    if (!tree) return 0;
+    const tile = this.gappedFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window);
+    if (!tile) return 0;
+    return this.stackLayout(tile, membersOf(leaf).length).window.y - tile.y;
   }
 
   // A stack's geometry in its gapped tile, from the current settings.

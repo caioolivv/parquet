@@ -82,6 +82,9 @@ type ResizeLocked = {
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
   splitLineTotal: number;  // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
+  // How far the dragged edge sits inside the window's tile: a stack's strip
+  // and its gap above its shown window's top edge (PR-39), else 0.
+  edgeInset: number;
   // When the node subtree containing the dragged window is itself a SplitNode
   // with the same axis, we adjust its ratio in tandem so the "far" child (the
   // window at the opposite end) stays stationary. This prevents W3 from
@@ -804,6 +807,8 @@ export class DragController {
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
       splitLineTotal,
       edge,
+      // The strip is along the top: only the top edge is inset.
+      edgeInset: edge === "n" ? ctx.stackInset(window) : 0,
       companionSplit,
       companionFarWidth,
       bounds,
@@ -845,7 +850,8 @@ export class DragController {
     // window. Only the sibling subtree gets repositioned.
     const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
     if (!frame) return;
-    const edgePos = edgeCoord(frame, session.edge);
+    // The tile's edge: a stack's shown window starts below its strip.
+    const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
     // The gapped window edge sits inside the un-gapped split line by the same
     // amount applyGaps applied: ceilHalf for right/bottom (E/S) sides,
     // floorHalf for left/top (N/W) sides. Add it back to recover the split line.
