@@ -440,16 +440,36 @@ export class Session {
       const now = () => G.get_monotonic_time();
       global._testPtr.notify_absolute_motion(now(), ${from[0]}, ${from[1]});
       ${press}
+      global._testPressed = false;
+      global._testPressFilter = C.Event.add_filter(global.stage, (e) => {
+        if (e.type() === C.EventType.BUTTON_PRESS) global._testPressed = true;
+        return false;
+      });
       global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
       0`);
     // The press is delivered on a later turn. A grab started before it is
     // ended by it at once (drag end -> none, a few ms after drag begin).
+    // global.get_pointer() shows the button down first, from the input
+    // thread's state, while the event can still be on its way to the stage:
+    // so the wait is for both. A press right after the virtual keyboard is
+    // created (a session's first keys, which recompiles the keymap) never
+    // reaches the stage at all, so the second wait gives up after a while
+    // and the grab starts anyway, which works since no press can end it.
     const button1 = 1 << 8; // Clutter.ModifierType.BUTTON1_MASK
-    await this.waitFor(
-      () => this.eval<number[]>("global.get_pointer()"),
-      ([x, y, mods]) => x === from[0] && y === from[1] && (mods & button1) !== 0,
-      { what: "the virtual button to be down" },
-    );
+    try {
+      await this.waitFor(
+        () => this.eval<number[]>("global.get_pointer()"),
+        ([x, y, mods]) => x === from[0] && y === from[1] && (mods & button1) !== 0,
+        { what: "the virtual button to be down" },
+      );
+      await this.waitFor(
+        () => this.eval<boolean>("global._testPressed === true"),
+        (pressed) => pressed,
+        { what: "the virtual button press to be dispatched", timeoutMs: 500 },
+      ).catch(() => undefined);
+    } finally {
+      await this.eval(`imports.gi.Clutter.Event.remove_filter(global._testPressFilter); 0`);
+    }
     const started = await this.eval<boolean>(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       const Meta = imports.gi.Meta, Graphene = imports.gi.Graphene;
       const backend = global.stage.get_context().get_backend();
