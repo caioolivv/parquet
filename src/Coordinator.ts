@@ -292,7 +292,7 @@ export class Coordinator {
       forgetFloatOrigin: (w: MetaWindow): void => {
         this.floatOrigins.delete(w);
       },
-      minFrameSize: (w: MetaWindow): MinFrame => this.applier.minFrameSize(w),
+      minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
         this.trySwap("drag swap", workspaceId, a, b),
       tryInsertNextTo: (
@@ -1598,7 +1598,7 @@ export class Coordinator {
           const bounds = ratioBounds(
             split,
             span,
-            (w) => this.applier.minFrameSize(w),
+            (w) => this.tileMinSize(w),
             this.settings?.gapInner ?? 0,
             this.settings?.gapOuter ?? 0,
           );
@@ -1690,7 +1690,7 @@ export class Coordinator {
 
   private fitEnv(): FitEnv {
     return {
-      minSize: (w) => this.applier.minFrameSize(w),
+      minSize: (w) => this.tileMinSize(w),
       gapInner: this.settings?.gapInner ?? 0,
       gapOuter: this.settings?.gapOuter ?? 0,
     };
@@ -2073,6 +2073,18 @@ export class Coordinator {
         ...hiddenMembersOf(leaf).map((window) => ({ window, ...rect, instant: true })),
       ];
     });
+  }
+
+  // `window`'s minimum size as the bounds on a tile count it (PR-36). A
+  // stack's members share their tile with its tab bar, so their minimum
+  // height includes the bar and the gap under it: an upper bound, since the
+  // bar gets thinner on a short tile, and erring large only stops a resize
+  // a few pixels early.
+  private tileMinSize(window: MetaWindow): MinFrame {
+    const min = this.applier.minFrameSize(window);
+    if (!this.model.leafOf(window)?.stack) return min;
+    const bar = (this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT) + Math.max(0, this.settings?.gapInner ?? 0);
+    return { ...min, height: min.height + bar };
   }
 
   // How far `window`, shown by a stack, sits below the top of its tile: the
