@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  restackAt,
   cycleStack,
   extractVisibleWindows,
   extractWindows,
@@ -165,5 +166,29 @@ describe("stacks in the layout tree", () => {
     assert.deepEqual(names(membersOf(tile)), ["b", "c"]);
     assert.equal(findLeaf(root, b), tile);
     assertTreeConsistent(root);
+  });
+
+  it("restackAt puts a window back at its place, shown or hidden", () => {
+    const [a, b, c] = windows("a", "b", "c");
+    const tile = leaf(a);
+    stackInto(tile, b);
+    stackInto(tile, c);
+    unstackMember(tile, b);
+    assert.deepEqual(names(membersOf(tile)), ["a", "c"]);
+    restackAt(tile, b, 1, false);
+    assert.deepEqual(names(membersOf(tile)), ["a", "b", "c"]);
+    assert.equal(tile.window, c);
+    unstackMember(tile, c);
+    restackAt(tile, c, 9, true);
+    assert.deepEqual(names(membersOf(tile)), ["a", "b", "c"]);
+    assert.equal(tile.window, c);
+  });
+
+  it("restackAt turns a plain leaf back into a stack", () => {
+    const [a, b] = windows("a", "b");
+    const tile = leaf(a);
+    restackAt(tile, b, 0, true);
+    assert.deepEqual(names(membersOf(tile)), ["b", "a"]);
+    assert.equal(tile.window, b);
   });
 });

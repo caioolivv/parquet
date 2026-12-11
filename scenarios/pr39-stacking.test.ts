@@ -377,6 +377,33 @@ test("PR-39: stacking is refused, with nothing changed, when the window cannot f
   });
 });
 
+// Float and un-float are a round trip (PR-44), for a stack's window too: it
+// went back beside the stack, split from its neighbour, instead of into it.
+test("PR-39: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.settled();
+    const [, w2, w3] = ws;
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await waitForShape(s, "V(w1, S(w2, *w3))");
+    const before = await s.settled();
+
+    await s.keys("Super_L", "g");
+    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === w3.id), { what: "w3 floating" });
+    await waitForShape(s, "V(w1, w2)");
+    await s.settled();
+    await s.focus(w3.title);
+    await s.keys("Super_L", "g");
+    await waitForShape(s, "V(w1, S(w2, *w3))");
+    const after = await s.settled();
+    assertStack(after, w3, [w2]);
+    assert.deepEqual(after.find((w) => w.id === w3.id)?.frame, before.find((w) => w.id === w3.id)?.frame, "w3 back at its frame");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
 // A stack's shown window starts below its strip, a strip and a gap inside
 // its tile. A drag of its top edge set the split from that edge as if it
 // were the tile's, so on release the window jumped back down by the strip.

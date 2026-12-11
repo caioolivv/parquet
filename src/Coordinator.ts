@@ -21,7 +21,7 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -49,12 +49,12 @@ function rectToString(rect: WorkAreaRect): string {
 // the removal that took it out: removeWindow collapses the window's parent and
 // promotes its sibling, so re-splitting that same sibling on the same axis,
 // ratio and side reproduces the original tree exactly.
-interface FloatOrigin {
-  sibling: TreeNode;
-  axis: SplitAxis;
-  ratio: number;
-  place: "before" | "after";
-}
+//
+// A window floated out of a stack (PR-39) left the stack's leaf in place, so
+// its origin is that leaf and its place in the stack's order instead.
+type FloatOrigin =
+  | { kind: "split"; sibling: TreeNode; axis: SplitAxis; ratio: number; place: "before" | "after" }
+  | { kind: "stack"; leaf: LeafNode; index: number; shown: boolean };
 
 function chooseSideOfTile(
   frame: WorkAreaRect,
@@ -805,7 +805,8 @@ export class Coordinator {
   // Releasing the reference is worth more than the last few exact restores.
   private forgetFloatOriginsContaining(window: MetaWindow): void {
     for (const [floated, origin] of this.floatOrigins) {
-      if (findLeaf(origin.sibling, window)) {
+      const holds = origin.kind === "split" ? findLeaf(origin.sibling, window) !== null : membersOf(origin.leaf).includes(window);
+      if (holds) {
         this.floatOrigins.delete(floated);
       }
     }
@@ -820,9 +821,16 @@ export class Coordinator {
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const tree = this.model.treeFor(workspaceId, monitorIndex);
     const leaf = tree ? findLeaf(tree, window) : null;
+    if (leaf?.stack) {
+      this.floatOrigins.set(window, {
+        kind: "stack", leaf, index: leaf.stack.indexOf(window), shown: leaf.window === window,
+      });
+      return;
+    }
     const parent = leaf?.parent;
     if (!leaf || !parent) return;
     this.floatOrigins.set(window, {
+      kind: "split",
       sibling: parent.first === leaf ? parent.second : parent.first,
       axis: parent.axis,
       ratio: parent.ratio,
@@ -844,6 +852,15 @@ export class Coordinator {
     const origin = this.floatOrigins.get(window);
     if (!origin) return false;
     const tree = this.model.treeFor(workspaceId, monitorIndex);
+    if (origin.kind === "stack") {
+      if (!tree || !containsNode(tree, origin.leaf)) return false;
+      this.log.debug(
+        "float-geometry: restore %s into its stack at %d (%s)",
+        window.get_title?.() ?? "unknown", origin.index, origin.shown ? "shown" : "hidden",
+      );
+      restackAt(origin.leaf, window, origin.index, origin.shown);
+      return true;
+    }
     if (!tree || !containsNode(tree, origin.sibling)) return false;
     this.log.debug(
       "float-geometry: restore %s beside its original sibling -> split %s/%s at %s",

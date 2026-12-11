@@ -457,6 +457,16 @@ export function stackInto(leaf: LeafNode, window: MetaWindow): void {
   leaf.window = window;
 }
 
+// Puts `window` back into `leaf`'s stack at `index` in its order (clamped),
+// shown if `show`, else hidden behind the window shown now: the inverse of
+// unstackMember, for a window un-floated where it came from (PR-39).
+export function restackAt(leaf: LeafNode, window: MetaWindow, index: number, show: boolean): void {
+  const members = membersOf(leaf).filter((w) => w !== window);
+  members.splice(Math.max(0, Math.min(index, members.length)), 0, window);
+  leaf.stack = members;
+  if (show) leaf.window = window;
+}
+
 // Takes `window` out of the stack `leaf`, which keeps its tile. If it was the
 // one shown, `next` picks the member shown instead (by default the one after
 // it, or the one before it if it was last). A stack left with one window is a
