@@ -23,16 +23,23 @@ import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 //
 // If `targetTree` is null, the first orphan becomes the root and subsequent
 // orphans cluster as in rule 3.
+//
+// `stacks` gives the members of each orphan that showed a stack (PR-39): its
+// tile is a stack again, holding them all. Its hidden members are not in
+// `orphans`; they follow it.
 export function mergeOrphansIntoTree(
   targetTree: TreeNode | null,
   orphans: MetaWindow[],
   workArea: WorkAreaRect,
+  stacks?: ReadonlyMap<MetaWindow, MetaWindow[]>,
 ): TreeNode | null {
   let root: TreeNode | null = targetTree;
   let prevOrphanLeaf: ReturnType<typeof makeLeaf> | null = null;
 
   for (const window of orphans) {
     const newLeaf = makeLeaf(window);
+    const members = stacks?.get(window);
+    if (members && members.length > 1 && members.includes(window)) newLeaf.stack = [...members];
 
     if (root === null) {
       root = newLeaf;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { SplitNode, TreeNode } from "./LayoutTree.js";
+import { membersOf, type SplitNode, type TreeNode } from "./LayoutTree.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // How far a split's ratio may move before one of its sides is asked to be
@@ -53,8 +53,11 @@ export function subtreeMinSpan(
   movable?: ReadonlySet<SplitNode>,
 ): number {
   if (node.kind === "leaf") {
-    const min = minSize(node.window);
-    const span = axis === "vertical" ? min.width : min.height;
+    // A stack's tile must fit whichever member is shown (PR-39).
+    const span = Math.max(...membersOf(node).map((w) => {
+      const min = minSize(w);
+      return axis === "vertical" ? min.width : min.height;
+    }));
     return span > 0 ? span + leafGap : 0;
   }
   const first = subtreeMinSpan(node.first, axis, minSize, leafGap, movable);
