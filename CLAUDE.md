@@ -87,7 +87,8 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   and `FUZZ_SEEDS=<seed> FUZZ_STEPS=<n> SCENARIO=random` replays it.
   `FUZZ_FOCUS=0` drops its extra focus-mode actions (toggle, thumbnail
   click), which come from a second generator, so a seed's other steps are
-  the same either way.
+  the same either way. `FUZZ_STACK=0` likewise drops the stack actions
+  (stack onto a neighbour, cycle, tab click), from a third generator.
   `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
   un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
   `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.

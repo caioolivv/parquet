@@ -44,7 +44,11 @@ export function assertFramesMatchTiles(snap: Snapshot, windows: WindowState[]): 
 // Ratios are shown when not 0.5, to three decimals.
 export function shapeOf(node: SnapshotNode | null, name = (t: string): string => t): string {
   if (node === null) return "null";
-  if ("leaf" in node) return name(node.title);
+  // A stack (PR-39): its windows in order, the one shown starred.
+  if ("leaf" in node) {
+    if (!node.stack) return name(node.title);
+    return `S(${node.stack.map((w) => (w.id === node.id ? "*" : "") + name(w.title)).join(", ")})`;
+  }
   const axis = node.split === "vertical" ? "V" : "H";
   const ratio = Math.abs(node.ratio - 0.5) < 1e-9 ? "" : `@${node.ratio.toFixed(3)}`;
   return `${axis}${ratio}(${shapeOf(node.first, name)}, ${shapeOf(node.second, name)})`;
@@ -58,8 +62,28 @@ export function leafCounts(snap: Snapshot): Map<number, number> {
   const out = new Map<number, number>();
   const visit = (n: SnapshotNode | null): void => {
     if (n === null) return;
-    if ("leaf" in n) out.set(n.id, (out.get(n.id) ?? 0) + 1);
+    if ("leaf" in n) {
+      // Every window of a stack (PR-39), the one shown among them.
+      for (const id of n.stack ? n.stack.map((w) => w.id) : [n.id]) out.set(id, (out.get(id) ?? 0) + 1);
+    }
     else {
+      visit(n.first);
+      visit(n.second);
+    }
+  };
+  for (const t of snap.trees) visit(t.tree);
+  return out;
+}
+
+// The windows hidden in stacks across every tree (PR-39): every member but the
+// one each stack shows.
+export function stackHidden(snap: Snapshot): Set<number> {
+  const out = new Set<number>();
+  const visit = (n: SnapshotNode | null): void => {
+    if (n === null) return;
+    if ("leaf" in n) {
+      for (const w of n.stack ?? []) if (w.id !== n.id) out.add(w.id);
+    } else {
       visit(n.first);
       visit(n.second);
     }

@@ -418,15 +418,20 @@ export class Session {
     id: number,
     from: [number, number],
     to: [number, number],
-    opts: { op?: string; ctrl?: boolean; steps?: number; stepMs?: number } = {},
+    opts: { op?: string; ctrl?: boolean; shift?: boolean; steps?: number; stepMs?: number } = {},
   ): Promise<void> {
     const op = opts.op ?? "MOVING";
     if (!/^[A-Z_]+$/.test(op)) throw new Error(`bad grab op: ${op}`);
     const steps = Math.max(1, opts.steps ?? 8);
     const stepMs = Math.max(16, opts.stepMs ?? 40);
     const ctrl = opts.ctrl ?? false;
-    // Through `keys` once, so the virtual keyboard exists for Ctrl.
-    if (ctrl) await this.keys("Shift_L");
+    const shift = opts.shift ?? false;
+    // Modifiers held through the whole drag, pressed with the button.
+    const held = [...(ctrl ? ["C.KEY_Control_L"] : []), ...(shift ? ["C.KEY_Shift_L"] : [])];
+    const press = held.map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.PRESSED);`).join(" ");
+    const release = held.map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.RELEASED);`).join(" ");
+    // Through `keys` once, so the virtual keyboard exists for the modifiers.
+    if (held.length > 0) await this.keys("Shift_L");
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
         .set_boolean("enable-hot-corners", false);
@@ -434,7 +439,7 @@ export class Session {
       global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
       const now = () => G.get_monotonic_time();
       global._testPtr.notify_absolute_motion(now(), ${from[0]}, ${from[1]});
-      ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.PRESSED);" : ""}
+      ${press}
       global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
       0`);
     // The press is delivered on a later turn. A grab started before it is
@@ -456,7 +461,7 @@ export class Session {
         global.get_current_time(), new Graphene.Point({ x: ${from[0]}, y: ${from[1]} }));
       if (!ok) {
         global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
-        ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.RELEASED);" : ""}
+        ${release}
       } else {
         global._testDragPending = ${steps + 1};
         for (let i = 1; i <= ${steps}; i++) {
@@ -469,7 +474,7 @@ export class Session {
         // Held a little past the last step, so the drag's 16ms tick sees it.
         G.timeout_add(G.PRIORITY_DEFAULT, ${steps * stepMs + 100}, () => {
           global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
-          ${ctrl ? "global._testKb.notify_keyval(now(), C.KEY_Control_L, C.KeyState.RELEASED);" : ""}
+          ${release}
           global._testDragPending -= 1; return G.SOURCE_REMOVE; });
       }
       ok`);
@@ -511,14 +516,19 @@ export class Session {
 
   // Focus mode's thumbnails (PR-57): each clone's window id and where it is
   // drawn on the stage, read from the clone actors themselves.
-  thumbnails(): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
+  thumbnails(prefix = "gnome-tiling-thumb:"): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
     return this.eval(`global.window_group.get_children()
-      .filter(c => (c.name ?? "").startsWith("gnome-tiling-thumb:"))
+      .filter(c => (c.name ?? "").startsWith(${JSON.stringify(prefix)}))
       .map(c => {
         const [x, y] = c.get_transformed_position(), [w, h] = c.get_transformed_size();
         return { id: Number(c.name.split(":")[1]), visible: c.visible,
           rect: { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) } };
       })`);
+  }
+
+  // The tabs of stacks' bars (PR-39), read as thumbnails() reads those.
+  stackThumbnails(): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
+    return this.thumbnails("gnome-tiling-stack:");
   }
 
   // Runs scripts/spawn-windows.js in the session. Its windows live until the
