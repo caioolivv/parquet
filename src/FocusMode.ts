@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterClone, type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
-import Pango from "gi://Pango";
-import Shell from "gi://Shell";
-import St, { type StLabel, type StWidget } from "gi://St";
+import St, { type StWidget } from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { readAccentHex } from "./Accent.js";
 import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
-import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
-import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
-import { drawnFrame } from "./VisualFrame.js";
+import {
+  dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
+} from "./StripChrome.js";
+import {
+  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, isDestroyed, Thumbnail, type Actor,
+  type ThumbnailStyle,
+} from "./Thumbnail.js";
+import type { MetaWindow, WorkAreaRect } from "./types.js";
 import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
 
 // Focus mode (PR-57): on one (workspace, monitor), one window is centred and
 // every other tiled window there is shown as a small square, live thumbnail
-// in a strip along one side, with its app's icon. The thumbnails are
-// inspired by MosaicWM's miniatures (https://github.com/CleoMenezesJr/MosaicWM);
-// no code is taken from it.
+// in a strip along one side, with its app's icon (Thumbnail).
 //
 // The layout tree is never touched. While the mode is on, the Coordinator
 // gives the centred window its frame and every other window of that key a
@@ -28,93 +28,21 @@ import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
 // told to start from where the thumbnail is drawn (LayoutApplier.animateFrom).
 //
 // A thumbnail is a Clutter.Clone of the window actor, with the actor hidden
-// through WindowHider (which says why by `visible = false`, and keeps it
-// hidden across workspace switches).
+// through WindowHider (`visible = false`, kept hidden across workspace
+// switches).
 
-const ANIMATION_MS = 200;
-// Entering and leaving the mode (PR-57c): the windows going to the strip
-// fade out where they are and their thumbnails fade in at their slots,
-// growing from APPEAR_SCALE; leaving, the thumbnails fade out the same way
-// and each window fades in at its tile. Nothing flies across the screen:
-// only the centred window moves, as any tiled window does.
-const FADE_MS = 150;
-const APPEAR_SCALE = 0.85;
-const CLONE_NAME_PREFIX = "gnome-tiling-thumb:";
-// The app icon over a thumbnail's bottom edge, as a share of the thumbnail,
-// within these bounds in pixels.
-const ICON_SHARE = 0.3;
-const ICON_MIN_PX = 24;
-const ICON_MAX_PX = 64;
-// How a thumbnail is told apart from a real window: rounded corners and a
-// drop shadow.
-const CORNER_RADIUS_PX = 20;
-const SHADOW = "0 6px 18px rgba(0, 0, 0, 0.55)";
-// Under the pointer a thumbnail grows a little, and shows its window's title
-// and a close button, as the overview's window previews do.
-const HOVER_SCALE = 1.05;
-// The selection border's width. It is drawn around the clone, overlapping
-// its edge by a pixel so the clone's anti-aliased edge never shows past it.
-const SELECTION_BORDER_PX = 4;
-const HOVER_MS = 150;
-// An overflow mark's pill, within its place at the end of the strip.
-const MARK_WIDTH_PX = 48;
-const MARK_HEIGHT_PX = 24;
-const MARK_STYLE = "background-color: rgba(30, 30, 30, 0.85); color: white; border-radius: 12px; " +
-  "font-size: 9pt; font-weight: bold; padding: 0;";
-// Space between the frame's edge and the close button or the caption.
-const INSET_PX = 6;
-
-type Actor = MetaWindowActor & {
-  visible: boolean;
-  width: number;
-  height: number;
-  show(): void;
-  hide(): void;
+// How focus mode's thumbnails look: 200px by default (PR-57a).
+const FOCUS_STYLE: ThumbnailStyle = {
+  iconShare: 0.3,
+  iconMinPx: 24,
+  iconMaxPx: 64,
+  cornerRadiusPx: 20,
+  hoverScale: 1.05,
+  insetPx: 6,
+  namePrefix: "gnome-tiling-thumb:",
 };
 
-interface Thumb {
-  window: MetaWindow;
-  actor: Actor;
-  // A square, the slot's size times `zoom`, which takes the pointer. Moving
-  // it moves the whole thumbnail; FocusMode never transforms the window
-  // actor itself. It is never scaled: in flight it is laid out at the size
-  // it is drawn, so the corners, shadow and icon keep their own size.
-  box: StWidget;
-  // Everything drawn, in a square of the box's size scaled about its centre
-  // on hover: the shadow, the clone, the icon, the caption and the close
-  // button.
-  content: StWidget;
-  shadow: StWidget;
-  clone: ClutterClone;
-  clip: RoundedClip | null;
-  icon: StWidget | null;
-  caption: StLabel;
-  close: StWidget;
-  // The keyboard selection's border (PR-57c), over the clone's rect.
-  selection: StWidget;
-  // The clone's corner radius, which the selection border follows.
-  radius: number;
-  // How much smaller than its window the clone draws it. The clone is
-  // sized to that, not scaled to it (see layoutBox).
-  cloneScale: number;
-  // The slot's side, which the icon is sized for.
-  size: number;
-  // The box's side as a multiple of `size`: 1 in the slot, larger while it
-  // flies in from where the window was drawn.
-  zoom: number;
-  // How far the thumbnail's own look (rounded corners, shadow, icon) has
-  // come in, 0 to 1: a window becoming a thumbnail takes it on in flight
-  // rather than at once.
-  decor: number;
-  // The flight to the slot, while it runs.
-  flight: ClutterTimeline | null;
-  // The slot it is in, or flying to.
-  slot: WorkAreaRect;
-  // The frame and buffer rects the clone was fitted to.
-  frame: WorkAreaRect;
-  buffer: WorkAreaRect;
-  signals: Array<{ target: { disconnect(id: number): void }; id: number }>;
-}
+type Thumb = Thumbnail;
 
 // A strip window scrolled out of sight (PR-57c): hidden, with no thumbnail,
 // no clone and no square frame (the Coordinator gives it no frame at all,
@@ -122,16 +50,6 @@ interface Thumb {
 interface Parked {
   window: MetaWindow;
   actor: Actor;
-}
-
-// The "+N" at either end of an overflowing strip.
-type Mark = StWidget & { label: string };
-interface Marks {
-  before: Mark;
-  after: Mark;
-  // The strip's whole area, under the thumbnails: a scroll between them
-  // scrolls it too.
-  area: StWidget;
 }
 
 interface State {
@@ -200,28 +118,10 @@ function key(workspaceId: number, monitorIndex: number): string {
   return `${workspaceId}:${monitorIndex}`;
 }
 
-function copyRect(r: WorkAreaRect): WorkAreaRect {
-  return { x: r.x, y: r.y, width: r.width, height: r.height };
-}
-
-function frameOf(window: MetaWindow): WorkAreaRect | null {
-  const frame = window.get_frame_rect?.() ?? window.get_frame?.();
-  return frame ? copyRect(frame) : null;
-}
-
-function bufferOf(window: MetaWindow, frame: WorkAreaRect): WorkAreaRect {
-  const buffer = window.get_buffer_rect?.();
-  return buffer ? copyRect(buffer) : frame;
-}
-
-function iconSize(size: number): number {
-  return Math.round(Math.min(ICON_MAX_PX, Math.max(ICON_MIN_PX, size * ICON_SHARE)));
-}
-
 // How far the icon of a thumbnail `size` pixels square hangs below it, for
 // the layout to leave room for.
 export function iconOverhang(size: number): number {
-  return Math.ceil(iconSize(size) / 2);
+  return iconOverhangFor(FOCUS_STYLE, size);
 }
 
 // Whether a promoted window keeps its own frame: a maximized or fullscreen
@@ -229,10 +129,6 @@ export function iconOverhang(size: number): number {
 // reveal, and a reveal left set would hide its next placement.
 function keepsFrame(window: MetaWindow): boolean {
   return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen?.() === true;
-}
-
-function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
-  return actor.is_destroyed?.() === true;
 }
 
 export class FocusMode {
@@ -248,7 +144,7 @@ export class FocusMode {
   // sight: shown at their tiles by the same relayout.
   private pendingUnparks: Parked[] = [];
   // Boxes of a mode that ended, fading out (see retire).
-  private readonly fading = new Set<StWidget>();
+  private readonly fader = new Fader();
   // Snapshots of windows going to the strip, fading out where they were.
   private readonly ghosts = new Set<StWidget>();
   // display `restacked`, connected while any thumbnail may exist.
@@ -348,8 +244,8 @@ export class FocusMode {
     const thumb = state.thumbs.get(window) ?? null;
     const previous = this.selectedThumb();
     this.selection = { state, window, pointed };
-    if (previous && previous !== thumb) this.setHighlight(previous);
-    if (thumb) this.setHighlight(thumb);
+    if (previous && previous !== thumb) previous.setHighlight();
+    if (thumb) thumb.setHighlight();
     else this.scrollTo(state, this.strip(workspaceId, monitorIndex).indexOf(window));
     this.log.debug("selected %s", window.get_title?.() ?? "unknown");
     return true;
@@ -366,7 +262,7 @@ export class FocusMode {
     if (!this.selection) return;
     const thumb = this.selectedThumb();
     this.selection = null;
-    if (thumb) this.setHighlight(thumb);
+    if (thumb) thumb.setHighlight();
     this.log.debug("selection ended (%s)", reason);
     this.hooks.selectionEnded();
   }
@@ -399,7 +295,7 @@ export class FocusMode {
     if (pointed === sel.pointed) return;
     sel.pointed = pointed;
     const thumb = this.selectedThumb();
-    if (thumb) this.setHighlight(thumb);
+    if (thumb) thumb.setHighlight();
   }
 
   // The window whose close button is shown under the stage point (x, y), on
@@ -545,31 +441,11 @@ export class FocusMode {
       this.release(thumb, true);
       return;
     }
-    this.stopFlight(thumb);
-    this.freeze(thumb);
+    thumb.stopFlight();
+    thumb.freeze();
     this.hooks.revealOnNextPlacement(window);
     this.release(thumb, true, true);
-    this.fadeAway(box);
-  }
-
-  // Fades a thumbnail's box (or an overflow mark) out where it is,
-  // shrinking a little as the mode's first thumbnails grow in, then
-  // destroys it.
-  private fadeAway(box: StWidget): void {
-    this.fading.add(box);
-    box.reactive = false;
-    box.remove_all_transitions();
-    box.set_pivot_point(0.5, 0.5);
-    box.ease({
-      opacity: 0,
-      scale_x: APPEAR_SCALE,
-      scale_y: APPEAR_SCALE,
-      duration: FADE_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-      onStopped: () => {
-        if (this.fading.delete(box) && !isDestroyed(box)) box.destroy();
-      },
-    });
+    this.fader.fadeAway(box);
   }
 
   // A thumbnail scrolled out of sight fades out in its slot. Its window
@@ -580,7 +456,7 @@ export class FocusMode {
       return;
     }
     this.release(thumb, false, true);
-    this.fadeAway(thumb.box);
+    this.fader.fadeAway(thumb.box);
   }
 
   // Hides a strip window scrolled out of sight. With `ghostBelow` (the
@@ -616,75 +492,19 @@ export class FocusMode {
       this.dropMarks(state, this.hooks.animationsEnabled());
       return;
     }
-    state.marks ??= { before: this.makeMark(state, -1), after: this.makeMark(state, 1), area: this.makeScrollArea(state) };
-    state.marks.area.set_position(layout.strip.x, layout.strip.y);
-    state.marks.area.set_size(layout.strip.width, layout.strip.height);
-    state.marks.area.visible = visible;
+    state.marks ??= makeMarks(
+      (direction) => this.scrollBy(state, direction * Math.max(1, state.capacity)),
+      (event) => this.onScroll(state, event),
+    );
     const after = Math.max(0, count - state.first - layout.slots.length);
-    placeMark(state.marks.before, layout.marks.before, state.first, visible);
-    placeMark(state.marks.after, layout.marks.after, after, visible);
-  }
-
-  // An overflow mark: a click scrolls the strip a page that way, and a
-  // scroll over it scrolls it as over a thumbnail.
-  private makeMark(state: State, direction: -1 | 1): Mark {
-    const mark = new St.Button({ reactive: true, can_focus: false, label: "" });
-    mark.name = `gnome-tiling-mark:${direction < 0 ? "before" : "after"}`;
-    mark.set_style(MARK_STYLE);
-    mark.connect("clicked", () => this.scrollBy(state, direction * Math.max(1, state.capacity)));
-    mark.connect("scroll-event", (_actor: unknown, event: unknown) => this.onScroll(state, event));
-    global.window_group.add_child(mark);
-    return mark;
-  }
-
-  private makeScrollArea(state: State): StWidget {
-    const area = new St.Widget({ reactive: true, name: "gnome-tiling-strip" });
-    area.connect("scroll-event", (_actor: unknown, event: unknown) => this.onScroll(state, event));
-    global.window_group.add_child(area);
-    return area;
+    placeMarks(state.marks, layout.strip, layout.marks, { before: state.first, after }, visible);
   }
 
   private dropMarks(state: State, fade: boolean): void {
     const marks = state.marks;
     if (!marks) return;
     state.marks = null;
-    if (!isDestroyed(marks.area)) marks.area.destroy();
-    for (const mark of [marks.before, marks.after]) {
-      if (isDestroyed(mark)) continue;
-      if (fade && mark.visible) this.fadeAway(mark);
-      else mark.destroy();
-    }
-  }
-
-  // Swaps the thumbnail's live clone for a still image of its window,
-  // rounded the same way. Without one (the shell cannot paint the window)
-  // the clone stays, and goes blank when the window is held.
-  private freeze(thumb: Thumb): void {
-    const { window, actor, content, clone, frame, buffer } = thumb;
-    let image: unknown = null;
-    try {
-      image = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
-    } catch (e) {
-      this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
-    }
-    if (!image) return;
-    const still = new St.Widget({ reactive: false, content: image });
-    const k = thumb.cloneScale;
-    const x = clone.x + (frame.x - buffer.x) * k;
-    const y = clone.y + (frame.y - buffer.y) * k;
-    const w = frame.width * k;
-    const h = frame.height * k;
-    still.set_position(Math.round(x), Math.round(y));
-    still.set_size(Math.round(w), Math.round(h));
-    try {
-      const rounded = makeRoundedClip();
-      still.add_effect_with_name("gnome-tiling-rounded", rounded.effect);
-      rounded.clip.update([0, 0, Math.round(w), Math.round(h)], thumb.radius);
-    } catch {
-      // Square corners, then, for the fade's length.
-    }
-    content.insert_child_above(still, clone);
-    clone.visible = false;
+    dropMarks(marks, fade ? this.fader : null);
   }
 
   // Drops thumbnails whose windows are no longer in their key's tree (moved
@@ -748,7 +568,7 @@ export class FocusMode {
   // from behind the centred window. The relayout that places it must follow
   // in the same turn (it does: every caller runs inside one).
   private releaseFromThumbnail(thumb: Thumb): void {
-    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? this.drawnRect(thumb) : null;
+    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? thumb.drawnRect() : null;
     this.release(thumb, true);
     if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
@@ -825,7 +645,7 @@ export class FocusMode {
     const promoted = state.thumbs.get(state.centred);
     if (promoted) {
       state.thumbs.delete(state.centred);
-      const from = animate && !keepsFrame(promoted.window) ? this.drawnRect(promoted) : null;
+      const from = animate && !keepsFrame(promoted.window) ? promoted.drawnRect() : null;
       this.release(promoted, true);
       if (from) this.hooks.animateFrom(promoted.window, from);
     }
@@ -886,10 +706,10 @@ export class FocusMode {
         state.thumbs.set(window, thumb);
       }
       thumb.box.visible = visible;
-      this.moveTo(thumb, slot, animate);
-      if (appear) this.appear(thumb);
+      thumb.moveTo(slot, animate);
+      if (appear) thumb.appear();
       // A selection that scrolled it into view shows on it now.
-      if (made && this.selection?.state === state && this.selection.window === window) this.setHighlight(thumb);
+      if (made && this.selection?.state === state && this.selection.window === window) thumb.setHighlight();
     });
     this.syncMarks(state, layout, others.length, visible);
     if (state.followPointer) {
@@ -935,10 +755,7 @@ export class FocusMode {
       for (const thumb of state.thumbs.values()) {
         thumb.box.visible = state.workspaceId === active;
       }
-      for (const mark of state.marks ? [state.marks.before, state.marks.after] : []) {
-        if (!isDestroyed(mark)) mark.visible = state.workspaceId === active && mark.label !== "";
-      }
-      if (state.marks && !isDestroyed(state.marks.area)) state.marks.area.visible = state.workspaceId === active;
+      if (state.marks) showMarks(state.marks, state.workspaceId === active);
     }
   }
 
@@ -952,10 +769,7 @@ export class FocusMode {
     const parked = this.pendingUnparks;
     this.pendingUnparks = [];
     for (const p of parked) this.unpark(p, true);
-    for (const box of [...this.fading]) {
-      this.fading.delete(box);
-      if (!isDestroyed(box)) box.destroy();
-    }
+    this.fader.cutShort();
     for (const ghost of [...this.ghosts]) {
       this.ghosts.delete(ghost);
       ghost.destroy();
@@ -1002,38 +816,17 @@ export class FocusMode {
   // private `_workspaceGroups` and `_monitor`: anything unexpected leaves the
   // slide as the shell made it.
   private addToSlide(child: unknown): void {
-    const group = child as {
-      has_style_class_name?(name: string): boolean;
-      _workspaceGroups?: unknown[];
-    };
-    if (group.has_style_class_name?.("workspace-animation") !== true) return;
-    for (const layer of group._workspaceGroups ?? []) {
-      const ws = layer as {
-        workspace?: { index(): number } | null;
-        _monitor?: { index: number; x: number; y: number };
-        get_children(): Array<{ source?: unknown }>;
-        add_child(actor: unknown): void;
-        insert_child_below(actor: unknown, sibling: unknown): void;
-      };
-      const monitor = ws._monitor;
-      const workspaceId = ws.workspace?.index();
-      if (!monitor || workspaceId === undefined) continue;
-      const state = this.states.get(key(workspaceId, monitor.index));
-      if (!state) continue;
-      const centred = state.centred.get_compositor_private?.();
-      const anchor = ws.get_children().find((c) => c.source !== undefined && c.source === centred) ?? null;
+    forEachSlideLayer(child, (layer) => {
+      const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
+      if (!state) return;
+      const anchor = layer.cloneOf(state.centred.get_compositor_private?.());
       for (const thumb of state.thumbs.values()) {
-        if (isDestroyed(thumb.box)) continue;
-        const clone = new Clutter.Clone({ source: thumb.box });
-        clone.set_size(thumb.box.width, thumb.box.height);
-        clone.set_pivot_point(0, 0);
-        clone.set_scale(thumb.box.scale_x, thumb.box.scale_y);
-        clone.set_position(thumb.box.x - monitor.x, thumb.box.y - monitor.y);
-        if (anchor) ws.insert_child_below(clone, anchor);
-        else ws.add_child(clone);
+        if (!isDestroyed(thumb.box)) layer.addCopy(thumb.box, anchor);
       }
-      this.log.debug("workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, workspaceId, monitor.index);
-    }
+      this.log.debug(
+        "workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, layer.workspaceId, layer.monitor.index,
+      );
+    });
   }
 
   // Hides `window` behind a thumbnail that starts drawn exactly where the
@@ -1051,162 +844,30 @@ export class FocusMode {
     const actor = window.get_compositor_private?.() as Actor | null;
     const frame = frameOf(window);
     if (!actor || isDestroyed(actor) || !frame) return null;
-    const buffer = bufferOf(window, frame);
-    const id = Number(window.get_id?.() ?? -1);
-
     // Where the window is drawn, its own animation included.
-    const drawn = drawnFrame(frame, buffer, {
-      translationX: actor.translation_x ?? 0,
-      translationY: actor.translation_y ?? 0,
-      scaleX: actor.scale_x ?? 1,
-      scaleY: actor.scale_y ?? 1,
-    });
-
-    const size = Math.max(1, slot.width);
-    const box = new St.Widget({ reactive: true, track_hover: true, name: `${CLONE_NAME_PREFIX}${id}` });
-    box.set_size(size, size);
-    const content = new St.Widget();
-    content.set_size(size, size);
-    content.set_pivot_point(0.5, 0.5);
-    box.add_child(content);
-
-    const shadow = new St.Widget();
-    content.add_child(shadow);
-    const clone = new Clutter.Clone({ source: actor });
-    clone.set_pivot_point(0, 0);
-    content.add_child(clone);
-    // Added before the icon, so the border is drawn over the clone and under
-    // the icon, the caption and the close button.
-    const selection = new St.Widget();
-    selection.visible = false;
-    let clip: RoundedClip | null = null;
-    try {
-      const rounded = makeRoundedClip();
-      clone.add_effect_with_name("gnome-tiling-rounded", rounded.effect);
-      clip = rounded.clip;
-    } catch (e) {
-      // Square corners, then: the shadow still sets it apart.
-      this.log.warn("rounded corners unavailable: %s", String(e));
-    }
-    content.add_child(selection);
-    const icon = this.makeIcon(window);
-    if (icon) content.add_child(icon);
-    const caption = new St.Label({ style_class: "window-caption", text: window.get_title?.() ?? "" });
-    caption.clutter_text.single_line_mode = true;
-    caption.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-    caption.visible = false;
-    content.add_child(caption);
-    const close = new St.Button({ style_class: "window-close", icon_name: "preview-close-symbolic" });
-    close.visible = false;
-    content.add_child(close);
-
-    global.window_group.add_child(box);
-
-    const thumb: Thumb = {
-      window, actor, box, content, shadow, clone, clip, icon, caption, close, selection,
-      radius: 0, cloneScale: 1, size, zoom: 1, decor: 1, flight: null, slot: copyRect(slot), frame, buffer, signals: [],
-    };
+    const drawn = drawnNow(actor, frame, bufferOf(window, frame));
+    const thumb = Thumbnail.create(window, slot, FOCUS_STYLE, {
+      animationsEnabled: () => this.hooks.animationsEnabled(),
+      selection: (t) => ({
+        selected: this.selection?.window === t.window && this.selectedThumb() === t,
+        pointed: this.selection?.pointed === true,
+      }),
+      scroll: (event) => {
+        const state = this.stateOf(window);
+        return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
+      },
+    }, this.log);
+    if (!thumb) return null;
     if (appearBelow || inSlot) {
-      this.layoutBox(thumb);
-      box.set_position(slot.x, slot.y);
+      thumb.placeInSlot();
       if (appearBelow) this.ghost(window, actor, drawn, appearBelow);
     } else {
       // It flies in from the window, still looking like one.
-      if (this.hooks.animationsEnabled()) thumb.decor = 0;
-      this.layoutBox(thumb);
-      this.setDrawnAt(thumb, drawn);
+      thumb.flyInFromWindow();
     }
-
-    const activate = (event: unknown): boolean => {
-      // St.Button takes its clicks through a gesture, which leaves the press
-      // to bubble up here: a press on the close button is the button's.
-      const target = global.stage.get_event_actor?.(event) ?? null;
-      if (target !== null ? close.contains(target) : close.hover) return Clutter.EVENT_PROPAGATE;
-      // Focus is the one way a thumbnail is promoted: clicking only focuses
-      // its window, and the Coordinator's focus handler does the rest, as it
-      // does for Alt+Tab, the dock, or an app activating itself.
-      window.activate?.(global.get_current_time());
-      return Clutter.EVENT_STOP;
-    };
-    thumb.signals.push({
-      target: box,
-      id: box.connect("button-press-event", (_actor: unknown, event: unknown) => activate(event)),
-    });
-    thumb.signals.push({
-      target: box,
-      id: box.connect("touch-event", (_actor: unknown, event: unknown) => {
-        const type = (event as { type?(): number }).type?.();
-        return type === Clutter.EventType.TOUCH_BEGIN ? activate(event) : Clutter.EVENT_PROPAGATE;
-      }),
-    });
-    thumb.signals.push({
-      target: close,
-      id: close.connect("clicked", () => {
-        this.log.debug("close %s from its thumbnail", window.get_title?.() ?? "unknown");
-        window.delete?.(global.get_current_time());
-      }),
-    });
-    thumb.signals.push({ target: box, id: box.connect("notify::hover", () => this.setHighlight(thumb)) });
-    thumb.signals.push({
-      target: box,
-      id: box.connect("scroll-event", (_actor: unknown, event: unknown) => {
-        const state = this.stateOf(window);
-        return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
-      }),
-    });
-    thumb.signals.push({
-      target: window,
-      id: window.connect("notify::title", () => {
-        if (isDestroyed(caption)) return;
-        caption.text = window.get_title?.() ?? "";
-        this.layoutBox(thumb);
-      }),
-    });
-    thumb.signals.push({
-      target: window,
-      id: window.connect("size-changed", () => this.onSizeChanged(thumb)),
-    });
-    // The actor takes its new size only once the window's new buffer is
-    // committed, after size-changed: the rounded clip maps the clone's own
-    // pixels, so it is refitted then too.
-    for (const prop of ["notify::width", "notify::height"]) {
-      thumb.signals.push({ target: actor, id: actor.connect(prop, () => this.onSizeChanged(thumb)) });
-    }
-
     this.hider.hide(window, thumb, "focus");
     this.log.debug("thumbnail for %s", window.get_title?.() ?? "unknown");
     return thumb;
-  }
-
-  private makeIcon(window: MetaWindow): StWidget | null {
-    try {
-      const app = Shell.WindowTracker.get_default().get_window_app(window);
-      const icon = app?.create_icon_texture(ICON_MAX_PX) ?? null;
-      icon?.add_style_class_name("icon-dropshadow");
-      return icon;
-    } catch (e) {
-      this.log.debug("no icon for %s: %s", window.get_title?.() ?? "unknown", String(e));
-      return null;
-    }
-  }
-
-  // A thumbnail of a mode just entered fades in at its slot, growing a
-  // little; it takes the pointer once there.
-  private appear(thumb: Thumb): void {
-    const { box } = thumb;
-    if (isDestroyed(box)) return;
-    box.reactive = false;
-    box.set_pivot_point(0.5, 0.5);
-    box.opacity = 0;
-    box.set_scale(APPEAR_SCALE, APPEAR_SCALE);
-    box.ease({
-      opacity: 255,
-      scale_x: 1,
-      scale_y: 1,
-      duration: FADE_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-      onStopped: () => this.land(thumb),
-    });
   }
 
   // A still image of the window, where it is drawn, fading out: the window
@@ -1236,12 +897,7 @@ export class FocusMode {
     const frame = frameOf(window);
     if (!frame || frame.width <= 0 || frame.height <= 0) return;
     const buffer = bufferOf(window, frame);
-    const drawn = drawnFrame(frame, buffer, {
-      translationX: actor.translation_x ?? 0,
-      translationY: actor.translation_y ?? 0,
-      scaleX: actor.scale_x ?? 1,
-      scaleY: actor.scale_y ?? 1,
-    });
+    const drawn = drawnNow(actor, frame, buffer);
     const kx = drawn.width / frame.width;
     const ky = drawn.height / frame.height;
     const ghost = new St.Widget({ reactive: false, name: `gnome-tiling-ghost:${window.get_id?.() ?? 0}` });
@@ -1277,252 +933,6 @@ export class FocusMode {
     });
   }
 
-  // The window changed size (it reached its square frame, or resized
-  // itself): fit the clone to it again. The box, and so the thumbnail's
-  // place and motion, is unaffected.
-  private onSizeChanged(thumb: Thumb): void {
-    if (isDestroyed(thumb.box)) return;
-    const frame = frameOf(thumb.window);
-    if (!frame) return;
-    thumb.frame = frame;
-    thumb.buffer = bufferOf(thumb.window, frame);
-    this.layoutBox(thumb);
-  }
-
-  // Lays the box out for its size: the window's frame fitted inside it,
-  // centred, with its aspect ratio kept (a square window fills it exactly),
-  // rounded and shadowed; the icon centred on its bottom edge, half
-  // over it, as the overview places a window's icon; the caption above the
-  // icon and the close button in the top right corner.
-  private layoutBox(thumb: Thumb): void {
-    const { frame, buffer, box, content, shadow, clone, clip, icon, caption, close, selection, decor } = thumb;
-    const size = side(thumb);
-    const scale = frame.width > 0 && frame.height > 0
-      ? Math.min(size / frame.width, size / frame.height)
-      : 1;
-    const w = Math.round(frame.width * scale);
-    const h = Math.round(frame.height * scale);
-    const x = Math.round((size - w) / 2);
-    const y = Math.round((size - h) / 2);
-    const radius = Math.min(CORNER_RADIUS_PX * decor, w / 2, h / 2);
-
-    box.set_size(size, size);
-    content.set_size(size, size);
-    // The clone is sized by hand: a hidden source does not pass its
-    // relayouts on, so a clone left to follow it keeps the window's size
-    // from when it was hidden, and draws the grown window cropped. It is
-    // given the size it is drawn at, and draws its source scaled to fit,
-    // rather than given the window's size and scaled down: the rounded
-    // corners' effect paints it offscreen at its own size, which was the
-    // window's whole buffer (a 2600px square, for each thumbnail, on a 4K
-    // monitor at 150%, the shell rendering clients at twice the size), and
-    // stalled the shell for up to a quarter of a second on entering.
-    const sourceW = thumb.actor.width || buffer.width;
-    const sourceH = thumb.actor.height || buffer.height;
-    thumb.cloneScale = scale;
-    clone.set_scale(1, 1);
-    clone.set_size(sourceW * scale, sourceH * scale);
-    clone.set_position(
-      Math.round(x - (frame.x - buffer.x) * scale),
-      Math.round(y - (frame.y - buffer.y) * scale),
-    );
-    if (clip && scale > 0) {
-      const left = (frame.x - buffer.x) * scale;
-      const top = (frame.y - buffer.y) * scale;
-      clip.update([left, top, left + frame.width * scale, top + frame.height * scale], radius);
-    }
-    // The shadow's own box is inset, so its background never shows past the
-    // clone's anti-aliased corners.
-    shadow.set_style(`background-color: rgba(0, 0, 0, 0.9); border-radius: ${radius}px; box-shadow: ${SHADOW};`);
-    shadow.set_position(x + 2, y + 2);
-    shadow.set_size(Math.max(0, w - 4), Math.max(0, h - 4));
-    shadow.opacity = Math.round(255 * decor);
-    shadow.visible = decor > 0;
-    thumb.radius = radius;
-    const out = SELECTION_BORDER_PX - 1;
-    selection.set_position(x - out, y - out);
-    selection.set_size(w + 2 * out, h + 2 * out);
-    if (selection.visible) this.styleSelection(thumb);
-
-    // Sized for the slot whatever the box's size, so it does not grow with
-    // a thumbnail in flight.
-    const px = iconSize(thumb.size);
-    if (icon) {
-      icon.set_size(px, px);
-      icon.set_position(Math.round((size - px) / 2), Math.round(size - px / 2));
-      icon.opacity = Math.round(255 * decor);
-    }
-    caption.ensure_style();
-    const [, captionW] = caption.get_preferred_width(-1);
-    const [, captionH] = caption.get_preferred_height(-1);
-    const cw = Math.max(0, Math.min(captionW, w - 2 * INSET_PX));
-    caption.set_size(cw, captionH);
-    caption.set_position(
-      Math.round((size - cw) / 2),
-      Math.round((icon ? size - px / 2 : y + h) - captionH - INSET_PX),
-    );
-    close.ensure_style();
-    const [, closeW] = close.get_preferred_width(-1);
-    close.set_position(Math.round(x + w - closeW - INSET_PX), y + INSET_PX);
-  }
-
-  // Grows the thumbnail under the pointer, or selected from the keyboard
-  // (PR-57c), and shows its caption; the close button only under the
-  // pointer, the accent border only on the selection. Puts it back when
-  // neither holds.
-  private setHighlight(thumb: Thumb): void {
-    const { box, content, caption, close, selection } = thumb;
-    if (isDestroyed(box)) return;
-    const hover = box.hover;
-    const selected = this.selection?.window === thumb.window && this.selectedThumb() === thumb;
-    const highlighted = hover || selected;
-    const wasHighlighted = caption.visible;
-    const scale = highlighted ? HOVER_SCALE : 1;
-    caption.visible = highlighted;
-    const closeShown = hover || (selected && this.selection?.pointed === true);
-    const showClose = closeShown && !close.visible;
-    close.visible = closeShown;
-    if (selected) this.styleSelection(thumb);
-    selection.visible = selected;
-    content.remove_all_transitions();
-    if (!this.hooks.animationsEnabled()) {
-      content.set_scale(scale, scale);
-      return;
-    }
-    content.ease({
-      scale_x: scale, scale_y: scale,
-      duration: HOVER_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-    });
-    const fadeIn = [...(highlighted && !wasHighlighted ? [caption] : []), ...(showClose ? [close] : [])];
-    if (fadeIn.length > 0) {
-      for (const widget of fadeIn) {
-        widget.opacity = 0;
-        widget.ease({ opacity: 255, duration: HOVER_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
-      }
-    }
-  }
-
-  private styleSelection(thumb: Thumb): void {
-    const out = SELECTION_BORDER_PX - 1;
-    thumb.selection.set_style(
-      `border: ${SELECTION_BORDER_PX}px solid ${readAccentHex()}; border-radius: ${thumb.radius + out}px;`,
-    );
-  }
-
-  // Where, inside the box, the window's frame is drawn: the clone's frame
-  // rect, through the content's hover scale about its centre.
-  private innerRect(thumb: Thumb): WorkAreaRect {
-    const { content, clone, frame, buffer } = thumb;
-    const size = side(thumb);
-    const hs = content.scale_x;
-    const c = size / 2;
-    const k = thumb.cloneScale;
-    const x = clone.x + (frame.x - buffer.x) * k;
-    const y = clone.y + (frame.y - buffer.y) * k;
-    return {
-      x: c + (x - c) * hs,
-      y: c + (y - c) * hs,
-      width: frame.width * k * hs,
-      height: frame.height * k * hs,
-    };
-  }
-
-  // The window's frame as the thumbnail draws it right now, on the stage.
-  private drawnRect(thumb: Thumb): WorkAreaRect {
-    const { box } = thumb;
-    const inner = this.innerRect(thumb);
-    return { x: box.x + inner.x, y: box.y + inner.y, width: inner.width, height: inner.height };
-  }
-
-  // Sizes and places the box so the window's frame is drawn over `rect`.
-  private setDrawnAt(thumb: Thumb, rect: WorkAreaRect): void {
-    const { box, frame, content } = thumb;
-    // The clone fits the frame's longer side to the box's side.
-    const hs = content.scale_x || 1;
-    thumb.zoom = frame.width > 0 && frame.height > 0
-      ? Math.max(1 / thumb.size, (rect.width * Math.max(frame.width, frame.height)) / (frame.width * hs * thumb.size))
-      : 1;
-    this.layoutBox(thumb);
-    const inner = this.innerRect(thumb);
-    box.set_position(Math.round(rect.x - inner.x), Math.round(rect.y - inner.y));
-  }
-
-  // Flies the box to `slot`. It is laid out afresh at every frame, at the
-  // size it is drawn, rather than scaled: a box laid out for the slot and
-  // scaled up to the window's size (seven times, for a window the screen's
-  // width) scales its corners, shadow and icon with it. It takes no pointer
-  // in flight, so it neither grows nor shows its title under a pointer it
-  // crosses on the way.
-  private moveTo(thumb: Thumb, slot: WorkAreaRect, animate: boolean): void {
-    const { box } = thumb;
-    if (isDestroyed(box)) return;
-    this.stopFlight(thumb);
-    thumb.slot = copyRect(slot);
-    if (slot.width !== thumb.size) {
-      // The slots shrank or grew (a thumbnail came or went): lay the box out
-      // for the new size, keeping it drawn where it is.
-      const drawn = this.drawnRect(thumb);
-      thumb.size = Math.max(1, slot.width);
-      this.setDrawnAt(thumb, drawn);
-    }
-    const from = { x: box.x, y: box.y, zoom: thumb.zoom, decor: thumb.decor };
-    const arrived = from.x === slot.x && from.y === slot.y && from.zoom === 1 && from.decor === 1;
-    // A hidden box (another workspace's) has no frames to animate in.
-    if (!animate || arrived || !box.visible) {
-      thumb.zoom = 1;
-      thumb.decor = 1;
-      this.layoutBox(thumb);
-      box.set_position(slot.x, slot.y);
-      this.land(thumb);
-      return;
-    }
-    box.reactive = false;
-    const flight = new Clutter.Timeline({ duration: ANIMATION_MS, actor: box });
-    flight.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
-    const step = (): void => {
-      if (isDestroyed(box)) return;
-      const p = flight.get_progress();
-      thumb.zoom = from.zoom + (1 - from.zoom) * p;
-      thumb.decor = from.decor + (1 - from.decor) * p;
-      this.layoutBox(thumb);
-      box.set_position(Math.round(from.x + (slot.x - from.x) * p), Math.round(from.y + (slot.y - from.y) * p));
-    };
-    flight.connect("new-frame", step);
-    flight.connect("completed", () => {
-      if (thumb.flight !== flight) return;
-      thumb.flight = null;
-      step();
-      this.land(thumb);
-    });
-    thumb.flight = flight;
-    flight.start();
-  }
-
-  private stopFlight(thumb: Thumb): void {
-    const flight = thumb.flight;
-    thumb.flight = null;
-    flight?.stop();
-  }
-
-  // In its slot: it takes the pointer again, and the hover it missed. Read
-  // from a fresh pick: the shell's own idea of what is under a pointer that
-  // did not move goes stale while thumbnails move under it (a scroll), and
-  // would leave a thumbnail that moved away highlighted.
-  private land(thumb: Thumb): void {
-    const { box } = thumb;
-    if (isDestroyed(box)) return;
-    box.reactive = true;
-    const [x, y] = global.get_pointer();
-    const picked = global.stage.get_actor_at_pos?.(Clutter.PickMode.REACTIVE, x, y);
-    if (picked === undefined) {
-      box.sync_hover();
-      return;
-    }
-    const over = picked !== null && box.contains(picked);
-    if (box.hover !== over) box.hover = over;
-  }
-
   // The strip scrolled under a pointer that did not move: the highlight
   // goes at once to the thumbnail arriving under it, by the slots they are
   // flying to, and each one's landing confirms it. During a keyboard
@@ -1555,20 +965,15 @@ export class FocusMode {
   }
 
   private restackState(state: State): void {
-    const anchor = state.centred.get_compositor_private?.();
-    if (!anchor || isDestroyed(anchor)) return;
     // Each goes directly below the anchor, over the ones before it: the
     // scroll area first, under everything else of the strip.
     const marks = state.marks ? [state.marks.before, state.marks.after] : [];
     const area = state.marks ? [state.marks.area] : [];
-    for (const box of [...area, ...[...state.thumbs.values()].map((t) => t.box), ...marks]) {
-      if (isDestroyed(box)) continue;
-      try {
-        global.window_group.set_child_below_sibling(box, anchor);
-      } catch (e) {
-        this.log.debug("restack failed: %s", String(e));
-      }
-    }
+    restackBelow(
+      state.centred.get_compositor_private?.(),
+      [...area, ...[...state.thumbs.values()].map((t) => t.box), ...marks],
+      this.log,
+    );
   }
 
   // Undoes a thumbnail: disconnects everything, destroys the box (and the
@@ -1576,65 +981,9 @@ export class FocusMode {
   // at its own frame.
   // With `keepBox`, the box is left to the caller (see retire).
   private release(thumb: Thumb, show: boolean, keepBox = false): void {
-    this.stopFlight(thumb);
-    for (const { target, id } of thumb.signals) {
-      try {
-        target.disconnect(id);
-      } catch {
-        // The box or the window's GObject is already gone.
-      }
-    }
-    thumb.signals = [];
-    if (!keepBox && !isDestroyed(thumb.box)) thumb.box.destroy();
+    thumb.release(keepBox);
     this.hider.release(thumb.window, thumb, show);
   }
-}
-
-// How many thumbnails a scroll event moves the strip: a wheel notch one, a
-// touchpad's travel as far, summed in the state across events. Events the
-// shell emulates from smooth ones are skipped, as its own sliders do.
-function scrollSteps(state: State, event: unknown): number {
-  const e = event as {
-    get_scroll_direction?(): number;
-    get_scroll_delta?(): [number, number];
-    is_pointer_emulated?(): boolean;
-  };
-  if (e.is_pointer_emulated?.() === true) return 0;
-  switch (e.get_scroll_direction?.()) {
-    case Clutter.ScrollDirection.UP:
-    case Clutter.ScrollDirection.LEFT:
-      return -1;
-    case Clutter.ScrollDirection.DOWN:
-    case Clutter.ScrollDirection.RIGHT:
-      return 1;
-    case Clutter.ScrollDirection.SMOOTH: {
-      const [dx, dy] = e.get_scroll_delta?.() ?? [0, 0];
-      state.scrollRemainder += Math.abs(dy) >= Math.abs(dx) ? dy : dx;
-      const steps = Math.trunc(state.scrollRemainder);
-      state.scrollRemainder -= steps;
-      return steps;
-    }
-    default:
-      return 0;
-  }
-}
-
-// Puts an overflow mark in the middle of its place, showing `count`, or
-// hides it when nothing is out of sight that way.
-function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boolean): void {
-  if (isDestroyed(mark)) return;
-  const label = count > 0 ? `+${count}` : "";
-  mark.label = label;
-  const width = Math.min(rect.width, MARK_WIDTH_PX);
-  const height = Math.min(rect.height, MARK_HEIGHT_PX);
-  mark.set_size(width, height);
-  mark.set_position(rect.x + Math.trunc((rect.width - width) / 2), rect.y + Math.trunc((rect.height - height) / 2));
-  mark.visible = visible && count > 0;
-}
-
-// The box's side, as it is laid out now.
-function side(thumb: Thumb): number {
-  return Math.max(1, Math.round(thumb.size * thumb.zoom));
 }
 
 function within(r: WorkAreaRect, x: number, y: number): boolean {
