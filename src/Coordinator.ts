@@ -111,6 +111,9 @@ export interface DragContext {
     workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
     axis: SplitAxis, place: "before" | "after",
   ) => boolean;
+  // Puts a window in a stack with a tiled window (PR-39), or refuses with
+  // nothing changed.
+  stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
   // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
   // suspended, so drags neither start from it nor drop onto it.
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
@@ -293,6 +296,7 @@ export class Coordinator {
         workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
         axis: SplitAxis, place: "before" | "after",
       ): boolean => this.tryInsertNextTo("drop", workspaceId, window, targetMon, target, axis, place),
+      stackOnto: (window: MetaWindow, target: MetaWindow): boolean => this.stackOnto(window, target, "drop"),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
     };
