@@ -2203,12 +2203,19 @@ export class Coordinator {
     // so it draws itself square for its square thumbnail. One scrolled out
     // of sight gets none: it keeps its frame until it is scrolled into view
     // (PR-57c), which is what the debug snapshot reports for it.
-    return members.flatMap((window): WindowFrame[] => {
-      if (window === centred) return [{ window, ...centredFrame }];
-      if (!this.focusMode.isParked(window)) return [{ window, ...layout.hidden, instant: true }];
+    const current = (window: MetaWindow): WindowFrame[] => {
       const frame = sync ? null : window.get_frame_rect?.();
       return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
-    });
+    };
+    return [
+      ...members.flatMap((window): WindowFrame[] => {
+        if (window === centred) return [{ window, ...centredFrame }];
+        if (!this.focusMode.isParked(window)) return [{ window, ...layout.hidden, instant: true }];
+        return current(window);
+      }),
+      // Not placed, but reported where they are, as parked ones are.
+      ...stackLeaves(tree).flatMap(hiddenMembersOf).filter((w) => this.tracker.isManaged(w)).flatMap(current),
+    ];
   }
 
   private endFocusModeForDisable(): void {
