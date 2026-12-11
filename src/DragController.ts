@@ -53,6 +53,11 @@ type DragSession = {
   startX: number;
   startY: number;
   engaged: boolean;
+  // Whether the primary button has been seen held in this grab. A tick that
+  // finds it released afterwards runs between the release and grab-op-end:
+  // the drop is in flight, and keeps what the last tick resolved, whatever
+  // the modifiers do meanwhile (a Ctrl let go with the button).
+  buttonSeen: boolean;
   // Hit-test cache valid for the duration of a drag: while DragController owns
   // grab-op state, the BSP model is not mutated, so per-monitor frame lists
   // can be cached and reused across ticks instead of rebuilt every 16ms.
@@ -125,6 +130,9 @@ const RATIO_EPSILON = 1 / 4096;
 // (PR-39). Not Shift: during a move drag Mutter snaps the window to other
 // windows' edges while Shift is held.
 const CTRL_MASK = 1 << 2;
+// Clutter.ModifierType.BUTTON1_MASK: the primary button, held through a
+// pointer drag (a keyboard move holds none, and never sets buttonSeen).
+const BUTTON1_MASK = 1 << 8;
 
 type Edge = "n" | "s" | "e" | "w";
 type Corner = "ne" | "nw" | "se" | "sw";
@@ -322,6 +330,7 @@ export class DragController {
       startX,
       startY,
       engaged: false,
+      buttonSeen: false,
     };
 
     // Marked unconditionally, threshold or not: the window is under a real
@@ -470,6 +479,8 @@ export class DragController {
     const ctx = this.coordinator.dragContext();
 
     const [px, py, mods] = global.get_pointer();
+    if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
+    else if (session.buttonSeen) return;
 
     // Require real pointer travel before the drop preview engages, so that
     // merely holding a click is not a drag. Engagement is sticky for the life
