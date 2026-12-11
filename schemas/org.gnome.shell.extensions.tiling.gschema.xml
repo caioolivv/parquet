@@ -128,6 +128,42 @@
       <description>Keyboard shortcut to swap the focused window with the master window</description>
     </key>
 
+    <key type="as" name="keybinding-stack-left">
+      <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;h"]</default>
+      <summary>Stack the window onto the one to the left</summary>
+      <description>Keyboard shortcut to put the focused window in a stack with the tiled window to its left: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+    </key>
+
+    <key type="as" name="keybinding-stack-down">
+      <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;j"]</default>
+      <summary>Stack the window onto the one below</summary>
+      <description>Keyboard shortcut to put the focused window in a stack with the tiled window below it: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+    </key>
+
+    <key type="as" name="keybinding-stack-up">
+      <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;k"]</default>
+      <summary>Stack the window onto the one above</summary>
+      <description>Keyboard shortcut to put the focused window in a stack with the tiled window above it: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+    </key>
+
+    <key type="as" name="keybinding-stack-right">
+      <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;l"]</default>
+      <summary>Stack the window onto the one to the right</summary>
+      <description>Keyboard shortcut to put the focused window in a stack with the tiled window to its right: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+    </key>
+
+    <key type="as" name="keybinding-stack-next">
+      <default>["&lt;Super&gt;bracketright"]</default>
+      <summary>Show the next window of the stack</summary>
+      <description>Keyboard shortcut to show and focus the next window of the focused window's stack, in the order of its strip, wrapping around at the end.</description>
+    </key>
+
+    <key type="as" name="keybinding-stack-prev">
+      <default>["&lt;Super&gt;bracketleft"]</default>
+      <summary>Show the previous window of the stack</summary>
+      <description>Keyboard shortcut to show and focus the previous window of the focused window's stack, in the order of its strip, wrapping around at the start.</description>
+    </key>
+
     <!-- Window Classes -->
     <key type="as" name="blacklist-wm-classes">
       <default>[]</default>
@@ -252,6 +288,13 @@
       <default>200</default>
       <summary>Size of focus mode's thumbnails, in pixels</summary>
       <description>Side of each square thumbnail in focus mode, and the thickness of their strip. Thumbnails shrink when there are too many to fit along the strip; the strip never takes more than a third of the screen across it.</description>
+    </key>
+
+    <key type="i" name="stack-tab-height">
+      <range min="26" max="48"/>
+      <default>34</default>
+      <summary>Height of a stack's tab bar, in pixels</summary>
+      <description>Height of the bar of tabs along the top of a tile holding a stack of windows, one tab per window with its icon and title, drawn like libadwaita's tabs. The tabs share the bar's length; when there are too many to fit, the bar scrolls. The bar never takes more than a third of the tile's height.</description>
     </key>
 
     <!-- Animations -->

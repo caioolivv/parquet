@@ -78,6 +78,14 @@ function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boole
   mark.visible = visible && count > 0;
 }
 
+// Restyles a strip's marks: a stack's bar draws them in its own colours
+// (PR-39); focus mode's keep the dark pills they are made with.
+export function styleMarks(marks: Marks, style: string): void {
+  for (const mark of [marks.before, marks.after]) {
+    if (!isDestroyed(mark)) mark.set_style(style);
+  }
+}
+
 // Shows or hides a strip's marks with its workspace.
 export function showMarks(marks: Marks, visible: boolean): void {
   for (const mark of [marks.before, marks.after]) {

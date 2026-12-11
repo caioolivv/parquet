@@ -8,6 +8,10 @@ import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./F
 import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
 import { WindowHider } from "./WindowHider.js";
+import { Stacks } from "./Stacks.js";
+import { computeStackLayout, type StackLayout } from "./StripLayout.js";
+import { BAR_PADDING_PX } from "./TabStyle.js";
+import { STACK_STRIP, StackStrips, type StackStripEntry } from "./StackStrip.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "./FocusSelection.js";
 import { FocusSelectionGrab } from "./FocusSelectionGrab.js";
 import { FloatingState } from "./FloatingState.js";
@@ -17,7 +21,7 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, exchangeChildren, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, insertNextTo, makeLeaf, reattach, splitNodeRect, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -73,6 +77,8 @@ const DEFAULT_FLOAT_FRACTION = 0.4;
 // Likewise for focus-mode-fraction and focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_FRACTION = 0.9;
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 200;
+// And for stack-tab-height.
+const DEFAULT_STACK_TAB_HEIGHT = 34;
 
 // More relayouts than this within RELAYOUT_RATE_WINDOW_US is a feedback loop,
 // not user activity: a spawn burst or a hot-plug merge stays well under it.
@@ -176,6 +182,14 @@ export class Coordinator {
   private readonly focusMode: FocusMode;
   // Every window actor the extension hides (focus mode, stacks).
   private readonly hider = new WindowHider();
+  // Keeps the hidden members of every stack hidden (PR-39).
+  private readonly stacks = new Stacks(this.hider);
+  // The strips of tabs along the top of stacks' tiles (PR-39).
+  private readonly stackStrips = new StackStrips({
+    animationsEnabled: (): boolean => this.settings?.animationsEnabled !== false,
+    activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
+    relayout: (): void => this.requestRelayout(),
+  });
   // Holds the keyboard while a thumbnail is selected (PR-57c).
   private readonly selectionGrab: FocusSelectionGrab;
   // Set instead of acting when a relayout / monitors-changed lands while the
@@ -233,6 +247,12 @@ export class Coordinator {
     this.keybindings.register("move-right",  "keybinding-move-right",  () => this.moveInDirection("right"));
     this.keybindings.register("move-up",     "keybinding-move-up",     () => this.moveInDirection("up"));
     this.keybindings.register("move-down",   "keybinding-move-down",   () => this.moveInDirection("down"));
+    this.keybindings.register("stack-left",  "keybinding-stack-left",  () => this.stackInDirection("left"));
+    this.keybindings.register("stack-right", "keybinding-stack-right", () => this.stackInDirection("right"));
+    this.keybindings.register("stack-up",    "keybinding-stack-up",    () => this.stackInDirection("up"));
+    this.keybindings.register("stack-down",  "keybinding-stack-down",  () => this.stackInDirection("down"));
+    this.keybindings.register("stack-next",  "keybinding-stack-next",  () => this.cycleFocusedStack(1));
+    this.keybindings.register("stack-prev",  "keybinding-stack-prev",  () => this.cycleFocusedStack(-1));
     this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.toggleSplitOrientation());
     this.keybindings.register("resize-left",  "keybinding-resize-left",  () => this.resizeInDirection("left"));
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
@@ -357,6 +377,7 @@ export class Coordinator {
         // Its thumbnail goes; a closed centred window is replaced, or the
         // mode ends, at the relayout below (see focusFrames).
         this.focusMode.forget(window);
+        this.stacks.forget(window);
         this.hider.forget(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
@@ -486,6 +507,8 @@ export class Coordinator {
         // window they cannot see. On the relayout's idle, never inside this
         // notify (PR-34).
         if (this.focusMode.promote(newFocus)) this.requestRelayout();
+        // Likewise a hidden window of a stack: it is the one shown (PR-39).
+        if (this.showInStack(newFocus, "focused")) this.requestRelayout();
         this.handleFocusChanged(newFocus);
       }),
     );
@@ -505,6 +528,11 @@ export class Coordinator {
             "focus mode: %s's dialog %s took focus, promoting it",
             ancestor.get_title?.() ?? "unknown", window.get_title?.() ?? "unknown",
           );
+          this.requestRelayout();
+        }
+        // Likewise a dialog of a window hidden in a stack shows that window.
+        const hiddenAncestor = this.ancestorWhere(window, (w) => this.stacks.isHidden(w));
+        if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title?.() ?? "unknown"} took focus`)) {
           this.requestRelayout();
         }
       }),
@@ -546,6 +574,7 @@ export class Coordinator {
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
+        this.stackStrips.onActiveWorkspaceChanged();
         this.requestRelayout();
       }),
     );
@@ -609,7 +638,10 @@ export class Coordinator {
     this.focusMode.clearSelection("disabled");
     this.selectionGrab.end();
     this.endFocusModeForDisable();
-    // Nothing may stay hidden once the extension is gone.
+    // Nothing may stay hidden once the extension is gone: a stack's members
+    // are shown at its tile, on top of each other.
+    this.stackStrips.dropAll();
+    this.stacks.releaseAll();
     this.hider.releaseAll();
 
     this.started = false;
@@ -1017,10 +1049,16 @@ export class Coordinator {
   // The nearest window up `window`'s transient chain that is a focus-mode
   // thumbnail, cycle-safe like isDescendantOf.
   private thumbnailAncestorOf(window: MetaWindow): MetaWindow | null {
+    return this.ancestorWhere(window, (w) => this.focusMode.isThumbnail(w));
+  }
+
+  // The nearest window up `window`'s transient-for chain for which `test`
+  // holds.
+  private ancestorWhere(window: MetaWindow, test: (w: MetaWindow) => boolean): MetaWindow | null {
     const seen = new Set<MetaWindow>([window]);
     let current = window.get_transient_for?.() ?? null;
     for (let depth = 0; current && depth < 8; depth++) {
-      if (this.focusMode.isThumbnail(current)) return current;
+      if (test(current)) return current;
       if (seen.has(current)) return null;
       seen.add(current);
       current = current.get_transient_for?.() ?? null;
@@ -1210,6 +1248,99 @@ export class Coordinator {
     this.requestRelayout();
   }
 
+  // Makes `window` the one its stack shows, if it is hidden in one (PR-39):
+  // focus reached it (Alt+Tab, the dock, a click on its thumbnail, the app
+  // itself), so nobody types into a window they cannot see. On a key in
+  // focus mode it is also the centred window. The caller requests the
+  // relayout that shows it. Returns whether anything changed.
+  private showInStack(window: MetaWindow, why: string): boolean {
+    const leaf = this.model.leafOf(window);
+    if (!leaf || !showMember(leaf, window)) return false;
+    this.log.debug("stack: shows %s (%s)", window.get_title?.() ?? "unknown", why);
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    if (this.focusMode.isActive(workspaceId, monitorIndex)) this.focusMode.setCentred(workspaceId, monitorIndex, window);
+    return true;
+  }
+
+  // Puts the focused window in a stack with the tiled window in `direction`
+  // (PR-39): it leaves its own tile (or stack) and joins that one's, shown
+  // there. Nothing happens at a boundary.
+  private stackInDirection(direction: Direction): void {
+    const focused = this.tracker.getFocusedManaged();
+    if (!focused) return;
+    if (this.blockedByFocusMode(focused, "stack")) return;
+    if (this.floating.isFloating(focused)) return;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    const frames: WindowFrame[] = [];
+    for (let m = 0; m < monitorCount; m += 1) {
+      const tree = this.model.treeFor(workspaceId, m);
+      // A monitor in focus mode has no tiles to go to.
+      if (!tree || this.focusMode.isActive(workspaceId, m)) continue;
+      frames.push(...flattenToFrames(tree, this.workspaceManager.getWorkAreaForMonitor(workspaceId, m)));
+    }
+    const target = findWindowInDirection(frames, focused, direction);
+    if (!target) return;
+    this.stackOnto(focused, target, `stack ${direction}`);
+  }
+
+  // Puts `window` in a stack with `target`, a tiled window: it leaves its
+  // own tile and joins `target`'s, shown there. Returns whether it did.
+  private stackOnto(window: MetaWindow, target: MetaWindow, what: string): boolean {
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(target);
+    const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
+    const targetTree = this.model.treeFor(workspaceId, targetMon);
+    // Resolved before the removal, which leaves the target's leaf in place.
+    const targetLeaf = targetTree ? findLeaf(targetTree, target) : null;
+    if (!targetLeaf || targetLeaf === (targetTree && findLeaf(targetTree, window))) return false;
+    const sourceMon = this.workspaceManager.getMonitorIndexForWindow(window);
+    this.model.removeWindow(window);
+    stackInto(targetLeaf, window);
+    if (sourceMon !== targetMon) this.pendingCrossMonitorSwap.add(window);
+    this.log.info(
+      "%s: %s joins %s's stack (%d windows)",
+      what, window.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown", membersOf(targetLeaf).length,
+    );
+    this.requestRelayout();
+    return true;
+  }
+
+  // Shows the window `steps` places along the focused window's stack, and
+  // focuses it (PR-39). Nothing happens outside a stack.
+  private cycleFocusedStack(steps: number): void {
+    const focused = this.tracker.getFocusedManaged();
+    if (!focused) return;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    const leaf = tree ? findLeaf(tree, focused) : null;
+    if (!leaf?.stack) return;
+    const next = cycleStack(leaf, steps);
+    if (!next || next === focused) return;
+    this.log.debug("stack: %s -> %s", focused.get_title?.() ?? "unknown", next.get_title?.() ?? "unknown");
+    // Shown at once, before it takes focus, so focus never sits on a hidden
+    // window.
+    this.requestRelayout({ immediate: true });
+    next.focus(global.get_current_time());
+  }
+
+  // Takes the focused window out of its stack, into a tile of its own beside
+  // the stack's in `direction` (PR-39). Refused, as any move is, when the
+  // windows would not fit (tryInsertNextTo).
+  private moveOutOfStack(window: MetaWindow, workspaceId: number, monitorIndex: number, direction: Direction): void {
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    const leaf = tree ? findLeaf(tree, window) : null;
+    // Any other member names the stack's tile, which stays.
+    const other = leaf ? membersOf(leaf).find((w) => w !== window) : undefined;
+    if (!other) return;
+    const place = direction === "left" || direction === "up" ? "before" : "after";
+    if (!this.tryInsertNextTo(`unstack ${direction}`, workspaceId, window, monitorIndex, other, directionAxis(direction), place)) {
+      return;
+    }
+    this.requestRelayout();
+  }
+
   private moveInDirection(direction: Direction): void {
     const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
@@ -1229,9 +1360,14 @@ export class Coordinator {
       frames.push(...flattenToFrames(tree, workArea));
     }
 
-    const target = findWindowInDirection(frames, focused, direction);
     const sourceTree = this.model.treeFor(workspaceId, sourceMon);
     const focusedLeaf = sourceTree ? findLeaf(sourceTree, focused) : null;
+    // A window of a stack moves out of it, beside its tile (PR-39).
+    if (focusedLeaf?.stack) {
+      this.moveOutOfStack(focused, workspaceId, sourceMon, direction);
+      return;
+    }
+    const target = findWindowInDirection(frames, focused, direction);
 
     // Boundary: no neighbor. First, try moving to an adjacent empty monitor
     // in the requested direction; otherwise rotate parent split (sibling case).
@@ -1619,6 +1755,9 @@ export class Coordinator {
       if (sourceLeaf) sourceMon = m;
     }
     const oldParent = sourceLeaf?.parent ?? null;
+    // A window leaving a stack leaves the stack's leaf in place: undone by
+    // putting it back in the stack as it was (PR-39).
+    const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
     const monitors = [...new Set(sourceMon === null ? [targetMon] : [sourceMon, targetMon])];
     const env = this.fitEnv();
     const trees = (): FitTree[] =>
@@ -1632,6 +1771,11 @@ export class Coordinator {
     const targetTree = this.model.treeFor(workspaceId, targetMon);
     const undoRemove = (): void => {
       if (sourceMon === null || !sourceLeaf) return;
+      if (oldStack) {
+        sourceLeaf.stack = oldStack.members;
+        sourceLeaf.window = oldStack.shown;
+        return;
+      }
       this.model.setTree(workspaceId, sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
     };
     if (!targetTree) {
@@ -1793,7 +1937,7 @@ export class Coordinator {
     // workspace (PR-57b); the active one's states are synced below too.
     this.focusMode.prune((ws, mon) => {
       const tree = this.model.treeFor(ws, mon);
-      return tree ? extractWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
+      return tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
     });
 
     const allFrames: WindowFrame[] = [];
@@ -1843,6 +1987,7 @@ export class Coordinator {
     // Windows of focus-mode states that ended are shown now, in the same
     // turn as their placement, which starts from their thumbnails.
     this.focusMode.flushReleases();
+    this.syncStacks();
 
     this.applying = true;
     try {
@@ -1880,8 +2025,7 @@ export class Coordinator {
     logContained = false,
   ): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    let frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
-    if (this.settings) frames = applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter);
+    const frames = this.stackFrames(tree, this.gappedFrames(tree, workspaceId, monitorIndex));
     const inner = this.innerArea(workArea);
     return frames.map((frame) => {
       const contained = containFrame(frame, this.applier.minFrameSize(frame.window), inner);
@@ -1894,6 +2038,71 @@ export class Coordinator {
       }
       return contained;
     });
+  }
+
+  // Every leaf's tile in one tree, gaps applied, before stacks and minimum
+  // sizes have their say.
+  private gappedFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
+    return this.settings ? applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter) : frames;
+  }
+
+  // A stack's tile holds its strip along the top and its windows below it
+  // (PR-39): the shown one placed there as usual, every hidden one at the
+  // same rect without animation, so showing another is a show and a hide.
+  // Added after applyGaps, which would drop the `instant` flag. Frames of
+  // windows in no stack pass through.
+  private stackFrames(tree: TreeNode, frames: WindowFrame[]): WindowFrame[] {
+    const stacks = new Map(stackLeaves(tree).map((leaf) => [leaf.window, leaf]));
+    if (stacks.size === 0) return frames;
+    return frames.flatMap((frame): WindowFrame[] => {
+      const leaf = stacks.get(frame.window);
+      if (!leaf) return [frame];
+      const { window: rect } = this.stackLayout(frame, membersOf(leaf).length);
+      return [
+        { ...frame, ...rect },
+        ...hiddenMembersOf(leaf).map((window) => ({ window, ...rect, instant: true })),
+      ];
+    });
+  }
+
+  // A stack's geometry in its gapped tile, from the current settings.
+  private stackLayout(tile: WorkAreaRect, count: number): StackLayout {
+    return computeStackLayout({
+      tile: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
+      height: this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT,
+      padding: BAR_PADDING_PX,
+      gap: Math.max(0, this.settings?.gapInner ?? 0),
+      minTabWidth: STACK_STRIP.minTabWidth,
+      markPx: STACK_STRIP.markPx,
+    }, count);
+  }
+
+  // Hides every stack's hidden members, on every workspace, and shows any
+  // that left their stack's hidden side (shown, unstacked), before the
+  // relayout places them; lays out every stack's strip, but on a key in
+  // focus mode, whose tiles are not on screen (PR-39).
+  private syncStacks(): void {
+    const hidden = new Set<MetaWindow>();
+    const strips: StackStripEntry[] = [];
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    for (const { workspaceId, monitorIndex } of this.model.keys()) {
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      const leaves = stackLeaves(tree);
+      if (!tree || leaves.length === 0) continue;
+      for (const leaf of leaves) {
+        for (const window of hiddenMembersOf(leaf)) hidden.add(window);
+      }
+      if (monitorIndex >= monitorCount || this.focusMode.isActive(workspaceId, monitorIndex)) continue;
+      const tiles = new Map(this.gappedFrames(tree, workspaceId, monitorIndex).map((f) => [f.window, f]));
+      for (const leaf of leaves) {
+        const tile = tiles.get(leaf.window);
+        if (tile) strips.push({ leaf, workspaceId, monitorIndex, layout: this.stackLayout(tile, membersOf(leaf).length) });
+      }
+    }
+    this.stacks.sync(hidden);
+    this.stackStrips.sync(strips);
   }
 
   // The work area inset by the outer gap: where tiles, and focus mode's
@@ -1935,7 +2144,9 @@ export class Coordinator {
     monitorIndex: number,
     sync: boolean,
   ): WindowFrame[] | null {
-    const members = extractWindows(tree).filter((w) => this.tracker.isManaged(w));
+    // A stack takes part through the window it shows; its hidden members
+    // stay hidden, and keep their frames (PR-39).
+    const members = extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w));
     if (members.length < 2) {
       if (sync) this.focusMode.exit(workspaceId, monitorIndex, "fewer than two windows");
       return null;
@@ -2006,7 +2217,7 @@ export class Coordinator {
     }
     // Counted as focusFrames counts them, so the mode is not entered only to
     // end again in its first relayout.
-    if (extractWindows(tree).filter((w) => this.tracker.isManaged(w)).length < 2) {
+    if (extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)).length < 2) {
       this.log.debug("focus mode: nothing to show as a thumbnail on monitor %d", monitorIndex);
       return;
     }
@@ -2027,13 +2238,16 @@ export class Coordinator {
   // focus mode's one path to promotion. Deferred to an idle, out of Mutter's
   // notify.
   private onWindowMaximized(window: MetaWindow): void {
-    if (!this.focusMode.isThumbnail(window) || this.pendingThumbnailActivations.has(window)) return;
+    // A thumbnail, or a window hidden in a stack (PR-39): activating it
+    // brings it forward through the focus path.
+    const hidden = (): boolean => this.focusMode.isThumbnail(window) || this.stacks.isHidden(window);
+    if (!hidden() || this.pendingThumbnailActivations.has(window)) return;
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
       this.pendingThumbnailActivations.delete(window);
-      if (!this.started || !this.tracker.isManaged(window) || !this.focusMode.isThumbnail(window)) {
+      if (!this.started || !this.tracker.isManaged(window) || !hidden()) {
         return GLib.SOURCE_REMOVE;
       }
-      this.log.debug("focus mode: %s maximized as a thumbnail, promoting", window.get_title?.() ?? "unknown");
+      this.log.debug("%s maximized while hidden, activating it", window.get_title?.() ?? "unknown");
       window.activate?.(global.get_current_time());
       return GLib.SOURCE_REMOVE;
     });
@@ -2252,9 +2466,17 @@ export class Coordinator {
     // so the merge can place them in a stable, predictable sequence.
     const orphans: MetaWindow[] = [];
     const orphanSet = new Set<MetaWindow>();
+    // A stack moves whole with the window it shows, its hidden members
+    // following it rather than placed one by one (PR-39).
+    const stackOf = new Map<MetaWindow, MetaWindow[]>();
+    const followers = new Set<MetaWindow>();
     for (const k of this.model.keys()) {
       if (k.monitorIndex < monitorCount) continue;
       const tree = this.model.treeFor(k.workspaceId, k.monitorIndex);
+      for (const leaf of stackLeaves(tree)) {
+        stackOf.set(leaf.window, membersOf(leaf));
+        for (const w of hiddenMembersOf(leaf)) followers.add(w);
+      }
       if (tree) {
         for (const w of extractWindows(tree)) {
           orphans.push(w);
@@ -2286,6 +2508,7 @@ export class Coordinator {
     // by Mutter's reparenting, then merge each group into the target tree.
     const groups = new Map<string, { ws: number; mon: number; windows: MetaWindow[] }>();
     for (const window of orphans) {
+      if (followers.has(window)) continue;
       const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
       const mon = this.workspaceManager.getMonitorIndexForWindow(window);
       const key = `${ws}:${mon}`;
@@ -2300,7 +2523,7 @@ export class Coordinator {
     for (const { ws, mon, windows } of groups.values()) {
       const target = this.model.treeFor(ws, mon);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(ws, mon);
-      const merged = mergeOrphansIntoTree(target, windows, workArea);
+      const merged = mergeOrphansIntoTree(target, windows, workArea, stackOf);
       this.model.setTree(ws, mon, merged);
       this.log.debug(
         "merged %d orphans into workspace %d monitor %d",
@@ -2371,7 +2594,7 @@ export class Coordinator {
     this.focusModeBeforeLock = [];
     for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
-      const members = tree ? extractWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
+      const members = tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
       if (!members.includes(centred) || members.length < 2) {
         this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
         continue;
