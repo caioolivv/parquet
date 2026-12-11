@@ -296,6 +296,40 @@ test("PR-39: focus mode with a stack leaves its hidden windows alone, and disabl
   });
 });
 
+// Cycling a stack whose window focus mode centres: the relayout ran before
+// focus mode knew of the new window, so it centred another window for a
+// moment, made the new one a thumbnail and promoted it back, rebuilding the
+// other window's thumbnail on the way.
+test("PR-39: cycling a stack in focus mode centres the next window straight away", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.settled();
+    const [w1, w2, w3] = ws;
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await waitForShape(s, "V(w1, S(w2, *w3))");
+    // w1 used after w2, so a relayout that lost the centred window would
+    // pick w1 for it.
+    await s.focus(w1.title);
+    await s.focus(w3.title);
+    await s.settled();
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
+    assert.deepEqual((await s.thumbnails()).map((th) => th.id), [w1.id], "w1 is the only thumbnail");
+
+    const mark = s.logMark();
+    await s.keys("Super_L", "bracketright");
+    await s.waitFor(() => s.focusedId(), (id) => id === w2.id, { what: "w2 focused" });
+    await s.settled();
+    assert.deepEqual((await s.thumbnails()).map((th) => th.id), [w1.id], "w1 is still the only thumbnail");
+    const churn = s.logSince(mark).filter((l) => /\[FocusMode\] (thumbnail for|promote) /.test(l));
+    assert.deepEqual(churn, [], "no window became a thumbnail or was promoted");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
 // Stacking a window onto a tile narrower than its minimum width: the window
 // took the tile anyway, and refusing it, was drawn over its neighbour.
 // Joining a stack now refits the splits as a move does, or is refused.

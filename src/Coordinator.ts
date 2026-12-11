@@ -1381,6 +1381,13 @@ export class Coordinator {
     const next = cycleStack(leaf, steps);
     if (!next || next === focused) return;
     this.log.debug("stack: %s -> %s", focused.get_title?.() ?? "unknown", next.get_title?.() ?? "unknown");
+    // In focus mode the stack's window is the centred one, so the new one
+    // takes its place there before the relayout: left to the relayout, the
+    // old one, no longer shown, would hand the centre to another window
+    // until the focus below brought it back.
+    if (this.focusMode.isActive(workspaceId, monitorIndex) && this.focusMode.centredFor(workspaceId, monitorIndex) === focused) {
+      this.focusMode.setCentred(workspaceId, monitorIndex, next);
+    }
     // Shown at once, before it takes focus, so focus never sits on a hidden
     // window.
     this.requestRelayout({ immediate: true });
