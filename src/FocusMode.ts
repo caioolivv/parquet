@@ -12,6 +12,7 @@ import { Logger } from "./Logger.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 import { drawnFrame } from "./VisualFrame.js";
+import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
 
 // Focus mode (PR-57): on one (workspace, monitor), one window is centred and
 // every other tiled window there is shown as a small square, live thumbnail
@@ -26,14 +27,9 @@ import { drawnFrame } from "./VisualFrame.js";
 // thumbnail, or leaving the mode, is then an ordinary animated placement,
 // told to start from where the thumbnail is drawn (LayoutApplier.animateFrom).
 //
-// A thumbnail is a Clutter.Clone of the window actor, with the actor hidden by
-// `visible = false`. Measured on GNOME Shell 51 (the spike in the ROADMAP):
-// such a clone keeps updating, for Wayland and XWayland clients alike. Hiding
-// by opacity is ruled out twice: the clone paints the actor's children, so a
-// hidden surface container hides the clone too, and an actor at opacity 0
-// reads as "the shell is mapping it" to WindowTransition (PR-51). Mutter shows
-// window actors again on its own (a workspace switch away and back does), so
-// each hidden actor is re-hidden from its notify::visible.
+// A thumbnail is a Clutter.Clone of the window actor, with the actor hidden
+// through WindowHider (which says why by `visible = false`, and keeps it
+// hidden across workspace switches).
 
 const ANIMATION_MS = 200;
 // Entering and leaving the mode (PR-57c): the windows going to the strip
@@ -126,7 +122,6 @@ interface Thumb {
 interface Parked {
   window: MetaWindow;
   actor: Actor;
-  signals: Array<{ target: { disconnect(id: number): void }; id: number }>;
 }
 
 // The "+N" at either end of an overflowing strip.
@@ -229,16 +224,6 @@ export function iconOverhang(size: number): number {
   return Math.ceil(iconSize(size) / 2);
 }
 
-// Whether Mutter would have this window's actor shown: on the active
-// workspace and not minimized. Mutter shows and hides window actors itself as
-// workspaces change, so a window released while it is elsewhere is left
-// hidden for Mutter to show when its workspace comes back.
-function belongsOnScreen(window: MetaWindow): boolean {
-  if (window.minimized) return false;
-  const active = global.workspace_manager.get_active_workspace();
-  return window.is_on_all_workspaces?.() === true || window.get_workspace() === active;
-}
-
 // Whether a promoted window keeps its own frame: a maximized or fullscreen
 // one is not placed, so no placement would take up an animation hint or a
 // reveal, and a reveal left set would hide its next placement.
@@ -254,6 +239,7 @@ export class FocusMode {
   private readonly log = new Logger("FocusMode");
   private readonly states = new Map<string, State>();
   private readonly hooks: FocusModeHooks;
+  private readonly hider: WindowHider;
   // Thumbnails of states that ended, kept on screen until the relayout that
   // takes their windows back to their tiles (flushReleases): shown any
   // earlier, a window would be drawn at its hidden square frame for a frame.
@@ -277,8 +263,9 @@ export class FocusMode {
   // from changing while a selection holds the pointer).
   private selection: { state: State; window: MetaWindow; pointed: boolean } | null = null;
 
-  constructor(hooks: FocusModeHooks) {
+  constructor(hooks: FocusModeHooks, hider: WindowHider) {
     this.hooks = hooks;
+    this.hider = hider;
   }
 
   isActive(workspaceId: number, monitorIndex: number): boolean {
@@ -603,31 +590,15 @@ export class FocusMode {
     const actor = window.get_compositor_private?.() as Actor | null;
     if (!actor || isDestroyed(actor)) return null;
     if (ghostBelow && actor.visible) this.cloneGhost(window, actor, ghostBelow);
-    const p: Parked = { window, actor, signals: [] };
-    // Mutter shows window actors again on its own (a workspace switch).
-    p.signals.push({
-      target: actor,
-      id: actor.connect("notify::visible", () => {
-        if (actor.visible) actor.hide();
-      }),
-    });
-    actor.remove_all_transitions?.();
-    actor.hide();
+    const p: Parked = { window, actor };
+    this.hider.hide(window, p, "focus");
     return p;
   }
 
   // Lets a parked window go: shown again with `show`, if it belongs on
   // screen.
   private unpark(p: Parked, show: boolean): void {
-    for (const { target, id } of p.signals) {
-      try {
-        target.disconnect(id);
-      } catch {
-        // The actor is already gone.
-      }
-    }
-    p.signals = [];
-    if (show && !isDestroyed(p.actor) && belongsOnScreen(p.window)) p.actor.show();
+    this.hider.release(p.window, p, show);
   }
 
   // The state holding `window` in its strip.
@@ -1192,12 +1163,6 @@ export class FocusMode {
       }),
     });
     thumb.signals.push({
-      target: actor,
-      id: actor.connect("notify::visible", () => {
-        if (actor.visible) actor.hide();
-      }),
-    });
-    thumb.signals.push({
       target: window,
       id: window.connect("size-changed", () => this.onSizeChanged(thumb)),
     });
@@ -1208,8 +1173,7 @@ export class FocusMode {
       thumb.signals.push({ target: actor, id: actor.connect(prop, () => this.onSizeChanged(thumb)) });
     }
 
-    actor.remove_all_transitions?.();
-    actor.hide();
+    this.hider.hide(window, thumb, "focus");
     this.log.debug("thumbnail for %s", window.get_title?.() ?? "unknown");
     return thumb;
   }
@@ -1622,9 +1586,7 @@ export class FocusMode {
     }
     thumb.signals = [];
     if (!keepBox && !isDestroyed(thumb.box)) thumb.box.destroy();
-    if (show && !isDestroyed(thumb.actor) && belongsOnScreen(thumb.window)) {
-      thumb.actor.show();
-    }
+    this.hider.release(thumb.window, thumb, show);
   }
 }
 

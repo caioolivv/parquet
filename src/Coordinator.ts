@@ -7,6 +7,7 @@ import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
+import { WindowHider } from "./WindowHider.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "./FocusSelection.js";
 import { FocusSelectionGrab } from "./FocusSelectionGrab.js";
 import { FloatingState } from "./FloatingState.js";
@@ -173,6 +174,8 @@ export class Coordinator {
   // Per-(workspace, monitor) focus mode (PR-57). Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
+  // Every window actor the extension hides (focus mode, stacks).
+  private readonly hider = new WindowHider();
   // Holds the keyboard while a thumbnail is selected (PR-57c).
   private readonly selectionGrab: FocusSelectionGrab;
   // Set instead of acting when a relayout / monitors-changed lands while the
@@ -201,7 +204,7 @@ export class Coordinator {
       revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
       selectionEnded: (): void => this.selectionGrab.end(),
       relayout: (): void => this.requestRelayout(),
-    });
+    }, this.hider);
     this.selectionGrab = new FocusSelectionGrab(
       (action) => this.keybindings.nameOfAction(action),
       {
@@ -354,6 +357,7 @@ export class Coordinator {
         // Its thumbnail goes; a closed centred window is replaced, or the
         // mode ends, at the relayout below (see focusFrames).
         this.focusMode.forget(window);
+        this.hider.forget(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
         this.requestRelayout();
@@ -605,6 +609,8 @@ export class Coordinator {
     this.focusMode.clearSelection("disabled");
     this.selectionGrab.end();
     this.endFocusModeForDisable();
+    // Nothing may stay hidden once the extension is gone.
+    this.hider.releaseAll();
 
     this.started = false;
     this.log.info("stopping");
