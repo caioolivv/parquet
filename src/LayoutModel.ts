@@ -2,7 +2,7 @@
 
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
-import type { TreeNode } from "./LayoutTree.js";
+import type { LeafNode, TreeNode } from "./LayoutTree.js";
 import { extractWindows, findLeaf, removeWindow } from "./LayoutTree.js";
 import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
 
@@ -61,6 +61,15 @@ export class LayoutModel {
   private findKey(window: MetaWindow): string | null {
     for (const [key, root] of this.trees) {
       if (root && findLeaf(root, window)) return key;
+    }
+    return null;
+  }
+
+  // The leaf holding `window`, shown or hidden in a stack, in any tree.
+  leafOf(window: MetaWindow): LeafNode | null {
+    for (const root of this.trees.values()) {
+      const leaf = root ? findLeaf(root, window) : null;
+      if (leaf) return leaf;
     }
     return null;
   }

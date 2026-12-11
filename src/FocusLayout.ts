@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { stripSlots } from "./StripLayout.js";
 import type { WorkAreaRect } from "./types.js";
+
+export { clampFirst, revealFirst } from "./StripLayout.js";
 
 // Geometry of focus mode (PR-57) for one (workspace, monitor): a strip of
 // square thumbnails along one side of the work area, and the centred window
@@ -12,7 +15,7 @@ import type { WorkAreaRect } from "./types.js";
 // slot without cropping or letterboxing. When more thumbnails than fit at
 // MIN_THUMBNAIL_SHARE of the size are wanted, `capacity` of them are shown
 // and the strip scrolls through the rest (FocusMode); `slots` are those
-// shown, first to last.
+// shown, first to last, as StripLayout.stripSlots places them.
 
 export type FocusSide = "left" | "right" | "top" | "bottom";
 
@@ -70,7 +73,6 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
   const overhang = Math.max(0, Math.trunc(inputs.iconOverhang ?? 0));
   const vertical = side === "left" || side === "right";
   const across = vertical ? area.width : area.height;
-  const along = vertical ? area.height : area.width;
   // Across a horizontal strip, the icons hang below the squares inside it.
   const wanted = Math.trunc(inputs.thumbnailSize) + (vertical ? 0 : overhang);
   const thickness = Math.max(1, Math.min(wanted, Math.trunc(across * MAX_STRIP_SHARE)));
@@ -100,42 +102,10 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     height: square,
   };
 
-  const slots: WorkAreaRect[] = [];
-  let capacity = count;
-  let marks: FocusLayout["marks"] = null;
-  if (count > 0) {
-    // Along a vertical strip, each square's icon hangs into the space before
-    // the next one, and the last one's into the end of the strip.
-    const step = gap + (vertical ? overhang : 0);
-    const tail = vertical ? overhang : 0;
-    const floor = Math.max(1, Math.min(room, Math.trunc(inputs.thumbnailSize * MIN_THUMBNAIL_SHARE)));
-    let size = Math.min(room, Math.trunc((along - tail - (count - 1) * step) / count));
-    if (size < floor) {
-      // Too many to fit at the floor: as many as fit between the marks.
-      size = floor;
-      const length = along - 2 * (OVERFLOW_MARK_PX + gap);
-      capacity = Math.max(1, Math.min(count, Math.trunc((length - tail + step) / (size + step))));
-    }
-    const shown = Math.min(count, capacity);
-    const total = shown * size + (shown - 1) * step + tail;
-    const start = (vertical ? strip.y : strip.x) + Math.trunc((along - total) / 2);
-    const cross = (vertical ? strip.x : strip.y) + Math.trunc((room - size) / 2);
-    for (let i = 0; i < shown; i += 1) {
-      const at = start + i * (size + step);
-      slots.push(vertical
-        ? { x: cross, y: at, width: size, height: size }
-        : { x: at, y: cross, width: size, height: size });
-    }
-    if (shown < count) {
-      const before = start - gap - OVERFLOW_MARK_PX;
-      const after = start + total + gap;
-      const crossStart = vertical ? strip.x : strip.y;
-      const mark = (at: number): WorkAreaRect => vertical
-        ? { x: crossStart, y: at, width: room, height: OVERFLOW_MARK_PX }
-        : { x: at, y: crossStart, width: OVERFLOW_MARK_PX, height: room };
-      marks = { before: mark(before), after: mark(after) };
-    }
-  }
+  const { slots, capacity, marks } = stripSlots({
+    strip, vertical, room, size: inputs.thumbnailSize, minShare: MIN_THUMBNAIL_SHARE, gap, overhang,
+    markPx: OVERFLOW_MARK_PX,
+  }, count);
   return { strip, centred, hidden, slots, capacity, marks };
 }
 
@@ -150,22 +120,6 @@ function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
     width,
     height,
   };
-}
-
-// The first thumbnail shown, kept where the strip can show `capacity` of
-// `count` from it.
-export function clampFirst(first: number, count: number, capacity: number): number {
-  return Math.max(0, Math.min(Math.trunc(first), count - Math.max(1, capacity)));
-}
-
-// The first thumbnail shown once thumbnail `index` is brought into view,
-// scrolling as little as possible.
-export function revealFirst(first: number, index: number, count: number, capacity: number): number {
-  const shown = Math.max(1, capacity);
-  let next = first;
-  if (index < first) next = index;
-  else if (index >= first + shown) next = index - shown + 1;
-  return clampFirst(next, count, capacity);
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {

@@ -12,7 +12,9 @@ export type WindowRef = { id: number; title: string };
 
 export type SnapshotNode =
   | { split: SplitAxis; ratio: number; first: SnapshotNode; second: SnapshotNode }
-  | ({ leaf: true } & WindowRef);
+  // `stack`: every window of a stack, in its order, the shown one (the
+  // leaf's own ref) among them (PR-39). Absent on a leaf of one window.
+  | ({ leaf: true; stack?: WindowRef[] } & WindowRef);
 
 export type SnapshotTile = WindowRef & {
   workspace: number;
@@ -55,7 +57,10 @@ export type Identify = (window: MetaWindow) => WindowRef;
 
 export function describeTree(root: TreeNode | null, identify: Identify): SnapshotNode | null {
   if (root === null) return null;
-  if (root.kind === "leaf") return { leaf: true, ...identify(root.window) };
+  if (root.kind === "leaf") {
+    const leaf = { leaf: true as const, ...identify(root.window) };
+    return root.stack ? { ...leaf, stack: root.stack.map(identify) } : leaf;
+  }
   return {
     split: root.axis,
     ratio: root.ratio,

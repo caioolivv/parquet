@@ -101,6 +101,10 @@ export class Settings {
     return this.gsettings.get_int("focus-mode-thumbnail-size");
   }
 
+  get stackTabHeight(): number {
+    return this.gsettings.get_int("stack-tab-height");
+  }
+
   get animationsEnabled(): boolean {
     return this.gsettings.get_boolean("animations-enabled");
   }

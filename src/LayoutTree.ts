@@ -12,10 +12,17 @@ export type SplitNode = {
   parent: SplitNode | null;
 };
 
+// A tile. `window` is the window shown there. A stack (PR-39) is a leaf
+// holding several windows that share the tile, one shown at a time: `stack`
+// lists them all, `window` among them, in the order they joined (the order
+// its strip shows and the cycle keys walk), and the others are hidden. A leaf
+// of one window has no `stack`, so every walker that only reads `window`
+// sees one window per tile, the one on screen.
 export type LeafNode = {
   kind: "leaf";
   window: MetaWindow;
   parent: SplitNode | null;
+  stack?: MetaWindow[];
 };
 
 export type TreeNode = SplitNode | LeafNode;
@@ -24,9 +31,21 @@ export function makeLeaf(window: MetaWindow): LeafNode {
   return { kind: "leaf", window, parent: null };
 }
 
+// Every window of a leaf, in its stack's order: just `window` for a leaf
+// that is not a stack.
+export function membersOf(leaf: LeafNode): MetaWindow[] {
+  return leaf.stack ?? [leaf.window];
+}
+
+// The windows of a stack that are hidden: every member but the one shown.
+export function hiddenMembersOf(leaf: LeafNode): MetaWindow[] {
+  return leaf.stack ? leaf.stack.filter((w) => w !== leaf.window) : [];
+}
+
+// The leaf holding `window`, shown or hidden in a stack.
 export function findLeaf(root: TreeNode, window: MetaWindow): LeafNode | null {
   if (root.kind === "leaf") {
-    return root.window === window ? root : null;
+    return root.window === window || root.stack?.includes(window) === true ? root : null;
   }
   return findLeaf(root.first, window) ?? findLeaf(root.second, window);
 }
@@ -105,9 +124,21 @@ export function append(
 }
 
 // Removes window from the tree. Returns new root (null if the tree becomes empty).
-export function removeWindow(root: TreeNode, window: MetaWindow): TreeNode | null {
+// A window of a stack leaves the stack and the tile stays, with the rest of
+// the stack; if it was the one shown, `next` picks which member is shown
+// instead (by default, the one after it in the stack, or the one before it
+// if it was last).
+export function removeWindow(
+  root: TreeNode,
+  window: MetaWindow,
+  next?: (rest: MetaWindow[]) => MetaWindow,
+): TreeNode | null {
   const leaf = findLeaf(root, window);
   if (!leaf) return root;
+  if (leaf.stack && leaf.stack.length > 1) {
+    unstackMember(leaf, window, next);
+    return root;
+  }
 
   const parent = leaf.parent;
   if (parent === null) {
@@ -290,7 +321,7 @@ export function findWindowInDirection(
   return best ? best.window : null;
 }
 
-// Swaps the window references in the leaves holding `a` and `b`, searching across
+// Swaps the windows (and stacks) of the leaves holding `a` and `b`, searching across
 // the given trees (which may span multiple per-monitor BSP trees on one workspace).
 // Tree topology is unchanged; only the leaves' identity changes. Returns true on
 // success, false if either window is missing.
@@ -308,9 +339,16 @@ export function swapWindowsInTrees(
     if (leafA && leafB) break;
   }
   if (!leafA || !leafB) return false;
+  // A stack goes with the window shown in it: the two tiles' contents trade
+  // places whole.
   const tmp = leafA.window;
   leafA.window = leafB.window;
   leafB.window = tmp;
+  const tmpStack = leafA.stack;
+  if (leafB.stack) leafA.stack = leafB.stack;
+  else delete leafA.stack;
+  if (tmpStack) leafB.stack = tmpStack;
+  else delete leafB.stack;
   return true;
 }
 
@@ -369,11 +407,107 @@ export function findNearestFrame(
   return nearest;
 }
 
-// Extracts all window leaves in depth-first left-then-right order.
+// Extracts every window of the tree in depth-first left-then-right order, a
+// stack's hidden members included, in its stack's order.
 export function extractWindows(root: TreeNode | null): MetaWindow[] {
   if (!root) return [];
-  if (root.kind === "leaf") return [root.window];
+  if (root.kind === "leaf") return membersOf(root);
   return [...extractWindows(root.first), ...extractWindows(root.second)];
+}
+
+// Like extractWindows, but only the windows shown: one per tile.
+export function extractVisibleWindows(root: TreeNode | null): MetaWindow[] {
+  if (!root) return [];
+  if (root.kind === "leaf") return [root.window];
+  return [...extractVisibleWindows(root.first), ...extractVisibleWindows(root.second)];
+}
+
+// Every stack of the tree, depth-first left-then-right.
+export function stackLeaves(root: TreeNode | null): LeafNode[] {
+  if (!root) return [];
+  if (root.kind === "leaf") return root.stack ? [root] : [];
+  return [...stackLeaves(root.first), ...stackLeaves(root.second)];
+}
+
+// Every stack of the tree with its tile, depth-first left-then-right.
+export function flattenStacks(
+  root: TreeNode | null,
+  workArea: WorkAreaRect,
+): Array<{ leaf: LeafNode; rect: WorkAreaRect }> {
+  if (!root) return [];
+  const stacks: Array<{ leaf: LeafNode; rect: WorkAreaRect }> = [];
+  const visit = (node: TreeNode, rect: Coordinate): void => {
+    if (node.kind === "leaf") {
+      if (node.stack) stacks.push({ leaf: node, rect: rect.toRect() });
+      return;
+    }
+    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    visit(node.first, firstRect);
+    visit(node.second, secondRect);
+  };
+  visit(root, Coordinate.fromRect(workArea));
+  return stacks;
+}
+
+// Adds `window`, which must be in no tree, to the tile of `leaf`, making it
+// a stack if it was not one: it joins at the end and is the one shown.
+export function stackInto(leaf: LeafNode, window: MetaWindow): void {
+  const members = membersOf(leaf).filter((w) => w !== window);
+  leaf.stack = [...members, window];
+  leaf.window = window;
+}
+
+// Puts `window` back into `leaf`'s stack at `index` in its order (clamped),
+// shown if `show`, else hidden behind the window shown now: the inverse of
+// unstackMember, for a window un-floated where it came from (PR-39).
+export function restackAt(leaf: LeafNode, window: MetaWindow, index: number, show: boolean): void {
+  const members = membersOf(leaf).filter((w) => w !== window);
+  members.splice(Math.max(0, Math.min(index, members.length)), 0, window);
+  leaf.stack = members;
+  if (show) leaf.window = window;
+}
+
+// Takes `window` out of the stack `leaf`, which keeps its tile. If it was the
+// one shown, `next` picks the member shown instead (by default the one after
+// it, or the one before it if it was last). A stack left with one window is a
+// plain leaf again. Returns whether `window` was in the stack.
+export function unstackMember(
+  leaf: LeafNode,
+  window: MetaWindow,
+  next?: (rest: MetaWindow[]) => MetaWindow,
+): boolean {
+  const members = leaf.stack;
+  if (!members) return false;
+  const index = members.indexOf(window);
+  if (index < 0 || members.length < 2) return false;
+  const rest = members.filter((w) => w !== window);
+  if (leaf.window === window) {
+    const picked = next?.(rest);
+    leaf.window = picked !== undefined && rest.includes(picked) ? picked : rest[Math.min(index, rest.length - 1)];
+  }
+  if (rest.length > 1) leaf.stack = rest;
+  else delete leaf.stack;
+  return true;
+}
+
+// Shows the member `steps` places along the stack from the one shown,
+// wrapping at the ends. Returns the member now shown, or null if `leaf` is
+// not a stack.
+export function cycleStack(leaf: LeafNode, steps: number): MetaWindow | null {
+  const members = leaf.stack;
+  if (!members || members.length < 2) return null;
+  const from = Math.max(0, members.indexOf(leaf.window));
+  const n = members.length;
+  leaf.window = members[(((from + steps) % n) + n) % n];
+  return leaf.window;
+}
+
+// Shows `window`, a member of the stack `leaf`. Returns whether the shown
+// member changed.
+export function showMember(leaf: LeafNode, window: MetaWindow): boolean {
+  if (leaf.window === window || leaf.stack?.includes(window) !== true) return false;
+  leaf.window = window;
+  return true;
 }
 
 // Flattens the tree into WindowFrame[] by recursively splitting the workArea rect.

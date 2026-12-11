@@ -29,6 +29,8 @@ type DropResolution =
   | { kind: "snap-back"; previewRect: Rect }
   | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
   | { kind: "swap"; targetMon: number; target: MetaWindow; previewRect: Rect }
+  // Ctrl held over a tile's centre: the window joins its stack (PR-39).
+  | { kind: "stack"; targetMon: number; target: MetaWindow; previewRect: Rect }
   | {
       kind: "split-insert";
       targetMon: number;
@@ -51,6 +53,11 @@ type DragSession = {
   startX: number;
   startY: number;
   engaged: boolean;
+  // Whether the primary button has been seen held in this grab. A tick that
+  // finds it released afterwards runs between the release and grab-op-end:
+  // the drop is in flight, and keeps what the last tick resolved, whatever
+  // the modifiers do meanwhile (a Ctrl let go with the button).
+  buttonSeen: boolean;
   // Hit-test cache valid for the duration of a drag: while DragController owns
   // grab-op state, the BSP model is not mutated, so per-monitor frame lists
   // can be cached and reused across ticks instead of rebuilt every 16ms.
@@ -80,6 +87,9 @@ type ResizeLocked = {
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
   splitLineTotal: number;  // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
+  // How far the dragged edge sits inside the window's tile: a stack's strip
+  // and its gap above its shown window's top edge (PR-39), else 0.
+  edgeInset: number;
   // When the node subtree containing the dragged window is itself a SplitNode
   // with the same axis, we adjust its ratio in tandem so the "far" child (the
   // window at the opposite end) stays stationary. This prevents W3 from
@@ -115,8 +125,14 @@ const DRAG_ENGAGE_THRESHOLD_PX = 8;
 // than a pixel for typical splits, so the layout would be identical.
 const RATIO_EPSILON = 1 / 4096;
 // Clutter.ModifierType.CONTROL_MASK — matches the third return of
-// global.get_pointer(). Floating windows only auto-tile while this is held.
+// global.get_pointer(). Floating windows only auto-tile while this is held,
+// and a drop in a tile's centre with it held stacks the window there
+// (PR-39). Not Shift: during a move drag Mutter snaps the window to other
+// windows' edges while Shift is held.
 const CTRL_MASK = 1 << 2;
+// Clutter.ModifierType.BUTTON1_MASK: the primary button, held through a
+// pointer drag (a keyboard move holds none, and never sets buttonSeen).
+const BUTTON1_MASK = 1 << 8;
 
 type Edge = "n" | "s" | "e" | "w";
 type Corner = "ne" | "nw" | "se" | "sw";
@@ -157,17 +173,19 @@ function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
   }
 }
 
-function overlayStyle(accentHex: string): string {
+function overlayStyle(accentHex: string, stacking = false): string {
   // 2 px solid border at full alpha + translucent fill.
   // Fill alpha is fixed at ~30% in the style; the widget's set_opacity
   // multiplies on top, so the user-controlled `drag-preview-opacity`
-  // dims the whole overlay (border + fill) uniformly.
+  // dims the whole overlay (border + fill) uniformly. A stack drop (PR-39)
+  // covers the same tile as a swap, so it is told apart by a thicker
+  // border over a lighter fill.
   const r = parseInt(accentHex.slice(1, 3), 16);
   const g = parseInt(accentHex.slice(3, 5), 16);
   const b = parseInt(accentHex.slice(5, 7), 16);
   return (
-    `background-color: rgba(${r}, ${g}, ${b}, 0.30);` +
-    `border: 2px solid ${accentHex};` +
+    `background-color: rgba(${r}, ${g}, ${b}, ${stacking ? 0.12 : 0.30});` +
+    `border: ${stacking ? 6 : 2}px solid ${accentHex};` +
     `border-radius: ${OVERLAY_BORDER_RADIUS_PX}px;`
   );
 }
@@ -312,6 +330,7 @@ export class DragController {
       startX,
       startY,
       engaged: false,
+      buttonSeen: false,
     };
 
     // Marked unconditionally, threshold or not: the window is under a real
@@ -371,6 +390,20 @@ export class DragController {
           ctx.markPendingCrossMonitor(resolved.target);
         }
         ctx.requestRelayout();
+        return;
+      }
+
+      case "stack": {
+        // Into the target's stack, shown there. A floating window is
+        // un-floated only once it is in.
+        if (!ctx.stackOnto(session.window, resolved.target)) {
+          ctx.requestRelayout();
+          return;
+        }
+        if (session.wasFloating) {
+          ctx.floating.restore(session.window);
+          ctx.forgetFloatOrigin(session.window);
+        }
         return;
       }
 
@@ -446,6 +479,8 @@ export class DragController {
     const ctx = this.coordinator.dragContext();
 
     const [px, py, mods] = global.get_pointer();
+    if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
+    else if (session.buttonSeen) return;
 
     // Require real pointer travel before the drop preview engages, so that
     // merely holding a click is not a drag. Engagement is sticky for the life
@@ -457,9 +492,10 @@ export class DragController {
         return;
       }
       session.engaged = true;
+      const accent = readAccentHex();
       this.overlay ??= makeOverlay(
         ctx.settings?.dragPreviewOpacity ?? 0.4,
-        overlayStyle(readAccentHex()),
+        (stacking) => overlayStyle(accent, stacking),
       );
       this.log.debug("drag engaged: %s", session.window.get_title?.() ?? "?");
     }
@@ -570,13 +606,14 @@ export class DragController {
      // session.sourceFrame.)
 
     if (zone === "center") {
-      if (session.wasFloating) {
-        // Per design: floating-on-center drops are ignored.
-        session.resolved = { kind: "none" };
-        this.hideOverlay();
+      const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
+      // Ctrl turns the centre into a stack drop (PR-39). A floating window
+      // drops only with Ctrl held, so it always stacks there.
+      if (session.wasFloating || (mods & CTRL_MASK) !== 0) {
+        session.resolved = { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
+        this.showOverlay(fullRect, true);
         return;
       }
-      const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
       session.resolved = {
         kind: "swap",
         targetMon: cursorMon,
@@ -781,6 +818,8 @@ export class DragController {
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
       splitLineTotal,
       edge,
+      // The strip is along the top: only the top edge is inset.
+      edgeInset: edge === "n" ? ctx.stackInset(window) : 0,
       companionSplit,
       companionFarWidth,
       bounds,
@@ -822,7 +861,8 @@ export class DragController {
     // window. Only the sibling subtree gets repositioned.
     const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
     if (!frame) return;
-    const edgePos = edgeCoord(frame, session.edge);
+    // The tile's edge: a stack's shown window starts below its strip.
+    const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
     // The gapped window edge sits inside the un-gapped split line by the same
     // amount applyGaps applied: ceilHalf for right/bottom (E/S) sides,
     // floorHalf for left/top (N/W) sides. Add it back to recover the split line.
@@ -879,9 +919,9 @@ export class DragController {
     this.log.debug("resize end (%s): %s", session.kind, session.window.get_title?.() ?? "?");
   }
 
-  private showOverlay(rect: Rect): void {
+  private showOverlay(rect: Rect, stacking = false): void {
     if (!this.overlay) return;
-    this.overlay.show(rect);
+    this.overlay.show(rect, stacking);
   }
 
   private hideOverlay(): void {
@@ -897,13 +937,14 @@ export class DragController {
   }
 }
 
-function makeOverlay(opacity: number, style: string): {
-  show: (rect: Rect) => void;
+function makeOverlay(opacity: number, style: (stacking: boolean) => string): {
+  show: (rect: Rect, stacking: boolean) => void;
   hide: () => void;
   destroy: () => void;
 } {
   const widget = new St.Widget({ reactive: false });
-  widget.set_style(style);
+  let lastStacking = false;
+  widget.set_style(style(lastStacking));
   widget.set_opacity(Math.max(0, Math.min(255, Math.round(opacity * 255))));
   widget.hide();
   Main.uiGroup.add_child(widget);
@@ -911,7 +952,11 @@ function makeOverlay(opacity: number, style: string): {
   let lastRect: Rect | null = null;
 
   return {
-    show(rect: Rect): void {
+    show(rect: Rect, stacking: boolean): void {
+      if (stacking !== lastStacking) {
+        lastStacking = stacking;
+        widget.set_style(style(stacking));
+      }
       if (
         !lastRect ||
         lastRect.x !== rect.x ||

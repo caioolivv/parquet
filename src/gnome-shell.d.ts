@@ -85,6 +85,10 @@ declare module "gi://St" {
     contains(descendant: unknown): boolean;
     // Re-reads :hover from the pointer, after :reactive changes.
     sync_hover(): void;
+    // ClutterActor:y-align and :x-expand, for a stack tab's icon and title
+    // (PR-39), with Clutter.ActorAlign.
+    y_align: number;
+    x_expand: boolean;
   }
   export interface StLabel extends StWidget {
     text: string;
@@ -110,8 +114,24 @@ declare module "gi://St" {
       reactive?: boolean;
       can_focus?: boolean;
       label?: string;
-    }) => StWidget & { label: string };
-    Label: new (params: { style_class?: string; text?: string; opacity?: number }) => StLabel;
+      track_hover?: boolean;
+    }) => StWidget & { label: string; set_child(child: unknown): void };
+    Label: new (params: {
+      style_class?: string;
+      text?: string;
+      opacity?: number;
+      y_align?: number;
+      x_expand?: boolean;
+    }) => StLabel;
+    // A stack's tab (PR-39): its icon and title side by side.
+    BoxLayout: new (params?: {
+      reactive?: boolean;
+      track_hover?: boolean;
+      name?: string;
+      x_expand?: boolean;
+      x_align?: number;
+    }) => StWidget;
+    Icon: new (params: { icon_name: string; icon_size: number }) => StWidget;
   };
   export default St;
 }
@@ -350,6 +370,9 @@ declare module "gi://Clutter" {
     ScrollDirection: { UP: number; DOWN: number; LEFT: number; RIGHT: number; SMOOTH: number };
     PickMode: { REACTIVE: number };
     EVENT_PROPAGATE: boolean;
+    BUTTON_PRIMARY: number;
+    BUTTON_MIDDLE: number;
+    ActorAlign: { CENTER: number };
     EventType: {
       TOUCH_BEGIN: number;
     };

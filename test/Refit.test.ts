@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { swapWindowsInTrees, type SplitNode } from "../src/LayoutTree.js";
+import { stackInto, swapWindowsInTrees, type SplitNode } from "../src/LayoutTree.js";
 import type { MinFrameSize } from "../src/MinSize.js";
 import {
   ancestorSplits,
@@ -289,5 +289,28 @@ describe("fitInsertion", () => {
     for (const name of ["a", "b"]) {
       assert.ok(now[name][0] <= after[name][0] && now[name][1] <= after[name][1], `${name} got worse`);
     }
+  });
+});
+
+describe("overflow of a stack (PR-39)", () => {
+  it("measures every member against the stack's tile, the hidden ones too", () => {
+    const e = env({ b: { width: 1200 } });
+    const left = leaf(a);
+    const root = split("vertical", 0.5, left, leaf(c));
+    stackInto(left, b);
+    stackInto(left, a); // a shown again, b hidden
+    assert.deepEqual(overflowOf(root, AREA, e), { a: [0, 0], b: [1200 - 960, 0], c: [0, 0] });
+  });
+
+  it("lets refit make room for a hidden member", () => {
+    const e = env({ b: { width: 1200 } });
+    const left = leaf(a);
+    const root = split("vertical", 0.7, left, leaf(c));
+    const before = measureOverflow([{ root, workArea: AREA }], e);
+    stackInto(left, b);
+    stackInto(left, a);
+    root.ratio = 0.5; // as a swap or a resize might leave it
+    assert.equal(refit([{ root, workArea: AREA, splits: [root] }], e, before), true);
+    assert.ok(root.ratio * 1920 >= 1200, `room for b: ${root.ratio}`);
   });
 });

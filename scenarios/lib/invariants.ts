@@ -3,7 +3,7 @@
 // What must hold after any sequence of actions, once the session is at rest.
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
-import { leafCounts, nearlySame, overlap, rect } from "./assert.js";
+import { leafCounts, nearlySame, overlap, rect, stackHidden } from "./assert.js";
 import type { Rect, Session, WindowState } from "./session.js";
 
 const inside = (a: Rect, b: Rect): boolean =>
@@ -29,6 +29,8 @@ export function violations(
   const out: string[] = [];
   const floating = new Set(snap.floating.map((f) => f.id));
   const thumbnails = new Set((snap.focusMode ?? []).flatMap((m) => m.thumbnails.map((t) => t.id)));
+  // A stack's hidden windows share its shown one's frame (PR-39).
+  const hiddenInStacks = stackHidden(snap);
   const active = windows.filter((w) => w.workspace === snap.activeWorkspace && !w.minimized);
   const tiled: WindowState[] = [];
   for (const t of snap.tiles) {
@@ -41,6 +43,8 @@ export function violations(
     if (t.excluded) continue;
     if (thumbnails.has(w.id)) {
       if (w.actor?.visible) out.push(`thumbnail window ${w.title} (${w.id}) is visible`);
+    } else if (hiddenInStacks.has(w.id)) {
+      if (w.actor?.visible) out.push(`window ${w.title} (${w.id}) hidden in a stack is visible`);
     } else {
       tiled.push(w);
     }
