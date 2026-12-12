@@ -12,17 +12,6 @@ export function rect(r: Rect): string {
   return `${r.width}x${r.height}+${r.x}+${r.y}`;
 }
 
-// Equal within `tol` pixels on every edge. LayoutApplier treats a frame
-// within 1px of its target as placed (PR-20, against a whole-grid pulse), so
-// a 1px nudge from Mutter itself is left alone by design. PR-62 tracks
-// removing that; the callers become strict when it lands.
-export function nearlySame(a: Rect, b: Rect, tol = 1): boolean {
-  return (
-    Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol &&
-    Math.abs(a.width - b.width) <= tol && Math.abs(a.height - b.height) <= tol
-  );
-}
-
 export function tileFor(snap: Snapshot, id: number): SnapshotTile | undefined {
   return snap.tiles.find((t) => t.id === id);
 }

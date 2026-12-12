@@ -3,17 +3,14 @@
 // What must hold after any sequence of actions, once the session is at rest.
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
-import { leafCounts, nearlySame, overlap, rect, stackHidden } from "./assert.js";
+import { leafCounts, overlap, rect, stackHidden } from "./assert.js";
 import type { Rect, Session, WindowState } from "./session.js";
 
 const inside = (a: Rect, b: Rect): boolean =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
 
 // Violations, as readable lines; empty when everything holds:
-// - every tiled window is on its tile, within 1px: LayoutApplier treats a
-//   frame within 1px of its target as placed (PR-20), so a window a pixel off
-//   stays there (found by the random session, seed 6, 60 steps; PR-62:
-//   make this strict when it lands);
+// - every tiled window is on its tile, to the pixel (PR-62);
 // - tiled windows do not overlap;
 // - each window has exactly one leaf, and only open windows have leaves;
 // - every tiled window lies within its monitor.
@@ -48,7 +45,7 @@ export function violations(
     } else {
       tiled.push(w);
     }
-    if (!nearlySame(w.frame, t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
+    if (rect(w.frame) !== rect(t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
     const mon = monitors[t.monitor]?.geometry;
     if (mon && !inside(w.frame, mon)) out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);
   }

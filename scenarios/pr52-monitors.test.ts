@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertNoOverlap, leafCounts, nearlySame, rect } from "./lib/assert.js";
+import { assertNoOverlap, leafCounts, rect } from "./lib/assert.js";
 import { needs, type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 
 // "<title> monitor A -> B" for every cross-monitor move the tracker logged
@@ -63,12 +63,12 @@ test("PR-52/53: a monitor dropped and restored re-homes each window once", async
     await s.waitForLog(/monitors-changed: 2 monitors/, mark);
     const after = await s.settled();
     assert.deepEqual(movesOf(s, mark), [], "moves on replug");
-    // Mutter nudges a window by a pixel as the monitor returns; within 1px
-    // the applier counts it as placed (see nearlySame), so allow that here.
+    // To the pixel: Mutter nudges a window by one as the monitor returns, and
+    // the relayout puts it back (PR-62).
     for (const w of merged) {
       const now = after.find((x) => x.id === w.id)!;
       assert.equal(now.monitor, w.monitor, `${w.title} monitor`);
-      assert.ok(nearlySame(now.frame, w.frame), `${w.title}: ${rect(now.frame)}, was ${rect(w.frame)}`);
+      assert.equal(rect(now.frame), rect(w.frame), `${w.title} moved`);
     }
     const snap = await s.snapshotOrNull();
     if (snap) {
