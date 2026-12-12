@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// PR-62: a window left 1px off its tile stayed there. LayoutApplier's ±1px
+// tolerance (PR-20, against a whole-grid pulse) decided not only whether to
+// animate but also whether to send the frame at all, so once the target had
+// been asked for, no later relayout asked again.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { rect, tileFor } from "./lib/assert.js";
+import { type Session, type WindowState, withSession } from "./lib/session.js";
+
+const CORRECTION = /via none \(1px correction\)/;
+
+const meta = (id: number): string =>
+  `global.get_window_actors().map(a => a.meta_window).find(w => Number(w.get_id()) === ${id})`;
+
+async function leftOfPair(s: Session): Promise<WindowState> {
+  s.spawn("2", "100", "1");
+  await s.waitForWindows(2);
+  const [left] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
+  return left;
+}
+
+async function byId(s: Session, id: number): Promise<WindowState> {
+  const w = (await s.windows()).find((x) => x.id === id);
+  if (!w) throw new Error(`window ${id} gone`);
+  return w;
+}
+
+// A relayout that leaves every target as it was: a focus-mode setting, with
+// focus mode off.
+async function relayout(s: Session, fraction: number): Promise<void> {
+  const mark = s.logMark();
+  await s.setSetting("focus-mode-fraction", "d", fraction);
+  await s.waitForLog(/apply: \d+ frames/, mark);
+  await s.settled();
+}
+
+async function assertOnTile(s: Session, id: number): Promise<void> {
+  const w = await byId(s, id);
+  const tile = tileFor(await s.snapshot(), id);
+  assert.ok(tile, `no tile for ${w.title}`);
+  assert.equal(rect(w.frame), rect(tile), `${w.title} is not on its tile`);
+}
+
+// Mutter does this itself to a window when a monitor comes back (see
+// pr52-monitors): here it is done by hand, so it happens every run.
+test("PR-62: a window nudged 1px off its tile is put back", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { id, frame } = await leftOfPair(s);
+    const nudge = async (): Promise<void> => {
+      await s.eval(`${meta(id)}.move_resize_frame(
+        false, ${frame.x - 1}, ${frame.y}, ${frame.width}, ${frame.height}); 0`);
+      await s.waitFor(() => byId(s, id), (w) => w.frame.x === frame.x - 1, { what: "the nudge" });
+    };
+    const corrections = (mark: number): number =>
+      s.logSince(mark).filter((l) => CORRECTION.test(l)).length;
+
+    const mark = s.logMark();
+    await nudge();
+    await relayout(s, 0.61);
+    await assertOnTile(s, id);
+    assert.equal(corrections(mark), 1, "one correction for the drift");
+
+    // Nothing drifted since: nothing more is sent.
+    await relayout(s, 0.62);
+    assert.equal(corrections(mark), 1, "no correction without a drift");
+
+    // The same drift again is corrected again.
+    await nudge();
+    await relayout(s, 0.63);
+    await assertOnTile(s, id);
+    assert.equal(corrections(mark), 2, "one correction for the second drift");
+  });
+});
