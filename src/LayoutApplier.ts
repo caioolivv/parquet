@@ -1239,6 +1239,10 @@ export class LayoutApplier {
       // starts its crossfade. A transition already animating ignores this.
       if (settle.viaTransition) this.transitions.retarget(window, current);
       this.endSettle(window);
+      // Landed allows 1px, and the restored frame can be that far off a tile
+      // that changed while the window was maximized (PR-62). After endSettle:
+      // a pure move emits position-changed from inside move_resize_frame.
+      if (this.isEqual(current, target)) this.correctPixels(window, current, target);
       return;
     }
 

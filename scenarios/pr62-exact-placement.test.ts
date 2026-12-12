@@ -75,3 +75,23 @@ test("PR-62: a window nudged 1px off its tile is put back", async (t) => {
     assert.equal(corrections(mark), 2, "one correction for the second drift");
   });
 });
+
+// The tile moves by a pixel while the window is maximized, so the frame it
+// restores to is 1px off.
+test("PR-62: a window un-maximized 1px off its new tile lands on it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const left = await leftOfPair(s);
+    await s.focus(left.title);
+    await s.eval(`${meta(left.id)}.maximize(); 0`);
+    await s.waitFor(() => byId(s, left.id), (w) => w.maximized, { what: "the window maximized" });
+    await s.settled();
+    // Inner gap +2: each tile loses 1px on its inner edge, and nothing else.
+    await s.setSetting("gap-inner", "i", 10);
+    await s.settled();
+
+    await s.eval(`${meta(left.id)}.unmaximize(); 0`);
+    await s.waitFor(() => byId(s, left.id), (w) => !w.maximized, { what: "the window un-maximized" });
+    await s.settled();
+    await assertOnTile(s, left.id);
+  });
+});
