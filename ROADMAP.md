@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR. As PRs merge, they get checked off with the merge commit SHA and date.
 
-**Status:** 43 / 69 PRs complete.
+**Status:** 45 / 65 PRs complete.
 
 ---
 
@@ -22,19 +22,16 @@ Living to-do list for the 1.0 release. Each item is sized for a single PR. As PR
 - [x] **PR-09 Window move (re-insert).** Three topology-aware paths: sibling-rotate at boundary, sibling-swap if direction matches existing split axis, otherwise remove + re-insert with `chooseInsertion` heuristic. Default `Super+Alt+H/J/K/L`.
 - [x] **PR-10 Split orientation toggle.** Flip parent `SplitNode.axis` of focused leaf (one-line mutation; preserves `ratio`/`first`/`second`). Silent no-op for root or floating. Default `Super+E`.
 - [x] **PR-11 Resize by keyboard.** i3-style: nearest ancestor `SplitNode` of matching axis; side-aware delta sign so H/L always shrink/grow width, J/K grow/shrink height regardless of side. Ratio clamped `[0.1, 0.9]`. New `resize-step` setting. Default `Super+Ctrl+H/J/K/L`.
-- [ ] **PR-12 Move window to workspace/monitor.** Send focused window to next/prev workspace and adjacent monitor; re-tile on both ends. Can reuse `findEmptyMonitorInDirection` added to `Coordinator` in PR-13 and `chooseInsertion` in `Insertion.ts` (PR-61), which compares frames on different monitors against their own work areas, so the moved window takes a sensible tile instead of being stacked on an existing one.
 
 ## M2 — Manual control via mouse
 
 - [x] **PR-13 Drag-to-move with drop preview.** `DragController` owns overlay + 16ms tick + drop dispatch. Two separate suppression sets: `draggingWindows` (live, suppresses mid-drag `notify::monitor`) and `pendingCrossMonitorSwap` (one-shot). Floating drags free by default; auto-tile only with Ctrl held. GJS traps: `GrabOp` bitmask, `Gio.Settings` props-form constructor, `get_pointer` mods tuple.
 - [x] **PR-14 Drag-to-resize splits.** Frame-derived ratio (not cursor) for jitter-free feedback; pixel-exact `splitByRatio` (span-based, replaces fixed-1000 granularity); side-aware ancestor walk; state machine (Pending → Locked / SnapBack); excludes dragging window from `performRelayout` to prevent flicker.
-- [ ] **PR-15 Per-workspace/per-monitor layout switching at runtime.** Add a second strategy (e.g. monocle/maximized) alongside `DwindleStrategy`; keybinding to cycle strategies per `(workspace, monitor)` via `StrategyRegistry.setFor`; re-tile on switch.
 
 ## M3 — Visual niceties
 
 - [x] **PR-16 Gaps (inner + outer).** `applyGaps()` in `LayoutEngine.ts` post-processes frames per-monitor before `LayoutApplier.apply()`; floor/ceil asymmetry for exact odd-value gaps; `DragController` carries gapped + raw frames separately for hit-testing vs. split-preview math. Live update via `settings.onChanged()`.
 - [ ] **PR-17 Focused-window border.** `St.Widget` overlay tracking `notify::focus-window` and window geometry; color/thickness from settings.
-- [ ] **PR-18 Layout-preview overlay.** Schematic preview of layouts on top of the workspace, used by PR-15 and the future UI.
 - [x] **PR-20 Animations: cascade resize.** Actor slide animation from old to new tile position (via translation, not permanent move). Skips dragging windows and maximized-settle path. `animateCascade()` helper for reuse in user-initiated moves. Kill-switch via `animations-enabled` setting.
 
 ## M3.5 — Bug fixes & enhancements (from testing)
@@ -121,9 +118,8 @@ Animations should look the same on every display and in every power state, and t
 
 ## M4 — Preferences UI
 
-- [ ] **PR-21 Prefs window scaffold.** `prefs.ts` with `Adw.PreferencesWindow`; pages: General, Keybindings, Layouts, Appearance, Blacklist.
+- [ ] **PR-21 Prefs window scaffold.** `prefs.ts` with `Adw.PreferencesWindow`; pages: General, Keybindings, Appearance, Blacklist.
 - [ ] **PR-22 Keybindings page.** Capture-and-bind UI for accelerators registered in PR-06.
-- [ ] **PR-23 Layouts page.** Default strategy + per-workspace/per-monitor overrides; uses PR-18 preview.
 - [ ] **PR-24 Blacklist page.** Add/remove/edit entries used by PR-04.
 - [ ] **PR-25 Appearance page.** Toggles + whitelists/blacklists for M5 features.
 
@@ -158,6 +154,10 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 - **Cycle the focus-mode strip's side from the keyboard.** Moved out of PR-57b. A new shortcut, the orientation shortcut plus Shift (`keybinding-cycle-focus-strip`, default `Super+Shift+E`, free in GNOME's own bindings), cycles the strip's side clockwise (right, bottom, left, top) by writing `focus-mode-side`, so the choice persists and applies to every monitor in focus mode. It does nothing outside focus mode. Plain `Super+E` keeps its meaning for PR-57e's focused area.
 - **Focus mode: a focused window merged into a focus-mode key without a move.** `joinFocusMode` runs on a window opening and on `onMoved`'s re-home only. A window that reaches a key in focus mode through the hot-plug merge, or through unlock's drift repair, becomes a thumbnail at the next sync even when it has focus, so focus sits on a hidden window. Found by reading the code in PR-57b's review; not reproduced. Call `joinFocusMode` (or centre the focused member at sync) on those paths too.
 - **CI workflow (was PR-60).** GitHub Actions on every PR: type-check, lint and unit tests on a plain runner. Scenario tests in an Arch Linux container, since the sandbox needs the same GNOME Shell major version as `metadata.json` and Ubuntu runners ship older ones. Two things to settle first, in a spike: whether `bwrap` can create its user namespace inside the container on a hosted runner (Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, so this may need a sysctl or a privileged container), and how long a headless session takes to start there. Upload the session log, screenshots and `trace` output as artifacts on failure. If the scenario job is flaky at first, run it non-blocking until it has a clean record, rather than retrying until green. Document the CI jobs in CLAUDE.md's Testing section when this lands (PR-58 already replaced its "no automated test suite" note). Deferred on 2026-12-08: no CI for now; developers run `npm test` and `npm run test:scenarios` locally. Promote it back to a numbered PR when CI is wanted.
+- **Move window to workspace/monitor (was PR-12).** Send focused window to next/prev workspace and adjacent monitor; re-tile on both ends. Can reuse `findEmptyMonitorInDirection` added to `Coordinator` in PR-13 and `chooseInsertion` in `Insertion.ts` (PR-61), which compares frames on different monitors against their own work areas, so the moved window takes a sensible tile instead of being stacked on an existing one. Dropped for now on 2026-12-12: GNOME's own move-to-workspace and move-to-monitor shortcuts already do this, and the extension re-tiles both ends.
+- **Per-workspace/per-monitor layout switching at runtime (was PR-15).** Add a second strategy (e.g. monocle/maximized) alongside `DwindleStrategy`; keybinding to cycle strategies per `(workspace, monitor)` via `StrategyRegistry.setFor`; re-tile on switch. Dropped for now on 2026-12-12: focus mode (PR-57) and window stacking (PR-39) largely cover the monocle case.
+- **Layout-preview overlay (was PR-18).** Schematic preview of layouts on top of the workspace, used by PR-15 and the future UI. Dropped for now on 2026-12-12, with PR-15, which was its main user.
+- **Layouts preferences page (was PR-23).** Default strategy + per-workspace/per-monitor overrides; uses the layout-preview overlay (was PR-18). Dropped for now on 2026-12-12: without a second layout strategy (was PR-15) there is nothing to choose on it.
 
 ---
 
