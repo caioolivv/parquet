@@ -2068,7 +2068,9 @@ export class Coordinator {
       monitorCount,
     );
     this.auditModel();
-    this.noteRelayoutRate();
+    // A drag-resize relayouts once per displayed frame for as long as the
+    // pointer moves, which is no loop.
+    if (this.draggingWindows.size === 0) this.noteRelayoutRate();
 
     // Windows of focus-mode states that ended are shown now, in the same
     // turn as their placement, which starts from their thumbnails.
@@ -2545,8 +2547,9 @@ export class Coordinator {
     }
   }
 
-  // Warns once per burst when relayouts run faster than any user could cause
-  // them: the signature of a feedback loop between placement and onMoved.
+  // Warns once per burst when relayouts run faster than anything but a drag
+  // could cause them: the signature of a feedback loop between placement and
+  // onMoved.
   private noteRelayoutRate(): void {
     const now = GLib.get_monotonic_time();
     const windowStart = now - RELAYOUT_RATE_WINDOW_US;
