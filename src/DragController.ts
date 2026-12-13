@@ -470,6 +470,7 @@ export class DragController {
   // resize has none.
   private startTick(window: MetaWindow): void {
     if (this.timeline !== null) return;
+    // The fallback is defensive only: a managed window has an actor.
     const actor = window.get_compositor_private?.() ?? Main.uiGroup;
     this.timeline = new Clutter.Timeline({ actor, duration: TICK_TIMELINE_MS, repeat_count: -1 });
     this.timeline.connect("new-frame", () => this.tick());
