@@ -92,7 +92,7 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   |---|---|
   | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `pr57` |
   | `Stacks`, `StackStrip`, `StackTab` | `pr39,random` |
-  | `DragController` | `pr35,pr36,pr39,pr55,pr57-,pr65` |
+  | `DragController` | `pr35,pr36,pr39,pr55,pr57-,pr65,pr66` |
   | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `pr35,pr36,pr55,pr56,gaps,close,random` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
   | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash` |
