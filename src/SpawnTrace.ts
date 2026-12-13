@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+import { work } from "./Stats.js";
 import { getLogLevel, Logger } from "./Logger.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
@@ -111,6 +112,7 @@ export class SpawnTrace {
       actorIds: [],
       timeoutId: 0,
     };
+    work.spawnTraces += 1;
     this.traces.set(window, trace);
 
     for (const signal of [
@@ -146,6 +148,11 @@ export class SpawnTrace {
       return GLib.SOURCE_REMOVE;
     });
     this.note(window, "window-created");
+  }
+
+  // Traces still running (PR-67).
+  get count(): number {
+    return this.traces.size;
   }
 
   private end(trace: Trace): void {

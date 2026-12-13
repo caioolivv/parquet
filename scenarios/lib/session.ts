@@ -20,6 +20,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
+import type { WorkReport } from "../../src/Stats.js";
 import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
@@ -140,6 +141,20 @@ const WINDOWS_JS = `global.get_window_actors()
       },
     };
   })`;
+
+// What the shell has cost so far, and what the extension has done, read at
+// one instant (PR-67). Every field only grows: compare two reads.
+export type Cost = {
+  atUs: number;
+  // Time on a CPU of the shell's main thread, which runs the extension.
+  mainNs: number;
+  // User and system time of the whole shell process, in 10ms ticks.
+  processTicks: number;
+  // Times the main thread went to sleep, so was woken again.
+  wakeups: number;
+  // Null with the extension disabled, or one that predates the counters.
+  report: WorkReport | null;
+};
 
 export type WaitOptions = { timeoutMs?: number; what?: string };
 
@@ -300,6 +315,24 @@ export class Session {
       `const s = Main.extensionManager.lookup("${UUID}").stateObj;
        typeof s.debugSnapshot === "function" ? s.debugSnapshot() : null`,
     )) ?? null;
+  }
+
+  // Reading costs the shell a little itself: a caller measuring small amounts
+  // subtracts the difference of two reads made back to back.
+  cost(): Promise<Cost> {
+    return this.eval<Cost>(`const G = imports.gi.GLib;
+      const read = (p) => new TextDecoder().decode(G.file_get_contents(p)[1]);
+      const status = read("/proc/thread-self/status").split(String.fromCharCode(10));
+      const stat = read("/proc/self/stat");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const ext = Main.extensionManager.lookup("${UUID}")?.stateObj;
+      ({
+        atUs: G.get_monotonic_time(),
+        mainNs: Number(read("/proc/thread-self/schedstat").split(" ")[0]),
+        processTicks: Number(fields[11]) + Number(fields[12]),
+        wakeups: Number(status.find((l) => l.startsWith("voluntary_ctxt_switches:")).split(":")[1]),
+        report: typeof ext?.debugWork === "function" ? ext.debugWork() : null,
+      })`);
   }
 
   // Every normal window Mutter knows, in stacking order of its actors.

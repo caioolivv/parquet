@@ -112,6 +112,12 @@ export class DeferredRaise {
     this.pending = pending;
   }
 
+  // GLib sources armed (PR-67).
+  pendingSources(): number {
+    if (!this.pending) return 0;
+    return (this.pending.idleId !== 0 ? 1 : 0) + (this.pending.capId !== 0 ? 1 : 0);
+  }
+
   // Drops the pending raise if it involves `window`, which is going away.
   forget(window: MetaWindow): void {
     if (this.pending && (this.pending.target === window || this.pending.unmaximizing === window)) {

@@ -12,6 +12,7 @@ import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
+import { work } from "./Stats.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
@@ -240,6 +241,21 @@ export class LayoutApplier {
     }
   }
 
+  // GLib sources armed by the applier and what it owns (PR-67), the debug
+  // traces apart (pendingTraces).
+  pendingSources(): number {
+    let armed = 0;
+    for (const s of this.settles.values()) armed += (s.capId !== 0 ? 1 : 0) + (s.idleId !== 0 ? 1 : 0);
+    for (const g of this.spawnGuards.values()) {
+      armed += (g.timeoutId !== 0 ? 1 : 0) + (g.idleId !== 0 ? 1 : 0) + (g.recheckId !== 0 ? 1 : 0);
+    }
+    return armed + this.transitions.pendingSources() + this.spawnHold.pendingSources();
+  }
+
+  pendingTraces(): number {
+    return this.spawnTrace.count + this.unmaximizeTrace.count;
+  }
+
   // Places a single *floating* window. Floating windows are invisible to
   // apply() by design (nothing in the layout owns their geometry), so this is
   // the one way geometry is written for them: the Coordinator calls it when a
@@ -257,6 +273,7 @@ export class LayoutApplier {
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
   // guards — the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
+    work.placements += 1;
     const animate = animationsOn;
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
@@ -608,6 +625,8 @@ export class LayoutApplier {
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
+
+    work.cascades += 1;
 
     animateCascade(actor, from.x, from.y, x, y);
   }

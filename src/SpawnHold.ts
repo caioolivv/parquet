@@ -4,6 +4,7 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import { Logger } from "./Logger.js";
+import { work } from "./Stats.js";
 import type { MetaWindow } from "./types.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
@@ -90,6 +91,7 @@ export class SpawnHold {
     const hold: Hold = {
       container, fade, startedUs: GLib.get_monotonic_time(), sizeChangedId: 0, unmanagedId: 0, capId: 0,
     };
+    work.spawnHolds += 1;
     this.holds.set(window, hold);
 
     // At its latest tile, not merely redrawn: a client given a new tile
@@ -135,6 +137,13 @@ export class SpawnHold {
     if (!hold) return;
     const leftMs = HOLD_CEILING_MS - (GLib.get_monotonic_time() - hold.startedUs) / 1000;
     this.armCap(window, hold, Math.max(0, Math.min(HOLD_CAP_MS, Math.round(leftMs))));
+  }
+
+  // Cap timeouts armed (PR-67).
+  pendingSources(): number {
+    let armed = 0;
+    for (const hold of this.holds.values()) if (hold.capId !== 0) armed += 1;
+    return armed;
   }
 
   forget(window: MetaWindow): void {

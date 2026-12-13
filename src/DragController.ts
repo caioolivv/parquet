@@ -19,6 +19,7 @@ import type { SplitNode, TreeNode } from "./LayoutTree.js";
 import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "./MinSize.js";
 import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
+import { work } from "./Stats.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
 type Rect = WorkAreaRect;
@@ -483,7 +484,13 @@ export class DragController {
     timeline?.stop();
   }
 
+  // The drag tick's timeline, while a grab runs it (PR-67).
+  pendingSources(): number {
+    return this.timeline !== null ? 1 : 0;
+  }
+
   private tick(): void {
+    work.dragTicks += 1;
     if (this.resizeSession) {
       this.tickResize();
       return;

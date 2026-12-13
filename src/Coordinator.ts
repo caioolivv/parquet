@@ -35,6 +35,7 @@ import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
+import { work, type WorkReport } from "./Stats.js";
 
 function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
@@ -2016,6 +2017,7 @@ export class Coordinator {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
 
+    const startedUs = GLib.get_monotonic_time();
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
     const monitorCount = this.workspaceManager.getMonitorCount();
 
@@ -2082,6 +2084,8 @@ export class Coordinator {
       this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
     } finally {
       this.applying = false;
+      work.relayouts += 1;
+      work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
     if (this.relayoutMissed) {
@@ -2497,6 +2501,19 @@ export class Coordinator {
       this.draggingWindows.has(window) ||
       (this.tracker.isKeptMaximized(window) && this.isMaximizedNonFloating(window))
     );
+  }
+
+  // The work counters and what is armed right now, for the scenario tests
+  // (PR-67). Reads nothing from Mutter, so it costs next to nothing.
+  debugWork(): WorkReport {
+    const armed = (this.relayoutSourceId !== null ? 1 : 0)
+      + this.pendingUnmaximize.size
+      + this.pendingThumbnailActivations.size
+      + this.applier.pendingSources()
+      + this.deferredRaise.pendingSources()
+      + this.dragController.pendingSources()
+      + this.focusMode.pendingSources();
+    return { work: { ...work }, pending: armed, traces: this.applier.pendingTraces() };
   }
 
   // The model as plain JSON, for the scenario tests (PR-59), which read it

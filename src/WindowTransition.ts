@@ -5,6 +5,7 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import { Logger } from "./Logger.js";
+import { work } from "./Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 
@@ -136,6 +137,13 @@ export class WindowTransitions {
 
   get count(): number {
     return this.active.size;
+  }
+
+  // Commit timeouts armed (PR-67).
+  pendingSources(): number {
+    let armed = 0;
+    for (const t of this.active.values()) if (t.timeoutId !== null) armed += 1;
+    return armed;
   }
 
   // Whether a transition is in flight for this window, holding its actor.
@@ -351,6 +359,7 @@ export class WindowTransitions {
     this.armTimeout(window, transition, transition.timeoutMs);
 
     this.active.set(window, transition);
+    work.transitions += 1;
     applyGeometry();
     return true;
   }
@@ -441,6 +450,7 @@ export class WindowTransitions {
     from: WorkAreaRect,
   ): StWidget | null {
     let content: unknown;
+    const startedUs = GLib.get_monotonic_time();
     try {
       // get_frame_rect() already returns the Mtk.Rectangle this wants, so the
       // clip needs no construction. paint_to_content is throws=1 in the GIR,
@@ -452,6 +462,8 @@ export class WindowTransitions {
       return null;
     }
     if (!content) return null;
+    work.snapshots += 1;
+    work.snapshotUs += GLib.get_monotonic_time() - startedUs;
 
     // Named after its window so a frame trace can tell whose stand-in it is
     // (test-session.sh trace, PR-48).
