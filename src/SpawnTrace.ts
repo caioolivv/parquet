@@ -58,6 +58,12 @@ export class SpawnTrace {
     }
   }
 
+  // Whether this window has a trace running, for a caller whose event takes
+  // building: only ever true at the debug level.
+  isTracing(window: MetaWindow): boolean {
+    return this.traces.has(window);
+  }
+
   // Marks an event on the window's trace, if it has one.
   note(window: MetaWindow, event: string): void {
     const trace = this.traces.get(window);

@@ -290,10 +290,12 @@ export class LayoutApplier {
     if (!this.placedWindows.has(frame.window) && !allowFloating && !this.isMaximized(frame.window)) {
       this.armSpawnGuard(frame.window);
     }
-    this.spawnTrace.note(
-      frame.window,
-      `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
-    );
+    if (this.spawnTrace.isTracing(frame.window)) {
+      this.spawnTrace.note(
+        frame.window,
+        `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
+      );
+    }
     if (this.isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
@@ -532,6 +534,7 @@ export class LayoutApplier {
     reachable: WorkAreaRect,
     path: string,
   ): void {
+    if (!this.log.debugEnabled) return;
     const r = (rect: WorkAreaRect): string => `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
     this.log.debug(
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
