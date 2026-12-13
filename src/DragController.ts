@@ -855,10 +855,9 @@ export class DragController {
 
     // Read the dragged window's actual frame — Mutter's truth — and derive the
     // ratio from where the dragged edge has landed. Because we compute the
-    // ratio FROM the window's frame, our subsequent relayout produces the
-    // exact same frame for this window, and LayoutApplier's isEqual check
-    // skips the move_resize_frame call. No fight, no jitter on the dragged
-    // window. Only the sibling subtree gets repositioned.
+    // ratio FROM the window's frame, the dragged window's tile matches where
+    // it already is; the relayout leaves it out while it is dragged, so there
+    // is no fight and no jitter. Only the sibling subtree gets repositioned.
     const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
     if (!frame) return;
     // The tile's edge: a stack's shown window starts below its strip.

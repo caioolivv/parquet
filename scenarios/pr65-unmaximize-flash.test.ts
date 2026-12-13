@@ -41,7 +41,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nearlySame, rect, tileFor } from "./lib/assert.js";
+import { rect, tileFor } from "./lib/assert.js";
 import { needs, type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 import { parseTrace, type TraceEntry } from "./lib/trace.js";
 
@@ -160,7 +160,7 @@ async function landsOnTile(s: Session, id: number): Promise<WindowState> {
   const w = await byId(s, id);
   const snap = await s.snapshotOrNull();
   const tile = snap ? tileFor(snap, id) : undefined;
-  if (tile) assert.ok(nearlySame(w.frame, tile), `${rect(w.frame)} is not its tile ${rect(tile)}`);
+  if (tile) assert.equal(rect(w.frame), rect(tile), "not on its tile");
   return w;
 }
 
@@ -323,7 +323,7 @@ test("PR-65: a window maximized again mid un-maximize is never drawn past the wo
         .map((e) => `${gapMs}ms gap: ${describe(e)}`);
       wideAll.push(...wide.slice(0, 3), ...(wide.length > 3 ? [`${gapMs}ms gap: ... ${wide.length} paints in all`] : []));
       const w = await byId(s, win.id);
-      assert.ok(nearlySame(w.frame, workArea), `${rect(w.frame)} is maximized`);
+      assert.equal(rect(w.frame), rect(workArea), "not maximized");
       await assertShellEffectsClear(s, win.id);
     }
     assert.deepEqual(wideAll, [], "drawn wider than the work area");

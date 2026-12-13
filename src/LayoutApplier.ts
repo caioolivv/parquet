@@ -40,6 +40,8 @@ const TRANSITION_MIN_DELTA_PX = 8;
 // client-to-frame conversion and a client that settles a few pixels off.
 // Matches WindowTransition's own landing tolerance.
 const CLAMPED_LANDED_EPSILON_PX = 8;
+// How often the same 1px miss is corrected (see correctPixels).
+const MAX_PIXEL_CORRECTIONS = 3;
 
 // How long after a window's first placement a resize it makes on its own is
 // treated as the client overriding its tile (PR-50). Firefox re-applies its
@@ -196,6 +198,9 @@ export class LayoutApplier {
   // placeFloating(). Read to tell whether a window that changed size on its
   // own has drifted from its tile.
   private readonly lastTarget = new Map<MetaWindow, WorkAreaRect>();
+  // The last 1px miss each window was sent its target for, and how often
+  // (see correctPixels).
+  private readonly pixelCorrections = new Map<MetaWindow, { miss: string; sent: number }>();
   // Where a window's next animated placement starts, when that is not where
   // the window is drawn: a focus-mode thumbnail being promoted or released
   // (PR-57) is shown at its own frame and must grow out of its thumbnail.
@@ -279,8 +284,9 @@ export class LayoutApplier {
       // geometry without starting a new transition. (The isEqual branch is
       // deliberately not one of them: a transition still waiting for its
       // commit is handled before it, and one past its commit is animating
-      // toward this very frame. When it does write, to supersede a request in
-      // flight, nothing is animating there.)
+      // toward this very frame. It writes only to supersede a request in
+      // flight, or to correct a pixel (correctPixels), which may land under a
+      // crossfade or cascade still running: a 1px shift, left to ease on.)
       this.transitions.cancel(frame.window);
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
@@ -393,15 +399,20 @@ export class LayoutApplier {
       // good (a swap and a swap straight back, on a client slower than the
       // transition's commit wait). Send this one anyway, to supersede it.
       // Harmless when there is nothing in flight: the window is already
-      // there. No animation: as far as the frame shows, nothing moves. Also
-      // sent when the two differ by the 1px isEqual tolerates, which is a
-      // correction of that pixel, not a move.
+      // there. No animation: as far as the frame shows, nothing moves.
       if (previous && !this.sameRect(previous, wanted)) {
         applyGeometry();
         this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
+      } else {
+        // Same target as last time, and the window may still be a pixel off
+        // it: Mutter nudges one as a monitor comes back (PR-62).
+        this.correctPixels(frame.window, current, target);
       }
       return;
     }
+
+    // A real move: whatever was corrected before is history.
+    this.pixelCorrections.delete(frame.window);
 
     const isFirstPlacement = !this.placedWindows.has(frame.window);
     this.placedWindows.add(frame.window);
@@ -634,6 +645,7 @@ export class LayoutApplier {
     this.arriving.delete(window);
     this.spawnHold.forget(window);
     this.lastTarget.delete(window);
+    this.pixelCorrections.delete(window);
     this.endSpawnGuard(window);
     this.spawnTrace.forget(window);
     this.transitions.cancel(window);
@@ -668,6 +680,7 @@ export class LayoutApplier {
       this.endSpawnGuard(window);
     }
     this.lastTarget.clear();
+    this.pixelCorrections.clear();
     this.animateFromHints.clear();
     this.revealOnPlace.clear();
     this.arriving.clear();
@@ -1227,6 +1240,10 @@ export class LayoutApplier {
       // starts its crossfade. A transition already animating ignores this.
       if (settle.viaTransition) this.transitions.retarget(window, current);
       this.endSettle(window);
+      // Landed allows 1px, and the restored frame can be that far off a tile
+      // that changed while the window was maximized (PR-62). After endSettle:
+      // a pure move emits position-changed from inside move_resize_frame.
+      if (this.isEqual(current, target)) this.correctPixels(window, current, target);
       return;
     }
 
@@ -1399,7 +1416,30 @@ export class LayoutApplier {
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
+  // Sends `target` to a window that is within isEqual's tolerance of it but
+  // not on it, unanimated. Nothing is sent when the window is as close as its
+  // client's minimum and maximum sizes let it get. A client that rounds its
+  // own size in a way no hint declares would be asked again on every
+  // relayout, so the same miss is only retried MAX_PIXEL_CORRECTIONS times.
+  private correctPixels(window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect): void {
+    const reachable = this.clampToMaxSize(window, this.clampToMinSize(window, target));
+    if (this.sameRect(current, reachable)) {
+      this.pixelCorrections.delete(window);
+      return;
+    }
+    const miss = [current, target].map((r) => `${r.width}x${r.height}+${r.x}+${r.y}`).join(" ");
+    const last = this.pixelCorrections.get(window);
+    const sent = last?.miss === miss ? last.sent : 0;
+    if (sent >= MAX_PIXEL_CORRECTIONS) return;
+    this.pixelCorrections.set(window, { miss, sent: sent + 1 });
+    window.move_resize_frame(false, target.x, target.y, target.width, target.height);
+    this.logPlacement(window, current, target, reachable, "none (1px correction)");
+  }
+
   private isEqual(current: WorkAreaRect, next: WorkAreaRect): boolean {
+    // Whether a change is too small to animate, or to wait for. It does not
+    // decide whether the frame is sent: see correctPixels.
+    //
     // Allow ±1px tolerance: Mutter's get_frame_rect occasionally reports a
     // value 1px off from what we set via move_resize_frame (client min/max
     // size clamping, decoration insets, gap-rounding asymmetry). Without this
