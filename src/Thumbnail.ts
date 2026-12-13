@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import GLib from "gi://GLib";
 import Clutter, { type ClutterClone, type ClutterTimeline } from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
 import { readAccentHex } from "./Accent.js";
 import type { Logger } from "./Logger.js";
+import { work } from "./Stats.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 import { drawnFrame } from "./VisualFrame.js";
@@ -572,6 +574,11 @@ export class Thumbnail {
     flight.start();
   }
 
+  // Whether a flight's timeline is running (PR-67).
+  isFlying(): boolean {
+    return this.flight !== null;
+  }
+
   stopFlight(): void {
     const flight = this.flight;
     this.flight = null;
@@ -602,12 +609,15 @@ export class Thumbnail {
   freeze(): void {
     const { window, actor, content, clone, frame, buffer } = this;
     let image: unknown = null;
+    const startedUs = GLib.get_monotonic_time();
     try {
       image = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
     } catch (e) {
       this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
     }
     if (!image) return;
+    work.snapshots += 1;
+    work.snapshotUs += GLib.get_monotonic_time() - startedUs;
     const still = new St.Widget({ reactive: false, content: image });
     const k = this.cloneScale;
     const x = clone.x + (frame.x - buffer.x) * k;

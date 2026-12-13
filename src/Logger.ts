@@ -62,6 +62,12 @@ export class Logger {
     this.prefix = `[gnome-tiling][${subsystem}]`;
   }
 
+  // For a caller on a hot path, to skip building what debug() would only
+  // throw away: its arguments are evaluated whatever the level (PR-67).
+  get debugEnabled(): boolean {
+    return LEVEL_RANK.debug <= LEVEL_RANK[currentLevel];
+  }
+
   error(msg: string, ...args: unknown[]): void {
     if (LEVEL_RANK.error <= LEVEL_RANK[currentLevel]) {
       console.error(`${this.prefix} ${msg}`, ...args);

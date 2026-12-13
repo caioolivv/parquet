@@ -4,6 +4,7 @@ import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { Coordinator } from "./Coordinator.js";
 import type { Snapshot } from "./DebugSnapshot.js";
 import { Settings } from "./Settings.js";
+import type { WorkReport } from "./Stats.js";
 
 export default class GnomeTilingExtension extends Extension {
   private coordinator: Coordinator | null = null;
@@ -19,6 +20,11 @@ export default class GnomeTilingExtension extends Extension {
   // Main.extensionManager.lookup(uuid).stateObj.debugSnapshot().
   debugSnapshot(): Snapshot | null {
     return this.coordinator?.debugSnapshot() ?? null;
+  }
+
+  // The same, for how much work has been done (PR-67).
+  debugWork(): WorkReport | null {
+    return this.coordinator?.debugWork() ?? null;
   }
 
   disable(): void {

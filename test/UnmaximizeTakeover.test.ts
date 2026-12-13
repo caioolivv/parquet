@@ -22,7 +22,7 @@ describe("decideUnmaximizeTakeover", () => {
     assert.deepEqual(decideUnmaximizeTakeover(manual), { action: "transition" });
   });
 
-  it("abandons the shell's stretch without animating when our animations are off", () => {
+  it("abandons the shell's stretch without animating when animations are off", () => {
     assert.deepEqual(decideUnmaximizeTakeover({ ...manual, animationsOn: false }), { action: "abandon" });
   });
 

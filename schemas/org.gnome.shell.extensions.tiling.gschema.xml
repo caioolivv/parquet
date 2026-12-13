@@ -297,13 +297,6 @@
       <description>Height of the bar of tabs along the top of a tile holding a stack of windows, one tab per window with its icon and title, drawn like libadwaita's tabs. The tabs share the bar's length; when there are too many to fit, the bar scrolls. The bar never takes more than a third of the tile's height.</description>
     </key>
 
-    <!-- Animations -->
-    <key type="b" name="animations-enabled">
-      <default>true</default>
-      <summary>Enable layout animations</summary>
-      <description>Animate tiled windows sliding to their new positions when the layout changes. Disable for instant snap-back.</description>
-    </key>
-
     <!-- Logging -->
     <key type="s" name="log-level">
       <choices>

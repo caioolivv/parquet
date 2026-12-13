@@ -105,10 +105,6 @@ export class Settings {
     return this.gsettings.get_int("stack-tab-height");
   }
 
-  get animationsEnabled(): boolean {
-    return this.gsettings.get_boolean("animations-enabled");
-  }
-
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }
@@ -184,10 +180,6 @@ export class Settings {
 
   set focusModeThumbnailSize(value: number) {
     this.gsettings.set_int("focus-mode-thumbnail-size", value);
-  }
-
-  set animationsEnabled(value: boolean) {
-    this.gsettings.set_boolean("animations-enabled", value);
   }
 
   set logLevel(value: LogLevel) {

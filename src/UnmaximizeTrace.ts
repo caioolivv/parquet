@@ -154,6 +154,11 @@ export class UnmaximizeTrace {
     for (const trace of [...this.traces]) this.end(trace);
   }
 
+  // Traces still running (PR-67).
+  get count(): number {
+    return this.traces.size;
+  }
+
   private end(trace: Trace): void {
     if (!this.traces.delete(trace)) return;
     if (trace.timeoutId) GLib.source_remove(trace.timeoutId);

@@ -98,6 +98,7 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash` |
   | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,focus,pr35,random` |
   | `MonitorMerge`, `WorkspaceManager` | `pr52,pr61,workspaces,monitor-sizes` |
+  | `Settings`, `Stats`, anything arming a timer or idle | `pr67-work,pr67-animations` |
   | `LockGuard`, `extension.ts` | `pr41,enable-disable,smoke` |
 
   `Coordinator` touches everything: run the full suite.
@@ -120,6 +121,12 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   click), which come from a second generator, so a seed's other steps are
   the same either way. `FUZZ_STACK=0` likewise drops the stack actions
   (stack onto a neighbour, cycle, tab click), from a third generator.
+  `PR67_MEASURE=1` runs PR-67's cost measurements (`pr67-cost`, minutes
+  long, skipped otherwise): `PR67_IDLE_S` (default 60) is the idle window,
+  `PR67_SIZE` and `PR67_SCALE` the monitor, `PR67_ANIMATIONS=off` turns
+  GNOME's animations off, `PR67_OUT` appends one JSON line per measurement.
+  `Session.cost()` reads the shell's CPU time and wakeups with the
+  extension's `debugWork()` (work counters, armed timers).
   `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
   un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
   `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.

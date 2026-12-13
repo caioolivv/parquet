@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St, { type StWidget } from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
+import { work } from "./Stats.js";
 import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
 } from "./StripChrome.js";
@@ -170,6 +172,16 @@ export class FocusMode {
 
   isEmpty(): boolean {
     return this.states.size === 0;
+  }
+
+  // Thumbnail flights in progress: their timelines are the only sources
+  // focus mode arms (PR-67).
+  pendingSources(): number {
+    let armed = 0;
+    for (const state of this.states.values()) {
+      for (const thumb of state.thumbs.values()) if (thumb.isFlying()) armed += 1;
+    }
+    return armed;
   }
 
   centredFor(workspaceId: number, monitorIndex: number): MetaWindow | null {
@@ -877,12 +889,15 @@ export class FocusMode {
   // paint the window) it just goes.
   private ghost(window: MetaWindow, actor: Actor, drawn: WorkAreaRect, below: MetaWindow): void {
     let content: unknown = null;
+    const startedUs = GLib.get_monotonic_time();
     try {
       content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
     } catch (e) {
       this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
     }
     if (!content) return;
+    work.snapshots += 1;
+    work.snapshotUs += GLib.get_monotonic_time() - startedUs;
     const ghost = new St.Widget({ reactive: false, content, name: `gnome-tiling-ghost:${window.get_id?.() ?? 0}` });
     ghost.set_position(Math.round(drawn.x), Math.round(drawn.y));
     ghost.set_size(Math.round(drawn.width), Math.round(drawn.height));

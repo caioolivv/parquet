@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { animateCascade } from "./Animations.js";
+import { animateCascade, animationsEnabled } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
@@ -12,6 +12,7 @@ import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { SpawnTrace } from "./SpawnTrace.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
+import { work } from "./Stats.js";
 import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
@@ -228,7 +229,7 @@ export class LayoutApplier {
   apply(frames: WindowFrame[], options?: ApplyOptions): void {
     this.log.debug("apply: %d frames", frames.length);
     const skipAnimation = options?.skipAnimation ?? false;
-    const animationsOn = !skipAnimation && this.settings?.animationsEnabled !== false;
+    const animationsOn = !skipAnimation && animationsEnabled();
 
     for (const frame of frames) {
       if (this.floating?.isFloating(frame.window)) {
@@ -238,6 +239,21 @@ export class LayoutApplier {
       this.place(frame, animationsOn && !reveal && frame.instant !== true, false);
       if (reveal && animationsOn) this.revealAtTile(frame.window);
     }
+  }
+
+  // GLib sources armed by the applier and what it owns (PR-67), the debug
+  // traces apart (pendingTraces).
+  pendingSources(): number {
+    let armed = 0;
+    for (const s of this.settles.values()) armed += (s.capId !== 0 ? 1 : 0) + (s.idleId !== 0 ? 1 : 0);
+    for (const g of this.spawnGuards.values()) {
+      armed += (g.timeoutId !== 0 ? 1 : 0) + (g.idleId !== 0 ? 1 : 0) + (g.recheckId !== 0 ? 1 : 0);
+    }
+    return armed + this.transitions.pendingSources() + this.spawnHold.pendingSources();
+  }
+
+  pendingTraces(): number {
+    return this.spawnTrace.count + this.unmaximizeTrace.count;
   }
 
   // Places a single *floating* window. Floating windows are invisible to
@@ -250,13 +266,14 @@ export class LayoutApplier {
   // floated, and only that path knows to unmaximize first and defer the resize
   // past the client's in-flight configure (PR-33).
   placeFloating(frame: WindowFrame): void {
-    const animationsOn = this.settings?.animationsEnabled !== false;
+    const animationsOn = animationsEnabled();
     this.place(frame, animationsOn, true);
   }
 
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
   // guards — the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
+    work.placements += 1;
     const animate = animationsOn;
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
@@ -273,10 +290,12 @@ export class LayoutApplier {
     if (!this.placedWindows.has(frame.window) && !allowFloating && !this.isMaximized(frame.window)) {
       this.armSpawnGuard(frame.window);
     }
-    this.spawnTrace.note(
-      frame.window,
-      `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
-    );
+    if (this.spawnTrace.isTracing(frame.window)) {
+      this.spawnTrace.note(
+        frame.window,
+        `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
+      );
+    }
     if (this.isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
@@ -515,6 +534,7 @@ export class LayoutApplier {
     reachable: WorkAreaRect,
     path: string,
   ): void {
+    if (!this.log.debugEnabled) return;
     const r = (rect: WorkAreaRect): string => `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
     this.log.debug(
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
@@ -608,6 +628,8 @@ export class LayoutApplier {
   ): void {
     const actor = window.get_compositor_private?.();
     if (!actor) return;
+
+    work.cascades += 1;
 
     animateCascade(actor, from.x, from.y, x, y);
   }
@@ -905,7 +927,7 @@ export class LayoutApplier {
       mapping: this.transitions.isMapping(window),
       shellPending: pending instanceof Set && pending.has(actor) &&
         typeof wm._sizeChangeWindowDone === "function",
-      animationsOn: this.settings?.animationsEnabled !== false,
+      animationsOn: animationsEnabled(),
     });
     const title = window.get_title?.() ?? "unknown";
     if (decision.action === "cancel") {
@@ -1000,7 +1022,7 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     const title = window.get_title?.() ?? "unknown";
-    const animationsOn = this.settings?.animationsEnabled !== false;
+    const animationsOn = animationsEnabled();
     let fallback = "animations off";
     if (animationsOn) {
       if (!this.placedWindows.has(window)) fallback = "never placed";
@@ -1014,7 +1036,7 @@ export class LayoutApplier {
         this.releaseSkip(settle);
       }
     }
-    // With our animations off, no animation at all: the shell's stretch
+    // With animations off, no animation at all: the shell's stretch
     // heads for the frame the client restores to, and where the tile changed
     // while the window was maximized, the move at the commit cut it short,
     // drawing the window off its monitor (PR-65).
@@ -1078,9 +1100,9 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
-    // A first placement, or our animations off: no animation of the shell's
+    // A first placement, or animations off: no animation of the shell's
     // either (see unmaximizeForRetile for the animations-off case).
-    if (firstPlacement || this.settings?.animationsEnabled === false) this.skipShellEffect(settle);
+    if (firstPlacement || !animationsEnabled()) this.skipShellEffect(settle);
     unmaximize();
   }
 
