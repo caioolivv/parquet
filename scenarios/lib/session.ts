@@ -154,6 +154,7 @@ export class SpawnedClient {
 export class Session {
   readonly dir: string;
   private starter: ChildProcess | null = null;
+  private pointer = false;
   private readonly clients: SpawnedClient[] = [];
   private asyncSerial = 0;
   tracing = false;
@@ -456,8 +457,8 @@ export class Session {
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
         .set_boolean("enable-hot-corners", false);
-      const backend = global.stage.get_context().get_backend();
-      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
+      global._testPtr ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
       const now = () => G.get_monotonic_time();
       global._testPtr.notify_absolute_motion(now(), ${from[0]}, ${from[1]});
       ${press}
@@ -491,6 +492,9 @@ export class Session {
     } finally {
       await this.eval(`imports.gi.Clutter.Event.remove_filter(global._testPressFilter); 0`);
     }
+    // Before the grab, not before the press: a client that already had the
+    // pointer got the press and could ask for a grab of its own.
+    await this.addPointer();
     const started = await this.eval<boolean>(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       const Meta = imports.gi.Meta, Graphene = imports.gi.Graphene;
       const backend = global.stage.get_context().get_backend();
@@ -539,20 +543,37 @@ export class Session {
   }
 
   // Moves the virtual pointer to (x, y), without a click, and waits until the
-  // shell has it there (hot corners off, as for drag()).
+  // shell has it there.
   async pointTo(x: number, y: number): Promise<void> {
-    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
-      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
-        .set_boolean("enable-hot-corners", false);
-      const backend = global.stage.get_context().get_backend();
-      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
-      global._testPtr.notify_absolute_motion(G.get_monotonic_time(), ${Math.round(x)}, ${Math.round(y)});
-      0`);
+    await this.addPointer();
+    await this.eval(`global._testPtr.notify_absolute_motion(
+      imports.gi.GLib.get_monotonic_time(), ${Math.round(x)}, ${Math.round(y)}); 0`);
     await this.waitFor(
       () => this.eval<number[]>("global.get_pointer()"),
       ([px, py]) => px === Math.round(x) && py === Math.round(y),
       { what: "the virtual pointer to arrive" },
     );
+  }
+
+  // The virtual pointer, with hot corners off first (a new pointer starts at
+  // (0, 0)). Like the keyboard, the seat adds it asynchronously: a press sent
+  // before it is listed could end the grab started right after it (PR-69:
+  // hidden while every step forked a script).
+  private async addPointer(): Promise<void> {
+    if (this.pointer) return;
+    await this.eval(`const C = imports.gi.Clutter;
+      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
+        .set_boolean("enable-hot-corners", false);
+      global._testPtr ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.POINTER_DEVICE); 0`);
+    await this.waitFor(
+      () => this.eval<boolean>(`global.stage.context.get_backend().get_default_seat().list_devices()
+        .some(d => d.get_device_name().startsWith("Virtual") &&
+          d.get_device_type() === imports.gi.Clutter.InputDeviceType.POINTER_DEVICE)`),
+      (listed) => listed,
+      { what: "the virtual pointer to appear on the seat" },
+    );
+    this.pointer = true;
   }
 
   // Focus mode's thumbnails (PR-57): each clone's window id and where it is
