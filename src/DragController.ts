@@ -941,7 +941,8 @@ function makeOverlay(opacity: number, style: (stacking: boolean) => string): {
   hide: () => void;
   destroy: () => void;
 } {
-  const widget = new St.Widget({ reactive: false });
+  // Named for the sandbox's frame trace, which finds it in uiGroup.
+  const widget = new St.Widget({ name: "gnome-tiling-drag-preview", reactive: false });
   let lastStacking = false;
   widget.set_style(style(lastStacking));
   widget.set_opacity(Math.max(0, Math.min(255, Math.round(opacity * 255))));

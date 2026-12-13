@@ -325,7 +325,10 @@ Gotchas:
   (`target`, which a resize reaches before Mutter's frame does), plus every
   WindowTransition snapshot clone as `c<window id>` (any other clone in the
   window group as `clone@N`), and the shell's own size-change snapshot (its
-  un-maximize stretch) as `s<window id>`. A flash is a line whose drawn rectangle leaves
+  un-maximize stretch) as `s<window id>`, plus the drag's drop preview as
+  `p0`. Each line's `#45@1:23` is the stage's 45th paint, of monitor 1, that
+  monitor's 23rd; with several monitors a layer is tracked per monitor. A
+  flash is a line whose drawn rectangle leaves
   the tile; `movesAwayFromTarget` in `scenarios/lib/trace.ts` finds a window
   jumping away from where it is going, following whichever layer is visible. The `#` counter advances once per monitor per vsync, since
   each monitor's view paints separately. `rec` is GNOME's own screencast at

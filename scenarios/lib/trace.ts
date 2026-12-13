@@ -2,7 +2,7 @@
 
 // Parsing `test-session.sh trace` output: one line per window layer whose
 // drawing changed in a painted frame, e.g.
-//   12.3ms #45 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40
+//   12.3ms #45@0:23 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40
 //   12.3ms #45 c123: "title" drawn 948x1032+8+40 op=255 frame 948x1032+964+40 target 948x1032+964+40
 //   12.3ms #46 c123: gone
 //   12.3ms #45 s123: "title" drawn 1920x1048+0+32 op=255 frame 948x1032+964+40
@@ -18,16 +18,23 @@
 // the layout model, where it was last asked to go (Mutter's frame follows a
 // resize only once the client commits it). `target` is absent for a window
 // the layout does not place, and on builds without the debug snapshot.
+// `p0` is the drag's drop preview. `#45@0:23` is the stage's 45th paint, of
+// monitor 0, that monitor's 23rd; with several monitors a layer's lines are
+// per monitor. Traces from before PR-66 have just `#45`.
 
 import type { Rect } from "./session.js";
 
-export type Layer = "actor" | "clone" | "shell";
+export type Layer = "actor" | "clone" | "shell" | "preview";
 
-const LAYERS: Record<string, Layer> = { w: "actor", c: "clone", s: "shell" };
+const LAYERS: Record<string, Layer> = { w: "actor", c: "clone", s: "shell", p: "preview" };
 
 export type TraceEntry = {
   ms: string;
   paint: number;
+  // The monitor whose view painted, and its own paint count. Absent in traces
+  // from before they were recorded.
+  monitor?: number;
+  monitorPaint?: number;
   layer: Layer;
   id: number;
   title: string;
@@ -40,9 +47,9 @@ export type TraceEntry = {
 };
 
 const RE =
-  /^([\d.]+)ms #(\d+) ([wcs])(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .*frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)(?: target (\d+)x(\d+)\+(-?\d+)\+(-?\d+))?$/;
+  /^([\d.]+)ms #(\d+)(?:@(-?\d+):(\d+))? ([wcsp])(\d+): (".*") drawn (\d+)x(\d+)\+(-?\d+)\+(-?\d+) op=(\d+) .*frame (\d+)x(\d+)\+(-?\d+)\+(-?\d+)(?: target (\d+)x(\d+)\+(-?\d+)\+(-?\d+))?$/;
 const AT = / at (\d+)x(\d+)\+(-?\d+)\+(-?\d+) /;
-const GONE = /^([\d.]+)ms #(\d+) ([wcs])(\d+): gone$/;
+const GONE = /^([\d.]+)ms #(\d+)(?:@-?\d+:\d+)? ([wcsp])(\d+): gone$/;
 
 type Gone = { ms: string; paint: number; layer: Layer; id: number; gone: true };
 
@@ -56,13 +63,14 @@ function parseLine(l: string): TraceEntry | Gone | null {
   const n = (i: number): number => Number(m[i]);
   const a = AT.exec(l);
   return {
-    ms: m[1], paint: n(2), layer: LAYERS[m[3]], id: n(4),
-    title: JSON.parse(m[5]) as string,
-    drawn: { width: n(6), height: n(7), x: n(8), y: n(9) },
-    opacity: n(10),
-    frame: { width: n(11), height: n(12), x: n(13), y: n(14) },
+    ms: m[1], paint: n(2), layer: LAYERS[m[5]], id: n(6),
+    ...(m[3] ? { monitor: n(3), monitorPaint: n(4) } : {}),
+    title: JSON.parse(m[7]) as string,
+    drawn: { width: n(8), height: n(9), x: n(10), y: n(11) },
+    opacity: n(12),
+    frame: { width: n(13), height: n(14), x: n(15), y: n(16) },
     ...(a ? { at: { width: Number(a[1]), height: Number(a[2]), x: Number(a[3]), y: Number(a[4]) } } : {}),
-    ...(m[15] ? { target: { width: n(15), height: n(16), x: n(17), y: n(18) } } : {}),
+    ...(m[17] ? { target: { width: n(17), height: n(18), x: n(19), y: n(20) } } : {}),
   };
 }
 
@@ -123,7 +131,7 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
       const e = parsed[i];
       // The shell's own stretch is judged elsewhere: what is followed here is
       // where our layout and transitions put the window.
-      if (e.layer === "shell") continue;
+      if (e.layer === "shell" || e.layer === "preview") continue;
       const map = e.layer === "actor" ? actors : clones;
       touched.add(e.id);
       if ("gone" in e) {
