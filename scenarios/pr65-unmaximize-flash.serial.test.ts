@@ -266,14 +266,14 @@ test("PR-65: a window dragged off its maximized state keeps the shell's effect",
   });
 });
 
-// With the extension's animations off, the shell's stretch is abandoned all
+// With animations off, the shell's stretch is abandoned all
 // the same, and the window goes to its tile unanimated. Left to run, the
 // stretch would keep scaling the window for the frame it restored to after
 // the settle moved it to its new tile (PR-43 measured this as up to 3x).
 test("PR-65: with animations off, an un-maximize after a tile change is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
-    await s.setSetting("animations-enabled", "b", false);
+    await s.setAnimations(false);
     const { other, win } = await maximizedBesideAnother(s);
     await s.closeWindow(other.id);
     await s.settled();
@@ -330,7 +330,7 @@ test("PR-65: a window maximized again mid un-maximize is never drawn past the wo
   });
 });
 
-// With the extension's animations off, an un-maximize the extension starts
+// With animations off, an un-maximize the extension starts
 // (here the focus policy's, when a new window opens beside a maximized one)
 // is not animated either. Before its fix it played the shell's stretch,
 // which heads for the frame the client restores to, and, the tile having
@@ -338,7 +338,7 @@ test("PR-65: a window maximized again mid un-maximize is never drawn past the wo
 test("PR-65: with animations off, the focus policy's un-maximize is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
-    await s.setSetting("animations-enabled", "b", false);
+    await s.setAnimations(false);
     const { other, win } = await maximizedBesideAnother(s);
     await s.closeWindow(other.id);
     await s.settled();

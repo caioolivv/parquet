@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
+import St from "gi://St";
 import type { MetaWindowActor } from "./types.js";
 
 const CASCADE_DURATION_MS = 200;
+
+// Whether to animate. Only the desktop decides (PR-67): animating is part of
+// how this tiler works, so it has no switch of its own. St.Settings is where
+// the shell reads org.gnome.desktop.interface enable-animations, and is also
+// off while something inhibits animations (software rendering, a remote
+// desktop). `actor.ease` follows it by itself; what does not is everything
+// around an ease: the snapshot, the wait for a client's commit, a timeline.
+// Read each time, so a change applies at once.
+export function animationsEnabled(): boolean {
+  return St.Settings.get().enable_animations;
+}
 
 // Slide the actor from its old position to its new position.
 // Call immediately after move_resize_frame: the translation offsets the actor

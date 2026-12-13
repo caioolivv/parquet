@@ -718,6 +718,18 @@ export class Session {
       .set_value(${JSON.stringify(key)}, new imports.gi.GLib.Variant(${JSON.stringify(type)}, ${JSON.stringify(value)})); 0`);
   }
 
+  // GNOME's own animation switch, the only one there is (PR-67). Returns once
+  // the shell has taken it in.
+  async setAnimations(on: boolean): Promise<void> {
+    await this.eval(`new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"})
+      .set_boolean("enable-animations", ${on}); 0`);
+    await this.waitFor(
+      () => this.eval<boolean>("imports.gi.St.Settings.get().enable_animations"),
+      (v) => v === on,
+      { what: `the shell's animations ${on ? "on" : "off"}` },
+    );
+  }
+
   // Locks and unlocks the session as the extension sees it. The sandbox has
   // no logind, so the shell builds no screen shield and cannot really lock;
   // what reaches the extension is the session mode switching to and from

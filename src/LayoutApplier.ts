@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { animateCascade } from "./Animations.js";
+import { animateCascade, animationsEnabled } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
@@ -229,7 +229,7 @@ export class LayoutApplier {
   apply(frames: WindowFrame[], options?: ApplyOptions): void {
     this.log.debug("apply: %d frames", frames.length);
     const skipAnimation = options?.skipAnimation ?? false;
-    const animationsOn = !skipAnimation && this.settings?.animationsEnabled !== false;
+    const animationsOn = !skipAnimation && animationsEnabled();
 
     for (const frame of frames) {
       if (this.floating?.isFloating(frame.window)) {
@@ -266,7 +266,7 @@ export class LayoutApplier {
   // floated, and only that path knows to unmaximize first and defer the resize
   // past the client's in-flight configure (PR-33).
   placeFloating(frame: WindowFrame): void {
-    const animationsOn = this.settings?.animationsEnabled !== false;
+    const animationsOn = animationsEnabled();
     this.place(frame, animationsOn, true);
   }
 
@@ -927,7 +927,7 @@ export class LayoutApplier {
       mapping: this.transitions.isMapping(window),
       shellPending: pending instanceof Set && pending.has(actor) &&
         typeof wm._sizeChangeWindowDone === "function",
-      animationsOn: this.settings?.animationsEnabled !== false,
+      animationsOn: animationsEnabled(),
     });
     const title = window.get_title?.() ?? "unknown";
     if (decision.action === "cancel") {
@@ -1022,7 +1022,7 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     const title = window.get_title?.() ?? "unknown";
-    const animationsOn = this.settings?.animationsEnabled !== false;
+    const animationsOn = animationsEnabled();
     let fallback = "animations off";
     if (animationsOn) {
       if (!this.placedWindows.has(window)) fallback = "never placed";
@@ -1102,7 +1102,7 @@ export class LayoutApplier {
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
     // A first placement, or our animations off: no animation of the shell's
     // either (see unmaximizeForRetile for the animations-off case).
-    if (firstPlacement || this.settings?.animationsEnabled === false) this.skipShellEffect(settle);
+    if (firstPlacement || !animationsEnabled()) this.skipShellEffect(settle);
     unmaximize();
   }
 

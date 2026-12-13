@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { GioSettings } from "gi://Gio";
-import St from "gi://St";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 
 export class Settings {
@@ -106,16 +105,6 @@ export class Settings {
     return this.gsettings.get_int("stack-tab-height");
   }
 
-  // Whether to animate: our own switch and GNOME's (PR-67). St.Settings is
-  // where the shell reads org.gnome.desktop.interface enable-animations, and
-  // is also off while something inhibits animations (software rendering, a
-  // remote desktop). `actor.ease` follows it by itself; what does not is
-  // everything around an ease: the snapshot, the wait for a client's commit,
-  // a timeline. Read each time, so a change applies at once.
-  get animationsEnabled(): boolean {
-    return this.gsettings.get_boolean("animations-enabled") && St.Settings.get().enable_animations;
-  }
-
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }
@@ -191,10 +180,6 @@ export class Settings {
 
   set focusModeThumbnailSize(value: number) {
     this.gsettings.set_int("focus-mode-thumbnail-size", value);
-  }
-
-  set animationsEnabled(value: boolean) {
-    this.gsettings.set_boolean("animations-enabled", value);
   }
 
   set logLevel(value: LogLevel) {

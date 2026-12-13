@@ -64,8 +64,7 @@ async function measured(t: TestContext, s: Session, label: string, run: () => Pr
 
 async function scaled(s: Session): Promise<void> {
   if (process.env.PR67_ANIMATIONS === "off") {
-    await s.eval(`new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"})
-      .set_boolean("enable-animations", false); 0`);
+    await s.setAnimations(false);
   }
   if (SCALE === 1) return;
   await s.applyMonitors([{ x: 0, y: 0, scale: SCALE, primary: true, connector: "Meta-0" }]);

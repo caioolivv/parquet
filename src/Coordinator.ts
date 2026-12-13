@@ -36,6 +36,7 @@ import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 import { work, type WorkReport } from "./Stats.js";
+import { animationsEnabled } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
@@ -193,7 +194,7 @@ export class Coordinator {
   private readonly stacks = new Stacks(this.hider);
   // The strips of tabs along the top of stacks' tiles (PR-39).
   private readonly stackStrips = new StackStrips({
-    animationsEnabled: (): boolean => this.settings?.animationsEnabled !== false,
+    animationsEnabled,
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.requestRelayout(),
   });
@@ -219,7 +220,7 @@ export class Coordinator {
       },
     );
     this.focusMode = new FocusMode({
-      animationsEnabled: (): boolean => this.settings?.animationsEnabled !== false,
+      animationsEnabled,
       activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
       animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
       revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
