@@ -2011,7 +2011,7 @@ export class Coordinator {
     // Every one of those paths ends in a relayout, so this is the single choke
     // point that catches them all. Skipped mid-drag — DragController unmarks
     // the dragged window before its final relayout, so the drop still
-    // reconciles without churning the layout on every 16ms drag tick.
+    // reconciles without churning the layout on every drag tick.
     if (this.draggingWindows.size === 0) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }

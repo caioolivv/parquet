@@ -303,7 +303,8 @@ declare module "gi://Clutter" {
     destroy(): void;
   }
   // A Clutter.Timeline: ticks once per frame of its actor's stage view, for
-  // an animation no property ease can express (FocusMode's thumbnail flight).
+  // an animation no property ease can express (FocusMode's thumbnail flight)
+  // and for work to do once per displayed frame (DragController's drag tick).
   export interface ClutterTimeline {
     connect(signal: "new-frame" | "completed" | "stopped", cb: () => void): number;
     set_progress_mode(mode: number): void;
@@ -380,7 +381,8 @@ declare module "gi://Clutter" {
     // builds its own: a plain actor the stage's size and a key controller.
     Actor: new (params?: { reactive?: boolean; name?: string }) => ClutterActor;
     KeyController: new () => ClutterKeyController;
-    Timeline: new (params: { duration: number; actor: unknown }) => ClutterTimeline;
+    // repeat_count -1 runs until stop().
+    Timeline: new (params: { duration: number; actor: unknown; repeat_count?: number }) => ClutterTimeline;
     BindConstraint: new (params: { source: unknown; coordinate: number }) => unknown;
     BindCoordinate: {
       ALL: number;
