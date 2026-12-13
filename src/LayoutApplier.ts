@@ -284,8 +284,9 @@ export class LayoutApplier {
       // geometry without starting a new transition. (The isEqual branch is
       // deliberately not one of them: a transition still waiting for its
       // commit is handled before it, and one past its commit is animating
-      // toward this very frame. When it does write, to supersede a request in
-      // flight, nothing is animating there.)
+      // toward this very frame. It writes only to supersede a request in
+      // flight, or to correct a pixel (correctPixels), which may land under a
+      // crossfade or cascade still running: a 1px shift, left to ease on.)
       this.transitions.cancel(frame.window);
       // Mark placed even though the resize itself is deferred: once this
       // window's frame does land, it should animate like any other move,
