@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
 import { findProblems } from "./logProblems.js";
+import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
 
 export const UUID = "tiling@archlinux.local";
 export const POLL_MS = 50;
@@ -156,8 +157,10 @@ export class Session {
   private readonly clients: SpawnedClient[] = [];
   private asyncSerial = 0;
   tracing = false;
+  readonly timing: Timing;
 
   constructor(readonly name: string) {
+    this.timing = newTiming(name);
     // Kept short: the Wayland socket's path, <dir>/run/gnome-tiling-test, must
     // fit a Unix socket address (108 bytes), or clients cannot connect.
     const base = resolve(process.env.SCENARIO_DIR ?? tmpdir());
@@ -190,6 +193,9 @@ export class Session {
       if (Date.now() - t0 > limit) throw new Error("session did not report ready in time");
       await delay(POLL_MS);
     }
+    const ready = Date.now();
+    this.timing.startReady = ready - t0;
+    parseScriptTiming(this.timing, err);
     // `start` hides the overview but answers before its animation ends, and
     // until then the shell holds new windows at opacity 0.
     await this.waitFor(
@@ -197,14 +203,25 @@ export class Session {
       (hidden) => hidden,
       { what: "the overview to finish hiding" },
     );
+    this.timing.startOverview = Date.now() - ready;
   }
 
   // Evaluates `js` in the shell. Its completion value is returned, through
   // JSON (Eval stringifies it): plain data only. Throws on a JS exception.
   async eval<T = unknown>(js: string): Promise<T> {
-    const reply = parseEvalReply(await run(["eval", this.dir, wrapForEval(js)]));
+    const reply = parseEvalReply(await this.call(["eval", this.dir, wrapForEval(js)]));
     if (!reply.ok) throw new Error(`eval threw: ${reply.text}\n--- code:\n${js}`);
     return (reply.text === "" ? undefined : JSON.parse(reply.text)) as T;
+  }
+
+  // One `test-session.sh` call, timed by its subcommand.
+  private async call(args: string[]): Promise<string> {
+    const t0 = performance.now();
+    try {
+      return await run(args);
+    } finally {
+      countCall(this.timing, args[0], performance.now() - t0);
+    }
   }
 
   // Evaluates code that ends by calling `done(value)` (or `fail(error)`),
@@ -239,6 +256,7 @@ export class Session {
     const t0 = Date.now();
     let last: string;
     for (;;) {
+      this.timing.polls += 1;
       // A read that throws (the window does not exist yet) is "not yet".
       try {
         const v = await read();
@@ -327,6 +345,7 @@ export class Session {
     const need = opts.stablePolls ?? 3;
     let prev = "";
     let streak = 0;
+    let stillSince = 0;
     const read = async (): Promise<{ ws: WindowState[]; rest: boolean }> => {
       const [ws, clones] = await Promise.all([
         this.windows(),
@@ -338,10 +357,12 @@ export class Session {
         w.actor.translationX === 0 && w.actor.translationY === 0));
       const key = JSON.stringify(ws.map((w) => [w.id, w.frame, w.monitor, w.maximized]));
       streak = still && clones === 0 && key === prev ? streak + 1 : 0;
+      if (streak === 0) stillSince = performance.now();
       prev = key;
       return { ws, rest: streak >= need };
     };
     const r = await this.waitFor(read, (v) => v.rest, { what: "windows at rest", ...opts });
+    this.timing.settled.push(performance.now() - stillSince);
     return r.ws;
   }
 
@@ -350,7 +371,7 @@ export class Session {
   // Presses a chord (Clutter KEY_* names) and waits until every event of it
   // has been sent. What the chord *does* is then waited on by the caller.
   async keys(...names: string[]): Promise<void> {
-    await run(["keys", this.dir, ...names]);
+    await this.call(["keys", this.dir, ...names]);
     await this.waitFor(
       () => this.eval<number>("global._testKeysPending ?? 0"),
       (n) => n === 0,
@@ -582,22 +603,22 @@ export class Session {
 
   // Launches an allowlisted app (`test-session.sh app`).
   async app(name: string): Promise<void> {
-    await run(["app", this.dir, name]);
+    await this.call(["app", this.dir, name]);
   }
 
   async screenshot(file: string): Promise<string> {
-    return (await run(["shot", this.dir, join(this.dir, file)])).trim();
+    return (await this.call(["shot", this.dir, join(this.dir, file)])).trim();
   }
 
   async traceStart(): Promise<void> {
-    await run(["trace", this.dir, "start"]);
+    await this.call(["trace", this.dir, "start"]);
     this.tracing = true;
   }
 
   // Stops the trace and returns its lines.
   async traceStop(file = "trace.txt"): Promise<string[]> {
     const path = join(this.dir, file);
-    await run(["trace", this.dir, "stop", path]);
+    await this.call(["trace", this.dir, "stop", path]);
     this.tracing = false;
     return readFileSync(path, "utf8").split("\n").filter((l) => l !== "");
   }
@@ -808,8 +829,10 @@ export async function withSession(
   }
   const s = new Session(t.name);
   let failure: unknown = null;
+  let started = 0;
   try {
     await s.start(opts);
+    started = Date.now();
     await body(s);
     const problems = s.problems(opts.allowProblems);
     if (problems.length > 0) {
@@ -826,7 +849,12 @@ export async function withSession(
       // The session may be what failed.
     }
   }
+  const done = Date.now();
   await s.stop();
+  s.timing.body = started ? done - started : 0;
+  s.timing.teardown = Date.now() - done;
+  s.timing.failed = failure !== null;
+  writeTiming(s.timing);
   if (failure !== null) {
     const log = s.tilingLog().slice(-40).join("\n");
     const msg = failure instanceof Error ? failure.message : String(failure);

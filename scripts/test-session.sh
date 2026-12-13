@@ -243,6 +243,12 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL "${TEST_LOG_LEVEL:-debug}" \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
+  # With SCENARIO_TIMING set, each wait below reports on stderr how long after
+  # this point it ended (PR-69).
+  t0=$(date +%s%3N)
+  mark() {
+    [ -z "${SCENARIO_TIMING:-}" ] || echo "timing: $1 $(($(date +%s%3N) - t0))" >&2
+  }
   # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds each of the waits
   # below, for a slow machine: for the bus, for the extension, and for the
   # shell's normal action mode. Each also stops early if the shell has died.
@@ -256,6 +262,7 @@ EOF
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
     sleep 0.5
   done
+  mark bus
   guard
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
@@ -273,6 +280,7 @@ EOF
       kill $pid; exit 1; }
     sleep 0.5
   done
+  mark extension
   # The shell ignores every keybinding of ours (Shell.ActionMode.NORMAL) until
   # its startup animation ends: Main.actionMode stays NONE until the layout
   # manager emits startup-complete. The extension can be active before that,
@@ -291,6 +299,7 @@ EOF
       kill $pid; exit 1; }
     sleep 0.1
   done
+  mark normal
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
   wait $pid
