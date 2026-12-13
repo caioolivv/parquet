@@ -43,6 +43,9 @@ End every pull request description with:
 - `npm test` — unit tests for the pure modules, under Node (`node:test`)
 - `npm run test:scenarios` — scenario tests against the *installed* extension
   in the sandboxed shell (see Testing); run `./scripts/install.sh` first
+- **While iterating, run only the scenarios the change can affect**
+  (`SCENARIO_FILES=…`, see the table under Testing); **run the full suite
+  before committing.**
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
   allowed
 - `./scripts/install.sh` — build, compile gschema, install to
@@ -63,7 +66,9 @@ out of `WindowFilter.ts`) rather than mocking Mutter.
 
 Scenarios in `scenarios/*.test.ts` start the sandboxed headless shell of
 `scripts/test-session.sh` (one per test), drive it and assert on what Mutter
-and the extension report through Eval. They run locally only: there is no CI
+and the extension report through Eval.
+`scripts/run-scenarios.mjs` runs the files in parallel, then the
+`*.serial.test.ts` files one at a time. They run locally only: there is no CI
 for them (PR-60 is deferred), so run them before committing a change to
 anything the shell executes.
 
@@ -71,11 +76,37 @@ anything the shell executes.
 ./scripts/install.sh                     # scenarios test the installed build
 npm run test:scenarios                   # all of them, about four minutes
 SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
+SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains one
 ```
+
+- **Serial group.** A scenario that traces frames, samples at every paint or
+  times anything in milliseconds goes in a `*.serial.test.ts` file: load from
+  other sessions skews it. Split such a test into its own file rather than
+  serialising a large one. `SCENARIO_JOBS` sets how many files run at once
+  (default half the cores, at most 8); `SCENARIO_JOBS=1` runs everything one
+  at a time, for telling a load-induced failure from a real one.
+- **While iterating**, run what the change can affect, and the full suite
+  before committing:
+
+  | Changed | `SCENARIO_FILES=` |
+  |---|---|
+  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `pr57` |
+  | `Stacks`, `StackStrip`, `StackTab` | `pr39,random` |
+  | `DragController` | `pr35,pr36,pr39,pr55,pr57-,pr65` |
+  | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `pr35,pr36,pr55,pr56,gaps,close,random` |
+  | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
+  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash` |
+  | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,focus,pr35,random` |
+  | `MonitorMerge`, `WorkspaceManager` | `pr52,pr61,workspaces,monitor-sizes` |
+  | `LockGuard`, `extension.ts` | `pr41,enable-disable,smoke` |
+
+  `Coordinator` touches everything: run the full suite.
 
 - **Environment.** `SCENARIO` filters by test name (`npm run test:scenarios
   -- --test-name-pattern` does not work: node only honours it before the
-  path). `SCENARIO_DIR` is where each scenario's private directory is made
+  path). `SCENARIO_TIMING=<dir>` writes one JSON file per scenario there
+  (start, body, teardown, calls), summarised by
+  `node scripts/scenario-timing.mjs <dir>`. `SCENARIO_DIR` is where each scenario's private directory is made
   (default the system temp dir, created if missing; keep it short, see
   below).
   `KEEP_SCENARIO_DIRS=1` keeps the directories of passing scenarios too.
@@ -107,7 +138,12 @@ SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
   `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared
   checks and multi-step drivers, `invariants.ts` what must hold after any
   action (`checkInvariants`), `trace.ts` the frame-trace parser and its
-  checks. `setSetting` changes a key live for the session only. Wait on conditions (`waitFor`, `settled`,
+  checks. `setSetting` changes a key live for the session only. `Session.eval`
+  goes over one connection kept open (`test-session.sh bridge`), so a read
+  costs a few milliseconds; reads are spaced further apart while a trace
+  runs. `waitForWindows` returns as soon as the windows exist: read frames and
+  stacking order from `settled()`, not from its result, and remember that two
+  `spawn` calls reuse the same titles. Wait on conditions (`waitFor`, `settled`,
   `waitForWindows`, `waitForLog`), never on sleeps: `keys` returns once the
   chord is sent, so wait for the *effect* next. Assert on Mutter's state
   first (frames, opacity, monitor, maximized). Use the model snapshot
@@ -318,6 +354,10 @@ Safety rules:
 - **Never enable unsafe mode in the user's real session** for this workflow.
   That would let any process running as the user screenshot their real screen
   and run code in their real compositor.
+- **The scenario bridge checks its shell once.** The CLI `eval`, `keys`,
+  `shot` and `spawn` check that they reach the test shell before every call.
+  `test-session.sh bridge` (the harness only) checks when it opens its one
+  connection, which a swapped socket cannot redirect, and never reconnects.
 - **Never call `gdbus` against the test session by hand with `--session`.** If
   `DBUS_SESSION_BUS_ADDRESS` is not exported, that goes to the user's *real*
   shell. The script uses `--address` and checks that the shell it reached is
