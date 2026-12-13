@@ -2070,7 +2070,7 @@ export class Coordinator {
     this.auditModel();
     // A drag-resize relayouts once per displayed frame for as long as the
     // pointer moves, which is no loop.
-    if (this.draggingWindows.size === 0) this.noteRelayoutRate();
+    if (!this.dragController.isResizing()) this.noteRelayoutRate();
 
     // Windows of focus-mode states that ended are shown now, in the same
     // turn as their placement, which starts from their thumbnails.

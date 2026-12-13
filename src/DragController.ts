@@ -258,6 +258,12 @@ export class DragController {
     this.pinnedMove = null;
   }
 
+  // A drag-resize holding a split: the one grab that relayouts as the pointer
+  // moves. A move drag or a held window does not.
+  isResizing(): boolean {
+    return this.resizeSession?.kind === "locked";
+  }
+
   private onGrabBegin(window: MetaWindow, op: number): void {
     const {
       MOVING, MOVING_UNCONSTRAINED,
