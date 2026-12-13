@@ -3,14 +3,15 @@
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #
-#   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH,...]
+#   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH[@R],...]
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it;
 #                                        "ready" once the extension is active);
 #                                        flatpak: let `app` run Flatpak apps;
 #                                        screencast: allow `rec`;
-#                                        size: each monitor's resolution, by
-#                                        connector (default 1920x1080 each)
+#                                        size: each monitor's resolution and,
+#                                        optionally, refresh rate, by connector
+#                                        (default 1920x1080@60 each)
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
@@ -109,11 +110,12 @@ start)
   # neither the user's PipeWire nor the real system bus. The recording is
   # written under <dir>.
   #
-  # size=WxH,WxH,...: monitor resolutions, for connectors Meta-0, Meta-1, ...
-  # in order; any monitor not given one is 1920x1080. Mutter's default layout
+  # size=WxH[@R],...: monitor resolutions and refresh rates (Hz), for
+  # connectors Meta-0, Meta-1, ... in order; any monitor not given one is
+  # 1920x1080 at 60Hz. Mutter's default layout
   # makes the largest monitor primary and puts it leftmost, so it can end up
   # as monitor 0 whatever its place in the list. Each size is checked here,
-  # before it reaches the sandbox, to be two plain numbers.
+  # before it reaches the sandbox, to be plain numbers.
   [ $# -gt 0 ] && shift
   screencast=0
   binds=""
@@ -124,10 +126,10 @@ start)
     screencast) screencast=1 ;;
     size=*)
       # Checked whole, before it is split, so the check and inner.sh see the
-      # same string: digits, 'x' and commas only, nothing a shell expands.
+      # same string: digits, 'x', '@' and commas only, nothing a shell expands.
       printf '%s' "${opt#size=}" \
-        | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(,[1-9][0-9]{2,3}x[1-9][0-9]{2,3})*' || {
-        echo "size must be WxH[,WxH...], 100-9999 each: ${opt#size=}" >&2; exit 2; }
+        | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(@[1-9][0-9]{1,2})?(,[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(@[1-9][0-9]{1,2})?)*' || {
+        echo "size must be WxH[@R][,WxH[@R]...], sides 100-9999, R 10-999: ${opt#size=}" >&2; exit 2; }
       sizes=$(printf '%s' "${opt#size=}" | tr ',' ' ')
       n=$(printf '%s\n' "${opt#size=}" | tr ',' '\n' | wc -l)
       [ "$n" -le "$monitors" ] || { echo "more sizes ($n) than monitors ($monitors)" >&2; exit 2; } ;;
@@ -446,7 +448,11 @@ trace)
   # window ("gnome-tiling-clone:<id>"), else as "clone@<index>" (a retiring
   # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). The shell's
   # own size-change snapshot (un-maximize stretch) is recorded as "s<window
-  # id>", "pending" until the shell shows it. Windows are
+  # id>", "pending" until the shell shows it. The drag's drop preview (in
+  # Main.uiGroup) is recorded as p0. Each line carries "#<paint>@<monitor>:<n>":
+  # the stage paints once per view, so n counts that monitor's own paints, and
+  # with more than one monitor each layer is tracked separately per monitor
+  # (what changed since that monitor last painted). Windows are
   # keyed by id, not title, so two windows with the same title do not share
   # one entry; the title is printed alongside. Kept in the shell's memory,
   # capped at TRACE_MAX lines and 30s, and written out on stop. Pixels are
@@ -458,10 +464,24 @@ trace)
       if (global._testTrace) global.stage.disconnect(global._testTrace.id);
       const t0 = G.get_monotonic_time(), lines = [], last = new Map();
       let frame = 0;
+      const viewFrames = new Map();
       const r2 = (t) => t.width + 'x' + t.height + '+' + t.x + '+' + t.y;
       const r = (b) => Math.round(b.get_width()) + 'x' + Math.round(b.get_height()) + '+' + Math.round(b.get_x()) + '+' + Math.round(b.get_y());
-      const id = global.stage.connect('after-paint', () => {
+      // The monitor a stage view paints, by its origin.
+      const monitorOf = (view) => {
+        const l = view.layout, n = global.display.get_n_monitors();
+        for (let i = 0; i < n; i++) {
+          const g = global.display.get_monitor_geometry(i);
+          if (g.x === l.x && g.y === l.y) return i;
+        }
+        return -1;
+      };
+      const id = global.stage.connect('after-paint', (_stage, view) => {
         frame++;
+        const mon = monitorOf(view), viewFrame = (viewFrames.get(mon) ?? 0) + 1;
+        viewFrames.set(mon, viewFrame);
+        const paint = frame + '@' + mon + ':' + viewFrame;
+        const perView = global.display.get_n_monitors() > 1 ? mon + '/' : '';
         if (lines.length > 20000 || G.get_monotonic_time() - t0 > 30e6) return;
         const ms = ((G.get_monotonic_time() - t0) / 1000).toFixed(1);
         const seen = new Set();
@@ -474,11 +494,16 @@ trace)
           for (const t of snap?.tiles ?? []) if (!t.excluded) targets.set(t.id, r2(t));
         } catch (e) { /* the trace must not throw from a paint handler */ }
         const note = (key, text) => {
-          seen.add(key);
-          if (last.get(key) === text) return;
-          last.set(key, text);
-          lines.push(ms + 'ms #' + frame + ' ' + key + ': ' + text);
+          seen.add(perView + key);
+          if (last.get(perView + key) === text) return;
+          last.set(perView + key, text);
+          lines.push(ms + 'ms #' + paint + ' ' + key + ': ' + text);
         };
+        const preview = Main.uiGroup.get_children().find((a) => a.name === 'gnome-tiling-drag-preview');
+        if (preview && preview.visible) {
+          const e = preview.get_transformed_extents();
+          note('p0', JSON.stringify('preview') + ' drawn ' + r(e) + ' op=' + preview.opacity + ' frame ' + r(e));
+        }
         global.window_group.get_children().forEach((a, i) => {
           if (!a.visible) return;
           if (a instanceof Meta.WindowActor) {
@@ -530,7 +555,9 @@ trace)
           }
         });
         for (const key of [...last.keys()]) {
-          if (!seen.has(key)) { last.delete(key); lines.push(ms + 'ms #' + frame + ' ' + key + ': gone'); }
+          if (!key.startsWith(perView) || seen.has(key)) continue;
+          last.delete(key);
+          lines.push(ms + 'ms #' + paint + ' ' + key.slice(perView.length) + ': gone');
         }
       });
       global._testTrace = { id, lines };

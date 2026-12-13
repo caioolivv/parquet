@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import GLib from "gi://GLib";
+import Clutter, { type ClutterTimeline } from "gi://Clutter";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
@@ -60,7 +60,7 @@ type DragSession = {
   buttonSeen: boolean;
   // Hit-test cache valid for the duration of a drag: while DragController owns
   // grab-op state, the BSP model is not mutated, so per-monitor frame lists
-  // can be cached and reused across ticks instead of rebuilt every 16ms.
+  // can be cached and reused across ticks instead of rebuilt every frame.
   framesByMonitor: Map<number, WindowFrame[]>;    // gapped — used for hit-testing
   rawFramesByMonitor: Map<number, WindowFrame[]>; // un-gapped — used for split-preview math
 };
@@ -112,7 +112,9 @@ type ResizeSnapBack = {
 
 type ResizeSession = ResizePendingCorner | ResizeLocked | ResizeSnapBack;
 
-const TICK_INTERVAL_MS = 16;
+// The drag tick's timeline repeats until stopped, so its length only has to
+// be long enough not to matter.
+const TICK_TIMELINE_MS = 1000;
 const OVERLAY_BORDER_RADIUS_PX = 12;
 // Minimum pixel dominance gap before a corner drag locks to one axis.
 const CORNER_LOCK_THRESHOLD_PX = 10;
@@ -198,7 +200,7 @@ export class DragController {
   private grabEndId: number | null = null;
   // A centred focus-mode window under a move grab, put back at grab end.
   private pinnedMove: MetaWindow | null = null;
-  private timerId: number | null = null;
+  private timeline: ClutterTimeline | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
   private resizeSession: ResizeSession | null = null;
@@ -254,6 +256,12 @@ export class DragController {
     this.session = null;
     this.resizeSession = null;
     this.pinnedMove = null;
+  }
+
+  // A drag-resize holding a split: the one grab that relayouts as the pointer
+  // moves. A move drag or a held window does not.
+  isResizing(): boolean {
+    return this.resizeSession?.kind === "locked";
   }
 
   private onGrabBegin(window: MetaWindow, op: number): void {
@@ -340,7 +348,7 @@ export class DragController {
     ctx.markDragging(window);
     // The overlay is built lazily on first engagement (see tick), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.
-    this.startTick();
+    this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title?.() ?? "?", wasFloating);
   }
 
@@ -453,19 +461,26 @@ export class DragController {
     }
   }
 
-  private startTick(): void {
-    if (this.timerId !== null) return;
-    this.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_INTERVAL_MS, () => {
-      this.tick();
-      return true;
-    });
+  // Ticks once per frame of the display the dragged window is on (PR-66), and
+  // only while a grab needs it. A timeline, not a before-redraw later: it
+  // keeps the frame clock running, where a later waits for something else to
+  // repaint, and a pointer moving over a still scene repaints nothing. Its
+  // actor is the window's own, which is mapped for the whole grab. The drop
+  // preview would not do: it is built only once a move drag engages, and a
+  // resize has none.
+  private startTick(window: MetaWindow): void {
+    if (this.timeline !== null) return;
+    // The fallback is defensive only: a managed window has an actor.
+    const actor = window.get_compositor_private?.() ?? Main.uiGroup;
+    this.timeline = new Clutter.Timeline({ actor, duration: TICK_TIMELINE_MS, repeat_count: -1 });
+    this.timeline.connect("new-frame", () => this.tick());
+    this.timeline.start();
   }
 
   private stopTick(): void {
-    if (this.timerId !== null) {
-      GLib.source_remove(this.timerId);
-      this.timerId = null;
-    }
+    const timeline = this.timeline;
+    this.timeline = null;
+    timeline?.stop();
   }
 
   private tick(): void {
@@ -715,7 +730,7 @@ export class DragController {
 
     ctx.markDragging(window);
     this.resizeSession = session;
-    if (needsTick) this.startTick();
+    if (needsTick) this.startTick(window);
     this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title?.() ?? "?");
   }
 
@@ -941,7 +956,8 @@ function makeOverlay(opacity: number, style: (stacking: boolean) => string): {
   hide: () => void;
   destroy: () => void;
 } {
-  const widget = new St.Widget({ reactive: false });
+  // Named for the sandbox's frame trace, which finds it in uiGroup.
+  const widget = new St.Widget({ name: "gnome-tiling-drag-preview", reactive: false });
   let lastStacking = false;
   widget.set_style(style(lastStacking));
   widget.set_opacity(Math.max(0, Math.min(255, Math.round(opacity * 255))));

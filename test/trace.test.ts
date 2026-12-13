@@ -34,6 +34,26 @@ describe("parseTrace", () => {
   });
 });
 
+describe("parseTrace, per monitor", () => {
+  it("reads the monitor and its own paint count, and none from older traces", () => {
+    const entries = parseTrace([
+      `1.0ms #45@1:23 w7: "a" drawn 948x1032+8+40 op=255 scale=1.000,1.000 frame ${LEFT}`,
+      actor(46, 8, 255, LEFT),
+      "2.0ms #47@0:24 w7: gone",
+    ]);
+    assert.deepEqual(entries.map((e) => [e.paint, e.monitor, e.monitorPaint]), [[45, 1, 23], [46, undefined, undefined]]);
+  });
+
+  it("reads the drop preview, which movesAwayFromTarget does not follow", () => {
+    const lines = [
+      `1.0ms #1@0:1 p0: "preview" drawn 948x1032+964+40 op=102 frame ${RIGHT}`,
+      `2.0ms #2@0:2 p0: "preview" drawn 948x1032+8+40 op=102 frame ${LEFT}`,
+    ];
+    assert.deepEqual(parseTrace(lines).map((e) => [e.layer, e.drawn.x]), [["preview", 964], ["preview", 8]]);
+    assert.deepEqual(movesAwayFromTarget(lines), []);
+  });
+});
+
 describe("movesAwayFromTarget", () => {
   it("accepts an ease toward the frame", () => {
     assert.deepEqual(movesAwayFromTarget([

@@ -51,7 +51,7 @@ const SCRIPT = join(REPO, "scripts", "test-session.sh");
 // Start options, passed through to `test-session.sh start`.
 export type StartOptions = {
   monitors?: number;
-  // `flatpak`, `screencast`, `size=WxH,...`
+  // `flatpak`, `screencast`, `size=WxH[@R],...`
   flags?: string[];
 };
 
@@ -440,7 +440,9 @@ export class Session {
 
   // Drags the window `id` with a virtual pointer: presses the button at
   // `from`, starts the grab, moves to `to` in `steps` steps `stepMs` apart,
-  // and releases. `op` is a Meta.GrabOp name: MOVING for a drag-to-move,
+  // and releases. `path` replaces the straight line with these pointer
+  // positions, one per step, ending at its last (`to` and `steps` are then
+  // unused). `op` is a Meta.GrabOp name: MOVING for a drag-to-move,
   // RESIZING_E / RESIZING_W / ... for a drag-resize, with `from` on that
   // edge. `ctrl` holds Control throughout (a floating window tiles on drop
   // only with Ctrl). Returns once the button is released; wait for the
@@ -460,12 +462,20 @@ export class Session {
     id: number,
     from: [number, number],
     to: [number, number],
-    opts: { op?: string; ctrl?: boolean; shift?: boolean; steps?: number; stepMs?: number } = {},
+    opts: {
+      op?: string; ctrl?: boolean; shift?: boolean; steps?: number; stepMs?: number;
+      path?: Array<[number, number]>;
+    } = {},
   ): Promise<void> {
     const op = opts.op ?? "MOVING";
     if (!/^[A-Z_]+$/.test(op)) throw new Error(`bad grab op: ${op}`);
-    const steps = Math.max(1, opts.steps ?? 8);
-    const stepMs = Math.max(16, opts.stepMs ?? 40);
+    const count = Math.max(1, opts.steps ?? 8);
+    const path = opts.path ?? Array.from({ length: count }, (_, i): [number, number] => [
+      from[0] + (to[0] - from[0]) * (i + 1) / count,
+      from[1] + (to[1] - from[1]) * (i + 1) / count,
+    ]);
+    const steps = path.length;
+    const stepMs = Math.max(1, opts.stepMs ?? 40);
     const ctrl = opts.ctrl ?? false;
     const shift = opts.shift ?? false;
     // Modifiers held through the whole drag, pressed with the button.
@@ -529,14 +539,14 @@ export class Session {
         ${release}
       } else {
         global._testDragPending = ${steps + 1};
+        const path = ${JSON.stringify(path)};
         for (let i = 1; i <= ${steps}; i++) {
-          const x = ${from[0]} + (${to[0] - from[0]}) * i / ${steps};
-          const y = ${from[1]} + (${to[1] - from[1]}) * i / ${steps};
+          const [x, y] = path[i - 1];
           G.timeout_add(G.PRIORITY_DEFAULT, i * ${stepMs}, () => {
             global._testPtr.notify_absolute_motion(now(), Math.round(x), Math.round(y));
             global._testDragPending -= 1; return G.SOURCE_REMOVE; });
         }
-        // Held a little past the last step, so the drag's 16ms tick sees it.
+        // Held a little past the last step, so the drag's tick sees it.
         G.timeout_add(G.PRIORITY_DEFAULT, ${steps * stepMs + 100}, () => {
           global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
           ${release}
