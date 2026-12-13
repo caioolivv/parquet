@@ -14,6 +14,8 @@
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
+#   test-session.sh bridge <dir>         Shell Eval over one kept-open connection,
+#                                        for the scenario harness (eval-bridge.js)
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
@@ -54,7 +56,9 @@
 #     the sandbox, a symlink could point the host's next call at the user's
 #     real session bus or display.
 #   - Every eval/keys/shot/spawn call first checks that the shell it reached
-#     is the test one.
+#     is the test one. `bridge` checks it once, when its connection opens:
+#     an open connection stays with its peer, so a socket swapped afterwards
+#     cannot redirect the calls that follow. It never reconnects.
 #   - Key names passed to keys are checked against [A-Za-z0-9_] before being
 #     put into the JS they are sent as.
 #   - --unsafe-mode is what allows Eval and Screenshot; it applies only to this
@@ -66,7 +70,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,25p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,29p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -243,19 +247,28 @@ EOF
     --setenv GNOME_TILING_LOG_LEVEL "${TEST_LOG_LEVEL:-debug}" \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
+  # With SCENARIO_TIMING set, each wait below reports on stderr how long after
+  # this point it ended (PR-69).
+  t0=$(date +%s%3N)
+  mark() {
+    [ -z "${SCENARIO_TIMING:-}" ] || echo "timing: $1 $(($(date +%s%3N) - t0))" >&2
+  }
   # TEST_SESSION_START_TIMEOUT (seconds, default 30) bounds each of the waits
   # below, for a slow machine: for the bus, for the extension, and for the
   # shell's normal action mode. Each also stops early if the shell has died.
   timeout="${TEST_SESSION_START_TIMEOUT:-30}"
   case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
-  tries=$((timeout * 2))
+  # Polled every 50ms: each half-second step cost every scenario up to that
+  # long (PR-69).
+  tries=$((timeout * 20))
   i=0
   until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -lt $tries ] && kill -0 $pid 2>/dev/null || {
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
-    sleep 0.5
+    sleep 0.05
   done
+  mark bus
   guard
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
@@ -271,8 +284,9 @@ EOF
     [ $i -lt $tries ] || {
       echo "extension did not load: $(raw_eval "const e = Main.extensionManager.lookup('$UUID'); e ? 'state ' + e.state + ': ' + e.error : 'not found'")" >&2
       kill $pid; exit 1; }
-    sleep 0.5
+    sleep 0.05
   done
+  mark extension
   # The shell ignores every keybinding of ours (Shell.ActionMode.NORMAL) until
   # its startup animation ends: Main.actionMode stays NONE until the layout
   # manager emits startup-complete. The extension can be active before that,
@@ -286,17 +300,23 @@ EOF
     i=$((i + 1))
     kill -0 $pid 2>/dev/null || {
       echo "the shell exited during its startup; see $dir/session.log" >&2; exit 1; }
-    [ $i -lt $((tries * 5)) ] || {
+    [ $i -lt $tries ] || {
       echo "shell never reached its normal action mode: $(raw_eval 'Main.actionMode')" >&2
       kill $pid; exit 1; }
-    sleep 0.1
+    sleep 0.05
   done
+  mark normal
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
   wait $pid
   ;;
 eval)
   guard; raw_eval "$1"
+  ;;
+bridge)
+  # The address is built here from <dir>, and the bus socket was refused above
+  # if it is a symlink. The check of which shell answers is eval-bridge.js's.
+  exec env DBUS_SESSION_BUS_ADDRESS="$ADDR" gjs -m "$HERE/eval-bridge.js" "$ADDR" "$DISPLAY_NAME"
   ;;
 app)
   # Started by the shell itself, so the client runs inside the sandbox and
@@ -535,6 +555,6 @@ trace)
   esac
   ;;
 *)
-  sed -n '5,25p' "$0" >&2; exit 2
+  sed -n '5,29p' "$0" >&2; exit 2
   ;;
 esac

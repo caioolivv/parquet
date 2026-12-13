@@ -9,7 +9,7 @@
     "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.scenarios.json --noEmit",
     "test": "rm -rf build/test && tsc -p tsconfig.test.json && node --test build/test/test/",
     "lint": "eslint --max-warnings 0 src test scenarios",
-    "test:scenarios": "rm -rf build/scenarios && tsc -p tsconfig.scenarios.json && node --test --test-concurrency=1 --test-timeout=180000 ${SCENARIO:+\"--test-name-pattern=$SCENARIO\"} build/scenarios/scenarios/"
+    "test:scenarios": "rm -rf build/scenarios && tsc -p tsconfig.scenarios.json && node scripts/run-scenarios.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

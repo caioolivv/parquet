@@ -20,10 +20,20 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
+import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
+import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
 
 export const UUID = "tiling@archlinux.local";
 export const POLL_MS = 50;
+// While a trace runs, reads are spaced out: each one runs on the compositor's
+// thread, and at POLL_MS they delayed frames enough to change what was being
+// traced (PR-33's scenario saw a second stray paint in 8 runs of 30, and in
+// none of 50 with this, PR-69).
+const TRACE_POLL_MS = 150;
+// What one poll of settled() counts for in time: a read and its delay took
+// about this long while every read forked test-session.sh.
+const POLL_WINDOW_MS = 70;
 
 function findRepoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -68,38 +78,6 @@ export type WindowState = {
   } | null;
 };
 
-// Undoes GVariant's text escaping of a string, as gdbus prints it.
-function unescapeGVariant(body: string): string {
-  return body.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_m, e: string) => {
-    if (e[0] === "u" || e[0] === "U") {
-      return e.length > 1 ? String.fromCodePoint(Number.parseInt(e.slice(1), 16)) : e;
-    }
-    const map: Record<string, string> = {
-      n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v",
-    };
-    return map[e] ?? e;
-  });
-}
-
-// Parses gdbus's "(true, '<json>')" answer to Shell Eval. Exported for the
-// self-check scenario.
-export function parseEvalReply(out: string): { ok: boolean; text: string } {
-  const m = /^\((true|false), (['"])(.*)\2\)\s*$/s.exec(out.trim());
-  if (!m) throw new Error("unexpected Eval reply: " + out);
-  return { ok: m[1] === "true", text: unescapeGVariant(m[3]) };
-}
-
-// Code is sent URI-encoded and decoded inside the shell: gdbus first tries to
-// parse its argument as GVariant text and refuses code that holds both kinds
-// of quote. A *direct* eval keeps the Eval scope, where `Main` is defined.
-function wrapForEval(js: string): string {
-  const enc = encodeURIComponent(js).replace(
-    /[!'()*]/g,
-    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
-  );
-  return `eval(decodeURIComponent("${enc}"))`;
-}
-
 function run(args: string[], timeoutMs = 15000): Promise<string> {
   return new Promise((ok, fail) => {
     execFile(SCRIPT, args, { timeout: timeoutMs, maxBuffer: 64 << 20 }, (err, stdout, stderr) => {
@@ -135,6 +113,34 @@ function waitExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
   });
 }
 
+// Evaluates to a WindowState per normal window (see windows()).
+const WINDOWS_JS = `global.get_window_actors()
+  .map(a => [a, a.meta_window])
+  .filter(([a, w]) => {
+    const T = imports.gi.Meta.WindowType;
+    return w && [T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(w.get_window_type());
+  })
+  .map(([a, w]) => {
+    const f = w.get_frame_rect();
+    const t = w.get_transient_for();
+    const m = w.get_min_size ? w.get_min_size() : null;
+    return {
+      id: Number(w.get_id()),
+      title: w.get_title() ?? "",
+      frame: { x: f.x, y: f.y, width: f.width, height: f.height },
+      monitor: w.get_monitor(),
+      workspace: w.get_workspace() ? w.get_workspace().index() : -1,
+      maximized: w.maximized_horizontally && w.maximized_vertically,
+      minimized: w.minimized,
+      transientFor: t ? Number(t.get_id()) : null,
+      minSize: m && m[0] ? [m[1], m[2]] : null,
+      actor: {
+        opacity: a.opacity, scaleX: a.scale_x, scaleY: a.scale_y,
+        translationX: a.translation_x, translationY: a.translation_y, visible: a.visible,
+      },
+    };
+  })`;
+
 export type WaitOptions = { timeoutMs?: number; what?: string };
 
 export class SpawnedClient {
@@ -153,11 +159,16 @@ export class SpawnedClient {
 export class Session {
   readonly dir: string;
   private starter: ChildProcess | null = null;
+  private bridge: EvalBridge | null = null;
+  private keyboard = false;
+  private pointer = false;
   private readonly clients: SpawnedClient[] = [];
   private asyncSerial = 0;
   tracing = false;
+  readonly timing: Timing;
 
   constructor(readonly name: string) {
+    this.timing = newTiming(name);
     // Kept short: the Wayland socket's path, <dir>/run/gnome-tiling-test, must
     // fit a Unix socket address (108 bytes), or clients cannot connect.
     const base = resolve(process.env.SCENARIO_DIR ?? tmpdir());
@@ -190,6 +201,10 @@ export class Session {
       if (Date.now() - t0 > limit) throw new Error("session did not report ready in time");
       await delay(POLL_MS);
     }
+    const ready = Date.now();
+    this.timing.startReady = ready - t0;
+    parseScriptTiming(this.timing, err);
+    this.bridge = await EvalBridge.open(SCRIPT, this.dir);
     // `start` hides the overview but answers before its animation ends, and
     // until then the shell holds new windows at opacity 0.
     await this.waitFor(
@@ -197,14 +212,27 @@ export class Session {
       (hidden) => hidden,
       { what: "the overview to finish hiding" },
     );
+    this.timing.startOverview = Date.now() - ready;
   }
 
   // Evaluates `js` in the shell. Its completion value is returned, through
   // JSON (Eval stringifies it): plain data only. Throws on a JS exception.
   async eval<T = unknown>(js: string): Promise<T> {
-    const reply = parseEvalReply(await run(["eval", this.dir, wrapForEval(js)]));
+    if (!this.bridge) throw new Error("eval: the session is not running");
+    const t0 = performance.now();
+    const reply = await this.bridge.eval(js).finally(() => countCall(this.timing, "eval", performance.now() - t0));
     if (!reply.ok) throw new Error(`eval threw: ${reply.text}\n--- code:\n${js}`);
     return (reply.text === "" ? undefined : JSON.parse(reply.text)) as T;
+  }
+
+  // One `test-session.sh` call, timed by its subcommand.
+  private async call(args: string[]): Promise<string> {
+    const t0 = performance.now();
+    try {
+      return await run(args);
+    } finally {
+      countCall(this.timing, args[0], performance.now() - t0);
+    }
   }
 
   // Evaluates code that ends by calling `done(value)` (or `fail(error)`),
@@ -239,6 +267,7 @@ export class Session {
     const t0 = Date.now();
     let last: string;
     for (;;) {
+      this.timing.polls += 1;
       // A read that throws (the window does not exist yet) is "not yet".
       try {
         const v = await read();
@@ -252,7 +281,7 @@ export class Session {
           `timed out after ${timeoutMs}ms waiting for ${opts.what ?? "condition"}; last read:\n${last}`,
         );
       }
-      await delay(POLL_MS);
+      await delay(this.tracing ? TRACE_POLL_MS : POLL_MS);
     }
   }
 
@@ -275,33 +304,7 @@ export class Session {
 
   // Every normal window Mutter knows, in stacking order of its actors.
   windows(): Promise<WindowState[]> {
-    return this.eval<WindowState[]>(`
-      global.get_window_actors()
-        .map(a => [a, a.meta_window])
-        .filter(([a, w]) => {
-          const T = imports.gi.Meta.WindowType;
-          return w && [T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(w.get_window_type());
-        })
-        .map(([a, w]) => {
-          const f = w.get_frame_rect();
-          const t = w.get_transient_for();
-          const m = w.get_min_size ? w.get_min_size() : null;
-          return {
-            id: Number(w.get_id()),
-            title: w.get_title() ?? "",
-            frame: { x: f.x, y: f.y, width: f.width, height: f.height },
-            monitor: w.get_monitor(),
-            workspace: w.get_workspace() ? w.get_workspace().index() : -1,
-            maximized: w.maximized_horizontally && w.maximized_vertically,
-            minimized: w.minimized,
-            transientFor: t ? Number(t.get_id()) : null,
-            minSize: m && m[0] ? [m[1], m[2]] : null,
-            actor: {
-              opacity: a.opacity, scaleX: a.scale_x, scaleY: a.scale_y,
-              translationX: a.translation_x, translationY: a.translation_y, visible: a.visible,
-            },
-          };
-        })`);
+    return this.eval<WindowState[]>(WINDOWS_JS);
   }
 
   async window(title: string): Promise<WindowState> {
@@ -321,27 +324,33 @@ export class Session {
 
   // At rest: no window animating (every actor fully opaque, unscaled and
   // untranslated), no WindowTransition snapshot clone left in the window
-  // group, and every frame unchanged over `stablePolls` consecutive polls.
+  // group, and every frame unchanged over `stablePolls` consecutive polls and
+  // for at least stablePolls * POLL_WINDOW_MS. The duration is what counts: a
+  // resize still waiting on its client's commit leaves the frames unchanged,
+  // however many times they are read meanwhile (PR-69).
   // A condition, not a sleep: it returns as soon as that holds.
   async settled(opts: WaitOptions & { stablePolls?: number } = {}): Promise<WindowState[]> {
     const need = opts.stablePolls ?? 3;
     let prev = "";
     let streak = 0;
+    let stillSince = 0;
     const read = async (): Promise<{ ws: WindowState[]; rest: boolean }> => {
-      const [ws, clones] = await Promise.all([
-        this.windows(),
-        this.eval<number>(`global.window_group.get_children()
-          .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length`),
-      ]);
+      const { ws, clones } = await this.eval<{ ws: WindowState[]; clones: number }>(`({
+        ws: ${WINDOWS_JS},
+        clones: global.window_group.get_children()
+          .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length,
+      })`);
       const still = ws.every((w) => !w.actor || w.minimized || (
         w.actor.opacity === 255 && w.actor.scaleX === 1 && w.actor.scaleY === 1 &&
         w.actor.translationX === 0 && w.actor.translationY === 0));
       const key = JSON.stringify(ws.map((w) => [w.id, w.frame, w.monitor, w.maximized]));
       streak = still && clones === 0 && key === prev ? streak + 1 : 0;
+      if (streak === 0) stillSince = performance.now();
       prev = key;
-      return { ws, rest: streak >= need };
+      return { ws, rest: streak >= need && performance.now() - stillSince >= need * POLL_WINDOW_MS };
     };
     const r = await this.waitFor(read, (v) => v.rest, { what: "windows at rest", ...opts });
+    this.timing.settled.push(performance.now() - stillSince);
     return r.ws;
   }
 
@@ -350,12 +359,45 @@ export class Session {
   // Presses a chord (Clutter KEY_* names) and waits until every event of it
   // has been sent. What the chord *does* is then waited on by the caller.
   async keys(...names: string[]): Promise<void> {
-    await run(["keys", this.dir, ...names]);
+    for (const k of names) {
+      if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
+    }
+    await this.addKeyboard();
+    // As `test-session.sh keys` does it: keys 30ms apart (chords sent in a
+    // single instant were not recognised), counted down as they are sent.
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      const ks = ${JSON.stringify(names)}.map(n => C["KEY_" + n]);
+      const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+      global._testKeysPending = (global._testKeysPending ?? 0) + evs.length;
+      evs.forEach(([k, st], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
+        global._testKb.notify_keyval(G.get_monotonic_time(), k, st);
+        global._testKeysPending -= 1; return G.SOURCE_REMOVE; }));
+      0`);
     await this.waitFor(
       () => this.eval<number>("global._testKeysPending ?? 0"),
       (n) => n === 0,
       { what: "key events to be sent" },
     );
+  }
+
+  // The virtual keyboard belongs to the test compositor's own seat. The seat
+  // adds a new device asynchronously, and events sent before it is listed can
+  // be dropped (a lost Super turns a chord into something else), so the first
+  // call waits for it.
+  private async addKeyboard(): Promise<void> {
+    if (this.keyboard) return;
+    await this.eval(`const C = imports.gi.Clutter;
+      global._testKb ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE); 0`);
+    await this.waitFor(
+      () => this.eval<boolean>(`const C = imports.gi.Clutter;
+        global.stage.context.get_backend().get_default_seat().list_devices().some(d =>
+          d.get_device_type() === C.InputDeviceType.KEYBOARD_DEVICE &&
+          d.get_device_name().startsWith("Virtual keyboard"))`),
+      (listed) => listed,
+      { what: "the virtual keyboard to appear on the seat" },
+    );
+    this.keyboard = true;
   }
 
   // Presses chords at exact intervals, `gapMs` apart, timed by the shell
@@ -435,8 +477,8 @@ export class Session {
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
         .set_boolean("enable-hot-corners", false);
-      const backend = global.stage.get_context().get_backend();
-      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
+      global._testPtr ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
       const now = () => G.get_monotonic_time();
       global._testPtr.notify_absolute_motion(now(), ${from[0]}, ${from[1]});
       ${press}
@@ -470,6 +512,9 @@ export class Session {
     } finally {
       await this.eval(`imports.gi.Clutter.Event.remove_filter(global._testPressFilter); 0`);
     }
+    // Before the grab, not before the press: a client that already had the
+    // pointer got the press and could ask for a grab of its own.
+    await this.addPointer();
     const started = await this.eval<boolean>(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       const Meta = imports.gi.Meta, Graphene = imports.gi.Graphene;
       const backend = global.stage.get_context().get_backend();
@@ -518,20 +563,37 @@ export class Session {
   }
 
   // Moves the virtual pointer to (x, y), without a click, and waits until the
-  // shell has it there (hot corners off, as for drag()).
+  // shell has it there.
   async pointTo(x: number, y: number): Promise<void> {
-    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
-      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
-        .set_boolean("enable-hot-corners", false);
-      const backend = global.stage.get_context().get_backend();
-      global._testPtr ??= backend.get_default_seat().create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
-      global._testPtr.notify_absolute_motion(G.get_monotonic_time(), ${Math.round(x)}, ${Math.round(y)});
-      0`);
+    await this.addPointer();
+    await this.eval(`global._testPtr.notify_absolute_motion(
+      imports.gi.GLib.get_monotonic_time(), ${Math.round(x)}, ${Math.round(y)}); 0`);
     await this.waitFor(
       () => this.eval<number[]>("global.get_pointer()"),
       ([px, py]) => px === Math.round(x) && py === Math.round(y),
       { what: "the virtual pointer to arrive" },
     );
+  }
+
+  // The virtual pointer, with hot corners off first (a new pointer starts at
+  // (0, 0)). Like the keyboard, the seat adds it asynchronously: a press sent
+  // before it is listed could end the grab started right after it (PR-69:
+  // hidden while every step forked a script).
+  private async addPointer(): Promise<void> {
+    if (this.pointer) return;
+    await this.eval(`const C = imports.gi.Clutter;
+      new imports.gi.Gio.Settings({ schema_id: "org.gnome.desktop.interface" })
+        .set_boolean("enable-hot-corners", false);
+      global._testPtr ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.POINTER_DEVICE); 0`);
+    await this.waitFor(
+      () => this.eval<boolean>(`global.stage.context.get_backend().get_default_seat().list_devices()
+        .some(d => d.get_device_name().startsWith("Virtual") &&
+          d.get_device_type() === imports.gi.Clutter.InputDeviceType.POINTER_DEVICE)`),
+      (listed) => listed,
+      { what: "the virtual pointer to appear on the seat" },
+    );
+    this.pointer = true;
   }
 
   // Focus mode's thumbnails (PR-57): each clone's window id and where it is
@@ -582,22 +644,22 @@ export class Session {
 
   // Launches an allowlisted app (`test-session.sh app`).
   async app(name: string): Promise<void> {
-    await run(["app", this.dir, name]);
+    await this.call(["app", this.dir, name]);
   }
 
   async screenshot(file: string): Promise<string> {
-    return (await run(["shot", this.dir, join(this.dir, file)])).trim();
+    return (await this.call(["shot", this.dir, join(this.dir, file)])).trim();
   }
 
   async traceStart(): Promise<void> {
-    await run(["trace", this.dir, "start"]);
+    await this.call(["trace", this.dir, "start"]);
     this.tracing = true;
   }
 
   // Stops the trace and returns its lines.
   async traceStop(file = "trace.txt"): Promise<string[]> {
     const path = join(this.dir, file);
-    await run(["trace", this.dir, "stop", path]);
+    await this.call(["trace", this.dir, "stop", path]);
     this.tracing = false;
     return readFileSync(path, "utf8").split("\n").filter((l) => l !== "");
   }
@@ -766,6 +828,8 @@ export class Session {
 
   async stop(): Promise<void> {
     for (const c of this.clients) await c.close();
+    await this.bridge?.close();
+    this.bridge = null;
     if (this.starter) {
       killGroup(this.starter);
       if (!(await waitExit(this.starter, 5000))) {
@@ -808,8 +872,10 @@ export async function withSession(
   }
   const s = new Session(t.name);
   let failure: unknown = null;
+  let started = 0;
   try {
     await s.start(opts);
+    started = Date.now();
     await body(s);
     const problems = s.problems(opts.allowProblems);
     if (problems.length > 0) {
@@ -826,7 +892,12 @@ export async function withSession(
       // The session may be what failed.
     }
   }
+  const done = Date.now();
   await s.stop();
+  s.timing.body = started ? done - started : 0;
+  s.timing.teardown = Date.now() - done;
+  s.timing.failed = failure !== null;
+  writeTiming(s.timing);
   if (failure !== null) {
     const log = s.tilingLog().slice(-40).join("\n");
     const msg = failure instanceof Error ? failure.message : String(failure);
