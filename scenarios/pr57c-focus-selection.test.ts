@@ -269,9 +269,10 @@ test("PR-57c: the keyboard is let go when the selection's thumbnail, its mode or
 
     // Disabling.
     s.spawn("1", "0", "1");
-    const now = await s.waitForWindows(2);
-    await s.settled();
-    await enter(s, now);
+    await s.waitForWindows(2);
+    // Read at rest: the new window has the first client's title, and enter()
+    // focuses by title, so it needs the windows in their final stacking order.
+    await enter(s, await s.settled());
     await focusKey(s, "right");
     await s.waitFor(() => selectedId(s), (x) => typeof x === "number", { what: "a selection" });
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
