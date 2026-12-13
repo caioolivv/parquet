@@ -1036,7 +1036,7 @@ export class LayoutApplier {
         this.releaseSkip(settle);
       }
     }
-    // With our animations off, no animation at all: the shell's stretch
+    // With animations off, no animation at all: the shell's stretch
     // heads for the frame the client restores to, and where the tile changed
     // while the window was maximized, the move at the commit cut it short,
     // drawing the window off its monitor (PR-65).
@@ -1100,7 +1100,7 @@ export class LayoutApplier {
       window.unmaximize?.();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
-    // A first placement, or our animations off: no animation of the shell's
+    // A first placement, or animations off: no animation of the shell's
     // either (see unmaximizeForRetile for the animations-off case).
     if (firstPlacement || !animationsEnabled()) this.skipShellEffect(settle);
     unmaximize();

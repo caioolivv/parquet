@@ -42,7 +42,7 @@ export interface UnmaximizeTakeoverState {
   // The shell prepared a stretch for this window that has not started yet,
   // and its own way of abandoning one is there.
   shellPending: boolean;
-  // The extension's animations are on.
+  // Animations are on.
   animationsOn: boolean;
 }
 
@@ -55,7 +55,7 @@ export type UnmaximizeTakeover =
   | { action: "cancel" }
   // Abandon the shell's stretch and play our transition to the tile.
   | { action: "transition" }
-  // Abandon the shell's stretch and animate nothing: with our animations off,
+  // Abandon the shell's stretch and animate nothing: with animations off,
   // the window goes straight to its tile, as every other placement does.
   | { action: "abandon" }
   // Leave the shell's effect alone, for this reason.

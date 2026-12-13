@@ -72,7 +72,7 @@ export class SpawnHold {
 
   // Called at a window's first placement, before its geometry is applied,
   // when its frame is not the size it is being given. `fade` is whether the
-  // reveal animates (the extension's animations setting).
+  // reveal animates (whether animations are on).
   // Returns whether the window is held (an X11 window never is).
   hold(window: MetaWindow, fade: boolean): boolean {
     if (this.holds.has(window)) return true;
