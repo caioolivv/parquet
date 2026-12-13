@@ -254,13 +254,15 @@ EOF
   # shell's normal action mode. Each also stops early if the shell has died.
   timeout="${TEST_SESSION_START_TIMEOUT:-30}"
   case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
-  tries=$((timeout * 2))
+  # Polled every 50ms: each half-second step cost every scenario up to that
+  # long (PR-69).
+  tries=$((timeout * 20))
   i=0
   until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -lt $tries ] && kill -0 $pid 2>/dev/null || {
       echo "session did not come up; see $dir/session.log" >&2; kill $pid 2>/dev/null; exit 1; }
-    sleep 0.5
+    sleep 0.05
   done
   mark bus
   guard
@@ -278,7 +280,7 @@ EOF
     [ $i -lt $tries ] || {
       echo "extension did not load: $(raw_eval "const e = Main.extensionManager.lookup('$UUID'); e ? 'state ' + e.state + ': ' + e.error : 'not found'")" >&2
       kill $pid; exit 1; }
-    sleep 0.5
+    sleep 0.05
   done
   mark extension
   # The shell ignores every keybinding of ours (Shell.ActionMode.NORMAL) until
@@ -294,10 +296,10 @@ EOF
     i=$((i + 1))
     kill -0 $pid 2>/dev/null || {
       echo "the shell exited during its startup; see $dir/session.log" >&2; exit 1; }
-    [ $i -lt $((tries * 5)) ] || {
+    [ $i -lt $tries ] || {
       echo "shell never reached its normal action mode: $(raw_eval 'Main.actionMode')" >&2
       kill $pid; exit 1; }
-    sleep 0.1
+    sleep 0.05
   done
   mark normal
   echo "ready: $dir (pid $pid)"
