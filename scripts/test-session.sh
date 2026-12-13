@@ -14,6 +14,8 @@
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
+#   test-session.sh bridge <dir>         Shell Eval over one kept-open connection,
+#                                        for the scenario harness (eval-bridge.js)
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
@@ -54,7 +56,9 @@
 #     the sandbox, a symlink could point the host's next call at the user's
 #     real session bus or display.
 #   - Every eval/keys/shot/spawn call first checks that the shell it reached
-#     is the test one.
+#     is the test one. `bridge` checks it once, when its connection opens:
+#     an open connection stays with its peer, so a socket swapped afterwards
+#     cannot redirect the calls that follow. It never reconnects.
 #   - Key names passed to keys are checked against [A-Za-z0-9_] before being
 #     put into the JS they are sent as.
 #   - --unsafe-mode is what allows Eval and Screenshot; it applies only to this
@@ -66,7 +70,7 @@ UUID=tiling@archlinux.local
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
-[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,25p' "$0" >&2; exit 2; }
+[ -n "$cmd" ] && [ -n "$dir" ] || { sed -n '5,29p' "$0" >&2; exit 2; }
 case "$dir" in /*) ;; *) echo "dir must be absolute: $dir" >&2; exit 2 ;; esac
 shift 2
 
@@ -309,6 +313,11 @@ EOF
 eval)
   guard; raw_eval "$1"
   ;;
+bridge)
+  # The address is built here from <dir>, and the bus socket was refused above
+  # if it is a symlink. The check of which shell answers is eval-bridge.js's.
+  exec env DBUS_SESSION_BUS_ADDRESS="$ADDR" gjs -m "$HERE/eval-bridge.js" "$ADDR" "$DISPLAY_NAME"
+  ;;
 app)
   # Started by the shell itself, so the client runs inside the sandbox and
   # reaches only the sandbox's own Wayland and Xwayland displays (DISPLAY=:0
@@ -546,6 +555,6 @@ trace)
   esac
   ;;
 *)
-  sed -n '5,25p' "$0" >&2; exit 2
+  sed -n '5,29p' "$0" >&2; exit 2
   ;;
 esac

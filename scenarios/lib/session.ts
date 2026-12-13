@@ -20,6 +20,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
+import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
 
@@ -77,38 +78,6 @@ export type WindowState = {
   } | null;
 };
 
-// Undoes GVariant's text escaping of a string, as gdbus prints it.
-function unescapeGVariant(body: string): string {
-  return body.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_m, e: string) => {
-    if (e[0] === "u" || e[0] === "U") {
-      return e.length > 1 ? String.fromCodePoint(Number.parseInt(e.slice(1), 16)) : e;
-    }
-    const map: Record<string, string> = {
-      n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v",
-    };
-    return map[e] ?? e;
-  });
-}
-
-// Parses gdbus's "(true, '<json>')" answer to Shell Eval. Exported for the
-// self-check scenario.
-export function parseEvalReply(out: string): { ok: boolean; text: string } {
-  const m = /^\((true|false), (['"])(.*)\2\)\s*$/s.exec(out.trim());
-  if (!m) throw new Error("unexpected Eval reply: " + out);
-  return { ok: m[1] === "true", text: unescapeGVariant(m[3]) };
-}
-
-// Code is sent URI-encoded and decoded inside the shell: gdbus first tries to
-// parse its argument as GVariant text and refuses code that holds both kinds
-// of quote. A *direct* eval keeps the Eval scope, where `Main` is defined.
-function wrapForEval(js: string): string {
-  const enc = encodeURIComponent(js).replace(
-    /[!'()*]/g,
-    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
-  );
-  return `eval(decodeURIComponent("${enc}"))`;
-}
-
 function run(args: string[], timeoutMs = 15000): Promise<string> {
   return new Promise((ok, fail) => {
     execFile(SCRIPT, args, { timeout: timeoutMs, maxBuffer: 64 << 20 }, (err, stdout, stderr) => {
@@ -144,6 +113,34 @@ function waitExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
   });
 }
 
+// Evaluates to a WindowState per normal window (see windows()).
+const WINDOWS_JS = `global.get_window_actors()
+  .map(a => [a, a.meta_window])
+  .filter(([a, w]) => {
+    const T = imports.gi.Meta.WindowType;
+    return w && [T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(w.get_window_type());
+  })
+  .map(([a, w]) => {
+    const f = w.get_frame_rect();
+    const t = w.get_transient_for();
+    const m = w.get_min_size ? w.get_min_size() : null;
+    return {
+      id: Number(w.get_id()),
+      title: w.get_title() ?? "",
+      frame: { x: f.x, y: f.y, width: f.width, height: f.height },
+      monitor: w.get_monitor(),
+      workspace: w.get_workspace() ? w.get_workspace().index() : -1,
+      maximized: w.maximized_horizontally && w.maximized_vertically,
+      minimized: w.minimized,
+      transientFor: t ? Number(t.get_id()) : null,
+      minSize: m && m[0] ? [m[1], m[2]] : null,
+      actor: {
+        opacity: a.opacity, scaleX: a.scale_x, scaleY: a.scale_y,
+        translationX: a.translation_x, translationY: a.translation_y, visible: a.visible,
+      },
+    };
+  })`;
+
 export type WaitOptions = { timeoutMs?: number; what?: string };
 
 export class SpawnedClient {
@@ -162,6 +159,8 @@ export class SpawnedClient {
 export class Session {
   readonly dir: string;
   private starter: ChildProcess | null = null;
+  private bridge: EvalBridge | null = null;
+  private keyboard = false;
   private pointer = false;
   private readonly clients: SpawnedClient[] = [];
   private asyncSerial = 0;
@@ -205,6 +204,7 @@ export class Session {
     const ready = Date.now();
     this.timing.startReady = ready - t0;
     parseScriptTiming(this.timing, err);
+    this.bridge = await EvalBridge.open(SCRIPT, this.dir);
     // `start` hides the overview but answers before its animation ends, and
     // until then the shell holds new windows at opacity 0.
     await this.waitFor(
@@ -218,7 +218,9 @@ export class Session {
   // Evaluates `js` in the shell. Its completion value is returned, through
   // JSON (Eval stringifies it): plain data only. Throws on a JS exception.
   async eval<T = unknown>(js: string): Promise<T> {
-    const reply = parseEvalReply(await this.call(["eval", this.dir, wrapForEval(js)]));
+    if (!this.bridge) throw new Error("eval: the session is not running");
+    const t0 = performance.now();
+    const reply = await this.bridge.eval(js).finally(() => countCall(this.timing, "eval", performance.now() - t0));
     if (!reply.ok) throw new Error(`eval threw: ${reply.text}\n--- code:\n${js}`);
     return (reply.text === "" ? undefined : JSON.parse(reply.text)) as T;
   }
@@ -302,33 +304,7 @@ export class Session {
 
   // Every normal window Mutter knows, in stacking order of its actors.
   windows(): Promise<WindowState[]> {
-    return this.eval<WindowState[]>(`
-      global.get_window_actors()
-        .map(a => [a, a.meta_window])
-        .filter(([a, w]) => {
-          const T = imports.gi.Meta.WindowType;
-          return w && [T.NORMAL, T.DIALOG, T.MODAL_DIALOG].includes(w.get_window_type());
-        })
-        .map(([a, w]) => {
-          const f = w.get_frame_rect();
-          const t = w.get_transient_for();
-          const m = w.get_min_size ? w.get_min_size() : null;
-          return {
-            id: Number(w.get_id()),
-            title: w.get_title() ?? "",
-            frame: { x: f.x, y: f.y, width: f.width, height: f.height },
-            monitor: w.get_monitor(),
-            workspace: w.get_workspace() ? w.get_workspace().index() : -1,
-            maximized: w.maximized_horizontally && w.maximized_vertically,
-            minimized: w.minimized,
-            transientFor: t ? Number(t.get_id()) : null,
-            minSize: m && m[0] ? [m[1], m[2]] : null,
-            actor: {
-              opacity: a.opacity, scaleX: a.scale_x, scaleY: a.scale_y,
-              translationX: a.translation_x, translationY: a.translation_y, visible: a.visible,
-            },
-          };
-        })`);
+    return this.eval<WindowState[]>(WINDOWS_JS);
   }
 
   async window(title: string): Promise<WindowState> {
@@ -359,11 +335,11 @@ export class Session {
     let streak = 0;
     let stillSince = 0;
     const read = async (): Promise<{ ws: WindowState[]; rest: boolean }> => {
-      const [ws, clones] = await Promise.all([
-        this.windows(),
-        this.eval<number>(`global.window_group.get_children()
-          .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length`),
-      ]);
+      const { ws, clones } = await this.eval<{ ws: WindowState[]; clones: number }>(`({
+        ws: ${WINDOWS_JS},
+        clones: global.window_group.get_children()
+          .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length,
+      })`);
       const still = ws.every((w) => !w.actor || w.minimized || (
         w.actor.opacity === 255 && w.actor.scaleX === 1 && w.actor.scaleY === 1 &&
         w.actor.translationX === 0 && w.actor.translationY === 0));
@@ -383,12 +359,45 @@ export class Session {
   // Presses a chord (Clutter KEY_* names) and waits until every event of it
   // has been sent. What the chord *does* is then waited on by the caller.
   async keys(...names: string[]): Promise<void> {
-    await this.call(["keys", this.dir, ...names]);
+    for (const k of names) {
+      if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
+    }
+    await this.addKeyboard();
+    // As `test-session.sh keys` does it: keys 30ms apart (chords sent in a
+    // single instant were not recognised), counted down as they are sent.
+    await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      const ks = ${JSON.stringify(names)}.map(n => C["KEY_" + n]);
+      const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+      global._testKeysPending = (global._testKeysPending ?? 0) + evs.length;
+      evs.forEach(([k, st], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
+        global._testKb.notify_keyval(G.get_monotonic_time(), k, st);
+        global._testKeysPending -= 1; return G.SOURCE_REMOVE; }));
+      0`);
     await this.waitFor(
       () => this.eval<number>("global._testKeysPending ?? 0"),
       (n) => n === 0,
       { what: "key events to be sent" },
     );
+  }
+
+  // The virtual keyboard belongs to the test compositor's own seat. The seat
+  // adds a new device asynchronously, and events sent before it is listed can
+  // be dropped (a lost Super turns a chord into something else), so the first
+  // call waits for it.
+  private async addKeyboard(): Promise<void> {
+    if (this.keyboard) return;
+    await this.eval(`const C = imports.gi.Clutter;
+      global._testKb ??= global.stage.context.get_backend().get_default_seat()
+        .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE); 0`);
+    await this.waitFor(
+      () => this.eval<boolean>(`const C = imports.gi.Clutter;
+        global.stage.context.get_backend().get_default_seat().list_devices().some(d =>
+          d.get_device_type() === C.InputDeviceType.KEYBOARD_DEVICE &&
+          d.get_device_name().startsWith("Virtual keyboard"))`),
+      (listed) => listed,
+      { what: "the virtual keyboard to appear on the seat" },
+    );
+    this.keyboard = true;
   }
 
   // Presses chords at exact intervals, `gapMs` apart, timed by the shell
@@ -819,6 +828,8 @@ export class Session {
 
   async stop(): Promise<void> {
     for (const c of this.clients) await c.close();
+    await this.bridge?.close();
+    this.bridge = null;
     if (this.starter) {
       killGroup(this.starter);
       if (!(await waitExit(this.starter, 5000))) {
