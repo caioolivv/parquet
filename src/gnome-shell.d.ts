@@ -132,6 +132,7 @@ declare module "gi://St" {
       x_align?: number;
     }) => StWidget;
     Icon: new (params: { icon_name: string; icon_size: number }) => StWidget;
+    Settings: { get(): { readonly enable_animations: boolean } };
   };
   export default St;
 }
