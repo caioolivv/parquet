@@ -25,6 +25,14 @@ import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } fro
 
 export const UUID = "tiling@archlinux.local";
 export const POLL_MS = 50;
+// While a trace runs, reads are spaced out: each one runs on the compositor's
+// thread, and at POLL_MS they delayed frames enough to change what was being
+// traced (PR-33's scenario saw a second stray paint in 8 runs of 30, and in
+// none of 50 with this, PR-69).
+const TRACE_POLL_MS = 150;
+// What one poll of settled() counts for in time: a read and its delay took
+// about this long while every read forked test-session.sh.
+const POLL_WINDOW_MS = 70;
 
 function findRepoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -271,7 +279,7 @@ export class Session {
           `timed out after ${timeoutMs}ms waiting for ${opts.what ?? "condition"}; last read:\n${last}`,
         );
       }
-      await delay(POLL_MS);
+      await delay(this.tracing ? TRACE_POLL_MS : POLL_MS);
     }
   }
 
@@ -340,7 +348,10 @@ export class Session {
 
   // At rest: no window animating (every actor fully opaque, unscaled and
   // untranslated), no WindowTransition snapshot clone left in the window
-  // group, and every frame unchanged over `stablePolls` consecutive polls.
+  // group, and every frame unchanged over `stablePolls` consecutive polls and
+  // for at least stablePolls * POLL_WINDOW_MS. The duration is what counts: a
+  // resize still waiting on its client's commit leaves the frames unchanged,
+  // however many times they are read meanwhile (PR-69).
   // A condition, not a sleep: it returns as soon as that holds.
   async settled(opts: WaitOptions & { stablePolls?: number } = {}): Promise<WindowState[]> {
     const need = opts.stablePolls ?? 3;
@@ -360,7 +371,7 @@ export class Session {
       streak = still && clones === 0 && key === prev ? streak + 1 : 0;
       if (streak === 0) stillSince = performance.now();
       prev = key;
-      return { ws, rest: streak >= need };
+      return { ws, rest: streak >= need && performance.now() - stillSince >= need * POLL_WINDOW_MS };
     };
     const r = await this.waitFor(read, (v) => v.rest, { what: "windows at rest", ...opts });
     this.timing.settled.push(performance.now() - stillSince);
