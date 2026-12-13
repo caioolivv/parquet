@@ -228,7 +228,7 @@ T=scripts/test-session.sh; D=<absolute scratch dir>
 $T start $D                          # in the background; prints "ready" when up
 $T start $D 2 flatpak                # or: 2 monitors, Flatpak apps runnable
 $T start $D 2 screencast             # or: 2 monitors, `rec` available
-$T start $D 2 size=1920x1080,2560x1440 # or: monitors of different resolutions
+$T start $D 2 size=1920x1080,2560x1440@144 # or: other resolutions and rates
 $T spawn $D 2 100 1                  # open windows: count gapMs rounds [holdMs]
 $T spawn $D 3 300 1 --min-width 1200 # last window refuses tiles under 1200px
 $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
@@ -297,10 +297,10 @@ Gotchas:
   `GetCurrentState` / `ApplyMonitorsConfig` from `eval` with the *async*
   `Gio.DBus.session.call`: a synchronous call from the shell to its own
   service deadlocks until the D-Bus timeout.
-- **Different sizes and scales are testable.** `start ... size=WxH,...` sets
-  each monitor's resolution, by connector (`Meta-0`, `Meta-1`, ...). With no
-  saved configuration Mutter makes the largest monitor primary and leftmost,
-  so it can be monitor 0 whatever its place in the list. Read the layout back
+- **Different sizes, refresh rates and scales are testable.**
+  `start ... size=WxH[@R],...` sets each monitor's resolution and refresh
+  rate, by connector (`Meta-0`, `Meta-1`, ...). With no saved configuration
+  Mutter makes the largest monitor primary and leftmost, so it can be monitor 0 whatever its place in the list. Read the layout back
   with `eval` before relying on an index. Scale is set at runtime: each
   virtual monitor offers scales 1 to 2, and `ApplyMonitorsConfig` (method 1,
   temporary) with the serial from `GetCurrentState` sets it, e.g. monitor 1

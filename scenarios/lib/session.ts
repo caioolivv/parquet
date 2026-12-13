@@ -51,7 +51,7 @@ const SCRIPT = join(REPO, "scripts", "test-session.sh");
 // Start options, passed through to `test-session.sh start`.
 export type StartOptions = {
   monitors?: number;
-  // `flatpak`, `screencast`, `size=WxH,...`
+  // `flatpak`, `screencast`, `size=WxH[@R],...`
   flags?: string[];
 };
 

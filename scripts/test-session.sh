@@ -3,14 +3,15 @@
 # Isolated, headless GNOME Shell for testing the extension without touching the
 # user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
 #
-#   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH,...]
+#   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH[@R],...]
 #                                        run the session with n monitors (default
 #                                        1, at most 4; blocks; background it;
 #                                        "ready" once the extension is active);
 #                                        flatpak: let `app` run Flatpak apps;
 #                                        screencast: allow `rec`;
-#                                        size: each monitor's resolution, by
-#                                        connector (default 1920x1080 each)
+#                                        size: each monitor's resolution and,
+#                                        optionally, refresh rate, by connector
+#                                        (default 1920x1080@60 each)
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
 #                                        firefox, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
@@ -109,11 +110,12 @@ start)
   # neither the user's PipeWire nor the real system bus. The recording is
   # written under <dir>.
   #
-  # size=WxH,WxH,...: monitor resolutions, for connectors Meta-0, Meta-1, ...
-  # in order; any monitor not given one is 1920x1080. Mutter's default layout
+  # size=WxH[@R],...: monitor resolutions and refresh rates (Hz), for
+  # connectors Meta-0, Meta-1, ... in order; any monitor not given one is
+  # 1920x1080 at 60Hz. Mutter's default layout
   # makes the largest monitor primary and puts it leftmost, so it can end up
   # as monitor 0 whatever its place in the list. Each size is checked here,
-  # before it reaches the sandbox, to be two plain numbers.
+  # before it reaches the sandbox, to be plain numbers.
   [ $# -gt 0 ] && shift
   screencast=0
   binds=""
@@ -124,10 +126,10 @@ start)
     screencast) screencast=1 ;;
     size=*)
       # Checked whole, before it is split, so the check and inner.sh see the
-      # same string: digits, 'x' and commas only, nothing a shell expands.
+      # same string: digits, 'x', '@' and commas only, nothing a shell expands.
       printf '%s' "${opt#size=}" \
-        | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(,[1-9][0-9]{2,3}x[1-9][0-9]{2,3})*' || {
-        echo "size must be WxH[,WxH...], 100-9999 each: ${opt#size=}" >&2; exit 2; }
+        | grep -Eqx '[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(@[1-9][0-9]{1,2})?(,[1-9][0-9]{2,3}x[1-9][0-9]{2,3}(@[1-9][0-9]{1,2})?)*' || {
+        echo "size must be WxH[@R][,WxH[@R]...], sides 100-9999, R 10-999: ${opt#size=}" >&2; exit 2; }
       sizes=$(printf '%s' "${opt#size=}" | tr ',' ' ')
       n=$(printf '%s\n' "${opt#size=}" | tr ',' '\n' | wc -l)
       [ "$n" -le "$monitors" ] || { echo "more sizes ($n) than monitors ($monitors)" >&2; exit 2; } ;;
