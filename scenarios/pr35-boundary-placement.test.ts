@@ -175,7 +175,7 @@ test("PR-35: a floating window dropped where it cannot fit stays floating", asyn
   await withSession(t, { monitors: 2 }, async (s) => {
     const [host, dragged] = await oneWidePerMonitor(s);
     await s.focus(dragged.title);
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === dragged.id), {
       what: `${dragged.title} to float`,
     });

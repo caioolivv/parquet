@@ -203,7 +203,7 @@ test("PR-39: a Ctrl drop in a tile's centre stacks the window, a plain drop stil
     // A floating window drops only with Ctrl held; in a tile's centre it
     // stacks (before PR-39 that drop did nothing).
     await s.focus(w1.title);
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await waitForShape(s, "S(w3, *w2)");
     const floated = await s.settled();
     const f1 = floated.find((x) => x.id === w1.id)!.frame;
@@ -390,12 +390,12 @@ test("PR-39: floating a stack's window and un-floating it puts it back in its st
     await waitForShape(s, "V(w1, S(w2, *w3))");
     const before = await s.settled();
 
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === w3.id), { what: "w3 floating" });
     await waitForShape(s, "V(w1, w2)");
     await s.settled();
     await s.focus(w3.title);
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await waitForShape(s, "V(w1, S(w2, *w3))");
     const after = await s.settled();
     assertStack(after, w3, [w2]);

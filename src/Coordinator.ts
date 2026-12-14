@@ -373,7 +373,7 @@ export class Coordinator {
         if (this.filter.shouldFloatByDefault(window)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
-          // Super+G still works on it and inserts it into the layout.
+          // The float shortcut still works on it and inserts it into the layout.
           this.floating.save(window, this.readFrame(window));
           this.placeOnFloat(window, { rememberPlacement: false });
           this.log.info("floating by default: %s", window.get_title?.() ?? "unknown");

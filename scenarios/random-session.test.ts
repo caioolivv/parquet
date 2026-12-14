@@ -57,7 +57,7 @@ function pickAction(r: () => number, count: number): Action {
   if (roll < 0.5) return chord(`move ${dir}`, "Super_L", "Alt_L", dir);
   if (roll < 0.65) return chord(`resize ${dir}`, "Super_L", "Control_L", dir);
   if (roll < 0.72) return chord("flip", "Super_L", "e");
-  if (roll < 0.8) return chord("float toggle", "Super_L", "g");
+  if (roll < 0.8) return chord("float toggle", "Super_L", "BackSpace");
   if (roll < 0.9 && count > MIN_WINDOWS) {
     return {
       name: "close focused",

@@ -29,7 +29,7 @@ test("PR-41: the layout survives a lock/unlock cycle", async (t) => {
     await resizeUntil(s, start[0].title, ["Super_L", "Control_L", "l"], (w) => w.frame.width >= 1300);
     const floated = start[2];
     await s.focus(floated.title);
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === floated.id), {
       what: `${floated.title} to float`,
     });
