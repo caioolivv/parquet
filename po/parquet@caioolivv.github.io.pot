@@ -153,7 +153,7 @@ msgstr ""
 msgid "Edge of the screen the thumbnails run along"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Right"
 msgstr ""
 
@@ -161,7 +161,7 @@ msgstr ""
 msgid "Bottom"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Left"
 msgstr ""
 
@@ -247,78 +247,120 @@ msgstr ""
 msgid "Restore default rules"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:11
+#: src/prefs/GeneralPage.ts:14
 msgid "General"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:13
+#: src/prefs/GeneralPage.ts:16
 msgid "Behavior"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:17
 msgid "Resize step"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:15
+#: src/prefs/GeneralPage.ts:18
 msgid "Share of a split each resize shortcut moves"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:19
 msgid "Drop zone edges"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:20
 msgid ""
 "Share of a tile, on each side, where a dropped window splits it instead of "
 "swapping"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:24
 msgid "Floating windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:25
 msgid "Center floated windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:26
 msgid "A window taken out of the layout is centered at its own size"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:27
 msgid "Default floating size"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:28
 msgid "Share of the screen a floated window takes when its own size is unknown"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:29
+#: src/prefs/GeneralPage.ts:34
 msgid "Troubleshooting"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "Log level"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "How much the extension writes to the system journal"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Errors"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Warnings"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Information"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Debugging"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:43
+msgid "Top bar"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:44
+msgid "Show the button in the top bar"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:45
+msgid "Set the screen's mode, and pick a window to stop or start tiling"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Section"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Where in the top bar the button goes"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:47
+msgid "Centre"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:48
+msgid "Position"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Its place in the section, counting from the left: 0 is first"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:50
+msgid "Let Top Bar Organizer place it"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:51
+msgid ""
+"Off, the button stays where it is set here even when Top Bar Organizer sorts "
+"the top bar"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:16

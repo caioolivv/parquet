@@ -152,7 +152,7 @@ msgstr "Miniaturas"
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Borda da tela ao longo da qual ficam as miniaturas"
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Right"
 msgstr "Direita"
 
@@ -160,7 +160,7 @@ msgstr "Direita"
 msgid "Bottom"
 msgstr "Embaixo"
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Left"
 msgstr "Esquerda"
 
@@ -257,27 +257,27 @@ msgstr "Remover"
 msgid "Restore default rules"
 msgstr "Restaurar regras padrão"
 
-#: src/prefs/GeneralPage.ts:11
+#: src/prefs/GeneralPage.ts:14
 msgid "General"
 msgstr "Geral"
 
-#: src/prefs/GeneralPage.ts:13
+#: src/prefs/GeneralPage.ts:16
 msgid "Behavior"
 msgstr "Comportamento"
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:17
 msgid "Resize step"
 msgstr "Passo de redimensionamento"
 
-#: src/prefs/GeneralPage.ts:15
+#: src/prefs/GeneralPage.ts:18
 msgid "Share of a split each resize shortcut moves"
 msgstr "Fração da divisão que cada atalho de redimensionar move"
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:19
 msgid "Drop zone edges"
 msgstr "Bordas da zona de soltar"
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:20
 msgid ""
 "Share of a tile, on each side, where a dropped window splits it instead of "
 "swapping"
@@ -285,55 +285,100 @@ msgstr ""
 "Fração de um espaço, de cada lado, onde soltar uma janela o divide em vez de "
 "trocar"
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:24
 msgid "Floating windows"
 msgstr "Janelas flutuantes"
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:25
 msgid "Center floated windows"
 msgstr "Centralizar janelas flutuantes"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:26
 msgid "A window taken out of the layout is centered at its own size"
 msgstr "Uma janela tirada do layout é centralizada no próprio tamanho"
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:27
 msgid "Default floating size"
 msgstr "Tamanho flutuante padrão"
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:28
 msgid "Share of the screen a floated window takes when its own size is unknown"
 msgstr ""
 "Fração da tela que uma janela flutuante ocupa quando o próprio tamanho é "
 "desconhecido"
 
-#: src/prefs/GeneralPage.ts:29
+#: src/prefs/GeneralPage.ts:34
 msgid "Troubleshooting"
 msgstr "Solução de problemas"
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "Log level"
 msgstr "Nível de log"
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "How much the extension writes to the system journal"
 msgstr "Quanto a extensão escreve no journal do sistema"
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Errors"
 msgstr "Erros"
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Warnings"
 msgstr "Avisos"
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Information"
 msgstr "Informações"
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Debugging"
 msgstr "Depuração"
+
+#: src/prefs/GeneralPage.ts:43
+msgid "Top bar"
+msgstr "Barra superior"
+
+#: src/prefs/GeneralPage.ts:44
+msgid "Show the button in the top bar"
+msgstr "Mostrar o botão na barra superior"
+
+#: src/prefs/GeneralPage.ts:45
+msgid "Set the screen's mode, and pick a window to stop or start tiling"
+msgstr ""
+"Define o modo da tela, e escolhe uma janela para parar ou voltar a organizar"
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Section"
+msgstr "Seção"
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Where in the top bar the button goes"
+msgstr "Em que parte da barra superior fica o botão"
+
+#: src/prefs/GeneralPage.ts:47
+msgid "Centre"
+msgstr "Centro"
+
+#: src/prefs/GeneralPage.ts:48
+msgid "Position"
+msgstr "Posição"
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Its place in the section, counting from the left: 0 is first"
+msgstr "O lugar dele na seção, contando da esquerda: 0 é o primeiro"
+
+#: src/prefs/GeneralPage.ts:50
+msgid "Let Top Bar Organizer place it"
+msgstr "Deixar o Top Bar Organizer posicioná-lo"
+
+#: src/prefs/GeneralPage.ts:51
+msgid ""
+"Off, the button stays where it is set here even when Top Bar Organizer sorts "
+"the top bar"
+msgstr ""
+"Desligado, o botão fica onde for definido aqui mesmo quando o Top Bar "
+"Organizer ordena a barra superior"
 
 #: src/prefs/KeybindingsPage.ts:16
 msgid "Focus"
