@@ -127,6 +127,12 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   GNOME's animations off, `PR67_OUT` appends one JSON line per measurement.
   `Session.cost()` reads the shell's CPU time and wakeups with the
   extension's `debugWork()` (work counters, armed timers).
+  `PR68_MEASURE=1` runs PR-68's per-animation measurements (`pr68-power`,
+  skipped otherwise) under whatever power profile the host is in:
+  `PR68_SIZE` (default `1920x1080@60`) and `PR68_SCALE` the monitor,
+  `PR68_REPEAT` (default 10), `PR68_OUT` appends one JSON line per action.
+  `Session.animations()` reads them from `debugAnimations()`; at the `debug`
+  level the extension also logs one `anim ...` line per animation.
   `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
   un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
   `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
