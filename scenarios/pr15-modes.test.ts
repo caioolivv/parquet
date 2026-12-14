@@ -188,3 +188,59 @@ test("PR-15: drags onto and off a monitor with tiling off", async (t) => {
     assert.deepEqual(await checkInvariants(s), []);
   });
 });
+
+const toSecondWorkspace = (s: Session, title: string): Promise<unknown> =>
+  s.eval(`const wm = global.workspace_manager, t = global.get_current_time();
+    if (wm.get_n_workspaces() < 2) wm.append_new_workspace(false, t);
+    const w = global.get_window_actors().map(a => a.meta_window).find(w => w.get_title() === ${JSON.stringify(title)});
+    w.change_workspace_by_index(1, false);
+    wm.get_workspace_by_index(1).activate(t); 0`);
+
+test("PR-15: a mode and its layout follow their workspace when an earlier one is removed", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    await s.waitForWindows(3);
+    const [, b, c] = (await s.settled()).sort((x, y) => x.id - y.id);
+    await toSecondWorkspace(s, b.title);
+    await s.eval(`${meta(c.id)}.change_workspace_by_index(1, false); 0`);
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => snap.tiles.filter((x) => x.workspace === 1).length === 2,
+      { what: "two windows on the second workspace" },
+    );
+    await s.focus(b.title);
+
+    for (const [toggle, mode] of [[toggleOff, "none"], [toggleFocus, "focus"]] as const) {
+      await toggle(s);
+      await modeIs(s, mode);
+      // The first workspace goes, and Mutter moves its window to the next one.
+      await s.eval(`const wm = global.workspace_manager;
+        wm.remove_workspace(wm.get_workspace_by_index(0), global.get_current_time()); 0`);
+      await s.waitFor(
+        () => s.snapshot(),
+        (snap) => (mode === "none" ? snap.noTiling : snap.focusMode)?.[0]?.workspace === 0,
+        { what: `${mode} to follow its workspace` },
+      );
+      await toggle(s);
+      await modeIs(s, "tiling");
+      const snap = await s.snapshot();
+      assert.equal(snap.tiles.filter((x) => x.workspace === 0).length, 3, JSON.stringify(snap.trees));
+      assert.deepEqual(await checkInvariants(s), []);
+
+      // Set up again for the next mode: one window alone on an earlier workspace.
+      await s.eval(`const wm = global.workspace_manager, t = global.get_current_time();
+        wm.append_new_workspace(false, t);
+        for (const id of [${b.id}, ${c.id}]) {
+          global.get_window_actors().map(a => a.meta_window).find(w => w.get_id() === id)
+            .change_workspace_by_index(1, false);
+        }
+        wm.get_workspace_by_index(1).activate(t); 0`);
+      await s.waitFor(
+        () => s.snapshot(),
+        (next) => next.tiles.filter((x) => x.workspace === 1).length === 2,
+        { what: "two windows on the second workspace again" },
+      );
+      await s.focus(b.title);
+    }
+  });
+});

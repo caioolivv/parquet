@@ -7,7 +7,7 @@ import { DragController } from "./DragController.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
-import { LayoutModes, nextMode, type LayoutMode } from "./LayoutModes.js";
+import { LayoutModes, nextMode, renumbering, type LayoutMode } from "./LayoutModes.js";
 import { scatterRects } from "./Scatter.js";
 import { WindowHider } from "./WindowHider.js";
 import { Stacks } from "./Stacks.js";
@@ -201,6 +201,8 @@ export class Coordinator {
   private readonly focusMode: FocusMode;
   // The keys with tiling turned off (PR-15), by Meta workspace.
   private readonly modes = new LayoutModes<unknown>();
+  // The workspaces by index, as the model and focus mode know them.
+  private workspaces: unknown[] = [];
   // Every window actor the extension hides (focus mode, stacks).
   private readonly hider = new WindowHider();
   // Keeps the hidden members of every stack hidden (PR-39).
@@ -341,6 +343,8 @@ export class Coordinator {
 
     // Before the tracker, so a trace sees window-created no later than it does.
     this.applier.spawnTrace.start();
+
+    this.workspaces = this.workspaceManager.getWorkspaces();
 
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
@@ -573,6 +577,10 @@ export class Coordinator {
         this.stackStrips.onActiveWorkspaceChanged();
         this.requestRelayout();
       }),
+    );
+
+    this.unsubscribers.push(
+      this.workspaceManager.onWorkspacesRenumbered(() => this.handleWorkspacesRenumbered()),
     );
 
     this.unsubscribers.push(
@@ -2751,12 +2759,9 @@ export class Coordinator {
       tiles,
       floating: [...this.floating.getFloatingWindows().keys()].map(identify),
       focusMode: describeFocusMode(this.focusMode.describe(), identify),
-      noTiling: this.modes.entries().flatMap(({ workspace, monitor }) => {
-        for (let i = 0; i < global.workspace_manager.get_n_workspaces(); i += 1) {
-          if (this.workspaceAt(i) === workspace) return [{ workspace: i, monitor }];
-        }
-        return [];
-      }),
+      noTiling: this.modes.entries().map(({ workspace, monitor }) => ({
+        workspace: this.workspaces.indexOf(workspace), monitor,
+      })),
     };
   }
 
@@ -2798,6 +2803,25 @@ export class Coordinator {
     } else {
       this.relayoutRateWarned = false;
     }
+  }
+
+  // Trees and focus mode are keyed by workspace index, which changes when an
+  // earlier workspace goes or workspaces are reordered. Mutter has moved a
+  // removed workspace's windows elsewhere by then (onMoved). Bookkeeping
+  // only, so it runs on the lock screen too.
+  private handleWorkspacesRenumbered(): void {
+    const workspaces = this.workspaceManager.getWorkspaces();
+    const indexOf = renumbering(this.workspaces, workspaces);
+    this.workspaces = workspaces;
+    this.model.renumberWorkspaces(indexOf);
+    this.focusMode.renumberWorkspaces(indexOf);
+    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+      const workspaceId = indexOf(info.workspaceId);
+      return workspaceId === null ? [] : [{ ...info, workspaceId }];
+    });
+    this.modes.retain(workspaces);
+    this.focusMode.onActiveWorkspaceChanged();
+    this.requestRelayout();
   }
 
   private handleMonitorsChanged(): void {

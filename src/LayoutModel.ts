@@ -103,6 +103,19 @@ export class LayoutModel {
     return { duplicates, orphans };
   }
 
+  // Moves every tree to its workspace's new index; the tree of a workspace
+  // that is gone is dropped.
+  renumberWorkspaces(indexOf: (workspaceId: number) => number | null): void {
+    const moved: Array<[string, TreeNode | null]> = [];
+    for (const [key, root] of this.trees) {
+      const parsed = this.parseKey(key);
+      const to = parsed ? indexOf(parsed.workspaceId) : null;
+      if (parsed && to !== null) moved.push([this.key(to, parsed.monitorIndex), root]);
+    }
+    this.trees.clear();
+    for (const [key, root] of moved) this.trees.set(key, root);
+  }
+
   pruneMonitors(monitorCount: number): void {
     for (const key of Array.from(this.trees.keys())) {
       const parsed = this.parseKey(key);

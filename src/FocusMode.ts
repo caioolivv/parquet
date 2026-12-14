@@ -575,6 +575,23 @@ export class FocusMode {
     }
   }
 
+  // Follows workspaces that changed index; a state whose workspace is gone
+  // ends.
+  renumberWorkspaces(indexOf: (workspaceId: number) => number | null): void {
+    for (const state of [...this.states.values()]) {
+      if (indexOf(state.workspaceId) === null) {
+        this.exit(state.workspaceId, state.monitorIndex, "its workspace is gone");
+      }
+    }
+    // All out, then all back in, so none lands on one not yet moved.
+    const states = [...this.states.values()];
+    this.states.clear();
+    for (const state of states) {
+      state.workspaceId = indexOf(state.workspaceId) ?? state.workspaceId;
+      this.states.set(key(state.workspaceId, state.monitorIndex), state);
+    }
+  }
+
   // Shows a thumbnail's window again, its next placement starting from where
   // the thumbnail is drawn, so it grows out of it rather than jumping out
   // from behind the centred window. The relayout that places it must follow

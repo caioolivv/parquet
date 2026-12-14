@@ -16,6 +16,17 @@ export function nextMode(current: LayoutMode, pressed: Exclude<LayoutMode, "tili
   return current === pressed ? "tiling" : pressed;
 }
 
+// Where each workspace index went after workspaces were removed, added or
+// reordered: its new index, or null if that workspace is gone.
+export function renumbering<Workspace>(
+  before: readonly Workspace[], after: readonly Workspace[],
+): (index: number) => number | null {
+  return (index) => {
+    const now = index < before.length ? after.indexOf(before[index]) : -1;
+    return now < 0 ? null : now;
+  };
+}
+
 export class LayoutModes<Workspace> {
   // Per workspace, the monitors with tiling off; the value is whether their
   // windows are still to be scattered.
@@ -52,6 +63,13 @@ export class LayoutModes<Workspace> {
       for (const monitor of [...monitors.keys()]) {
         if (monitor >= monitorCount) this.turnTilingOn(workspace, monitor);
       }
+    }
+  }
+
+  // Forgets the workspaces that are gone.
+  retain(workspaces: readonly Workspace[]): void {
+    for (const workspace of [...this.off.keys()]) {
+      if (!workspaces.includes(workspace)) this.off.delete(workspace);
     }
   }
 
