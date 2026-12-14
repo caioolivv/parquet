@@ -35,7 +35,7 @@ import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
-import { work, type WorkReport } from "./Stats.js";
+import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
 import { animationsEnabled } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
@@ -2515,6 +2515,13 @@ export class Coordinator {
       + this.dragController.pendingSources()
       + this.focusMode.pendingSources();
     return { work: { ...work }, pending: armed, traces: this.applier.pendingTraces() };
+  }
+
+  // Times every animation from now on, and returns those finished after
+  // `since` (PR-68).
+  debugAnimations(since: number): AnimationRecord[] {
+    animationLog.metering = true;
+    return animationsSince(since);
   }
 
   // The model as plain JSON, for the scenario tests (PR-59), which read it

@@ -631,7 +631,7 @@ export class LayoutApplier {
 
     work.cascades += 1;
 
-    animateCascade(actor, from.x, from.y, x, y);
+    animateCascade(window, actor, from.x, from.y, x, y);
   }
 
   // The next placement of `window` puts it at its tile unanimated, and

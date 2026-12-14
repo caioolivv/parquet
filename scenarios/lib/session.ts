@@ -20,7 +20,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
-import type { WorkReport } from "../../src/Stats.js";
+import type { AnimationRecord, WorkReport } from "../../src/Stats.js";
 import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
@@ -333,6 +333,16 @@ export class Session {
         wakeups: Number(status.find((l) => l.startsWith("voluntary_ctxt_switches:")).split(":")[1]),
         report: typeof ext?.debugWork === "function" ? ext.debugWork() : null,
       })`);
+  }
+
+  // The animations finished after `since` (a record's seq), and times those
+  // to come: call once before the first one of interest (PR-68). Empty on a
+  // build without it.
+  animations(since = 0): Promise<AnimationRecord[]> {
+    return this.eval<AnimationRecord[]>(
+      `const e = Main.extensionManager.lookup("${UUID}").stateObj;
+       typeof e.debugAnimations === "function" ? e.debugAnimations(${since}) : []`,
+    );
   }
 
   // Every normal window Mutter knows, in stacking order of its actors.

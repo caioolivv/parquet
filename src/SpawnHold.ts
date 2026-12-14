@@ -3,6 +3,7 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+import { finishAnimation, meteringAnimations } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
 import type { MetaWindow } from "./types.js";
@@ -194,5 +195,9 @@ export class SpawnHold {
       // The actor may already be destroyed.
     }
     this.log.debug("released %s (%s)", window.get_title?.() ?? "unknown", why);
+    if (meteringAnimations()) {
+      const waitMs = Math.round((GLib.get_monotonic_time() - hold.startedUs) / 100) / 10;
+      finishAnimation(window, { kind: "hold", waitMs, trigger: why, snapshotUs: null }, null);
+    }
   }
 }
