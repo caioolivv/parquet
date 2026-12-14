@@ -82,8 +82,8 @@
 
     <key type="as" name="keybinding-toggle-orientation">
       <default>["&lt;Super&gt;e"]</default>
-      <summary>Toggle split orientation of focused window's parent</summary>
-      <description>Keyboard shortcut to flip the BSP split axis (vertical/horizontal) of the focused window's immediate parent split</description>
+      <summary>Rotate the focused window clockwise around its neighbor</summary>
+      <description>Keyboard shortcut to move the focused window a quarter turn clockwise around the other side of its split: above, right, below, left</description>
     </key>
 
     <key type="as" name="keybinding-resize-left">

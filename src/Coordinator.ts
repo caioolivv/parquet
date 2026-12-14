@@ -21,7 +21,7 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -261,7 +261,8 @@ export class Coordinator {
     this.keybindings.register("stack-down",  "keybinding-stack-down",  () => this.stackInDirection("down"));
     this.keybindings.register("stack-next",  "keybinding-stack-next",  () => this.cycleFocusedStack(1));
     this.keybindings.register("stack-prev",  "keybinding-stack-prev",  () => this.cycleFocusedStack(-1));
-    this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.toggleSplitOrientation());
+    // Still named for the axis toggle it replaced, so custom bindings keep working.
+    this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.rotateFocused());
     this.keybindings.register("resize-left",  "keybinding-resize-left",  () => this.resizeInDirection("left"));
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
     this.keybindings.register("resize-up",    "keybinding-resize-up",    () => this.resizeInDirection("up"));
@@ -1710,7 +1711,9 @@ export class Coordinator {
     }
   }
 
-  private toggleSplitOrientation(): void {
+  // Super+E: the focused window goes a quarter turn clockwise around its
+  // sibling (PR-38).
+  private rotateFocused(): void {
     const focused = this.tracker.getFocusedManaged();
     if (!focused) return;
     if (this.blockedByFocusMode(focused, "orientation")) return;
@@ -1725,20 +1728,27 @@ export class Coordinator {
     if (!focusedLeaf || !focusedLeaf.parent) return;
 
     const parent = focusedLeaf.parent;
-    const flip = (): void => {
-      parent.axis = parent.axis === "vertical" ? "horizontal" : "vertical";
-    };
-    const flipped = this.tryLayoutChange(
-      "toggle orientation",
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+    const span = splitNodeRect(sourceTree, parent, workArea)?.width;
+    const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
+    const rotated = this.tryLayoutChange(
+      "rotate",
       workspaceId,
       [sourceMon],
       () => {
-        flip();
+        rotateClockwise(focusedLeaf, span);
         return splitsAround(parent);
       },
-      flip,
+      () => Object.assign(parent, was),
     );
-    if (flipped) this.requestRelayout();
+    if (!rotated) return;
+    const isFirst = parent.first === focusedLeaf;
+    this.log.debug(
+      "rotate %s: now %s its neighbor",
+      focused.get_title?.() ?? "unknown",
+      parent.axis === "vertical" ? (isFirst ? "left of" : "right of") : (isFirst ? "above" : "below"),
+    );
+    this.requestRelayout();
   }
 
   // Swaps two windows' tiles through tryLayoutChange, so the splits above

@@ -372,6 +372,31 @@ export function exchangeChildren(split: SplitNode, span?: number): void {
   }
 }
 
+// Moves `leaf` a quarter turn clockwise around its sibling (the other child of
+// its parent split, a window or a subtree), PR-38:
+//
+//   leaf is   axis        leaf is    next
+//   above     horizontal  first   -> right
+//   right     vertical    second  -> below
+//   below     horizontal  second  -> left
+//   left      vertical    first   -> above
+//
+// Every turn flips the axis. Leaving a horizontal split also exchanges the
+// children, so above goes right and below goes left; `span` is the split's
+// width, for exchangeChildren to keep both shares exact. Returns false, with
+// nothing changed, for a leaf without a parent.
+export function rotateClockwise(leaf: LeafNode, span?: number): boolean {
+  const parent = leaf.parent;
+  if (!parent) return false;
+  if (parent.axis === "horizontal") {
+    parent.axis = "vertical";
+    exchangeChildren(parent, span);
+  } else {
+    parent.axis = "horizontal";
+  }
+  return true;
+}
+
 // Returns the window whose current tile center is nearest to the given rect's center.
 // Used when re-inserting an unfloated window so it lands next to the most relevant tile.
 export function findNearestWindow(
