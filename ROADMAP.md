@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 53 / 67 PRs complete.
+**Status:** 53 / 66 PRs complete.
 
 ---
 
@@ -94,7 +94,6 @@ Animations should look the same on every display and in every power state, and t
 ## M3.8 — Layout modes
 
 - [x] **PR-15 Three modes: tiling, no tiling and focus.** Each workspace and monitor is in one of the three, with tiling the default. One shortcut toggles no tiling and another toggles focus. Turning tiling off scatters the windows around the centre of the screen with an animation: they keep their size, and the focused one stays in the middle.
-- [ ] **PR-18 Mode switcher popup.** On switching, a brief popup on that monitor shows the three modes as small schematics, with the new one highlighted.
 
 ## M4 — Preferences UI
 
