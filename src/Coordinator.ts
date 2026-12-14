@@ -1066,9 +1066,13 @@ export class Coordinator {
       );
       return false;
     }
+    // With tiling off nothing needs the room: a maximized window stays so.
+    if (this.isNoTiling(kmWorkspace, kmMonitor)) {
+      this.log.debug("maximize-policy: kept %s — tiling off", km.get_title?.() ?? "unknown");
+      return false;
+    }
     // In focus mode, focus moving to another window is a promotion, by
     // design: the maximized window becomes a thumbnail, still maximized.
-    if (this.isNoTiling(kmWorkspace, kmMonitor)) return false;
     if (this.focusMode.isActive(kmWorkspace, kmMonitor)) {
       this.log.debug("maximize-policy: kept %s — focus mode", km.get_title?.() ?? "unknown");
       return false;
