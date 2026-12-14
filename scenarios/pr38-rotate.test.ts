@@ -12,7 +12,7 @@ test("PR-38: Super+E rotates the focused window clockwise around its neighbor", 
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
-    let [a, b] = (await s.settled()).sort((x, y) => x.frame.x - y.frame.x);
+    const [a, b] = (await s.settled()).sort((x, y) => x.frame.x - y.frame.x);
     await s.focus(a.title);
 
     const side = (w: WindowState, other: WindowState): string => {

@@ -261,6 +261,7 @@ export class Coordinator {
     this.keybindings.register("stack-down",  "keybinding-stack-down",  () => this.stackInDirection("down"));
     this.keybindings.register("stack-next",  "keybinding-stack-next",  () => this.cycleFocusedStack(1));
     this.keybindings.register("stack-prev",  "keybinding-stack-prev",  () => this.cycleFocusedStack(-1));
+    // Still named for the axis toggle it replaced, so custom bindings keep working.
     this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => this.rotateFocused());
     this.keybindings.register("resize-left",  "keybinding-resize-left",  () => this.resizeInDirection("left"));
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
