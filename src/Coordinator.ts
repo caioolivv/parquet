@@ -2116,17 +2116,19 @@ export class Coordinator {
     const scattered: MetaWindow[] = [];
     for (let monitorIndex = 0; monitorIndex < monitorCount; monitorIndex += 1) {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
-      if (!tree) continue;
 
       // Tiling off (PR-15): the windows are scattered once, then left alone.
+      // Once also with nothing to scatter, or the next window to open there
+      // would be moved.
       if (this.isNoTiling(workspaceId, monitorIndex)) {
-        if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex)) {
+        if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
           const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
           allFrames.push(...frames);
           if (frames.length > 0) scattered.push(frames[0].window);
         }
         continue;
       }
+      if (!tree) continue;
 
       // Focus mode: the tree is left alone and every window gets the
       // centred frame instead, all but the centred one hidden (PR-57).

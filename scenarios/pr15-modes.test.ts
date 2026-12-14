@@ -244,3 +244,22 @@ test("PR-15: a mode and its layout follow their workspace when an earlier one is
     }
   });
 });
+
+test("PR-15: turning tiling off with nothing tiled leaves the next window where it opens", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(1);
+    await s.settled();
+    await s.keys("Super_L", "g");
+    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.length === 1, { what: "floating" });
+    const mark = s.logMark();
+    await toggleOff(s);
+    await modeIs(s, "none");
+    s.spawn("1", "0", "1");
+    const ws = await s.waitFor(() => s.settled(), (w) => w.length === 2 && w.every(shown), { what: "both shown" });
+    const opened = ws.sort((x, y) => x.id - y.id)[1];
+    const [{ workArea }] = await s.monitors();
+    assert.ok(!centred(opened.frame, workArea), `moved to the middle: ${rect(opened.frame)}`);
+    assert.ok(!s.logSince(mark).some((l) => l.includes(`apply: 1 frames`)), "the new window was placed");
+  });
+});
