@@ -110,7 +110,12 @@ function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
     const overrides = read(ctx);
     empty.visible = overrides.length === 0;
     overrides.forEach((entry, index) => {
-      const row = new Adw.ActionRow({ title: fmt(_("Workspace %d"), entry.workspace + 1), subtitle: monitorLabel(entry.connector) });
+      // Plain text: the subtitle is the monitor's own name.
+      const row = new Adw.ActionRow({
+        title: fmt(_("Workspace %d"), entry.workspace + 1),
+        subtitle: monitorLabel(entry.connector),
+        use_markup: false,
+      });
       const mode = new Gtk.DropDown({
         model: Gtk.StringList.new(LAYOUT_MODES.map(label)),
         selected: LAYOUT_MODES.indexOf(entry.mode),

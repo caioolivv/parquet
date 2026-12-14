@@ -31,7 +31,8 @@ export function makeContext(settings: GioSettings, window: AdwPreferencesWindow,
       ids.push(settings.connect(`changed::${key}`, cb));
     },
     toast(title): void {
-      window.add_toast(new Adw.Toast({ title, timeout: 4 }));
+      // Plain text: a title can hold a monitor's or a window's name.
+      window.add_toast(new Adw.Toast({ title, timeout: 4, use_markup: false }));
     },
     illustration(name): string {
       return `${dir}/illustrations/${name}.svg`;
