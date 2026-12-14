@@ -431,7 +431,7 @@ export class WindowTransitions {
     clone.remove_all_transitions();
     // Renamed so a frame trace does not take it for the window's current
     // snapshot, which carries the same name while both are on screen.
-    clone.name = clone.name.replace(/^gnome-tiling-clone:/, "gnome-tiling-clone-retiring:");
+    clone.name = clone.name.replace(/^parquet-clone:/, "parquet-clone-retiring:");
     this.retiring.add(clone);
     // Its parent can go first (a workspace's window group, say), taking it.
     clone.connect("destroy", () => this.retiring.delete(clone));
@@ -473,7 +473,7 @@ export class WindowTransitions {
 
     // Named after its window so a frame trace can tell whose stand-in it is
     // (test-session.sh trace, PR-48).
-    const clone = new St.Widget({ reactive: false, content, name: `gnome-tiling-clone:${window.get_id?.() ?? 0}` });
+    const clone = new St.Widget({ reactive: false, content, name: `parquet-clone:${window.get_id?.() ?? 0}` });
     // Composite the clone as one flat image so the opacity fade does not
     // dissolve its parts separately.
     clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);

@@ -25,7 +25,7 @@ import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
 
-export const UUID = "tiling@archlinux.local";
+export const UUID = "parquet@caioolivv.github.io";
 export const POLL_MS = 50;
 // While a trace runs, reads are spaced out: each one runs on the compositor's
 // thread, and at POLL_MS they delayed frames enough to change what was being
@@ -184,13 +184,13 @@ export class Session {
 
   constructor(readonly name: string) {
     this.timing = newTiming(name);
-    // Kept short: the Wayland socket's path, <dir>/run/gnome-tiling-test, must
+    // Kept short: the Wayland socket's path, <dir>/run/parquet-test, must
     // fit a Unix socket address (108 bytes), or clients cannot connect.
     const base = resolve(process.env.SCENARIO_DIR ?? tmpdir());
     const slug = name.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 16);
     mkdirSync(base, { recursive: true });
     this.dir = mkdtempSync(join(base, `sc-${slug}-`));
-    if (join(this.dir, "run", "gnome-tiling-test").length > 100) {
+    if (join(this.dir, "run", "parquet-test").length > 100) {
       rmSync(this.dir, { recursive: true, force: true });
       throw new Error(`scenario dir ${this.dir} is too long for a socket path; set SCENARIO_DIR shorter`);
     }
@@ -651,7 +651,7 @@ export class Session {
 
   // Focus mode's thumbnails (PR-57): each clone's window id and where it is
   // drawn on the stage, read from the clone actors themselves.
-  thumbnails(prefix = "gnome-tiling-thumb:"): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
+  thumbnails(prefix = "parquet-thumb:"): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
     return this.eval(`global.window_group.get_children()
       .filter(c => (c.name ?? "").startsWith(${JSON.stringify(prefix)}))
       .map(c => {
@@ -663,7 +663,7 @@ export class Session {
 
   // The tabs of stacks' bars (PR-39), read as thumbnails() reads those.
   stackThumbnails(): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
-    return this.thumbnails("gnome-tiling-stack:");
+    return this.thumbnails("parquet-stack:");
   }
 
   // Runs scripts/spawn-windows.js in the session. Its windows live until the
@@ -881,7 +881,7 @@ export class Session {
 
   // The extension's own lines since `since` (by default, the whole session).
   tilingLog(since = 0): string[] {
-    return this.logSince(since).filter((l) => l.includes("[gnome-tiling]") || l.includes(UUID));
+    return this.logSince(since).filter((l) => l.includes("[parquet]") || l.includes(UUID));
   }
 
   // Waits for a log line matching `re` after `mark`; returns it.
@@ -979,7 +979,7 @@ export async function withSession(
     const msg = failure instanceof Error ? failure.message : String(failure);
     const err = new Error(
       `${msg}\n\nartifacts kept in ${s.dir} (session.log, failure.png)\n` +
-        `--- last [gnome-tiling] log lines ---\n${log}`,
+        `--- last [parquet] log lines ---\n${log}`,
     );
     if (failure instanceof Error) err.stack = `${err.message}\n${failure.stack ?? ""}`;
     throw err;

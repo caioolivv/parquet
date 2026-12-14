@@ -17,7 +17,7 @@ import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // The box's actor name is this and the window's id: how the scenario tests
 // find a stack's tabs.
-export const TAB_NAME_PREFIX = "gnome-tiling-stack:";
+export const TAB_NAME_PREFIX = "parquet-stack:";
 
 const MOVE_MS = 150;
 const ICON_PX = 16;

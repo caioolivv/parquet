@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { findProblems, logMessages } from "../scenarios/lib/logProblems.js";
 
-const UUID = "tiling@archlinux.local";
+const UUID = "parquet@caioolivv.github.io";
 const EXT = `file:///home/u/.local/share/gnome-shell/extensions/${UUID}`;
 
 describe("logMessages", () => {
@@ -70,7 +70,7 @@ describe("findProblems", () => {
   });
 
   it("reports the extension's own warnings", () => {
-    const lines = ["(gnome-shell:2): GNOME Shell-WARNING **: 17:21:12.000: [gnome-tiling][Coordinator] relayout storm"];
+    const lines = ["(gnome-shell:2): GNOME Shell-WARNING **: 17:21:12.000: [parquet][Coordinator] relayout storm"];
     assert.equal(findProblems(lines, UUID).length, 1);
   });
 
@@ -82,7 +82,7 @@ describe("findProblems", () => {
       "  @resource:///org/gnome/shell/ui/init.js:20:20",
       "(gnome-shell:2): Gjs-CRITICAL **: 17:21:10.400: JS ERROR: Error: not ours",
       "@resource:///org/gnome/shell/ui/main.js:1:1",
-      "(gnome-shell:2): GNOME Shell-Message: 17:21:12.000: [gnome-tiling][Coordinator] placed",
+      "(gnome-shell:2): GNOME Shell-Message: 17:21:12.000: [parquet][Coordinator] placed",
     ];
     assert.deepEqual(findProblems(lines, UUID), []);
   });
@@ -98,8 +98,8 @@ describe("findProblems", () => {
 
   it("always allows the sandbox's log-level warning, and allows what the scenario lists", () => {
     const lines = [
-      "(gnome-shell:2): GNOME Shell-WARNING **: 1: [gnome-tiling][Settings] log-level setting (info) ignored; GNOME_TILING_LOG_LEVEL pins the level to debug",
-      "(gnome-shell:2): GNOME Shell-WARNING **: 2: [gnome-tiling][Rules] expected",
+      "(gnome-shell:2): GNOME Shell-WARNING **: 1: [parquet][Settings] log-level setting (info) ignored; PARQUET_LOG_LEVEL pins the level to debug",
+      "(gnome-shell:2): GNOME Shell-WARNING **: 2: [parquet][Rules] expected",
     ];
     assert.deepEqual(findProblems(lines, UUID, [/expected/]), []);
     assert.equal(findProblems(lines, UUID).length, 1);

@@ -72,7 +72,7 @@ test("PR-57c: the focus keys walk the strip on each side, and stop at its ends",
       assert.ok((await modalState(s)).count > before.count, `${side}: the keyboard is held`);
       const scale = await s.waitFor(
         () => s.eval<number>(`global.window_group.get_children()
-          .find(c => c.name === "gnome-tiling-thumb:${order[1]}").get_first_child().scale_x`),
+          .find(c => c.name === "parquet-thumb:${order[1]}").get_first_child().scale_x`),
         (x) => x > 1,
         { what: "the selected thumbnail enlarged" },
       );
@@ -179,7 +179,7 @@ test("PR-57c: a click ends the selection, and a click on a thumbnail promotes it
 // The close button of window `id`'s thumbnail, while it is shown.
 async function closeButton(s: Session, id: number): Promise<{ x: number; y: number } | null> {
   return s.eval(`(() => {
-    const box = global.window_group.get_children().find(c => c.name === "gnome-tiling-thumb:${id}");
+    const box = global.window_group.get_children().find(c => c.name === "parquet-thumb:${id}");
     const find = (a) => a.style_class === "window-close" ? a : a.get_children().map(find).find(Boolean);
     const close = box && find(box);
     if (!close || !close.visible) return null;

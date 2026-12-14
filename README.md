@@ -1,4 +1,4 @@
-# GNOME Tiling
+# Parquet
 
 A tiling extension for GNOME Shell: windows on each workspace and monitor are
 laid out in a binary split tree, with keyboard focus, swap, move and resize,

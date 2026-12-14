@@ -115,7 +115,7 @@ export class StackStrips {
   }
 
   private makeBar(): StWidget {
-    const bar = new St.Widget({ reactive: true, name: "gnome-tiling-stack-bar" });
+    const bar = new St.Widget({ reactive: true, name: "parquet-stack-bar" });
     global.window_group.add_child(bar);
     return bar;
   }

@@ -72,7 +72,7 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
     .map(c => c.meta_window ? "w" + Number(c.meta_window.get_id()) : (c.name ?? ""))`);
   const at = order.indexOf(`w${centredId}`);
   for (const t of thumbs) {
-    const i = order.indexOf(`gnome-tiling-thumb:${t.id}`);
+    const i = order.indexOf(`parquet-thumb:${t.id}`);
     assert.ok(i >= 0 && i < at, `thumbnail ${t.id} below the centred window (${i} vs ${at})`);
   }
   return ws;

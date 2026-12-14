@@ -49,7 +49,7 @@ End every pull request description with:
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
   allowed
 - `./scripts/install.sh` — build, compile gschema, install to
-  `~/.local/share/gnome-shell/extensions/tiling@archlinux.local`
+  `~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io`
 
 ## Testing
 
@@ -139,7 +139,7 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
 - **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
   the trace if one was running, `spawn-N.log` per client) and prints its path
-  with the last `[gnome-tiling]` log lines. Every scenario also fails on any
+  with the last `[parquet]` log lines. Every scenario also fails on any
   warning or error the extension logs over the whole session, its first
   `enable()` included: a `GNOME Shell-WARNING/CRITICAL` or GJS error whose
   message carries our prefix or names the extension, in its stack too
@@ -188,7 +188,7 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   reports `⚠` / `# TODO` with its result, without failing the run. The PR
   that fixes the bug removes the `todo`, which turns the scenario into its
   regression test.
-- **Gotchas.** The Wayland socket path (`<dir>/run/gnome-tiling-test`) must
+- **Gotchas.** The Wayland socket path (`<dir>/run/parquet-test`) must
   fit a Unix socket address (108 bytes), so scenario directories are short
   and a long `SCENARIO_DIR` is refused. Window layout depends on focus at
   spawn time, so do not assert a tree shape that focus could change. A
@@ -208,24 +208,24 @@ GNOME Shell session:
 ```bash
 npm run type-check && ./scripts/install.sh
 
-G_MESSAGES_DEBUG=all GNOME_TILING_LOG_LEVEL=debug \
+G_MESSAGES_DEBUG=all PARQUET_LOG_LEVEL=debug \
   dbus-run-session -- gnome-shell --devkit --wayland 2>&1 \
-  | tee /tmp/gnome-tiling-session.log
+  | tee /tmp/parquet-session.log
 # in another terminal:
-tail -f /tmp/gnome-tiling-session.log | grep '\[gnome-tiling\]'
+tail -f /tmp/parquet-session.log | grep '\[parquet\]'
 ```
 
-`GNOME_TILING_LOG_LEVEL` outranks the `log-level` GSettings key for the whole
+`PARQUET_LOG_LEVEL` outranks the `log-level` GSettings key for the whole
 session. To change the level without the env var (e.g. in your real session),
 set the key instead — on the host, *before* launching:
 
 ```bash
-gsettings --schemadir ~/.local/share/gnome-shell/extensions/tiling@archlinux.local/schemas \
-  set org.gnome.shell.extensions.tiling log-level debug
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io/schemas \
+  set org.gnome.shell.extensions.parquet log-level debug
 ```
 
 Enable inside the nested session with
-`gnome-extensions enable tiling@archlinux.local`.
+`gnome-extensions enable parquet@caioolivv.github.io`.
 
 ### Running and viewing a session yourself (Claude)
 
@@ -425,11 +425,11 @@ Safety rules:
 Each of these silently produces **no output at all** rather than an error, so
 check them before concluding the code isn't logging:
 
-- **Grep for `\[gnome-tiling\]`, not `\[tiling\]`.** `Logger` prefixes every
-  line with `[gnome-tiling][Subsystem]` (`src/Logger.ts`), which does not
-  contain the substring `[tiling]`.
+- **Grep for `\[parquet\]`, not the old `\[gnome-tiling\]`.** `Logger`
+  prefixes every line with `[parquet][Subsystem]` (`src/Logger.ts`); logs
+  from before the rename used `[gnome-tiling]`.
 - **The env var wins over the GSettings key, by design.** `Logger` reads
-  `GNOME_TILING_LOG_LEVEL` once at module load and pins the level for the
+  `PARQUET_LOG_LEVEL` once at module load and pins the level for the
   session, so `Settings` cannot reset it to the key's value on `enable()`.
   If you set the key and nothing changes, check whether the variable is
   exported — `Settings` logs a `warn` line saying the key was ignored (warn,
@@ -445,7 +445,7 @@ check them before concluding the code isn't logging:
   every library's debug output, and journald then rate-limits the shell
   (`systemd-journald: Suppressed N messages from user@1000.service`), dropping
   our lines with the rest. For a real-session capture:
-  `systemctl --user set-environment 'G_MESSAGES_DEBUG=GNOME Shell' GNOME_TILING_LOG_LEVEL=debug`,
+  `systemctl --user set-environment 'G_MESSAGES_DEBUG=GNOME Shell' PARQUET_LOG_LEVEL=debug`,
   log out and back in, and `unset-environment` both afterwards. The sandbox
   writes to a file, not the journal, so `all` is fine there.
 

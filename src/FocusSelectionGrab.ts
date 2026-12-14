@@ -51,7 +51,7 @@ export class FocusSelectionGrab {
   // shortcuts fire, and Escape would never reach the selection.
   begin(): boolean {
     if (this.grab !== null) return true;
-    const actor = new Clutter.Actor({ reactive: true, name: "gnome-tiling-selection-grab" });
+    const actor = new Clutter.Actor({ reactive: true, name: "parquet-selection-grab" });
     actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
     const keys = new Clutter.KeyController();
     keys.connect("key-press", (controller) => this.onKey(controller));

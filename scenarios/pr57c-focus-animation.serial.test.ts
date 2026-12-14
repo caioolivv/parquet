@@ -57,12 +57,12 @@ async function startSampling(s: Session): Promise<void> {
       f.paints++;
       for (const c of global.window_group.get_children()) {
         const n = c.name ?? "";
-        if (n.startsWith("gnome-tiling-thumb:") && c.visible) {
+        if (n.startsWith("parquet-thumb:") && c.visible) {
           f.thumbScale = Math.max(f.thumbScale, c.scale_x, c.scale_y);
           // A box bigger than any slot is in flight.
           if (c.reactive && (c.scale_x > 1.01 || c.width > 400)) f.reactiveInFlight = true;
         }
-        if (n.startsWith("gnome-tiling-clone:") && c.visible && c.opacity >= 128) {
+        if (n.startsWith("parquet-clone:") && c.visible && c.opacity >= 128) {
           const [, cw, ch] = c.content?.get_preferred_size?.() ?? [false, 0, 0];
           if (cw > 0 && ch > 0)
             f.snapshotScale = Math.max(f.snapshotScale, (c.width * c.scale_x) / cw, (c.height * c.scale_y) / ch);
@@ -71,7 +71,7 @@ async function startSampling(s: Session): Promise<void> {
       const cover = new Map();
       for (const c of global.window_group.get_children()) {
         const n = c.name ?? "";
-        if (n.startsWith("gnome-tiling-clone:") && c.visible) cover.set(n.split(":")[1], c.opacity / 255);
+        if (n.startsWith("parquet-clone:") && c.visible) cover.set(n.split(":")[1], c.opacity / 255);
       }
       for (const a of global.get_window_actors()) {
         const snapshot = cover.get(String(a.meta_window.get_id()));
@@ -99,7 +99,7 @@ async function stopSampling(s: Session): Promise<Samples> {
 async function landed(s: Session): Promise<void> {
   await s.waitFor(
     () => s.eval<boolean>(`global.window_group.get_children()
-      .filter(c => (c.name ?? "").startsWith("gnome-tiling-thumb:"))
+      .filter(c => (c.name ?? "").startsWith("parquet-thumb:"))
       .every(c => c.reactive && c.scale_x === 1 && c.width <= 400)`),
     (ok) => ok,
     { what: "the thumbnails in their slots" },

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist gettext-domain="gnome-shell-extensions">
-  <schema id="org.gnome.shell.extensions.tiling" path="/org/gnome/shell/extensions/tiling/">
+  <schema id="org.gnome.shell.extensions.parquet" path="/org/gnome/shell/extensions/parquet/">
     <!-- Keybindings -->
     <key type="as" name="keybinding-toggle-float">
       <default>["&lt;Super&gt;g"]</default>

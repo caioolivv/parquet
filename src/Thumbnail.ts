@@ -210,7 +210,7 @@ export class Thumbnail {
     let clip: RoundedClip | null = null;
     try {
       const rounded = makeRoundedClip();
-      clone.add_effect_with_name("gnome-tiling-rounded", rounded.effect);
+      clone.add_effect_with_name("parquet-rounded", rounded.effect);
       clip = rounded.clip;
     } catch (e) {
       // Square corners, then: the shadow still sets it apart.
@@ -628,7 +628,7 @@ export class Thumbnail {
     still.set_size(Math.round(w), Math.round(h));
     try {
       const rounded = makeRoundedClip();
-      still.add_effect_with_name("gnome-tiling-rounded", rounded.effect);
+      still.add_effect_with_name("parquet-rounded", rounded.effect);
       rounded.clip.update([0, 0, Math.round(w), Math.round(h)], this.radius);
     } catch {
       // Square corners, then, for the fade's length.

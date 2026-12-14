@@ -78,10 +78,10 @@ test("PR-68: the workspace left behind re-tiles without animating", async (t) =>
       return now.frame.width !== old.frame.width || now.frame.height !== old.frame.height;
     }), { what: "workspace 0 to re-tile" });
     // Snapshots of the windows left behind (the moved one animates on the
-    // workspace shown, as it should), named gnome-tiling-clone[-retiring]:<id>.
+    // workspace shown, as it should), named parquet-clone[-retiring]:<id>.
     const ids = JSON.stringify(stay.map((w) => String(w.id)));
     const clones = await s.eval<number>(`global.window_group.get_children()
-      .filter(c => /^gnome-tiling-clone/.test(c.name ?? "") && ${ids}.includes(c.name.split(":")[1])).length`);
+      .filter(c => /^parquet-clone/.test(c.name ?? "") && ${ids}.includes(c.name.split(":")[1])).length`);
     const busy = after.filter((w) => stay.some((x) => x.id === w.id)).filter((w) => !w.actor ||
       w.actor.opacity !== 255 || w.actor.scaleX !== 1 || w.actor.scaleY !== 1 ||
       w.actor.translationX !== 0 || w.actor.translationY !== 0)

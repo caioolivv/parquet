@@ -34,7 +34,7 @@ export function makeMarks(page: (direction: -1 | 1) => void, scroll: (event: unk
 
 function makeMark(direction: -1 | 1, page: (direction: -1 | 1) => void, scroll: (event: unknown) => boolean): Mark {
   const mark = new St.Button({ reactive: true, can_focus: false, label: "" });
-  mark.name = `gnome-tiling-mark:${direction < 0 ? "before" : "after"}`;
+  mark.name = `parquet-mark:${direction < 0 ? "before" : "after"}`;
   mark.set_style(MARK_STYLE);
   mark.connect("clicked", () => page(direction));
   mark.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
@@ -43,7 +43,7 @@ function makeMark(direction: -1 | 1, page: (direction: -1 | 1) => void, scroll: 
 }
 
 function makeScrollArea(scroll: (event: unknown) => boolean): StWidget {
-  const area = new St.Widget({ reactive: true, name: "gnome-tiling-strip" });
+  const area = new St.Widget({ reactive: true, name: "parquet-strip" });
   area.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
   global.window_group.add_child(area);
   return area;
