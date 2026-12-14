@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The preferences window (PR-21), opened by GNOME's Extensions app in its own
+// process. Every control writes its key at once, and the extension follows
+// the key live.
+
+import type { AdwPreferencesWindow } from "gi://Adw";
+import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
+import { generalPage } from "./prefs/GeneralPage.js";
+import { makeContext } from "./prefs/rows.js";
+
+export default class ParquetPreferences extends ExtensionPreferences {
+  fillPreferencesWindow(window: AdwPreferencesWindow): void {
+    const ctx = makeContext(this.getSettings(), window);
+    window.search_enabled = true;
+    window.add(generalPage(ctx));
+  }
+}
