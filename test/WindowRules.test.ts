@@ -9,6 +9,7 @@ import {
   identifiersOf,
   parseRule,
   ruleProblem,
+  blacklistState,
   titleOf,
 } from "../src/WindowRules.js";
 import { fakeWindow } from "./helpers.js";
@@ -145,4 +146,17 @@ test("a rule the parser would ignore, or one already listed, is refused (PR-24)"
     "That rule is already in the list.");
   // Editing a rule in place does not clash with itself.
   assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
+});
+
+test("a picked window is built in, listed by every matching entry, or offered both rules (PR-70)", () => {
+  assert.deepEqual(blacklistState([], ["xdg-desktop-portal-gnome"], "Open File"), { kind: "builtin" });
+  assert.deepEqual(
+    blacklistState(["firefox", "firefox:Picture-in-Picture", "gimp"], ["org.mozilla.firefox", "firefox"], "Picture-in-Picture"),
+    { kind: "listed", entries: ["firefox", "firefox:Picture-in-Picture"] },
+  );
+  assert.deepEqual(blacklistState(["gimp"], ["org.gnome.Nautilus"], "Home"),
+    { kind: "not-listed", appRule: "org.gnome.Nautilus", windowRule: "org.gnome.Nautilus:Home" });
+  // No title: only the app rule. An identifier with a colon cannot be written.
+  assert.deepEqual(blacklistState([], ["a:b", "nautilus"], null),
+    { kind: "not-listed", appRule: "nautilus", windowRule: null });
 });
