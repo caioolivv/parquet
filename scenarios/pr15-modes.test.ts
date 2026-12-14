@@ -263,3 +263,45 @@ test("PR-15: turning tiling off with nothing tiled leaves the next window where 
     assert.ok(!s.logSince(mark).some((l) => l.includes(`apply: 1 frames`)), "the new window was placed");
   });
 });
+
+test("PR-15: Ctrl tiles a window dragged off a monitor with tiling off, onto a tile", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("3", "100", "1");
+    await s.waitForWindows(3);
+    const all = (await s.settled()).sort((x, y) => x.id - y.id);
+    const home = all[0].monitor;
+    const [target, edge, middle] = all;
+    // Two go to the other monitor, which then stops tiling.
+    for (const w of [edge, middle]) {
+      await s.focus(w.title);
+      await s.keys("Super_L", "Alt_L", "l");
+      await s.waitFor(
+        () => s.settled(),
+        (ws) => ws.find((x) => x.id === w.id)!.monitor !== home,
+        { what: `${w.title} moved` },
+      );
+    }
+    await toggleOff(s);
+    await modeIs(s, "none");
+
+    const dragOnto = async (id: number, at: (r: Rect) => [number, number]): Promise<void> => {
+      const ws = await s.settled();
+      const w = ws.find((x) => x.id === id)!;
+      await s.focus(w.title);
+      await s.drag(id, [w.frame.x + w.frame.width / 2, w.frame.y + 10], at(ws.find((x) => x.id === target.id)!.frame), {
+        ctrl: true,
+      });
+      await s.waitFor(
+        () => s.snapshot(),
+        (snap) => snap.tiles.some((x) => x.id === id && x.monitor === home),
+        { what: "the dragged window tiled" },
+      );
+      assert.deepEqual(await checkInvariants(s), []);
+    };
+    // Onto the right edge of the tile: beside it.
+    await dragOnto(edge.id, (r) => [r.x + r.width - 40, r.y + r.height / 2]);
+    // Onto the middle of the tile: into its stack.
+    await dragOnto(middle.id, (r) => [r.x + r.width / 2, r.y + r.height / 2]);
+    assert.ok((await s.settled()).some((w) => !w.actor?.visible), "no stack");
+  });
+});
