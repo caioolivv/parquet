@@ -569,16 +569,23 @@ declare module "gi://Graphene" {
 
 // The top bar's button and its menu (PR-70): only what PanelIndicator uses.
 declare module "resource:///org/gnome/shell/ui/popupMenu.js" {
-  export const Ornament: { NONE: number; DOT: number; CHECK: number; HIDDEN: number };
+  export const Ornament: { NONE: number; DOT: number; CHECK: number; HIDDEN: number; NO_DOT: number };
   export class PopupBaseMenuItem {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     setOrnament(ornament: number): void;
     setSensitive(sensitive: boolean): void;
     label: { text: string };
     destroy(): void;
+    set_child_at_index(child: unknown, index: number): void;
+    // Private to the shell: the radio dot or check, which it lays out last
+    // in an item with an icon.
+    _ornamentIcon?: unknown;
   }
   export class PopupMenuItem extends PopupBaseMenuItem {
     constructor(text: string, params?: { reactive?: boolean; style_class?: string });
+  }
+  export class PopupImageMenuItem extends PopupBaseMenuItem {
+    constructor(text: string, icon: unknown, params?: { reactive?: boolean; style_class?: string });
   }
   export class PopupSeparatorMenuItem extends PopupBaseMenuItem {
     constructor(text?: string);

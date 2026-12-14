@@ -158,9 +158,12 @@ export class PanelIndicator {
     menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(fmt(_("Workspace %d, Monitor %d"), workspaceId + 1, monitorIndex + 1)));
     for (const choice of ["tiling", "none", "focus"] as const) {
       const label = choice === "focus" && waiting ? _("Focus Mode (when there are two windows)") : _(LABELS[choice]);
-      const item = new PopupMenu.PopupMenuItem(label);
+      const item = new PopupMenu.PopupImageMenuItem(label, ICONS[choice]());
       const on = choice === mode && !waiting || choice === "focus" && waiting;
-      item.setOrnament(on ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+      item.setOrnament(on ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT);
+      // The shell puts the dot after the label when an item has an icon;
+      // first, the three dots line up as one radio group.
+      if (item._ornamentIcon) item.set_child_at_index(item._ornamentIcon, 0);
       item.connect("activate", () => {
         this.host.setMode(workspaceId, monitorIndex, choice);
         this.refresh();
