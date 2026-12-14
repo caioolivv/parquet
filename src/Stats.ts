@@ -9,7 +9,8 @@ export const work = {
   // Relayout passes that reached the applier, and the time spent in them.
   relayouts: 0,
   relayoutUs: 0,
-  // Frames handed to a placement.
+  // Frames handed to a placement. Since PR-68 that includes the workspaces
+  // not shown, so it does not compare with PR-67's figures.
   placements: 0,
   // Window snapshots painted (crossfades, ghosts, thumbnail stills).
   snapshots: 0,

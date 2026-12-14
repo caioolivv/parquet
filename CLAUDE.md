@@ -329,6 +329,16 @@ Gotchas:
   system packages, visible through the read-only `/usr` without a Flatpak
   bind, and likewise start with empty profiles and no network. Launching one
   again while it runs opens a second window in the same process.
+- **`app firefox-profile` needs the user's approval each time**, since it
+  runs a copy of their profile. Copy it to `$D/firefox-profile` first, and
+  only what changes how Firefox draws: `prefs.js`, `user.js`, `chrome/`,
+  `extensions/`, `extensions.json`, `extension-settings.json`,
+  `extension-preferences.json`, `addons.json`, `addonStartup.json.lz4`,
+  `xulstore.json`, `containers.json`, `compatibility.ini`, `times.json` and
+  `handlers.json`. Never copy credentials or site data (`logins.json`,
+  `key4.db`, `cert9.db`, `cookies.sqlite`, `places.sqlite`,
+  `formhistory.sqlite`, `sessionstore*`, `storage/`). `prefs.js` can name the
+  signed-in account, so never print it.
 - **Seeing a single-frame fault: `trace` first, `rec` second.** A flash that
   lasts one frame is missed by screenshots and by event logs. `trace` hooks
   the stage's `after-paint` and records, whenever it changes, each window
