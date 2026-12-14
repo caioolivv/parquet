@@ -84,7 +84,10 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
   const chips = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL, spacing: 6, valign: Gtk.Align.CENTER, margin_top: 6, margin_bottom: 6,
   });
-  const reset = iconButton("edit-undo-symbolic", _("Reset to the default"), () => ctx.settings.reset(schemaKey(key)));
+  const reset = iconButton("edit-undo-symbolic", _("Reset to the default"), () => {
+    takeChords(ctx, key, defaultsOf(ctx, key));
+    ctx.settings.reset(schemaKey(key));
+  });
   row.add_suffix(chips);
   row.add_suffix(reset);
   const sync = (): void => {
@@ -135,9 +138,7 @@ function capture(ctx: PrefsContext, key: string, title: string): void {
     const enough = (mods & ~Gdk.ModifierType.SHIFT_MASK) !== 0 || (mods !== 0 && functionKey);
     if (!enough || !Gtk.accelerator_valid(lower, mods)) return true;
     const accelerator = Gtk.accelerator_name(lower, mods);
-    const clash = ALL.find(([other]) =>
-      other !== key && shortcuts(ctx, other).some((a) => sameChord(a, accelerator)));
-    if (clash) ctx.toast(fmt(_("%s is also “%s”"), Gtk.accelerator_get_label(lower, mods), _(clash[1])));
+    takeChords(ctx, key, [accelerator]);
     ctx.settings.set_strv(schemaKey(key), [accelerator]);
     dialog.close();
     return true;
@@ -149,6 +150,21 @@ function capture(ctx: PrefsContext, key: string, title: string): void {
   const surface = ctx.window.get_surface();
   surface?.inhibit_system_shortcuts(null);
   dialog.connect("closed", () => surface?.restore_system_shortcuts());
+}
+
+// Removes the chords from every other action, and says so: Mutter runs only
+// one action for a chord, so a second holder of it would be dead.
+function takeChords(ctx: PrefsContext, key: string, chords: readonly string[]): void {
+  for (const [other, title] of ALL) {
+    if (other === key) continue;
+    const list = shortcuts(ctx, other);
+    const kept = list.filter((a) => !chords.some((chord) => sameChord(a, chord)));
+    if (kept.length === list.length) continue;
+    const taken = list.find((a) => !kept.includes(a)) as string;
+    const [, keyval, mods] = Gtk.accelerator_parse(taken);
+    ctx.settings.set_strv(schemaKey(other), kept);
+    ctx.toast(fmt(_("%s was removed from “%s”"), Gtk.accelerator_get_label(keyval, mods), _(title)));
+  }
 }
 
 function sameChord(a: string, b: string): boolean {

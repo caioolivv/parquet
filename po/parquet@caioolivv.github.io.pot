@@ -227,11 +227,11 @@ msgstr ""
 msgid "Reset to the default"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:93
+#: src/prefs/KeybindingsPage.ts:96
 msgid "Disabled"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:111
+#: src/prefs/KeybindingsPage.ts:114
 msgid ""
 "Press the new shortcut, with Super, Ctrl or Alt.\n"
 "Escape cancels, Backspace disables it.\n"
@@ -240,11 +240,11 @@ msgid ""
 "shortcuts when asked."
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:117
+#: src/prefs/KeybindingsPage.ts:120
 msgid "Set Shortcut"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:140
+#: src/prefs/KeybindingsPage.ts:166
 #, javascript-format
-msgid "%s is also “%s”"
+msgid "%s was removed from “%s”"
 msgstr ""
