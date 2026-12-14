@@ -43,7 +43,7 @@ msgstr ""
 
 #: src/prefs/BlacklistPage.ts:22
 msgid ""
-"These windows open floating, centred at their own size; the float shortcut "
+"These windows open floating, centered at their own size; the float shortcut "
 "still tiles them."
 msgstr ""
 
