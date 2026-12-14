@@ -4,12 +4,10 @@
 // tiled, and those that open floating. Entries are checked with the parser
 // the extension itself uses, so one it would ignore is refused here.
 
-import Adw, { type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
-import type { GtkWidget } from "gi://Gtk";
+import Adw, { type AdwEntryRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
 import { BUILTIN_BLACKLIST, ruleProblem } from "../WindowRules.js";
 import { _ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
-
 
 export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Window Rules"), icon_name: "view-list-symbolic" });
@@ -32,44 +30,68 @@ export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
 
 function ruleGroup(ctx: PrefsContext, key: string, title: string, description: string): AdwPreferencesGroup {
   const group = new Adw.PreferencesGroup({ title, description });
-  const rows: GtkWidget[] = [];
+  const items: Array<{ rule: string; row: AdwEntryRow }> = [];
   const rules = (): string[] => ctx.settings.get_strv(key);
 
-  const save = (row: { add_css_class(c: string): void; remove_css_class(c: string): void }, entry: string,
-    index: number | null): boolean => {
-    const list = rules();
-    const problem = ruleProblem(entry, list, index ?? undefined);
+  // Whether the entry is accepted; the row is marked when it is not.
+  const accept = (row: AdwEntryRow, entry: string, except?: number): boolean => {
+    const problem = ruleProblem(entry, rules(), except);
     if (problem) {
       row.add_css_class("error");
       ctx.toast(_(problem));
       return false;
     }
     row.remove_css_class("error");
-    if (index === null) list.push(entry.trim());
-    else list[index] = entry.trim();
-    ctx.settings.set_strv(key, list);
     return true;
   };
 
   const adder = new Adw.EntryRow({ title: _("Add a rule"), show_apply_button: true });
   adder.connect("apply", () => {
-    if (save(adder, adder.text, null)) adder.text = "";
+    if (!accept(adder, adder.text)) return;
+    ctx.settings.set_strv(key, [...rules(), adder.text.trim()]);
+    adder.text = "";
   });
   group.add(adder);
 
-  const rebuild = (): void => {
-    for (const row of rows.splice(0)) group.remove(row);
-    rules().forEach((rule, index) => {
-      const row = new Adw.EntryRow({ title: _("Rule"), text: rule, show_apply_button: true });
-      row.connect("apply", () => save(row, row.text, index));
-      row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
-        ctx.settings.set_strv(key, rules().filter((_, i) => i !== index));
-      }));
-      group.add(row);
-      rows.push(row);
+  const addRow = (rule: string): void => {
+    const row = new Adw.EntryRow({ title: _("Rule"), text: rule, show_apply_button: true });
+    const item = { rule, row };
+    row.connect("apply", () => {
+      const index = items.indexOf(item);
+      if (!accept(row, row.text, index)) return;
+      const list = rules();
+      // Before the write: its change signal must find this row up to date.
+      item.rule = list[index] = row.text.trim();
+      ctx.settings.set_strv(key, list);
     });
+    row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
+      const index = items.indexOf(item);
+      // To a neighbor first: focus falling back to the top of the group would
+      // scroll the page there.
+      ((items[index + 1] ?? items[index - 1])?.row ?? adder).grab_focus();
+      ctx.settings.set_strv(key, rules().filter((_, i) => i !== index));
+    }));
+    group.add(row);
+    items.push(item);
   };
-  rebuild();
-  ctx.onChanged(key, rebuild);
+
+  // Rows whose rule did not change stay, with their focus and unsaved text.
+  // The group can only append, so those are the rows that match the new list
+  // in order.
+  const sync = (): void => {
+    const next = rules();
+    let kept = 0;
+    for (const item of [...items]) {
+      if (item.rule === next[kept]) {
+        kept++;
+        continue;
+      }
+      items.splice(items.indexOf(item), 1);
+      group.remove(item.row);
+    }
+    for (const rule of next.slice(kept)) addRow(rule);
+  };
+  sync();
+  ctx.onChanged(key, sync);
   return group;
 }
