@@ -57,9 +57,14 @@ export function violations(
     }
   }
   for (const [id, n] of leafCounts(snap)) if (n !== 1) out.push(`window ${id} has ${n} leaves`);
+  // With tiling off (PR-15) a tree's windows have no tiles.
+  const off = new Set((snap.noTiling ?? []).map((k) => `${k.workspace}:${k.monitor}`));
+  const free = new Set(
+    leafCounts({ ...snap, trees: snap.trees.filter((t) => off.has(`${t.workspace}:${t.monitor}`)) }).keys(),
+  );
   for (const w of active) {
     const isChild = w.transientFor !== null;
-    if (!isChild && !floating.has(w.id) && !w.maximized && !snap.tiles.some((t) => t.id === w.id)) {
+    if (!isChild && !floating.has(w.id) && !free.has(w.id) && !w.maximized && !snap.tiles.some((t) => t.id === w.id)) {
       out.push(`${w.title} (${w.id}) is neither tiled, floating nor maximized`);
     }
   }
