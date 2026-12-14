@@ -54,3 +54,41 @@ test("workspaces: layouts are per workspace, and a sent window re-tiles both", a
     assert.equal(ws.find((w) => w.id === a.id)!.frame.width, whole);
   });
 });
+
+// PR-68: following a window to another workspace re-tiles the one left
+// behind, which GNOME no longer draws. Its windows were animated anyway, and
+// an animation on a workspace that is not drawn does not advance: it played
+// when the user came back. They are placed at once instead.
+test("PR-68: the workspace left behind re-tiles without animating", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("3", "100", "1");
+    await s.waitForWindows(3);
+    const before = await s.settled();
+    // The window with a whole side to itself: both others grow into it.
+    const moved = [...before].sort((x, y) => y.frame.height * y.frame.width - x.frame.height * x.frame.width)[0];
+    const stay = before.filter((w) => w.id !== moved.id);
+
+    await s.eval(`const w = global.get_window_actors().map(x => x.meta_window)
+        .find(w => Number(w.get_id()) === ${moved.id});
+      w.change_workspace_by_index(1, false);
+      global.workspace_manager.get_workspace_by_index(1).activate_with_focus(w, global.get_current_time()); 0`);
+    // Their new tiles, which they reach once their client has redrawn.
+    const after = await s.waitFor(() => s.windows(), (ws) => stay.every((old) => {
+      const now = ws.find((w) => w.id === old.id)!;
+      return now.frame.width !== old.frame.width || now.frame.height !== old.frame.height;
+    }), { what: "workspace 0 to re-tile" });
+    // Snapshots of the windows left behind (the moved one animates on the
+    // workspace shown, as it should), named gnome-tiling-clone[-retiring]:<id>.
+    const ids = JSON.stringify(stay.map((w) => String(w.id)));
+    const clones = await s.eval<number>(`global.window_group.get_children()
+      .filter(c => /^gnome-tiling-clone/.test(c.name ?? "") && ${ids}.includes(c.name.split(":")[1])).length`);
+    const busy = after.filter((w) => stay.some((x) => x.id === w.id)).filter((w) => !w.actor ||
+      w.actor.opacity !== 255 || w.actor.scaleX !== 1 || w.actor.scaleY !== 1 ||
+      w.actor.translationX !== 0 || w.actor.translationY !== 0)
+      .map((w) => `${w.title}: ${JSON.stringify(w.actor)}`);
+    assert.deepEqual(busy, [], "windows left mid-animation on the hidden workspace");
+    assert.equal(clones, 0, "snapshots left on the hidden workspace");
+    // Precondition, last: the user is on the other workspace.
+    assert.equal(await s.eval<number>("global.workspace_manager.get_active_workspace_index()"), 1);
+  });
+});
