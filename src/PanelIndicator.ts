@@ -29,13 +29,15 @@ export const PANEL_ROLE = "parquet";
 const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
 const EXTENSION_ACTIVE = 1;
 
-// Focus mode's icon ships with the extension: GNOME's new-window icon
-// without its plus.
-const FOCUS_ICON = import.meta.url.replace(/[^/]*$/, "icons/tiling-focus-mode-symbolic.svg");
+// The modes' icons ship with the extension. Tiling and no tiling are GNOME
+// Icon Library's blocks-symbolic and windows-symbolic, which the icon theme
+// does not have; focus mode is GNOME's new-window icon without its plus.
+const icon = (file: string) => (): unknown =>
+  Gio.icon_new_for_string(import.meta.url.replace(/[^/]*$/, `icons/${file}`));
 const ICONS: Record<LayoutMode, () => unknown> = {
-  tiling: () => Gio.icon_new_for_string("view-grid-symbolic"),
-  none: () => Gio.icon_new_for_string("focus-windows-symbolic"),
-  focus: () => Gio.icon_new_for_string(FOCUS_ICON),
+  tiling: icon("tiling-mode-symbolic.svg"),
+  none: icon("tiling-off-symbolic.svg"),
+  focus: icon("tiling-focus-mode-symbolic.svg"),
 };
 
 // Marked here, translated where shown: gettext needs the extension loaded.
