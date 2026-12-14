@@ -31,6 +31,29 @@ export class LayoutModes<Workspace> {
   // Per workspace, the monitors with tiling off; the value is whether their
   // windows are still to be scattered.
   private readonly off = new Map<Workspace, Map<number, boolean>>();
+  // Per workspace, the monitors configured to be in focus mode that could
+  // not enter it yet (PR-23): they do once they hold two tiled windows and
+  // one is focused.
+  private readonly focusWanted = new Map<Workspace, Set<number>>();
+
+  wantsFocus(workspace: Workspace, monitor: number): boolean {
+    return this.focusWanted.get(workspace)?.has(monitor) ?? false;
+  }
+
+  hasFocusWanted(): boolean {
+    return this.focusWanted.size > 0;
+  }
+
+  setFocusWanted(workspace: Workspace, monitor: number, wanted: boolean): void {
+    let monitors = this.focusWanted.get(workspace);
+    if (wanted) {
+      if (!monitors) this.focusWanted.set(workspace, monitors = new Set());
+      monitors.add(monitor);
+      return;
+    }
+    monitors?.delete(monitor);
+    if (monitors?.size === 0) this.focusWanted.delete(workspace);
+  }
 
   isNoTiling(workspace: Workspace, monitor: number): boolean {
     return this.off.get(workspace)?.has(monitor) ?? false;
@@ -64,12 +87,20 @@ export class LayoutModes<Workspace> {
         if (monitor >= monitorCount) this.turnTilingOn(workspace, monitor);
       }
     }
+    for (const [workspace, monitors] of this.focusWanted) {
+      for (const monitor of [...monitors]) {
+        if (monitor >= monitorCount) this.setFocusWanted(workspace, monitor, false);
+      }
+    }
   }
 
   // Forgets the workspaces that are gone.
   retain(workspaces: readonly Workspace[]): void {
     for (const workspace of [...this.off.keys()]) {
       if (!workspaces.includes(workspace)) this.off.delete(workspace);
+    }
+    for (const workspace of [...this.focusWanted.keys()]) {
+      if (!workspaces.includes(workspace)) this.focusWanted.delete(workspace);
     }
   }
 
@@ -80,5 +111,6 @@ export class LayoutModes<Workspace> {
 
   clear(): void {
     this.off.clear();
+    this.focusWanted.clear();
   }
 }
