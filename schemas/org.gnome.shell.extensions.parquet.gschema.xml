@@ -178,7 +178,7 @@
     </key>
 
     <key type="as" name="float-list-wm-classes">
-      <default>["org.gnome.Calculator", "Gnome-calculator"]</default>
+      <default>["org.gnome.Calculator", "Gnome-calculator", "us.zoom.Zoom", "steam:Steam Settings", "steam:Sign in to Steam"]</default>
       <summary>Float-by-default application identifiers</summary>
       <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterwards. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
     </key>
