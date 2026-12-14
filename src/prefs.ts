@@ -6,6 +6,7 @@
 
 import type { AdwPreferencesWindow } from "gi://Adw";
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
+import { blacklistPage } from "./prefs/BlacklistPage.js";
 import { generalPage } from "./prefs/GeneralPage.js";
 import { keybindingsPage } from "./prefs/KeybindingsPage.js";
 import { makeContext } from "./prefs/rows.js";
@@ -16,5 +17,6 @@ export default class ParquetPreferences extends ExtensionPreferences {
     window.search_enabled = true;
     window.add(generalPage(ctx));
     window.add(keybindingsPage(ctx));
+    window.add(blacklistPage(ctx));
   }
 }

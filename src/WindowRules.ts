@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { N_ } from "./Format.js";
 import type { MetaWindow } from "./types.js";
 
 // Blacklist and float-list rule matching (PR-04, PR-49), kept free of gi://
@@ -82,6 +83,27 @@ export function parseRule(entry: string, onDiscard?: DiscardReporter): Rule | nu
     identifier: identifier === "" ? null : identifier,
     title: title === "" ? null : title,
   };
+}
+
+// What a rule says, however it is spelled: the two halves the parser reads, in
+// one case. Null for an entry it discards.
+function meaningOf(entry: string): string | null {
+  const rule = parseRule(entry);
+  return rule && `${rule.identifier ?? ""}:${rule.title ?? ""}`.toLowerCase();
+}
+
+// Why `entry` cannot be added to `rules`, or replace the one at `except`,
+// as a sentence for the preferences window (PR-24); null if it can.
+export function ruleProblem(entry: string, rules: readonly string[], except?: number): string | null {
+  // Marked for translation; the preferences window translates them.
+  const meaning = meaningOf(entry);
+  if (meaning === null) {
+    return entry.includes(":") ? N_("An entry with a colon but no title.") : N_("An empty entry.");
+  }
+  if (rules.some((rule, i) => i !== except && meaningOf(rule) === meaning)) {
+    return N_("That rule is already in the list.");
+  }
+  return null;
 }
 
 export function matchesRule(rule: Rule, identifiers: string[], title: string | null): boolean {
