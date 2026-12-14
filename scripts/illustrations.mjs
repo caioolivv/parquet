@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Writes the simplified desktop drawings of the Modes page into
-// illustrations/: a screen with a top bar, white windows with a
+// Writes the simplified desktop drawings of the welcome slides and the Modes
+// page into illustrations/: a screen with a top bar, white windows with a
 // few grey lines, GNOME's accent blue for what the drawing is about.
 // Run after changing a drawing: node scripts/illustrations.mjs
 
@@ -59,6 +59,15 @@ function win(x, y, w, h, { focused = false, faded = false, shadow = true, lines 
   return `<g opacity="${faded ? 0.55 : 1}"${shadow ? ' filter="url(#shadow)"' : ""}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#fafafa"/>${dots}${rows.join("")}</g>${ring}`;
 }
 
+function cursor(x, y) {
+  return `<path d="M${x} ${y} l0 15 l4 -4 l3 7 l3 -1.4 l-3 -6.6 l5.5 0 z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`;
+}
+
+function keycap(x, y, label, width = 22) {
+  return `<g><rect x="${x}" y="${y}" width="${width}" height="20" rx="4" fill="#2b2b2b"/><rect x="${x}" y="${y}" width="${width}" height="17" rx="4" fill="#454545"/>` +
+    `<text x="${x + width / 2}" y="${y + 12.5}" font-family="Cantarell, sans-serif" font-size="9" font-weight="bold" fill="#fff" text-anchor="middle">${label}</text></g>`;
+}
+
 const top = BAR + GAP;
 const inner = H - top - GAP;
 const half = (W - 3 * GAP) / 2;
@@ -93,6 +102,39 @@ const drawings = {
   "mode-tiling": screen("teal", tiled()),
   "mode-none": screen("sunset", scattered()),
   "mode-focus": screen("blue", focusMode()),
+
+  "welcome-tiling": screen("teal", tiled()),
+  "welcome-keyboard": screen("purple", `${tiled({ focusedIndex: 1 })}
+<rect x="${W / 2 - 88}" y="${H - 40}" width="176" height="30" rx="8" fill="#000" opacity="0.55"/>
+${keycap(W / 2 - 81, H - 35, "Super", 40)}
+<text x="${W / 2 - 35}" y="${H - 21}" font-family="Cantarell, sans-serif" font-size="11" font-weight="bold" fill="#fff">+</text>
+${["H", "J", "K", "L"].map((k, i) => keycap(W / 2 - 25 + i * 25, H - 35, k)).join("")}`),
+  "welcome-mouse": screen("green", `${win(GAP, top, half, inner)}
+<rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="${ACCENT}" opacity="0.45"/>
+<rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="none" stroke="${ACCENT}" stroke-width="2"/>
+${win(120, 70, 120, 80, { faded: true })}
+${cursor(200, 100)}`),
+  "welcome-float": screen("slate", `<rect x="${GAP}" y="${top}" width="${half}" height="16" rx="5" fill="#e6e6e6"/>
+<rect x="${GAP + 3}" y="${top + 3}" width="${half / 2 - 4}" height="10" rx="3" fill="#fafafa"/>
+<rect x="${GAP + half / 2 + 6}" y="${top + 6}" width="${half / 2 - 20}" height="4" rx="2" fill="#bdbdbd"/>
+<rect x="${GAP + 10}" y="${top + 7}" width="${half / 2 - 22}" height="3" rx="1.5" fill="#999"/>
+${win(GAP, top + 18, half, inner - 18, { lines: 4 })}
+${win(GAP * 2 + half, top, half, inner)}
+${win(95, 55, 130, 95, { focused: true })}`),
+  "welcome-modes": screen("blue", `${["teal", "sunset", "blue"].map((_, i) => {
+    const x = 14 + i * 100;
+    const body = i === 0
+      ? `${win(x + 4, 52, 42, 86, { shadow: false, lines: 2 })}${win(x + 50, 52, 42, 41, { shadow: false, lines: 1 })}${win(x + 50, 97, 42, 41, { shadow: false, lines: 1 })}`
+      : i === 1
+        ? `${win(x + 6, 58, 52, 40, { shadow: false, lines: 1 })}${win(x + 34, 82, 54, 44, { shadow: false, lines: 1 })}`
+        : `${win(x + 6, 56, 60, 78, { shadow: false, lines: 3 })}${[0, 1, 2].map((j) => win(x + 71, 58 + j * 26, 16, 20, { shadow: false, lines: 0 })).join("")}`;
+    return `<rect x="${x}" y="44" width="92" height="102" rx="8" fill="#000" opacity="0.25"/>${body}`;
+  }).join("\n")}`),
+  "welcome-rules": screen("sunset", `${tiled()}
+${win(110, 64, 120, 84, { focused: true })}
+<circle cx="226" cy="68" r="13" fill="#e01b24"/>
+<rect x="218" y="66" width="16" height="4" rx="2" fill="#fff"/>
+${cursor(170, 120)}`),
 };
 
 mkdirSync(OUT, { recursive: true });
