@@ -65,15 +65,15 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 ### Enhancements
 
 - [x] **PR-44 Centre and size windows on float.** A floated window is centred at the app's own size, and floating twice returns it to where it was.
-- [x] **PR-46 Float-by-default app list.** Listed apps open floating but can still be tiled with `Super+G`.
+- [x] **PR-46 Float-by-default app list.** Listed apps open floating but can still be tiled with `Super+Backspace`.
 - [x] **PR-49 Window title rules.** Blacklist and float-list entries can match a window title, e.g. `firefox:Picture-in-Picture`.
 - [x] **PR-38 Rotate the focused window.** `Super+E` rotates it clockwise around its neighbour: above, right, below, left.
 - [x] **PR-39 Window stacking.** Several windows share one tile, with a libadwaita-style tab bar.
 - [x] **PR-56 Move keeps each window's size when it passes its sibling.**
 - [x] **PR-57a Focus mode with live thumbnails.** `Shift+Super+F` centres the focused window and shows the others as live thumbnails in a strip.
 - [x] **PR-57b Focus mode: interaction rules.** New windows, moves, maximize, monitors, lock and dialogs keep the mode going instead of ending it.
-- [x] **PR-72 New defaults.** `Super+Backspace` floats, Zoom and Steam's dialogs open floating, and focus mode's window is larger with smaller thumbnails.
 - [x] **PR-57c Focus mode: keyboard selection.** The focus shortcuts select thumbnails; a strip that does not fit scrolls.
+- [x] **PR-72 New defaults.** `Super+Backspace` floats, Zoom and Steam's dialogs open floating, and focus mode's window is larger with smaller thumbnails.
 
 ## M3.6 — Automated tests
 
