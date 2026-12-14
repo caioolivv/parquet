@@ -48,3 +48,19 @@ test("retain forgets workspaces that are gone", () => {
   modes.retain(["b"]);
   assert.deepEqual(modes.entries(), [{ workspace: "b", monitor: 0 }]);
 });
+
+test("focus can be wanted per workspace and monitor until it is entered (PR-23)", () => {
+  const modes = new LayoutModes<string>();
+  assert.equal(modes.hasFocusWanted(), false);
+  modes.setFocusWanted("a", 1, true);
+  assert.equal(modes.wantsFocus("a", 1), true);
+  assert.equal(modes.wantsFocus("a", 0), false);
+  modes.prune(1);
+  assert.equal(modes.wantsFocus("a", 1), false);
+  modes.setFocusWanted("a", 0, true);
+  modes.retain(["b"]);
+  assert.equal(modes.hasFocusWanted(), false);
+  modes.setFocusWanted("b", 0, true);
+  modes.setFocusWanted("b", 0, false);
+  assert.equal(modes.hasFocusWanted(), false);
+});
