@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 15:44-0300\n"
+"POT-Creation-Date: 2026-12-14 15:45-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -13,6 +13,70 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: src/prefs/BlacklistPage.ts:15
+msgid "Window Rules"
+msgstr "Regras de janelas"
+
+#: src/prefs/BlacklistPage.ts:16
+msgid ""
+"An app id (org.gnome.Nautilus) or window class, or an app and a window title "
+"separated by a colon (firefox:Picture-in-Picture). A rule starting with a "
+"colon matches that title in any app. Matching ignores case but is otherwise "
+"exact."
+msgstr ""
+"Um id de aplicativo (org.gnome.Nautilus) ou classe de janela, ou um "
+"aplicativo e um título de janela separados por dois-pontos (firefox:Picture-"
+"in-Picture). Uma regra que começa com dois-pontos vale para esse título em "
+"qualquer aplicativo. A comparação ignora maiúsculas e minúsculas, mas fora "
+"isso é exata."
+
+#: src/prefs/BlacklistPage.ts:19
+msgid "Never tile"
+msgstr "Nunca organizar"
+
+#: src/prefs/BlacklistPage.ts:20
+msgid "These windows are left alone, as if the extension were off."
+msgstr ""
+"Estas janelas são deixadas como estão, como se a extensão estivesse "
+"desligada."
+
+#: src/prefs/BlacklistPage.ts:21
+msgid "Open floating"
+msgstr "Abrir flutuando"
+
+#: src/prefs/BlacklistPage.ts:22
+msgid ""
+"These windows open floating, centred at their own size; the float shortcut "
+"still tiles them."
+msgstr ""
+"Estas janelas abrem flutuando, centralizadas no próprio tamanho; o atalho de "
+"flutuar ainda as organiza."
+
+#: src/prefs/BlacklistPage.ts:25
+msgid "Always left alone"
+msgstr "Sempre deixadas como estão"
+
+#: src/prefs/BlacklistPage.ts:26
+msgid "Built in, and dialogs and other windows that belong to another window."
+msgstr ""
+"Embutidas, além de diálogos e outras janelas que pertencem a outra janela."
+
+#: src/prefs/BlacklistPage.ts:28
+msgid "Desktop portals"
+msgstr "Portais do desktop"
+
+#: src/prefs/BlacklistPage.ts:54
+msgid "Add a rule"
+msgstr "Adicionar uma regra"
+
+#: src/prefs/BlacklistPage.ts:63
+msgid "Rule"
+msgstr "Regra"
+
+#: src/prefs/BlacklistPage.ts:65
+msgid "Remove"
+msgstr "Remover"
 
 #: src/prefs/GeneralPage.ts:11
 msgid "General"
@@ -254,3 +318,15 @@ msgstr "Definir atalho"
 #, javascript-format
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
+
+#: src/WindowRules.ts:93
+msgid "An entry with a colon but no title."
+msgstr "Uma entrada com dois-pontos mas sem título."
+
+#: src/WindowRules.ts:93
+msgid "An empty entry."
+msgstr "Uma entrada vazia."
+
+#: src/WindowRules.ts:97
+msgid "That rule is already in the list."
+msgstr "Essa regra já está na lista."
