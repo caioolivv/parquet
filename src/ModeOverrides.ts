@@ -79,12 +79,13 @@ export class ConfiguredModes<Workspace> {
   private readonly applied = new Map<Workspace, Map<string, LayoutMode>>();
 
   // The screens whose configured mode is to be applied now, with that mode:
-  // the new ones, and with `configChanged` those whose mode it changed.
+  // the new ones (`isNew`), and with `configChanged` those whose mode it
+  // changed.
   // Forgets the workspaces and connectors no longer there.
   sync(
     screens: readonly Screen<Workspace>[], config: ModeConfig, configChanged: boolean,
-  ): Array<{ screen: Screen<Workspace>; mode: LayoutMode }> {
-    const out: Array<{ screen: Screen<Workspace>; mode: LayoutMode }> = [];
+  ): Array<{ screen: Screen<Workspace>; mode: LayoutMode; isNew: boolean }> {
+    const out: Array<{ screen: Screen<Workspace>; mode: LayoutMode; isNew: boolean }> = [];
     const seen = new Map<Workspace, Set<string>>();
     for (const screen of screens) {
       const id = screenId(screen);
@@ -97,7 +98,7 @@ export class ConfiguredModes<Workspace> {
       const known = monitors.has(id);
       if (known && monitors.get(id) === mode) continue;
       monitors.set(id, mode);
-      if (!known || configChanged) out.push({ screen, mode });
+      if (!known || configChanged) out.push({ screen, mode, isNew: !known });
     }
     for (const [workspace, monitors] of this.applied) {
       const ids = seen.get(workspace);

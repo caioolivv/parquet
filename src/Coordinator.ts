@@ -2563,6 +2563,8 @@ export class Coordinator {
 
   // Applies the configured modes (PR-23) to the screens that are new or whose
   // configuration changed. A screen keeps a mode set by shortcut otherwise.
+  // A screen is also new when its monitor moved to another index, taking its
+  // focus mode along: plain tiling, which nobody chose for it, leaves that on.
   private applyConfiguredModes(reason: string, configChanged = false): void {
     if (!this.started || !this.settings) return;
     if (this.lockGuard.isLocked()) {
@@ -2578,7 +2580,13 @@ export class Coordinator {
     const connectors = this.monitorConnectors();
     const screens = this.workspaceManager.getWorkspaces().flatMap((workspace, workspaceIndex) =>
       connectors.map((c, monitorIndex) => ({ workspace, workspaceIndex, monitorIndex, connectors: c })));
-    for (const { screen, mode } of this.configuredModes.sync(screens, this.settings.modeConfig, configChanged)) {
+    const changes = this.configuredModes.sync(screens, this.settings.modeConfig, configChanged);
+    for (const { screen, mode, isNew } of changes) {
+      if (isNew && mode === "tiling" && this.modeOf(screen.workspaceIndex, screen.monitorIndex) === "focus") {
+        // The flag under this index is of whichever monitor had it before.
+        this.modes.setFocusWanted(screen.workspace, screen.monitorIndex, false);
+        continue;
+      }
       this.setScreenMode(screen.workspaceIndex, screen.monitorIndex, mode, `configured, ${reason}`);
     }
   }

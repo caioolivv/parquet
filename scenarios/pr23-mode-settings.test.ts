@@ -162,3 +162,26 @@ test("PR-23: a screen set to focus mode goes back into it when it has two window
     assert.equal(await focusScreens(s), "");
   });
 });
+
+test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on the other", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("2", "100", "1");
+    for (const w of await s.waitForWindows(2)) {
+      await s.eval(`global.get_window_actors().map(a => a.meta_window)
+        .find(w => Number(w.get_id()) === ${w.id}).move_to_monitor(1); 0`);
+    }
+    const moved = await s.waitFor(() => s.settled(), (ws) => ws.every((w) => w.monitor === 1), {
+      what: "both windows on monitor 1",
+    });
+    await s.focus(moved[0].title);
+    await s.keys("Shift_L", "Super_L", "f");
+    await focusIs(s, "0:1");
+
+    // Meta-0 goes away, so Meta-1 moves to index 0. Its configured mode is
+    // the default, tiling, which nobody chose for it.
+    await s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-1" }]);
+    await s.waitFor(() => s.monitorCount(), (n) => n === 1, { what: "one monitor" });
+    await s.settled();
+    await focusIs(s, "0:0");
+  });
+});
