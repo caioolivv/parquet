@@ -185,3 +185,42 @@ test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on 
     await focusIs(s, "0:0");
   });
 });
+
+// The press on the title bar focuses the window, which enters the wanted
+// focus mode before the drag begins.
+test("PR-73: a title bar drag on a screen waiting for focus mode completes",
+  { todo: "known failure, tracked by PR-73" }, async (t) => {
+    await withSession(t, { monitors: 2 }, async (s) => {
+      s.spawn("4", "100", "1");
+      await s.waitForWindows(4);
+      const spawned = await s.settled();
+      for (const w of spawned.slice(2)) {
+        await s.eval(`global.get_window_actors().map(a => a.meta_window)
+          .find(w => Number(w.get_id()) === ${w.id}).move_to_monitor(1); 0`);
+      }
+      const all = await s.waitFor(() => s.settled(), (ws) => ws.filter((w) => w.monitor === 1).length === 2, {
+        what: "two windows on monitor 1",
+      });
+      await s.focus(all.find((w) => w.monitor === 0)!.title);
+      await s.setSetting("default-layout-mode", "s", "focus");
+      await focusIs(s, "0:0");
+
+      const [left, right] = (await s.settled()).filter((w) => w.monitor === 1)
+        .sort((a, b) => a.frame.x - b.frame.x);
+      // The drag's pointer starts at (0, 0), and the top bar's barrier at
+      // monitor 0's right edge stops a jump from there to a title bar on
+      // monitor 1: take it below the bar first.
+      await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+        global._testPtr ??= global.stage.context.get_backend().get_default_seat()
+          .create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
+        global._testPtr.notify_absolute_motion(G.get_monotonic_time(), 100, 500);
+        global._testPtr.notify_absolute_motion(G.get_monotonic_time(), 2880, 500); 0`);
+      await s.waitFor(() => s.eval<number[]>("global.get_pointer()"), ([x]) => x >= 1920, {
+        what: "the pointer on monitor 1",
+      });
+      const mark = s.logMark();
+      await s.drag(right.id, [right.frame.x + right.frame.width / 2, right.frame.y + 20],
+        [left.frame.x + left.frame.width / 2, left.frame.y + left.frame.height / 2]);
+      await s.waitForLog(/drag end: .* -> swap/, mark);
+    });
+  });
