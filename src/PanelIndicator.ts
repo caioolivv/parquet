@@ -72,7 +72,7 @@ export class PanelIndicator {
   private placeIdle: number | null = null;
 
   constructor(private readonly host: PanelHost, private placement: PanelPlacement) {
-    this.button = new PanelMenu.Button(0, "Parquet", false);
+    this.button = new PanelMenu.Button(0.5, "Parquet", false);
     // Narrower than the shell's 12px a side: the icon keeps its own padding.
     this.button.set_style("-natural-hpadding: 6px; -minimum-hpadding: 4px;");
     this.icon = new St.Icon({ style_class: "system-status-icon" });
