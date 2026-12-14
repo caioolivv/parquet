@@ -68,7 +68,8 @@ export type Screen<Workspace> = {
 // configuration changes and gives it another: a mode the user set by
 // shortcut on a screen whose configuration did not change stays. Workspaces
 // renumbered (an empty one closing) keep their modes, even where their new
-// index has another entry.
+// index has another entry: that entry is recorded without being applied, so
+// only a later change of it is.
 //
 // A screen is a workspace, a monitor index and its connectors. The mode's
 // state is kept by index (LayoutModes), so a monitor that moves to another

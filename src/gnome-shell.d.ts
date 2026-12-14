@@ -419,7 +419,6 @@ declare const global: {
         get_number(): number;
         get_monitors(): Array<{ get_connector(): string | null }>;
       }>;
-      get_monitor_for_connector(connector: string): number;
     };
   };
   stage: {
