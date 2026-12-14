@@ -8,7 +8,7 @@ import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./F
 import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
 import { LayoutModes, nextMode, renumbering, type LayoutMode } from "./LayoutModes.js";
-import { ConfiguredModes } from "./ModeOverrides.js";
+import { configuredMode, ConfiguredModes } from "./ModeOverrides.js";
 import { scatterRects } from "./Scatter.js";
 import { WindowHider } from "./WindowHider.js";
 import { Stacks } from "./Stacks.js";
@@ -2500,12 +2500,12 @@ export class Coordinator {
   }
 
   // Puts a screen in a mode, as its shortcut does (PR-15) or the
-  // configuration (PR-23). Focus mode is entered at
-  // once if it can be; otherwise the screen tiles and waits for it, entering
-  // it once it holds two tiled windows and one is focused.
+  // configuration (PR-23). A screen put in focus mode wants it until another
+  // mode is chosen: it enters at once if it can, and otherwise tiles until it
+  // holds two tiled windows and one is focused, each time it does.
   private setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
     const workspace = this.workspaceAt(workspaceId);
-    this.modes.setFocusWanted(workspace, monitorIndex, false);
+    this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
     const current = this.modeOf(workspaceId, monitorIndex);
     if (mode === current) return;
     this.log.debug("mode %s -> %s: workspace %d monitor %d (%s)", current, mode, workspaceId, monitorIndex, reason);
@@ -2521,7 +2521,6 @@ export class Coordinator {
         this.enterFocus(workspaceId, monitorIndex, focused);
       } else {
         this.log.debug("focus mode wanted: workspace %d monitor %d", workspaceId, monitorIndex);
-        this.modes.setFocusWanted(workspace, monitorIndex, true);
       }
     }
     this.requestRelayout();
@@ -2536,8 +2535,9 @@ export class Coordinator {
     }
   }
 
-  // A screen configured to be in focus mode enters it as soon as it can
-  // (PR-23): checked at each relayout of the active workspace, which follows
+  // A screen that wants focus mode enters it as soon as it can, again after
+  // it ended for want of windows (PR-23): checked at each relayout of the
+  // active workspace, which follows
   // every window opening, moving or taking focus there.
   private enterWantedFocus(workspaceId: number): void {
     const focused = this.tracker.getFocusedManaged();
@@ -2545,13 +2545,10 @@ export class Coordinator {
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
     const workspace = this.workspaceAt(workspaceId);
     if (!this.modes.wantsFocus(workspace, monitorIndex)) return;
-    if (this.modeOf(workspaceId, monitorIndex) !== "tiling") {
-      this.modes.setFocusWanted(workspace, monitorIndex, false);
-      return;
-    }
+    // Already in it, or turned off: nothing to do.
+    if (this.modeOf(workspaceId, monitorIndex) !== "tiling") return;
     if (this.focusRefusal(workspaceId, monitorIndex, focused) !== null) return;
     this.log.debug("focus mode: entering the wanted mode on workspace %d monitor %d", workspaceId, monitorIndex);
-    this.modes.setFocusWanted(workspace, monitorIndex, false);
     this.enterFocus(workspaceId, monitorIndex, focused);
   }
 
@@ -2619,8 +2616,9 @@ export class Coordinator {
     if (!focused) return;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
-    this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, false);
     if (nextMode(this.modeOf(workspaceId, monitorIndex), "focus") === "tiling") {
+      // Turned off by hand, the screen no longer wants it.
+      this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, false);
       this.focusMode.exit(workspaceId, monitorIndex, "toggled");
       this.requestRelayout();
       return;
@@ -2630,7 +2628,18 @@ export class Coordinator {
       this.log.debug("focus mode: %s", refusal);
       return;
     }
+    // On a screen configured for focus mode, turning it back on by hand makes
+    // it want it again.
+    if (this.isConfiguredForFocus(workspaceId, monitorIndex)) {
+      this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, true);
+    }
     this.enterFocus(workspaceId, monitorIndex, focused);
+  }
+
+  private isConfiguredForFocus(workspaceId: number, monitorIndex: number): boolean {
+    const config = this.settings?.modeConfig;
+    const connectors = this.monitorConnectors()[monitorIndex] ?? [];
+    return config !== undefined && configuredMode(config, workspaceId, connectors) === "focus";
   }
 
   // Why focus mode cannot be entered on a screen around `window`, or null.

@@ -325,7 +325,7 @@
       </choices>
       <default>"tiling"</default>
       <summary>Mode a screen starts in</summary>
-      <description>The layout mode each workspace and monitor takes when it first appears, unless an entry of layout-mode-overrides names it: tiling, none (tiling off) or focus. A screen set to focus enters focus mode once it holds two tiled windows and one of them is focused. Changing it switches the screens whose mode it decides; the shortcuts still toggle a screen's mode afterwards.</description>
+      <description>The layout mode each workspace and monitor takes when it first appears, unless an entry of layout-mode-overrides names it: tiling, none (tiling off) or focus. A screen set to focus enters focus mode whenever it holds two tiled windows and one of them is focused, until another mode is chosen for it by shortcut or menu. Changing it switches the screens whose mode it decides; the shortcuts still toggle a screen's mode afterwards.</description>
     </key>
 
     <key type="a(iss)" name="layout-mode-overrides">

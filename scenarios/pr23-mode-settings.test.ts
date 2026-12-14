@@ -138,3 +138,27 @@ test("PR-23: a monitor that moves to another index keeps its configured mode", a
     await noTilingIs(s, "0:1");
   });
 });
+
+test("PR-23: a screen set to focus mode goes back into it when it has two windows again", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setSetting("default-layout-mode", "s", "focus");
+    s.spawn("2", "100", "1");
+    const [first] = await s.waitForWindows(2);
+    await focusIs(s, "0:0");
+
+    await s.closeWindow(first.id);
+    await focusIs(s, "");
+    s.spawn("1", "0", "1");
+    await focusIs(s, "0:0");
+
+    // Turned off by hand, it stays off.
+    await s.keys("Shift_L", "Super_L", "f");
+    await focusIs(s, "");
+    const mark = s.logMark();
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(3);
+    await s.settled();
+    await s.waitForLog(/relayout/, mark);
+    assert.equal(await focusScreens(s), "");
+  });
+});
