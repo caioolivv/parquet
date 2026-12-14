@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { N_ } from "./Format.js";
 import type { MetaWindow } from "./types.js";
 
 // Blacklist and float-list rule matching (PR-04, PR-49), kept free of gi://
@@ -82,6 +83,20 @@ export function parseRule(entry: string, onDiscard?: DiscardReporter): Rule | nu
     identifier: identifier === "" ? null : identifier,
     title: title === "" ? null : title,
   };
+}
+
+// Why `entry` cannot be added to `rules`, or replace the one at `except`,
+// as a sentence for the preferences window (PR-24); null if it can.
+export function ruleProblem(entry: string, rules: readonly string[], except?: number): string | null {
+  // Marked for translation; the preferences window translates them.
+  if (parseRule(entry) === null) {
+    return entry.includes(":") ? N_("An entry with a colon but no title.") : N_("An empty entry.");
+  }
+  const lower = entry.trim().toLowerCase();
+  if (rules.some((rule, i) => i !== except && rule.trim().toLowerCase() === lower)) {
+    return N_("That rule is already in the list.");
+  }
+  return null;
 }
 
 export function matchesRule(rule: Rule, identifiers: string[], title: string | null): boolean {

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 
 import {
   BUILTIN_BLACKLIST,
   findMatch,
   identifiersOf,
   parseRule,
+  ruleProblem,
   titleOf,
 } from "../src/WindowRules.js";
 import { fakeWindow } from "./helpers.js";
@@ -132,4 +133,14 @@ describe("titleOf", () => {
     assert.equal(titleOf(fakeWindow("w", { get_title: () => "   " })), null);
     assert.equal(titleOf(fakeWindow("w")), null);
   });
+});
+
+test("a rule the parser would ignore, or one already listed, is refused (PR-24)", () => {
+  assert.equal(ruleProblem("firefox", []), null);
+  assert.equal(ruleProblem("firefox:Picture-in-Picture", ["firefox"]), null);
+  assert.equal(ruleProblem("  ", []), "An empty entry.");
+  assert.equal(ruleProblem("firefox:", []), "An entry with a colon but no title.");
+  assert.equal(ruleProblem("Firefox ", ["firefox"]), "That rule is already in the list.");
+  // Editing a rule in place does not clash with itself.
+  assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
 });
