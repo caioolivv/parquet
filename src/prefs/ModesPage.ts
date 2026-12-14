@@ -5,10 +5,10 @@
 // appears and whenever its entry here changes; the shortcuts still switch it
 // in between.
 
-import Adw, { type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
+import Adw, { type AdwActionRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
 import Gdk from "gi://Gdk";
 import GLib from "gi://GLib";
-import Gtk, { type GtkWidget } from "gi://Gtk";
+import Gtk, { type GtkDropDown, type GtkWidget } from "gi://Gtk";
 import type { LayoutMode } from "../LayoutModes.js";
 import { LAYOUT_MODES, parseOverrides, serializeOverrides, type ModeOverride } from "../ModeOverrides.js";
 import { _, fmt, N_ } from "./i18n.js";
@@ -96,48 +96,68 @@ function monitorLabel(connector: string): string {
   return monitors().find((m) => m.connector === connector)?.label ?? fmt(_("%s, not connected"), connector);
 }
 
+const screenKey = (entry: ModeOverride): string => `${entry.workspace}:${entry.connector}`;
+
 function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
   const group = new Adw.PreferencesGroup({
     title: _("Per workspace"),
     description: _("An entry for a monitor wins over one for every monitor."),
   });
-  const rows: GtkWidget[] = [];
+  const items: Array<{ key: string; row: AdwActionRow; mode: GtkDropDown }> = [];
   const empty = new Adw.ActionRow({ title: _("No overrides"), subtitle: _("Every screen starts in the default mode") });
   group.add(empty);
 
-  const rebuild = (): void => {
-    for (const row of rows.splice(0)) group.remove(row);
-    const overrides = read(ctx);
-    empty.visible = overrides.length === 0;
-    overrides.forEach((entry, index) => {
-      // Plain text: the subtitle is the monitor's own name.
-      const row = new Adw.ActionRow({
-        title: fmt(_("Workspace %d"), entry.workspace + 1),
-        subtitle: monitorLabel(entry.connector),
-        use_markup: false,
-      });
-      const mode = new Gtk.DropDown({
-        model: Gtk.StringList.new(LAYOUT_MODES.map(label)),
-        selected: LAYOUT_MODES.indexOf(entry.mode),
-        valign: Gtk.Align.CENTER,
-      });
-      mode.connect("notify::selected", () => {
-        const list = read(ctx);
-        const chosen = LAYOUT_MODES[mode.selected];
-        if (!list[index] || !chosen || list[index].mode === chosen) return;
-        list[index] = { ...list[index], mode: chosen };
-        write(ctx, list);
-      });
-      row.add_suffix(mode);
-      row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
-        write(ctx, read(ctx).filter((_entry, i) => i !== index));
-      }));
-      group.add(row);
-      rows.push(row);
+  const addRow = (entry: ModeOverride): void => {
+    const key = screenKey(entry);
+    // Plain text: the subtitle is the monitor's own name.
+    const row = new Adw.ActionRow({ title: fmt(_("Workspace %d"), entry.workspace + 1), use_markup: false });
+    const mode = new Gtk.DropDown({
+      model: Gtk.StringList.new(LAYOUT_MODES.map(label)),
+      selected: LAYOUT_MODES.indexOf(entry.mode),
+      valign: Gtk.Align.CENTER,
     });
+    mode.connect("notify::selected", () => {
+      const chosen = LAYOUT_MODES[mode.selected];
+      if (!chosen) return;
+      const list = read(ctx);
+      const current = list.find((o) => screenKey(o) === key);
+      if (!current || current.mode === chosen) return;
+      write(ctx, list.map((o) => (o === current ? { ...o, mode: chosen } : o)));
+    });
+    row.add_suffix(mode);
+    row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
+      write(ctx, read(ctx).filter((o) => screenKey(o) !== key));
+    }));
+    group.add(row);
+    items.push({ key, row, mode });
   };
-  rebuild();
-  ctx.onChanged(KEY, rebuild);
+
+  // Rows whose screen did not change stay, with their focus. The group can
+  // only append, so those are the rows that match the new list in order.
+  const sync = (): void => {
+    const next = read(ctx);
+    let kept = 0;
+    for (const item of [...items]) {
+      const entry = next[kept];
+      if (entry && item.key === screenKey(entry)) {
+        kept++;
+        continue;
+      }
+      items.splice(items.indexOf(item), 1);
+      group.remove(item.row);
+    }
+    for (const entry of next.slice(kept)) addRow(entry);
+    next.forEach((entry, i) => {
+      const item = items[i];
+      if (!item) return;
+      item.row.subtitle = monitorLabel(entry.connector);
+      const selected = LAYOUT_MODES.indexOf(entry.mode);
+      if (item.mode.selected !== selected) item.mode.selected = selected;
+    });
+    empty.visible = next.length === 0;
+  };
+  sync();
+  ctx.onChanged(KEY, sync);
   return group;
 }
 
