@@ -79,8 +79,8 @@ function chooseSideOfTile(
 // the Coordinator was constructed without Settings (tests / bare embedding).
 const DEFAULT_FLOAT_FRACTION = 0.4;
 // Likewise for focus-mode-fraction and focus-mode-thumbnail-size.
-const DEFAULT_FOCUS_MODE_FRACTION = 0.9;
-const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 200;
+const DEFAULT_FOCUS_MODE_FRACTION = 0.97;
+const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 // And for stack-tab-height.
 const DEFAULT_STACK_TAB_HEIGHT = 34;
 
