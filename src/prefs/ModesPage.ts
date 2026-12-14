@@ -6,9 +6,9 @@
 // in between.
 
 import Adw, { type AdwActionRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
-import Gdk from "gi://Gdk";
+import Gdk, { type GdkMonitor } from "gi://Gdk";
 import GLib from "gi://GLib";
-import Gtk, { type GtkDropDown, type GtkWidget } from "gi://Gtk";
+import Gtk, { type GtkDropDown, type GtkStringList, type GtkWidget } from "gi://Gtk";
 import type { LayoutMode } from "../LayoutModes.js";
 import { LAYOUT_MODES, parseOverrides, serializeOverrides, type ModeOverride } from "../ModeOverrides.js";
 import { _, fmt, N_ } from "./i18n.js";
@@ -96,6 +96,32 @@ function monitorLabel(connector: string): string {
   return monitors().find((m) => m.connector === connector)?.label ?? fmt(_("%s, not connected"), connector);
 }
 
+// Calls back when a monitor is plugged in or out, until the window closes.
+// GDK lists a new monitor before it knows its name, so each one's connector
+// and description are watched too.
+function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
+  const list = Gdk.Display.get_default()?.get_monitors();
+  if (!list) return;
+  const watched = new Map<GdkMonitor, number[]>();
+  const watch = (): void => {
+    for (let i = 0; i < list.get_n_items(); i += 1) {
+      const monitor = list.get_item(i);
+      if (!monitor || watched.has(monitor)) continue;
+      watched.set(monitor, ["notify::connector", "notify::description"].map((signal) => monitor.connect(signal, cb)));
+    }
+  };
+  watch();
+  const id = list.connect("items-changed", () => {
+    watch();
+    cb();
+  });
+  ctx.window.connect("close-request", () => {
+    list.disconnect(id);
+    for (const [monitor, ids] of watched) for (const handler of ids) monitor.disconnect(handler);
+    return false;
+  });
+}
+
 const screenKey = (entry: ModeOverride): string => `${entry.workspace}:${entry.connector}`;
 
 function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
@@ -158,6 +184,7 @@ function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
   };
   sync();
   ctx.onChanged(KEY, sync);
+  onMonitorsChanged(ctx, sync);
   return group;
 }
 
@@ -167,9 +194,18 @@ function addGroup(ctx: PrefsContext): AdwPreferencesGroup {
   workspace.title = _("Workspace");
   group.add(workspace);
 
-  const choices = [{ connector: "", label: _("Every monitor") }, ...monitors()];
-  const monitor = new Adw.ComboRow({ title: _("Monitor"), model: Gtk.StringList.new(choices.map((c) => c.label)) });
+  const allChoices = (): Array<{ connector: string; label: string }> => [{ connector: "", label: _("Every monitor") }, ...monitors()];
+  let choices = allChoices();
+  const names = (): GtkStringList => Gtk.StringList.new(choices.map((c) => c.label));
+  const monitor = new Adw.ComboRow({ title: _("Monitor"), model: names() });
   group.add(monitor);
+  onMonitorsChanged(ctx, () => {
+    const connector = choices[monitor.selected]?.connector ?? "";
+    choices = allChoices();
+    monitor.model = names();
+    // An unplugged monitor falls back to every monitor.
+    monitor.selected = Math.max(0, choices.findIndex((c) => c.connector === connector));
+  });
 
   const mode = new Adw.ComboRow({ title: _("Mode"), model: Gtk.StringList.new(LAYOUT_MODES.map(label)) });
   mode.selected = LAYOUT_MODES.indexOf("none");
