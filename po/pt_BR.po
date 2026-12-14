@@ -393,7 +393,7 @@ msgid "The basics, from the start"
 msgstr "O básico, desde o início"
 
 #: src/prefs/GeneralPage.ts:86
-msgid "Version, website and licence"
+msgid "Version, website and license"
 msgstr "Versão, site e licença"
 
 #: src/prefs/GeneralPage.ts:98
@@ -660,7 +660,7 @@ msgstr "O teclado"
 
 #: src/prefs/Welcome.ts:47
 #, javascript-format
-msgid "Focus a neighbour with %s."
+msgid "Focus a neighbor with %s."
 msgstr "Foque uma vizinha com %s."
 
 #: src/prefs/Welcome.ts:48
@@ -680,7 +680,7 @@ msgstr "Redimensione-a: %s."
 
 #: src/prefs/Welcome.ts:51
 #, javascript-format
-msgid "%s turns it around its neighbour."
+msgid "%s turns it around its neighbor."
 msgstr "%s a gira em torno da vizinha."
 
 #: src/prefs/Welcome.ts:53
@@ -708,7 +708,7 @@ msgstr "%s tira uma janela do layout, e a coloca de volta."
 #: src/prefs/Welcome.ts:59
 #, javascript-format
 msgid ""
-"%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch "
+"%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch "
 "between them."
 msgstr ""
 "%s a empilha sobre uma vizinha, dividindo um espaço com abas; %s e %s "

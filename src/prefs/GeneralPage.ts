@@ -83,7 +83,7 @@ function aboutGroup(ctx: PrefsContext, metadata: Record<string, unknown>): Insta
     group.add(row);
   };
   link(_("Welcome Slides"), _("The basics, from the start"), () => showWelcome(ctx));
-  link(_("About"), _("Version, website and licence"), () => showAbout(ctx, metadata));
+  link(_("About"), _("Version, website and license"), () => showAbout(ctx, metadata));
   return group;
 }
 

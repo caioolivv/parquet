@@ -44,11 +44,11 @@ function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text:
         "and closing a window gives its space back.")],
     ["welcome-keyboard", _("The Keyboard"),
       [
-        fmt(_("Focus a neighbour with %s."), bold(directions(ctx, "focus"))),
+        fmt(_("Focus a neighbor with %s."), bold(directions(ctx, "focus"))),
         fmt(_("Swap with it: %s."), bold(directions(ctx, "swap"))),
         fmt(_("Move the window: %s."), bold(directions(ctx, "move"))),
         fmt(_("Resize it: %s."), bold(directions(ctx, "resize"))),
-        fmt(_("%s turns it around its neighbour."), bold(label(ctx, "toggle-orientation"))),
+        fmt(_("%s turns it around its neighbor."), bold(label(ctx, "toggle-orientation"))),
       ].join("\n")],
     ["welcome-mouse", _("The Mouse"),
       _("Drag a window onto another to swap them, or near a tile's edge to split that tile. " +
@@ -56,7 +56,7 @@ function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text:
     ["welcome-float", _("Floating and Stacks"),
       [
         fmt(_("%s takes a window out of the layout, and puts it back."), bold(label(ctx, "toggle-float"))),
-        fmt(_("%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch between them."),
+        fmt(_("%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch between them."),
           bold(directions(ctx, "stack")), bold(label(ctx, "stack-next")), bold(label(ctx, "stack-prev"))),
         _("Holding Ctrl while dropping a dragged window in the middle of a tile stacks it there too."),
       ].join("\n")],

@@ -149,7 +149,7 @@ msgstr ""
 msgid "Edge of the screen the thumbnails run along"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:50
 msgid "Right"
 msgstr ""
 
@@ -157,7 +157,7 @@ msgstr ""
 msgid "Bottom"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:50
 msgid "Left"
 msgstr ""
 
@@ -185,7 +185,7 @@ msgstr ""
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:14
+#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:71
 msgid "Window Rules"
 msgstr ""
 
@@ -237,116 +237,141 @@ msgstr ""
 msgid "Restore default rules"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:16
 msgid "General"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:18
 msgid "Behavior"
 msgstr "Behaviour"
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:19
 msgid "Resize step"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:18
+#: src/prefs/GeneralPage.ts:20
 msgid "Share of a split each resize shortcut moves"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:21
 msgid "Drop zone edges"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:22
 msgid "Share of a tile, on each side, where a dropped window splits it instead of swapping"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:26
 msgid "Floating windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:27
 msgid "Center floated windows"
 msgstr "Centre floated windows"
 
-#: src/prefs/GeneralPage.ts:26
+#: src/prefs/GeneralPage.ts:28
 msgid "A window taken out of the layout is centered at its own size"
 msgstr "A window taken out of the layout is centred at its own size"
 
-#: src/prefs/GeneralPage.ts:27
+#: src/prefs/GeneralPage.ts:29
 msgid "Default floating size"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:28
+#: src/prefs/GeneralPage.ts:30
 msgid "Share of the screen a floated window takes when its own size is unknown"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:34
+#: src/prefs/GeneralPage.ts:36
 msgid "Troubleshooting"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:35
+#: src/prefs/GeneralPage.ts:37
 msgid "Log level"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:35
+#: src/prefs/GeneralPage.ts:37
 msgid "How much the extension writes to the system journal"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Errors"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Warnings"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Information"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Debugging"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:43
+#: src/prefs/GeneralPage.ts:46
 msgid "Top bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:44
+#: src/prefs/GeneralPage.ts:47
 msgid "Show the button in the top bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:45
+#: src/prefs/GeneralPage.ts:48
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:49
 msgid "Section"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:49
 msgid "Where in the top bar the button goes"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:47
+#: src/prefs/GeneralPage.ts:50
 msgid "Center"
 msgstr "Centre"
 
-#: src/prefs/GeneralPage.ts:48
+#: src/prefs/GeneralPage.ts:51
 msgid "Position"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:52
 msgid "Its place in the section, counting from the left: 0 is first"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:50
+#: src/prefs/GeneralPage.ts:53
 msgid "Let Top Bar Organizer place it"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:51
+#: src/prefs/GeneralPage.ts:54
 msgid "Off, the button stays where it is set here even when Top Bar Organizer sorts the top bar"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:78 src/prefs/GeneralPage.ts:86
+msgid "About"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:85
+msgid "Welcome Slides"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:85
+msgid "The basics, from the start"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:86
+msgid "Version, website and license"
+msgstr "Version, website and licence"
+
+#: src/prefs/GeneralPage.ts:98
+msgid "Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgstr ""
+
+#. Translators: your names, one per line, shown in the About dialog.
+#: src/prefs/GeneralPage.ts:104
+msgid "translator-credits"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:16
@@ -498,7 +523,7 @@ msgstr ""
 msgid "No tiling"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:25
+#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:63
 msgid "Modes"
 msgstr ""
 
@@ -563,6 +588,106 @@ msgstr ""
 #: src/prefs/ModesPage.ts:232
 #, javascript-format
 msgid "Workspace %d, %s: %s"
+msgstr ""
+
+#: src/prefs/Welcome.ts:37
+msgid "no shortcut"
+msgstr ""
+
+#: src/prefs/Welcome.ts:42
+msgid "Welcome to Parquet"
+msgstr ""
+
+#: src/prefs/Welcome.ts:43
+msgid "Windows share the screen instead of piling up. A new window splits the space of the focused one, and closing a window gives its space back."
+msgstr ""
+
+#: src/prefs/Welcome.ts:45
+msgid "The Keyboard"
+msgstr ""
+
+#: src/prefs/Welcome.ts:47
+#, javascript-format
+msgid "Focus a neighbor with %s."
+msgstr "Focus a neighbour with %s."
+
+#: src/prefs/Welcome.ts:48
+#, javascript-format
+msgid "Swap with it: %s."
+msgstr ""
+
+#: src/prefs/Welcome.ts:49
+#, javascript-format
+msgid "Move the window: %s."
+msgstr ""
+
+#: src/prefs/Welcome.ts:50
+#, javascript-format
+msgid "Resize it: %s."
+msgstr ""
+
+#: src/prefs/Welcome.ts:51
+#, javascript-format
+msgid "%s turns it around its neighbor."
+msgstr "%s turns it around its neighbour."
+
+#: src/prefs/Welcome.ts:53
+msgid "The Mouse"
+msgstr ""
+
+#: src/prefs/Welcome.ts:54
+msgid "Drag a window onto another to swap them, or near a tile's edge to split that tile. Drag the border between two windows to resize both."
+msgstr ""
+
+#: src/prefs/Welcome.ts:56
+msgid "Floating and Stacks"
+msgstr ""
+
+#: src/prefs/Welcome.ts:58
+#, javascript-format
+msgid "%s takes a window out of the layout, and puts it back."
+msgstr ""
+
+#: src/prefs/Welcome.ts:59
+#, javascript-format
+msgid "%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch between them."
+msgstr "%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch between them."
+
+#: src/prefs/Welcome.ts:61
+msgid "Holding Ctrl while dropping a dragged window in the middle of a tile stacks it there too."
+msgstr ""
+
+#: src/prefs/Welcome.ts:65
+msgid "Each workspace and monitor is tiled, left alone, or in focus mode: one window in the middle, the others as thumbnails beside it."
+msgstr ""
+
+#: src/prefs/Welcome.ts:67
+#, javascript-format
+msgid "%s turns tiling off and on, %s toggles focus mode, and so does the button in the top bar."
+msgstr ""
+
+#: src/prefs/Welcome.ts:69
+msgid "The Modes page sets the mode each one starts in."
+msgstr ""
+
+#: src/prefs/Welcome.ts:72
+msgid "Some windows are best left alone, or opened floating. List them on the Window Rules page, or choose Pick a Window… in the top bar's menu and click one."
+msgstr ""
+
+#: src/prefs/Welcome.ts:97
+msgid "Back"
+msgstr ""
+
+#: src/prefs/Welcome.ts:98 src/prefs/Welcome.ts:113
+msgid "Next"
+msgstr ""
+
+#: src/prefs/Welcome.ts:107
+msgid "Welcome"
+msgstr ""
+
+#: src/prefs/Welcome.ts:113
+msgid "Done"
 msgstr ""
 
 #: src/WindowRules.ts:101
