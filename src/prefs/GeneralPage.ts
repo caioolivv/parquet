@@ -44,7 +44,7 @@ function topBarGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGrou
   const show = switchRow(ctx, "show-panel-indicator", _("Show the button in the top bar"),
     _("Set the screen's mode, and pick a window to stop or start tiling"));
   const box = choiceRow(ctx, "panel-indicator-box", _("Section"), _("Where in the top bar the button goes"),
-    [["left", _("Left")], ["center", _("Centre")], ["right", _("Right")]]);
+    [["left", _("Left")], ["center", _("Center")], ["right", _("Right")]]);
   const position = spinRow(ctx, "panel-indicator-position", _("Position"),
     _("Its place in the section, counting from the left: 0 is first"), { min: 0, max: 20, step: 1 });
   const organizer = switchRow(ctx, "panel-indicator-organizer", _("Let Top Bar Organizer place it"),
