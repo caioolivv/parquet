@@ -3,7 +3,7 @@
 // Blacklist rules (PR-04, PR-49): a window matching `blacklist-wm-classes`
 // is never tiled. Entries are identifiers (sandboxed app id, GTK app id or
 // WM_CLASS), ":title" rules, or "identifier:title". Adding a rule releases
-// matching windows that are already open.
+// matching windows that are already open, and removing it tiles them again.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -42,10 +42,6 @@ test("rules: a title rule leaves only the matching window untiled", async (t) =>
   });
 });
 
-// Release only: the blacklist handler releases windows that now match a
-// rule, but does not re-adopt windows that stop matching when a rule is
-// removed; they stay untiled until they reopen. That is PR-63, tracked by
-// the `todo` case below.
 test("rules: adding a rule releases a tiled window", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
@@ -62,23 +58,38 @@ test("rules: adding a rule releases a tiled window", async (t) => {
   });
 });
 
-test(
-  "PR-63: removing a rule tiles the windows it had released",
-  { todo: "known failure, tracked by PR-63" },
-  async (t) => {
-    await withSession(t, {}, async (s) => {
-      s.spawn("2", "100", "1");
-      await s.waitForWindows(2);
-      const w2 = (await s.settled()).find((w) => w.title === "test-window r1 w2")!;
-      await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
-      await s.waitFor(() => tiledIds(s), (ids) => !ids.includes(w2.id), { what: "w2 released" });
-      await s.settled();
+// Two tiles side by side, within the gaps.
+async function assertHalves(s: Session): Promise<void> {
+  const [{ workArea }] = await s.monitors();
+  const ws = await s.settled();
+  for (const w of ws) assert.equal(w.frame.width, Math.round((workArea.width - 24) / 2), `${w.title} at half width`);
+}
 
-      await s.setSetting("blacklist-wm-classes", "as", []);
-      await s.waitFor(() => tiledIds(s), (ids) => ids.length === 2, { what: "w2 tiled again" });
-      const [{ workArea }] = await s.monitors();
-      const ws = await s.settled();
-      for (const w of ws) assert.equal(w.frame.width, Math.round((workArea.width - 24) / 2), `${w.title} at half width`);
-    });
-  },
-);
+test("rules: removing a rule tiles the windows it had released (PR-63)", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    const w2 = (await s.settled()).find((w) => w.title === "test-window r1 w2")!;
+    await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
+    await s.waitFor(() => tiledIds(s), (ids) => !ids.includes(w2.id), { what: "w2 released" });
+    await s.settled();
+
+    await s.setSetting("blacklist-wm-classes", "as", []);
+    await s.waitFor(() => tiledIds(s), (ids) => ids.length === 2, { what: "w2 tiled again" });
+    await assertHalves(s);
+  });
+});
+
+test("rules: removing a rule tiles a window that opened blacklisted (PR-63)", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    await s.settled();
+    assert.equal((await tiledIds(s)).length, 1, "only w1 tiled");
+
+    await s.setSetting("blacklist-wm-classes", "as", []);
+    await s.waitFor(() => tiledIds(s), (ids) => ids.length === 2, { what: "w2 tiled" });
+    await assertHalves(s);
+  });
+});

@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 50 / 67 PRs complete.
+**Status:** 51 / 67 PRs complete.
 
 ---
 
@@ -59,7 +59,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-53 Window flip-flops between monitors after unlock.** Fixed by PR-52.
 - [x] **PR-37 Drag & focus polish.** A click without a drag shows no drop preview, and directional focus raises the window it focuses.
 - [x] **PR-62 Windows left 1px off their tile.**
-- [ ] **PR-63 Removing a blacklist rule re-tiles the windows it released.** Today they stay untiled until reopened. Expected: they tile as if just opened. Dialogs and floating windows stay as they are. A `todo` scenario in `scenarios/rules.test.ts` reproduces it.
+- [x] **PR-63 Removing a blacklist rule re-tiles the windows it released.** They tile as if just opened. Dialogs and floating windows stay as they are.
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
 
 ### Enhancements
@@ -143,6 +143,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-63 Removing a blacklist rule tiles its windows again.** No need to reopen them.
 - **2026-12-13 — PR-68 Animations in power-saver.** A new window slow to draw now stays hidden until it has drawn at its tile, up to 400ms. The workspace a window is sent away from closes its gap at once.
 - **2026-12-13 — PR-67 Turning animations off turns them off.** The extension follows GNOME's animation setting alone; its own `animations-enabled` key is gone.
 - **2026-12-13 — PR-69 Faster tests.** The scenario suite runs several sandboxed shells at once, about four minutes instead of eleven.

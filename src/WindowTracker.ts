@@ -9,9 +9,10 @@ export type WindowAddedContext = {
   focusAtCreation: MetaWindow | null;
   // How this window reached the layout. "first-frame" is a window that was
   // just created and is about to be tiled for the first time, so its frame
-  // still holds the size the app asked for. "adopted" is a window that already
-  // existed when the extension was enabled: its frame is whatever the previous
-  // session left it at, which says nothing about the app's preference.
+  // still holds the size the app asked for. "adopted" is a window that was
+  // already open when we started to manage it (at enable, or when a blacklist
+  // rule stopped matching it): its frame is whatever it was left at, which says
+  // nothing about the app's preference.
   timing: AddedTiming;
 };
 export type AddedTiming = "first-frame" | "adopted";
@@ -258,8 +259,15 @@ export class WindowTracker {
     this.untrackWindow(window, true);
   }
 
-  // Past first-frame (or adopted at enable): the window has been announced to
-  // listeners and is expected to have a place in the layout.
+  // Starts managing a window that is already open, as enable() does for the
+  // ones it finds. A window that is not tileable or is already managed is left
+  // alone. `focusAtCreation` is the window to place it beside.
+  adopt(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
+    this.trackWindow(window, "immediate", focusAtCreation);
+  }
+
+  // Past first-frame (or adopted): the window has been announced to listeners
+  // and is expected to have a place in the layout.
   isAdded(window: MetaWindow): boolean {
     return this.addedWindows.has(window);
   }
@@ -275,6 +283,7 @@ export class WindowTracker {
   private trackWindow(
     window: MetaWindow,
     addedTiming: "immediate" | "deferred",
+    focusAtCreation: MetaWindow | null = null,
   ): void {
     if (!this.isTileable(window) || this.tracked.has(window)) {
       this.log.debug("skipped (not tileable or already tracked): %s", window.get_title?.() ?? "unknown");
@@ -357,7 +366,7 @@ export class WindowTracker {
     this.windowSignals.set(window, signals);
 
     if (addedTiming === "immediate") {
-      this.emitAdded(window, null, "adopted");
+      this.emitAdded(window, focusAtCreation, "adopted");
       return;
     }
 
