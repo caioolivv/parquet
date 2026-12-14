@@ -174,12 +174,19 @@ declare module "gi://GLib" {
     source_remove(id: number): void;
     getenv(name: string): string | null;
     get_monotonic_time(): number;
+    Variant: new (signature: string, value: unknown) => GLibVariant;
   };
+  // A GVariant: what GSettings hands back for a key of a compound type.
+  export interface GLibVariant {
+    recursiveUnpack(): unknown;
+  }
   export default GLib;
 }
 
 declare module "gi://Gio" {
+  import type { GLibVariant } from "gi://GLib";
   export interface GioSettings {
+    get_value(key: string): GLibVariant;
     get_int(key: string): number;
     set_int(key: string, value: number): void;
     get_string(key: string): string;
@@ -405,6 +412,16 @@ declare module "gi://Clutter" {
 
 declare const global: {
   get_current_time(): number;
+  // Mutter's backend, for monitors' connectors (PR-23).
+  backend?: {
+    get_monitor_manager(): {
+      get_logical_monitors(): Array<{
+        get_number(): number;
+        get_monitors(): Array<{ get_connector(): string | null }>;
+      }>;
+      get_monitor_for_connector(connector: string): number;
+    };
+  };
   stage: {
     // The actor an input event is delivered to.
     get_event_actor?(event: unknown): unknown;

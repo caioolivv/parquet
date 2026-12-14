@@ -96,7 +96,7 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `pr35,pr36,pr55,pr56,gaps,close,random` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
   | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash` |
-  | `LayoutModes`, `Scatter` | `pr15,pr57` |
+  | `LayoutModes`, `Scatter`, `ModeOverrides` | `pr15,pr23,pr57` |
   | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,focus,pr35,random` |
   | `MonitorMerge`, `WorkspaceManager` | `pr52,pr61,workspaces,monitor-sizes` |
   | `Settings`, `Stats`, anything arming a timer or idle | `pr67-work,pr67-animations` |

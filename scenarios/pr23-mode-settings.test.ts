@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// PR-23: each screen starts in the mode the configuration gives it, the
+// default or an override for its workspace and monitor connector, and takes
+// it again when that configuration changes. A mode set by shortcut on a
+// screen whose configuration did not change stays.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { rect } from "./lib/assert.js";
+import { withSession, type Session, type WindowState } from "./lib/session.js";
+
+type Key = { workspace: number; monitor: number };
+
+const frames = (ws: WindowState[]): string =>
+  [...ws].sort((a, b) => a.id - b.id).map((w) => `${w.id}:${rect(w.frame)}`).join(" ");
+
+const keys = (list: Key[] | undefined): string =>
+  (list ?? []).map((k) => `${k.workspace}:${k.monitor}`).sort().join(" ");
+
+async function noTilingIs(s: Session, expected: string): Promise<void> {
+  await s.waitFor(() => s.snapshot(), (snap) => keys(snap.noTiling) === expected, {
+    what: `tiling off on [${expected}]`,
+  });
+}
+
+const overrides = (s: Session, value: Array<[number, string, string]>): Promise<void> =>
+  s.setSetting("layout-mode-overrides", "a(iss)", value);
+
+test("PR-23: a new workspace takes the mode configured for it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const count = await s.eval<number>("global.workspace_manager.get_n_workspaces()");
+    await overrides(s, [[count, "", "none"]]);
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(1);
+    await s.settled();
+    await noTilingIs(s, "");
+    await s.eval("global.workspace_manager.append_new_workspace(false, global.get_current_time()); 0");
+    await noTilingIs(s, `${count}:0`);
+  });
+});
+
+test("PR-23: changing an override switches only the screens it names", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    const tiled = await s.settled();
+
+    // Monitor 1 (Meta-1): its windows, none, are left alone, and monitor 0
+    // keeps its tiles.
+    await overrides(s, [[0, "Meta-1", "none"]]);
+    await noTilingIs(s, "0:1");
+    assert.equal(frames(await s.settled()), frames(tiled));
+
+    // Moved to Meta-0: monitor 0 scatters, and monitor 1 tiles again.
+    await overrides(s, [[0, "Meta-0", "none"]]);
+    await noTilingIs(s, "0:0");
+    await s.waitFor(() => s.settled(), (ws) => frames(ws) !== frames(tiled), { what: "the windows scattered" });
+
+    // Tiling back on by shortcut stays, through a change that does not
+    // concern this screen.
+    await s.keys("Shift_L", "Super_L", "t");
+    await noTilingIs(s, "");
+    await overrides(s, [[0, "Meta-0", "none"], [1, "", "focus"]]);
+    const mark = s.logMark();
+    await s.setSetting("gap-inner", "i", 9);
+    await s.waitForLog(/relayout/, mark);
+    await noTilingIs(s, "");
+  });
+});
+
+test("PR-23: a screen configured for focus mode enters it once it has two windows", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(1);
+    await s.settled();
+    const mark = s.logMark();
+    await s.setSetting("default-layout-mode", "s", "focus");
+    await s.waitForLog(/focus mode wanted: workspace 0 monitor 0/, mark);
+    assert.equal((await s.snapshot()).focusMode?.length ?? 0, 0);
+
+    s.spawn("1", "0", "1");
+    await s.waitFor(() => s.snapshot(), (snap) => (snap.focusMode ?? []).some((f) => f.workspace === 0), {
+      what: "focus mode on workspace 1",
+    });
+  });
+});

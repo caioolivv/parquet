@@ -315,5 +315,23 @@
       <summary>Logging level</summary>
       <description>Global log level: error, warn, info, or debug</description>
     </key>
+
+    <!-- Layout modes -->
+    <key type="s" name="default-layout-mode">
+      <choices>
+        <choice value="tiling"/>
+        <choice value="none"/>
+        <choice value="focus"/>
+      </choices>
+      <default>"tiling"</default>
+      <summary>Mode a screen starts in</summary>
+      <description>The layout mode each workspace and monitor takes when it first appears, unless an entry of layout-mode-overrides names it: tiling, none (tiling off) or focus. A screen set to focus enters focus mode once it holds two tiled windows and one of them is focused. Changing it switches the screens whose mode it decides; the shortcuts still toggle a screen's mode afterwards.</description>
+    </key>
+
+    <key type="a(iss)" name="layout-mode-overrides">
+      <default>[]</default>
+      <summary>Mode per workspace and monitor</summary>
+      <description>Entries of (workspace, connector, mode) that outrank default-layout-mode: the 0-based workspace index, the monitor's connector as Mutter names it (eDP-1, DP-2), or an empty string for every monitor, and tiling, none or focus. An entry for a connector wins over one for every monitor. Entries with an unknown mode or a negative workspace are ignored.</description>
+    </key>
   </schema>
 </schemalist>
