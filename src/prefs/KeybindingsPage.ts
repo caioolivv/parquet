@@ -102,12 +102,13 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
   return row;
 }
 
-// Waits for a chord with at least one modifier, which replaces the action's
-// shortcut. Escape cancels; Backspace disables the action.
+// Waits for a chord with Super, Ctrl or Alt (Shift alone only with a function
+// key: the action would otherwise take a typed capital from every app), which
+// replaces the action's shortcut. Escape cancels; Backspace disables the action.
 function capture(ctx: PrefsContext, key: string, title: string): void {
   const status = new Adw.StatusPage({
     title: _(title),
-    description: _("Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it.\n\n" +
+    description: _("Press the new shortcut, with Super, Ctrl or Alt.\nEscape cancels, Backspace disables it.\n\n" +
       "To capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."),
     icon_name: "preferences-desktop-keyboard-shortcuts-symbolic",
   });
@@ -130,7 +131,9 @@ function capture(ctx: PrefsContext, key: string, title: string): void {
       return true;
     }
     // A modifier on its own is not valid yet: wait for the rest of the chord.
-    if (mods === 0 || !Gtk.accelerator_valid(lower, mods)) return true;
+    const functionKey = lower >= Gdk.KEY_F1 && lower <= Gdk.KEY_F12;
+    const enough = (mods & ~Gdk.ModifierType.SHIFT_MASK) !== 0 || (mods !== 0 && functionKey);
+    if (!enough || !Gtk.accelerator_valid(lower, mods)) return true;
     const accelerator = Gtk.accelerator_name(lower, mods);
     const clash = ALL.find(([other]) =>
       other !== key && shortcuts(ctx, other).some((a) => sameChord(a, accelerator)));

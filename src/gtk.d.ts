@@ -83,6 +83,8 @@ declare module "gi://Gdk" {
   const Gdk: {
     KEY_Escape: number;
     KEY_BackSpace: number;
+    KEY_F1: number;
+    KEY_F12: number;
     ModifierType: { SHIFT_MASK: number };
     keyval_to_lower(keyval: number): number;
     Display: {

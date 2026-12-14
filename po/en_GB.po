@@ -226,15 +226,15 @@ msgstr ""
 msgid "Disabled"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:110
-msgid "Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it.\n\nTo capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."
+#: src/prefs/KeybindingsPage.ts:111
+msgid "Press the new shortcut, with Super, Ctrl or Alt.\nEscape cancels, Backspace disables it.\n\nTo capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:116
+#: src/prefs/KeybindingsPage.ts:117
 msgid "Set Shortcut"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:137
+#: src/prefs/KeybindingsPage.ts:140
 #, javascript-format
 msgid "%s is also “%s”"
 msgstr ""

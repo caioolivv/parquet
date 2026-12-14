@@ -232,20 +232,20 @@ msgstr "Restaurar o padrão"
 msgid "Disabled"
 msgstr "Desativado"
 
-#: src/prefs/KeybindingsPage.ts:110
+#: src/prefs/KeybindingsPage.ts:111
 msgid ""
-"Press the new shortcut, with at least one modifier.\n"
+"Press the new shortcut, with Super, Ctrl or Alt.\n"
 "Escape cancels, Backspace disables it.\n"
 "\n"
 "To capture a shortcut that is already in use, allow this window to inhibit "
 "shortcuts when asked."
-msgstr "Pressione o novo atalho, com pelo menos um modificador.\nEsc cancela, Backspace o desativa.\n\nPara capturar um atalho que já está em uso, permita que esta janela iniba os atalhos quando solicitado."
+msgstr "Pressione o novo atalho, com Super, Ctrl ou Alt.\nEsc cancela, Backspace o desativa.\n\nPara capturar um atalho que já está em uso, permita que esta janela iniba os atalhos quando solicitado."
 
-#: src/prefs/KeybindingsPage.ts:116
+#: src/prefs/KeybindingsPage.ts:117
 msgid "Set Shortcut"
 msgstr "Definir atalho"
 
-#: src/prefs/KeybindingsPage.ts:137
+#: src/prefs/KeybindingsPage.ts:140
 #, javascript-format
 msgid "%s is also “%s”"
 msgstr "%s também é “%s”"
