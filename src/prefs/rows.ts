@@ -4,6 +4,7 @@
 // in the preferences process: GTK and libadwaita, never the shell's modules.
 
 import Adw, { type AdwActionRow, type AdwComboRow, type AdwPreferencesWindow, type AdwSpinRow } from "gi://Adw";
+import Gdk from "gi://Gdk";
 import Gio, { type GioSettings } from "gi://Gio";
 import Gtk from "gi://Gtk";
 
@@ -20,6 +21,9 @@ export type PrefsContext = {
 
 export function makeContext(settings: GioSettings, window: AdwPreferencesWindow, dir: string): PrefsContext {
   const ids: number[] = [];
+  // The extension's own icons, its own (parquet) among them, by name.
+  const display = Gdk.Display.get_default();
+  if (display) Gtk.IconTheme.get_for_display(display).add_search_path(`${dir}/icons`);
   window.connect("close-request", () => {
     for (const id of ids.splice(0)) settings.disconnect(id);
     return false;

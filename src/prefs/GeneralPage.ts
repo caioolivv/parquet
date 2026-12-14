@@ -93,7 +93,7 @@ function showAbout(ctx: PrefsContext, metadata: Record<string, unknown>): void {
   const version = text("version-name") || String(metadata.version ?? "");
   const about = new Adw.AboutDialog({
     application_name: text("name") || "Parquet",
-    application_icon: "view-grid-symbolic",
+    application_icon: "parquet",
     version,
     comments: _("Tiles windows on every workspace and monitor, from the keyboard or the mouse."),
     website: url,

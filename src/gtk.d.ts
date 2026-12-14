@@ -64,6 +64,7 @@ declare module "gi://Gtk" {
         cb: (controller: unknown, keyval: number, keycode: number, state: number) => boolean,
       ): number;
     };
+    IconTheme: { get_for_display(display: unknown): { add_search_path(path: string): void } };
     accelerator_get_default_mod_mask(): number;
     accelerator_valid(keyval: number, modifiers: number): boolean;
     accelerator_name(keyval: number, modifiers: number): string;

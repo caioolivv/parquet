@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<!-- Parquet's icon: a tiled layout in white on GNOME's blue, drawn with the GNOME HIG palette. -->
+<rect x="12" y="18" width="104" height="98" rx="12" fill="#1a5fb4"/>
+<rect x="12" y="12" width="104" height="98" rx="12" fill="#62a0ea"/>
+<g fill="#ffffff">
+<rect x="22" y="22" width="39" height="78" rx="5"/>
+<rect x="67" y="22" width="39" height="36" rx="5"/>
+<rect x="67" y="64" width="16.5" height="36" rx="5"/>
+<rect x="89.5" y="64" width="16.5" height="36" rx="5"/>
+</g>
+</svg>
