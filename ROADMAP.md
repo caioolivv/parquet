@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 55 / 69 PRs complete.
+**Status:** 56 / 69 PRs complete.
 
 ---
 
@@ -99,7 +99,7 @@ Animations should look the same on every display and in every power state, and t
 
 ## M4 — Preferences UI
 
-- [ ] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes.
+- [x] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes.
 - [ ] **PR-22 Keybindings page.** Capture-and-bind for every shortcut.
 - [ ] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
 - [ ] **PR-24 Blacklist page.** Add, remove and edit rules.
@@ -145,6 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese.
 - **2026-12-14 — PR-23 Screens can start in a layout mode.** A default, and overrides per workspace and monitor, set through the settings keys.
 - **2026-12-14 — PR-72 New defaults.** `Super+Backspace` to float, Zoom and Steam's dialogs floating, and a larger focus-mode window with smaller thumbnails.
 - **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.
