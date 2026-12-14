@@ -266,8 +266,8 @@ export class WindowTracker {
     this.trackWindow(window, "immediate", focusAtCreation);
   }
 
-  // Past first-frame (or adopted at enable): the window has been announced to
-  // listeners and is expected to have a place in the layout.
+  // Past first-frame (or adopted): the window has been announced to listeners
+  // and is expected to have a place in the layout.
   isAdded(window: MetaWindow): boolean {
     return this.addedWindows.has(window);
   }

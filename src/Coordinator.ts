@@ -605,7 +605,7 @@ export class Coordinator {
           }
           // And the other way: a window no rule matches any more is managed
           // again, as if it had just opened. Floating windows never stopped
-          // being managed, and the filter still refuses dialogs.
+          // being managed, and the filter refuses a dialog while it has a parent.
           for (const window of this.workspaceManager.listAllWindows()) {
             if (this.tracker.isManaged(window) || !this.filter.shouldTile(window)) continue;
             this.tracker.adopt(window, this.tracker.getFocused());
@@ -710,8 +710,8 @@ export class Coordinator {
   // first-frame is what the app itself chose.
   //
   // Two cases must not be captured:
-  //   - "adopted" windows (already open when the extension was enabled) carry
-  //     whatever geometry the previous session left them at — often a tile.
+  //   - "adopted" windows (already open when we started to manage them) carry
+  //     whatever geometry they were left at — often a tile.
   //   - windows that spawn maximized, whose frame is the whole work area.
   // Both fall through to the fraction default at float time.
   private captureNaturalSize(window: MetaWindow, timing: AddedTiming): void {
