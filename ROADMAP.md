@@ -100,7 +100,7 @@ Animations should look the same on every display and in every power state, and t
 
 ## M4 — Preferences UI
 
-- [x] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes.
+- [x] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes. Welcome slides on first open, and an About section.
 - [x] **PR-22 Keybindings page.** Capture-and-bind for every shortcut.
 - [x] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
 - [x] **PR-24 Blacklist page.** Add, remove and edit rules.
@@ -148,6 +148,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-21 Welcome slides and About.** The basics, shown the first time Preferences opens and again from the General page, which also opens an About dialog.
 - **2026-12-14 — PR-70 A button in the top bar.** It sets the screen's mode, picks a window to stop or start tiling, and opens Preferences.
 - **2026-12-14 — PR-23 Each workspace and monitor can start in its own mode.** A default mode, picked from drawings of each, and overrides per workspace and monitor.
 - **2026-12-14 — PR-25 An Appearance page.** Gaps, the stack tab bar, focus mode's sizes and side, and the drop preview's opacity.
