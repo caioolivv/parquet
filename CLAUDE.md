@@ -54,7 +54,8 @@ End every pull request description with:
   re-extracts `po/*.pot` and merges it into each `po/*.po`. Wrap strings in
   `_()`; a module-level constant uses `N_()` and is translated where shown,
   since gettext needs the extension loaded. Fill each new or fuzzy `msgstr`
-  of `po/pt_BR.po` in the same commit.
+  of `po/pt_BR.po` in the same commit. `node scripts/illustrations.mjs`
+  regenerates the drawings in `illustrations/`.
 
 ## Testing
 

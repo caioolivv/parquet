@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Writes the simplified desktop drawings of the Modes page into
+// illustrations/: a screen with a top bar, white windows with a
+// few grey lines, GNOME's accent blue for what the drawing is about.
+// Run after changing a drawing: node scripts/illustrations.mjs
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "illustrations");
+const W = 320;
+const H = 200;
+const BAR = 12;
+const GAP = 6;
+const ACCENT = "#3584e4";
+
+const BACKGROUNDS = {
+  teal: ["#2a6fd0", "#1fb3a6"],
+  sunset: ["#8e3d91", "#f08a3c"],
+  blue: ["#3f63b8", "#6f9ce2"],
+  green: ["#2e7d5b", "#7cc47a"],
+  purple: ["#4b3f9e", "#b06ad8"],
+  slate: ["#36414f", "#6a7f96"],
+};
+
+function screen(background, body) {
+  const [from, to] = BACKGROUNDS[background];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>
+  <clipPath id="screen"><rect width="${W}" height="${H}" rx="12"/></clipPath>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity="0.25"/></filter>
+</defs>
+<g clip-path="url(#screen)">
+  <rect width="${W}" height="${H}" fill="url(#bg)"/>
+  <rect width="${W}" height="${BAR}" fill="#151515"/>
+  <rect x="8" y="4" width="14" height="4" rx="2" fill="#fff"/>
+  <rect x="${W / 2 - 12}" y="4" width="24" height="4" rx="2" fill="#bbb"/>
+  <circle cx="${W - 26}" cy="6" r="2" fill="#bbb"/><circle cx="${W - 19}" cy="6" r="2" fill="#bbb"/><circle cx="${W - 12}" cy="6" r="2" fill="#bbb"/>
+${body}
+</g>
+</svg>
+`;
+}
+
+// A window: white, three dots at the top right, a few lines of content.
+function win(x, y, w, h, { focused = false, faded = false, shadow = true, lines = 3 } = {}) {
+  const dots = [0, 1, 2].map((i) => `<circle cx="${x + w - 8 - i * 6}" cy="${y + 7}" r="1.6" fill="#c0c0c0"/>`).join("");
+  const rows = [];
+  for (let i = 0; i < lines; i++) {
+    const lw = Math.max(8, (w - 20) * [0.55, 0.8, 0.45, 0.7][i % 4]);
+    const ly = y + 18 + i * 8;
+    if (ly + 3 < y + h - 6) rows.push(`<rect x="${x + 10}" y="${ly}" width="${lw}" height="3" rx="1.5" fill="#cfcfcf"/>`);
+  }
+  const ring = focused ? `<rect x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${h + 4}" rx="7" fill="none" stroke="${ACCENT}" stroke-width="2.5"/>` : "";
+  return `<g opacity="${faded ? 0.55 : 1}"${shadow ? ' filter="url(#shadow)"' : ""}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#fafafa"/>${dots}${rows.join("")}</g>${ring}`;
+}
+
+const top = BAR + GAP;
+const inner = H - top - GAP;
+const half = (W - 3 * GAP) / 2;
+
+// Three windows tiled: one on the left, two stacked on the right.
+function tiled({ focusedIndex = -1 } = {}) {
+  const rightH = (inner - GAP) / 2;
+  return [
+    win(GAP, top, half, inner, { focused: focusedIndex === 0, lines: 4 }),
+    win(GAP * 2 + half, top, half, rightH, { focused: focusedIndex === 1 }),
+    win(GAP * 2 + half, top + rightH + GAP, half, rightH, { focused: focusedIndex === 2 }),
+  ].join("\n");
+}
+
+function scattered() {
+  return [
+    win(30, 36, 150, 95),
+    win(150, 60, 140, 90),
+    win(85, 92, 150, 90, { focused: true }),
+  ].join("\n");
+}
+
+// One window in the middle, the rest as thumbnails along the right.
+function focusMode() {
+  const strip = 54;
+  const thumbs = [0, 1, 2].map((i) => win(W - strip + 4, top + 8 + i * 44, strip - 14, 34, { lines: 1 })).join("\n");
+  const mw = W - strip - 3 * GAP - 20;
+  return `${win(GAP + 10, top + 10, mw, inner - 20, { focused: true, lines: 4 })}\n${thumbs}`;
+}
+
+const drawings = {
+  "mode-tiling": screen("teal", tiled()),
+  "mode-none": screen("sunset", scattered()),
+  "mode-focus": screen("blue", focusMode()),
+};
+
+mkdirSync(OUT, { recursive: true });
+for (const [name, svg] of Object.entries(drawings)) {
+  writeFileSync(join(OUT, `${name}.svg`), svg);
+}
+console.log(`wrote ${Object.keys(drawings).length} drawings to ${OUT}`);

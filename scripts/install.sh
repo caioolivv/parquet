@@ -11,6 +11,7 @@ glib-compile-schemas "$HERE/dist/schemas"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 cp "$HERE/metadata.json" "$DEST/"
+cp -r "$HERE/illustrations" "$DEST/"
 cp -r "$HERE/dist/." "$DEST/"
 for po in "$HERE"/po/*.po; do
   lang="$(basename "$po" .po)"
