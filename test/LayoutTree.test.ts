@@ -17,6 +17,7 @@ import {
   makeLeaf,
   reattach,
   removeWindow,
+  rotateClockwise,
   splitNodeRect,
   swapWindowsInTrees,
   type SplitNode,
@@ -279,6 +280,54 @@ describe("LayoutTree", () => {
       exchangeChildren(root);
       assert.equal(root.ratio, 0.75);
       assert.equal(shape(root), "V@0.75(b, a)");
+    });
+  });
+
+  describe("rotateClockwise", () => {
+    // Where `name`'s tile lies relative to `other`'s.
+    const side = (root: TreeNode, name: string, other: string, wa: WorkAreaRect = WA): string => {
+      const frames = framesByName(flattenToFrames(root, wa));
+      const [ax, ay] = frames[name];
+      const [bx, by] = frames[other];
+      if (ax !== bx) return ax < bx ? "left" : "right";
+      return ay < by ? "above" : "below";
+    };
+
+    it("walks above, right, below, left and back to the same tree", () => {
+      const [a, b] = windows("a", "b");
+      const first = leaf(a);
+      const root = split("horizontal", 0.3, first, leaf(b));
+      const seen = [side(root, "a", "b")];
+      for (let i = 0; i < 4; i += 1) {
+        assert.equal(rotateClockwise(first, WA.width), true);
+        assertTreeConsistent(root);
+        seen.push(side(root, "a", "b"));
+        // a keeps its share of the split in every position.
+        const f = framesByName(flattenToFrames(root, WA)).a;
+        const share = root.axis === "vertical" ? f[2] / WA.width : f[3] / WA.height;
+        assert.ok(Math.abs(share - 0.3) < 0.002, `a's share is ${share}`);
+      }
+      assert.deepEqual(seen, ["above", "right", "below", "left", "above"]);
+      assert.equal(root.axis, "horizontal");
+      assert.equal(root.first, first);
+      assert.ok(Math.abs(root.ratio - 0.3) < 1e-9, `ratio ${root.ratio}`);
+    });
+
+    it("turns around a subtree sibling, which stays whole", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      const second = leaf(a);
+      const sibling = split("vertical", 0.25, leaf(b), leaf(c));
+      const root = split("vertical", 0.5, sibling, second);
+      rotateClockwise(second, WA.width);
+      assert.equal(shape(root), "H(V@0.25(b, c), a)");
+      rotateClockwise(second, WA.width);
+      assert.equal(shape(root), "V(a, V@0.25(b, c))");
+      assertTreeConsistent(root);
+    });
+
+    it("does nothing for a window alone", () => {
+      const [a] = windows("a");
+      assert.equal(rotateClockwise(leaf(a)), false);
     });
   });
 
