@@ -516,7 +516,7 @@ export class Coordinator {
         // Likewise a hidden window of a stack: it is the one shown (PR-39).
         if (this.showInStack(newFocus, "focused")) this.requestRelayout();
         // A screen waiting for focus mode may now have what it needs (PR-23).
-        if (this.modes.hasFocusWanted()) this.requestRelayout();
+        if (this.awaitsFocus(newFocus)) this.requestRelayout();
         this.handleFocusChanged(newFocus);
       }),
     );
@@ -2533,6 +2533,15 @@ export class Coordinator {
       this.cancelPendingUnmaximize(window);
       this.tracker.clearMaximized(window);
     }
+  }
+
+  // Whether the window's screen wants focus mode and is not in it.
+  private awaitsFocus(window: MetaWindow | null): boolean {
+    if (!window || !this.modes.hasFocusWanted() || !this.tracker.isManaged(window)) return false;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    return this.modes.wantsFocus(this.workspaceAt(workspaceId), monitorIndex) &&
+      this.modeOf(workspaceId, monitorIndex) === "tiling";
   }
 
   // A screen that wants focus mode enters it as soon as it can, again after
