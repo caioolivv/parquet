@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 51 / 67 PRs complete.
+**Status:** 52 / 67 PRs complete.
 
 ---
 
@@ -20,7 +20,7 @@ Living to-do list for the 1.0 release. Each item is sized for a single PR and de
 - [x] **PR-07 Directional focus.** `Super+H/J/K/L` moves focus to the neighbouring window.
 - [x] **PR-08 Directional swap.** `Super+Shift+H/J/K/L` exchanges the focused window with its neighbour, across monitors too.
 - [x] **PR-09 Directional move.** `Super+Alt+H/J/K/L` moves the window into the layout in that direction.
-- [x] **PR-10 Split orientation toggle.** `Super+E` flips the focused window's split between side by side and stacked.
+- [x] **PR-10 Split orientation toggle.** The focused window's split can be flipped between side by side and stacked.
 - [x] **PR-11 Keyboard resize.** `Super+Ctrl+H/J/K/L` resizes, i3-style.
 
 ## M2 — Manual control via mouse
@@ -67,7 +67,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-44 Centre and size windows on float.** A floated window is centred at the app's own size, and floating twice returns it to where it was.
 - [x] **PR-46 Float-by-default app list.** Listed apps open floating but can still be tiled with `Super+G`.
 - [x] **PR-49 Window title rules.** Blacklist and float-list entries can match a window title, e.g. `firefox:Picture-in-Picture`.
-- [ ] **PR-38 Cycle split orientation.** `Super+E` cycles horizontal → vertical → stacked (a PR-39 stack).
+- [x] **PR-38 Rotate the focused window.** `Super+E` rotates it clockwise around its neighbour: above, right, below, left.
 - [x] **PR-39 Window stacking.** Several windows share one tile, with a libadwaita-style tab bar.
 - [x] **PR-56 Move keeps each window's size when it passes its sibling.**
 - [x] **PR-57a Focus mode with live thumbnails.** `Shift+Super+F` centres the focused window and shows the others as live thumbnails in a strip.
@@ -143,6 +143,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-38 `Super+E` rotates the focused window** clockwise around its neighbour.
 - **2026-12-14 — PR-63 Removing a blacklist rule tiles its windows again.** No need to reopen them.
 - **2026-12-13 — PR-68 Animations in power-saver.** A new window slow to draw now stays hidden until it has drawn at its tile, up to 400ms. The workspace a window is sent away from closes its gap at once.
 - **2026-12-13 — PR-67 Turning animations off turns them off.** The extension follows GNOME's animation setting alone; its own `animations-enabled` key is gone.
