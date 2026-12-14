@@ -7,6 +7,7 @@
 import type { AdwPreferencesWindow } from "gi://Adw";
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 import { generalPage } from "./prefs/GeneralPage.js";
+import { keybindingsPage } from "./prefs/KeybindingsPage.js";
 import { makeContext } from "./prefs/rows.js";
 
 export default class ParquetPreferences extends ExtensionPreferences {
@@ -14,5 +15,6 @@ export default class ParquetPreferences extends ExtensionPreferences {
     const ctx = makeContext(this.getSettings(), window);
     window.search_enabled = true;
     window.add(generalPage(ctx));
+    window.add(keybindingsPage(ctx));
   }
 }

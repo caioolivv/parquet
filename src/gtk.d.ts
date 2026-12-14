@@ -19,6 +19,11 @@ declare module "gi://Gtk" {
     get_root(): GtkWidget | null;
     grab_focus(): boolean;
   }
+  // The window's surface, which can have the desktop's shortcuts passed to it.
+  export interface GdkToplevel {
+    inhibit_system_shortcuts(event: null): void;
+    restore_system_shortcuts(): void;
+  }
   export interface GtkStringList {
     get_n_items(): number;
     get_string(position: number): string | null;
@@ -78,6 +83,8 @@ declare module "gi://Gdk" {
   const Gdk: {
     KEY_Escape: number;
     KEY_BackSpace: number;
+    KEY_F1: number;
+    KEY_F12: number;
     ModifierType: { SHIFT_MASK: number };
     keyval_to_lower(keyval: number): number;
     Display: {
@@ -125,6 +132,7 @@ declare module "gi://Adw" {
     add(page: AdwPreferencesPage): void;
     add_toast(toast: unknown): void;
     search_enabled: boolean;
+    get_surface(): import("gi://Gtk").GdkToplevel | null;
   }
   export interface AdwDialog extends GtkWidget {
     present(parent: GtkWidget | null): void;

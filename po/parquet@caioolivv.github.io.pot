@@ -8,13 +8,13 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 15:07-0300\n"
+"POT-Creation-Date: 2026-12-14 15:44-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 #: src/prefs/GeneralPage.ts:11
@@ -89,4 +89,162 @@ msgstr ""
 
 #: src/prefs/GeneralPage.ts:31
 msgid "Debugging"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:16
+msgid "Focus"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:17
+msgid "Focus the window to the left"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:18
+msgid "Focus the window below"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:19
+msgid "Focus the window above"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:20
+msgid "Focus the window to the right"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:22
+msgid "Swap"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:23
+msgid "Swap with the window to the left"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:24
+msgid "Swap with the window below"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:25
+msgid "Swap with the window above"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:26
+msgid "Swap with the window to the right"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:28
+msgid "Move"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:29
+msgid "Move left"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:30
+msgid "Move down"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:31
+msgid "Move up"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:32
+msgid "Move right"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:34
+msgid "Resize"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:35
+msgid "Narrower"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:36
+msgid "Taller"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:37
+msgid "Shorter"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:38
+msgid "Wider"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:40
+msgid "Stacks"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:41
+msgid "Stack onto the window to the left"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:42
+msgid "Stack onto the window below"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:43
+msgid "Stack onto the window above"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:44
+msgid "Stack onto the window to the right"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:45
+msgid "Next window of the stack"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:46
+msgid "Previous window of the stack"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:48
+msgid "Windows and modes"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:49
+msgid "Rotate around the neighboring window"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:50
+msgid "Float or tile the window"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:51
+msgid "Focus mode"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:52
+msgid "Turn tiling off or on"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:61
+msgid "Shortcuts"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:87
+msgid "Reset to the default"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:96
+msgid "Disabled"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:114
+msgid ""
+"Press the new shortcut, with Super, Ctrl or Alt.\n"
+"Escape cancels, Backspace disables it.\n"
+"\n"
+"To capture a shortcut that is already in use, allow this window to inhibit "
+"shortcuts when asked."
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:120
+msgid "Set Shortcut"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:166
+#, javascript-format
+msgid "%s was removed from “%s”"
 msgstr ""
