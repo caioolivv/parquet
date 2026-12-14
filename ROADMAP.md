@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 52 / 67 PRs complete.
+**Status:** 53 / 67 PRs complete.
 
 ---
 
@@ -93,7 +93,7 @@ Animations should look the same on every display and in every power state, and t
 
 ## M3.8 — Layout modes
 
-- [ ] **PR-15 Three modes: tiling, no tiling and focus.** Each workspace and monitor is in one of the three, with tiling the default. One shortcut toggles no tiling and another toggles focus. Turning tiling off scatters the windows around the centre of the screen with an animation: they keep their size, and the focused one stays in the middle.
+- [x] **PR-15 Three modes: tiling, no tiling and focus.** Each workspace and monitor is in one of the three, with tiling the default. One shortcut toggles no tiling and another toggles focus. Turning tiling off scatters the windows around the centre of the screen with an animation: they keep their size, and the focused one stays in the middle.
 - [ ] **PR-18 Mode switcher popup.** On switching, a brief popup on that monitor shows the three modes as small schematics, with the new one highlighted.
 
 ## M4 — Preferences UI
@@ -143,6 +143,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-15 Tiling can be turned off.** `Shift+Super+T` scatters a screen's windows around the centre and leaves them there; pressing it again restores the layout.
 - **2026-12-14 — PR-38 `Super+E` rotates the focused window** clockwise around its neighbour.
 - **2026-12-14 — PR-63 Removing a blacklist rule tiles its windows again.** No need to reopen them.
 - **2026-12-13 — PR-68 Animations in power-saver.** A new window slow to draw now stays hidden until it has drawn at its tile, up to 400ms. The workspace a window is sent away from closes its gap at once.
