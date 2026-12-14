@@ -14,6 +14,94 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/prefs/AppearancePage.ts:11
+msgid "Appearance"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:13
+msgid "Gaps"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:14
+msgid "Between windows"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:14 src/prefs/AppearancePage.ts:15
+msgid "In pixels"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:15
+msgid "Around the screen's edge"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:18 src/prefs/KeybindingsPage.ts:40
+msgid "Stacks"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:19
+msgid "Tab bar height"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:20
+msgid "Height of the tabs over a tile holding several windows, in pixels"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:23 src/prefs/KeybindingsPage.ts:51
+msgid "Focus mode"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:24
+msgid "Size of the centered window"
+msgstr "Size of the centred window"
+
+#: src/prefs/AppearancePage.ts:25
+msgid "Share of the space beside the thumbnails"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:26
+msgid "Thumbnails"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:26
+msgid "Edge of the screen the thumbnails run along"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Right"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Bottom"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Left"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Top"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:29
+msgid "Thumbnail size"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:30
+msgid "Side of each thumbnail, in pixels"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:33
+msgid "Dragging"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:34
+msgid "Drop preview opacity"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:35
+msgid "How opaque the preview of where a dragged window lands is"
+msgstr ""
+
 #: src/prefs/BlacklistPage.ts:14
 msgid "Window Rules"
 msgstr ""
@@ -218,10 +306,6 @@ msgstr ""
 msgid "Wider"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:40
-msgid "Stacks"
-msgstr ""
-
 #: src/prefs/KeybindingsPage.ts:41
 msgid "Stack onto the window to the left"
 msgstr ""
@@ -256,10 +340,6 @@ msgstr "Rotate around the neighbouring window"
 
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Float or tile the window"
-msgstr ""
-
-#: src/prefs/KeybindingsPage.ts:51
-msgid "Focus mode"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:52

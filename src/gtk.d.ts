@@ -133,6 +133,7 @@ declare module "gi://Adw" {
     add(page: AdwPreferencesPage): void;
     add_toast(toast: unknown): void;
     search_enabled: boolean;
+    set_default_size(width: number, height: number): void;
     get_surface(): import("gi://Gtk").GdkToplevel | null;
   }
   export interface AdwDialog extends GtkWidget {

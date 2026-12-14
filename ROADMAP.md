@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 58 / 69 PRs complete.
+**Status:** 59 / 69 PRs complete.
 
 ---
 
@@ -103,13 +103,13 @@ Animations should look the same on every display and in every power state, and t
 - [x] **PR-22 Keybindings page.** Capture-and-bind for every shortcut.
 - [ ] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
 - [x] **PR-24 Blacklist page.** Add, remove and edit rules.
-- [ ] **PR-25 Appearance page.** Toggles and per-app lists for the M5 features.
+- [x] **PR-25 Appearance page.** Gaps, stack tabs, focus mode and the drop preview. The M5 features add their own rows.
 
 ## M5 — Appearance overrides
 
-- [ ] **PR-26 Remove minimum-size limitation.** Override apps' minimum sizes, per app.
-- [ ] **PR-27 Remove title bars.** Turn server-side decorations off, with a per-window opt-out.
-- [ ] **PR-28 Rounded corners.** On window actors, with a per-window opt-out.
+- [ ] **PR-26 Remove minimum-size limitation.** Override apps' minimum sizes, per app, with its list on the Appearance page.
+- [ ] **PR-27 Remove title bars.** Turn server-side decorations off, with a per-window opt-out and a switch on the Appearance page.
+- [ ] **PR-28 Rounded corners.** On window actors, with a per-window opt-out and a switch on the Appearance page.
 
 ## M6 — Release prep
 
@@ -145,6 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-25 An Appearance page.** Gaps, the stack tab bar, focus mode's sizes and side, and the drop preview's opacity.
 - **2026-12-14 — PR-24 Window rules are edited in Preferences.** Never-tile and open-floating lists, with rules checked as they are typed.
 - **2026-12-14 — PR-22 Shortcuts are set from the keyboard.** Press the new chord on its row; Backspace disables it, and a reset button restores the default.
 - **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese and British English.

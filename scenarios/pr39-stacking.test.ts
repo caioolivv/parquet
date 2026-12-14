@@ -540,3 +540,24 @@ test("PR-39: a stack's tabs past their minimum width scroll, wheel and sideways,
     assert.deepEqual(await checkInvariants(s), []);
   });
 });
+
+test("PR-25: a new tab bar height applies to a stack at once", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    const [w1] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.settled();
+    await s.focus(w1.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "l");
+    await waitForShape(s, "S(w2, *w1)");
+    await s.settled();
+    const [tab] = await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2, { what: "two stack tabs" });
+    const before = byTitle(await s.settled(), "w1").frame;
+
+    await s.setSetting("stack-tab-height", "i", 48);
+    await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2 && th[0].rect.height > tab.rect.height, {
+      what: `tabs taller than ${tab.rect.height}px`, timeoutMs: 4000,
+    });
+    const after = byTitle(await s.settled(), "w1").frame;
+    assert.ok(after.y > before.y && after.height < before.height, "the windows moved down to make room");
+  });
+});
