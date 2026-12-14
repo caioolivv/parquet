@@ -14,6 +14,94 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+#: src/prefs/AppearancePage.ts:11
+msgid "Appearance"
+msgstr "Aparência"
+
+#: src/prefs/AppearancePage.ts:13
+msgid "Gaps"
+msgstr "Espaçamentos"
+
+#: src/prefs/AppearancePage.ts:14
+msgid "Between windows"
+msgstr "Entre janelas"
+
+#: src/prefs/AppearancePage.ts:14 src/prefs/AppearancePage.ts:15
+msgid "In pixels"
+msgstr "Em pixels"
+
+#: src/prefs/AppearancePage.ts:15
+msgid "Around the screen's edge"
+msgstr "Nas bordas da tela"
+
+#: src/prefs/AppearancePage.ts:18 src/prefs/KeybindingsPage.ts:40
+msgid "Stacks"
+msgstr "Pilhas"
+
+#: src/prefs/AppearancePage.ts:19
+msgid "Tab bar height"
+msgstr "Altura da barra de abas"
+
+#: src/prefs/AppearancePage.ts:20
+msgid "Height of the tabs over a tile holding several windows, in pixels"
+msgstr "Altura das abas sobre um espaço com várias janelas, em pixels"
+
+#: src/prefs/AppearancePage.ts:23 src/prefs/KeybindingsPage.ts:51
+msgid "Focus mode"
+msgstr "Modo foco"
+
+#: src/prefs/AppearancePage.ts:24
+msgid "Size of the centred window"
+msgstr "Tamanho da janela central"
+
+#: src/prefs/AppearancePage.ts:25
+msgid "Share of the space beside the thumbnails"
+msgstr "Fração do espaço ao lado das miniaturas"
+
+#: src/prefs/AppearancePage.ts:26
+msgid "Thumbnails"
+msgstr "Miniaturas"
+
+#: src/prefs/AppearancePage.ts:26
+msgid "Edge of the screen the thumbnails run along"
+msgstr "Borda da tela ao longo da qual ficam as miniaturas"
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Right"
+msgstr "Direita"
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Bottom"
+msgstr "Embaixo"
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Left"
+msgstr "Esquerda"
+
+#: src/prefs/AppearancePage.ts:27
+msgid "Top"
+msgstr "Em cima"
+
+#: src/prefs/AppearancePage.ts:29
+msgid "Thumbnail size"
+msgstr "Tamanho das miniaturas"
+
+#: src/prefs/AppearancePage.ts:30
+msgid "Side of each thumbnail, in pixels"
+msgstr "Lado de cada miniatura, em pixels"
+
+#: src/prefs/AppearancePage.ts:33
+msgid "Dragging"
+msgstr "Arrastar"
+
+#: src/prefs/AppearancePage.ts:34
+msgid "Drop preview opacity"
+msgstr "Opacidade da prévia ao soltar"
+
+#: src/prefs/AppearancePage.ts:35
+msgid "How opaque the preview of where a dragged window lands is"
+msgstr "Quão opaca é a prévia de onde a janela arrastada vai parar"
+
 #: src/prefs/BlacklistPage.ts:14
 msgid "Window Rules"
 msgstr "Regras de janelas"
@@ -241,10 +329,6 @@ msgstr "Mais baixa"
 msgid "Wider"
 msgstr "Mais larga"
 
-#: src/prefs/KeybindingsPage.ts:40
-msgid "Stacks"
-msgstr "Pilhas"
-
 #: src/prefs/KeybindingsPage.ts:41
 msgid "Stack onto the window to the left"
 msgstr "Empilhar sobre a janela à esquerda"
@@ -280,10 +364,6 @@ msgstr "Girar em torno da janela vizinha"
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Float or tile the window"
 msgstr "Flutuar ou organizar a janela"
-
-#: src/prefs/KeybindingsPage.ts:51
-msgid "Focus mode"
-msgstr "Modo foco"
 
 #: src/prefs/KeybindingsPage.ts:52
 msgid "Turn tiling off or on"
