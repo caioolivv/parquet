@@ -116,6 +116,12 @@
       <description>Keyboard shortcut to toggle focus mode on the focused window's workspace and monitor: the focused window is centred and nearly maximized, and every other tiled window there is shown as a small live thumbnail around it. Toggling it off restores the tiling layout as it was.</description>
     </key>
 
+    <key type="as" name="keybinding-toggle-no-tiling">
+      <default>["&lt;Shift&gt;&lt;Super&gt;t"]</default>
+      <summary>Turn tiling off and on</summary>
+      <description>Keyboard shortcut to turn tiling off on the focused window's workspace and monitor: its windows are scattered around the centre of the screen at their own size, the focused one in the middle, and are then left where the user puts them. Toggling it again restores the tiling layout.</description>
+    </key>
+
     <key type="as" name="keybinding-cycle-layout">
       <default>["&lt;Super&gt;space"]</default>
       <summary>Cycle to next layout strategy</summary>

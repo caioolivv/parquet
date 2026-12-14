@@ -51,6 +51,8 @@ export type Snapshot = {
   floating: WindowRef[];
   // Absent before PR-57.
   focusMode?: SnapshotFocusMode[];
+  // The keys with tiling off, whose trees have no tiles. Absent before PR-15.
+  noTiling?: Array<{ workspace: number; monitor: number }>;
 };
 
 export type Identify = (window: MetaWindow) => WindowRef;
