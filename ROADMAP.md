@@ -145,7 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
-- **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese.
+- **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese and British English.
 - **2026-12-14 — PR-23 Screens can start in a layout mode.** A default, and overrides per workspace and monitor, set through the settings keys.
 - **2026-12-14 — PR-72 New defaults.** `Super+Backspace` to float, Zoom and Steam's dialogs floating, and a larger focus-mode window with smaller thumbnails.
 - **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.

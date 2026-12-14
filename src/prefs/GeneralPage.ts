@@ -10,7 +10,7 @@ import { choiceRow, spinRow, switchRow, type PrefsContext } from "./rows.js";
 export function generalPage(ctx: PrefsContext): AdwPreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
 
-  const behaviour = new Adw.PreferencesGroup({ title: _("Behaviour") });
+  const behaviour = new Adw.PreferencesGroup({ title: _("Behavior") });
   behaviour.add(spinRow(ctx, "resize-step", _("Resize step"),
     _("Share of a split each resize shortcut moves"), { min: 0.01, max: 0.5, step: 0.01, digits: 2 }));
   behaviour.add(spinRow(ctx, "drag-zone-edge-fraction", _("Drop zone edges"),
@@ -19,8 +19,8 @@ export function generalPage(ctx: PrefsContext): AdwPreferencesPage {
   page.add(behaviour);
 
   const floating = new Adw.PreferencesGroup({ title: _("Floating windows") });
-  floating.add(switchRow(ctx, "float-center-enabled", _("Centre floated windows"),
-    _("A window taken out of the layout is centred at its own size")));
+  floating.add(switchRow(ctx, "float-center-enabled", _("Center floated windows"),
+    _("A window taken out of the layout is centered at its own size")));
   floating.add(spinRow(ctx, "float-default-fraction", _("Default floating size"),
     _("Share of the screen a floated window takes when its own size is unknown"),
     { min: 0.1, max: 1, step: 0.05, digits: 2 }));

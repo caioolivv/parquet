@@ -19,7 +19,7 @@ msgid "General"
 msgstr "Geral"
 
 #: src/prefs/GeneralPage.ts:13
-msgid "Behaviour"
+msgid "Behavior"
 msgstr "Comportamento"
 
 #: src/prefs/GeneralPage.ts:14
@@ -47,11 +47,11 @@ msgid "Floating windows"
 msgstr "Janelas flutuantes"
 
 #: src/prefs/GeneralPage.ts:22
-msgid "Centre floated windows"
+msgid "Center floated windows"
 msgstr "Centralizar janelas flutuantes"
 
 #: src/prefs/GeneralPage.ts:23
-msgid "A window taken out of the layout is centred at its own size"
+msgid "A window taken out of the layout is centered at its own size"
 msgstr "Uma janela tirada do layout é centralizada no próprio tamanho"
 
 #: src/prefs/GeneralPage.ts:24
