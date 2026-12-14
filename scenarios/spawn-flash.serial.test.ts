@@ -53,15 +53,14 @@ const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boo
   // deterministic where the plain case was intermittent. Before PR-54 it was
   // drawn on six paints at its own size, centred, while the shell faded it in
   // (352x234+784+539 at opacity 133, up to 654x420+633+353 at 249). A client
-  // over the hold's 200ms cap would still be shown at its own size.
+  // over the hold's 400ms cap would still be shown at its own size.
   { label: "PR-54: a second window from a slow client", args: ["2", "300", "1", "--slow-commit", "100"], ownSize: true },
   // Three windows in a burst from one client, 45ms slow to commit: a guard
   // only (it passes before the review fix too). The client redraws its
   // windows one after another, and the first two are each given a second tile
-  // while held, so the last commit waits behind up to four others. From about
-  // 60ms per commit (machine-dependent: 60ms fails sometimes, 75ms always) a
-  // window waits past the hold's 200ms cap and is shown at its own size,
-  // centred, before its tile: the cap's accepted limit.
+  // while held, so the last commit waits behind up to four others. A client
+  // slow enough for a window to wait past the hold's 400ms cap would have it
+  // shown at its own size, centred, before its tile: the cap's accepted limit.
   {
     label: "PR-54: windows opened in a burst from a slow client",
     args: ["3", "30", "1", "--slow-commit", "45"],
@@ -189,7 +188,7 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
 // A window that cannot grow to its tile (non-resizable, so its maximum size
 // is its own) is not kept hidden for a commit that never comes: it is visible
 // soon after it is first traced. Before the fix it was held, and shown only at
-// the hold's 200ms cap.
+// the hold's cap (200ms then).
 test("PR-54: a window kept from its tile by its maximum size is not held to the cap", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.traceStart();

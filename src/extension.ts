@@ -4,7 +4,7 @@ import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { Coordinator } from "./Coordinator.js";
 import type { Snapshot } from "./DebugSnapshot.js";
 import { Settings } from "./Settings.js";
-import type { WorkReport } from "./Stats.js";
+import type { AnimationRecord, WorkReport } from "./Stats.js";
 
 export default class GnomeTilingExtension extends Extension {
   private coordinator: Coordinator | null = null;
@@ -25,6 +25,11 @@ export default class GnomeTilingExtension extends Extension {
   // The same, for how much work has been done (PR-67).
   debugWork(): WorkReport | null {
     return this.coordinator?.debugWork() ?? null;
+  }
+
+  // And how each animation went (PR-68), from the first call on.
+  debugAnimations(since = 0): AnimationRecord[] | null {
+    return this.coordinator?.debugAnimations(since) ?? null;
   }
 
   disable(): void {

@@ -3,17 +3,15 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+import { finishAnimation, meteringAnimations } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
 import type { MetaWindow } from "./types.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
-// its tile, from the hold or from the last new tile it was given.
-const HOLD_CAP_MS = 200;
-
-// The longest a window is kept hidden in all, however often it is given a new
-// tile while held (a burst of windows opening around it).
-const HOLD_CEILING_MS = 400;
+// its tile, however often it is given a new tile meanwhile. It was 200ms until
+// Firefox in power-saver took about 270ms (PR-68).
+const HOLD_CAP_MS = 400;
 
 // The fade that shows a held window once released.
 const REVEAL_MS = 100;
@@ -54,9 +52,8 @@ interface Hold {
 // shell's map animation owns the actor's opacity and scale (PR-51), and runs
 // on: a client that commits within it still grows into place, a slower one
 // has grown, hidden, by the time it is shown. The hold ends when the window
-// is at its latest tile, HOLD_CAP_MS after it was last given one (within
-// HOLD_CEILING_MS in all), when the window goes, and on disable, always
-// restoring the container's opacity. Wayland only: an X11 window is resized
+// is at its latest tile, HOLD_CAP_MS after it began, when the window goes, and
+// on disable, always restoring the container's opacity. Wayland only: an X11 window is resized
 // at once. Only windows arriving at their first frame are held, never ones
 // adopted at enable (the caller decides).
 //
@@ -100,7 +97,7 @@ export class SpawnHold {
       if (this.hooks.atTarget(window)) this.release(window, "at its tile");
     });
     hold.unmanagedId = window.connect("unmanaged", () => this.release(window, "gone", false));
-    this.armCap(window, hold, HOLD_CAP_MS);
+    this.armCap(window, hold);
     this.log.debug(
       "holding %s hidden until it redraws at its tile (its first buffer is %s)",
       window.get_title?.() ?? "unknown", heldSize,
@@ -130,15 +127,6 @@ export class SpawnHold {
     });
   }
 
-  // Called when a held window is given a new tile: its client needs another
-  // commit to reach it, so the cap starts again, within HOLD_CEILING_MS.
-  retarget(window: MetaWindow): void {
-    const hold = this.holds.get(window);
-    if (!hold) return;
-    const leftMs = HOLD_CEILING_MS - (GLib.get_monotonic_time() - hold.startedUs) / 1000;
-    this.armCap(window, hold, Math.max(0, Math.min(HOLD_CAP_MS, Math.round(leftMs))));
-  }
-
   // Cap timeouts armed (PR-67).
   pendingSources(): number {
     let armed = 0;
@@ -154,9 +142,8 @@ export class SpawnHold {
     for (const window of [...this.holds.keys()]) this.release(window, "disabled", false);
   }
 
-  private armCap(window: MetaWindow, hold: Hold, ms: number): void {
-    if (hold.capId !== 0) GLib.source_remove(hold.capId);
-    hold.capId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+  private armCap(window: MetaWindow, hold: Hold): void {
+    hold.capId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOLD_CAP_MS, () => {
       hold.capId = 0;
       this.release(window, "cap");
       return GLib.SOURCE_REMOVE;
@@ -194,5 +181,9 @@ export class SpawnHold {
       // The actor may already be destroyed.
     }
     this.log.debug("released %s (%s)", window.get_title?.() ?? "unknown", why);
+    if (meteringAnimations()) {
+      const waitMs = Math.round((GLib.get_monotonic_time() - hold.startedUs) / 100) / 10;
+      finishAnimation(window, { kind: "hold", waitMs, trigger: why, snapshotUs: null }, null);
+    }
   }
 }

@@ -35,7 +35,7 @@ import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
-import { work, type WorkReport } from "./Stats.js";
+import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
 import { animationsEnabled } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
@@ -2080,9 +2080,15 @@ export class Coordinator {
     this.focusMode.flushReleases();
     this.syncStacks();
 
+    // Every other workspace, placed without animation (PR-68): GNOME does not
+    // draw them, so an animation there would not advance, and would play when
+    // the user came back. Skipped mid-drag, which only changes this one.
+    const hiddenFrames = this.draggingWindows.size > 0 ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
+
     this.applying = true;
     try {
       this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
+      if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
     } finally {
       this.applying = false;
       work.relayouts += 1;
@@ -2100,6 +2106,25 @@ export class Coordinator {
       // specific overlap.
       this.requestRelayout();
     }
+  }
+
+  // The tiles of every workspace but the active one, for windows that are on
+  // that workspace alone (not on all of them, which the active layout
+  // places). Focus-mode states are left as they are: the mode re-lays them
+  // out when their workspace comes back.
+  private hiddenWorkspaceFrames(activeWorkspaceId: number, monitorCount: number): WindowFrame[] {
+    const frames: WindowFrame[] = [];
+    for (const { workspaceId, monitorIndex } of this.model.keys()) {
+      if (workspaceId === activeWorkspaceId || monitorIndex >= monitorCount) continue;
+      if (this.focusMode.isActive(workspaceId, monitorIndex)) continue;
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      if (!tree) continue;
+      frames.push(...this.tileFrames(tree, workspaceId, monitorIndex).filter((f) =>
+        this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window) &&
+        f.window.is_on_all_workspaces?.() !== true &&
+        this.workspaceManager.getWorkspaceIdForWindowStrict(f.window) === workspaceId));
+    }
+    return frames;
   }
 
   // Every leaf's target frame in one tree, gaps applied: what performRelayout
@@ -2515,6 +2540,13 @@ export class Coordinator {
       + this.dragController.pendingSources()
       + this.focusMode.pendingSources();
     return { work: { ...work }, pending: armed, traces: this.applier.pendingTraces() };
+  }
+
+  // Times every animation from now on, and returns those finished after
+  // `since` (PR-68).
+  debugAnimations(since: number): AnimationRecord[] {
+    animationLog.metering = true;
+    return animationsSince(since);
   }
 
   // The model as plain JSON, for the scenario tests (PR-59), which read it

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
 import St from "gi://St";
-import type { MetaWindowActor } from "./types.js";
+import { Logger } from "./Logger.js";
+import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
+import type { MetaWindow, MetaWindowActor } from "./types.js";
 
 const CASCADE_DURATION_MS = 200;
 
@@ -15,6 +18,61 @@ const CASCADE_DURATION_MS = 200;
 // Read each time, so a change applies at once.
 export function animationsEnabled(): boolean {
   return St.Settings.get().enable_animations;
+}
+
+const log = new Logger("Animation");
+
+// Whether animations are timed (PR-68): at the debug level, so a real session
+// can be captured, or when a test asks.
+export function meteringAnimations(): boolean {
+  return log.debugEnabled || animationLog.metering;
+}
+
+export type AnimationContext = Pick<AnimationRecord, "kind" | "waitMs" | "trigger" | "snapshotUs">;
+
+export function finishAnimation(
+  window: MetaWindow,
+  context: AnimationContext,
+  frames: AnimationRecord["frames"],
+): void {
+  const r = recordAnimation({
+    ...context,
+    window: window.get_title?.() ?? "unknown",
+    monitor: window.get_monitor?.() ?? -1,
+    frames,
+  });
+  if (!log.debugEnabled) return;
+  log.debug(
+    "anim kind=%s win=%s mon=%d wait=%s trigger=%s snapshot=%s first=%s frames=%s gap=%s ran=%s",
+    r.kind, JSON.stringify(r.window), r.monitor, r.waitMs ?? "-", r.trigger ?? "-",
+    r.snapshotUs ?? "-", frames?.firstFrameMs ?? "-", frames?.frames ?? "-",
+    frames?.longestGapMs ?? "-", frames?.ranMs ?? "-",
+  );
+}
+
+interface Timeline {
+  connect(signal: "new-frame", handler: () => void): number;
+}
+
+// Counts the frames of the ease just started on `actor`, by the transition it
+// created. Call the result from the ease's onStopped. Null when not metering,
+// or when the ease made no transition to follow.
+export function meterEase(
+  window: MetaWindow,
+  actor: MetaWindowActor,
+  context: AnimationContext,
+): (() => void) | null {
+  if (!meteringAnimations()) return null;
+  let timeline: Timeline | null = null;
+  for (const name of ["translation-x", "translation-y", "scale-x", "scale-y"]) {
+    timeline = (actor.get_transition?.(name) ?? null) as Timeline | null;
+    if (timeline) break;
+  }
+  if (!timeline) return null;
+  const meter = new FrameMeter(GLib.get_monotonic_time());
+  // Dies with the transition, so there is nothing to disconnect.
+  timeline.connect("new-frame", () => meter.tick(GLib.get_monotonic_time()));
+  return () => finishAnimation(window, context, meter.summary(GLib.get_monotonic_time()));
 }
 
 // Slide the actor from its old position to its new position.
@@ -30,6 +88,7 @@ export function animationsEnabled(): boolean {
 // Resets any leftover scale_x/y so a transition interrupted mid-flight can't
 // leave an actor visually stretched.
 export function animateCascade(
+  window: MetaWindow,
   actor: MetaWindowActor,
   fromX: number,
   fromY: number,
@@ -45,6 +104,7 @@ export function animateCascade(
   actor.scale_y = 1.0;
   actor.translation_x = dx;
   actor.translation_y = dy;
+  let metered: (() => void) | null = null;
   actor.ease({
     translation_x: 0,
     translation_y: 0,
@@ -56,5 +116,7 @@ export function animateCascade(
       actor.translation_x = 0;
       actor.translation_y = 0;
     },
+    onStopped: () => metered?.(),
   });
+  metered = meterEase(window, actor, { kind: "cascade", waitMs: null, trigger: null, snapshotUs: null });
 }

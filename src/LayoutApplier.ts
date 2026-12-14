@@ -278,7 +278,6 @@ export class LayoutApplier {
     const wanted = this.truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
-    if (previous && !this.sameRect(previous, wanted)) this.spawnHold.retarget(frame.window);
     const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
     const guard = this.spawnGuards.get(frame.window);
     if (guard && previous && !this.sameRect(previous, wanted)) {
@@ -631,7 +630,7 @@ export class LayoutApplier {
 
     work.cascades += 1;
 
-    animateCascade(actor, from.x, from.y, x, y);
+    animateCascade(window, actor, from.x, from.y, x, y);
   }
 
   // The next placement of `window` puts it at its tile unanimated, and

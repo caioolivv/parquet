@@ -13,7 +13,7 @@
 #                                        optionally, refresh rate, by connector
 #                                        (default 1920x1080@60 each)
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
-#                                        firefox, blackbox)
+#                                        firefox, firefox-profile, blackbox)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh bridge <dir>         Shell Eval over one kept-open connection,
 #                                        for the scenario harness (eval-bridge.js)
@@ -332,8 +332,12 @@ app)
   # either again while it runs opens a second window in the same process.
   # Black Box's terminal runs a shell, which stays inside the sandbox.
   firefox) argv='["firefox"]' ;;
+  # The same, with the profile copied to <dir>/firefox-profile beforehand
+  # (by the caller, on the host): a user's theme and extensions change how
+  # Firefox draws. Copy only what does, never credentials or site data.
+  firefox-profile) argv='["firefox", "--no-remote", "--profile", "/out/firefox-profile"]' ;;
   blackbox) argv='["blackbox-terminal"]' ;;
-  *) echo "unknown app: ${1:-} (known: spotify, firefox, blackbox)" >&2; exit 2 ;;
+  *) echo "unknown app: ${1:-} (known: spotify, firefox, firefox-profile, blackbox)" >&2; exit 2 ;;
   esac
   guard
   raw_eval "const Gio = imports.gi.Gio;

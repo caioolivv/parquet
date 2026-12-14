@@ -20,7 +20,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Snapshot } from "../../src/DebugSnapshot.js";
-import type { WorkReport } from "../../src/Stats.js";
+import type { AnimationRecord, WorkReport } from "../../src/Stats.js";
 import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
@@ -333,6 +333,16 @@ export class Session {
         wakeups: Number(status.find((l) => l.startsWith("voluntary_ctxt_switches:")).split(":")[1]),
         report: typeof ext?.debugWork === "function" ? ext.debugWork() : null,
       })`);
+  }
+
+  // The animations finished after `since` (a record's seq), and times those
+  // to come: call once before the first one of interest (PR-68). Empty on a
+  // build without it.
+  animations(since = 0): Promise<AnimationRecord[]> {
+    return this.eval<AnimationRecord[]>(
+      `const e = Main.extensionManager.lookup("${UUID}").stateObj;
+       typeof e.debugAnimations === "function" ? e.debugAnimations(${since}) : []`,
+    );
   }
 
   // Every normal window Mutter knows, in stacking order of its actors.
@@ -697,6 +707,17 @@ export class Session {
   async traceStart(): Promise<void> {
     await this.call(["trace", this.dir, "start"]);
     this.tracing = true;
+  }
+
+  // Records the screen with GNOME's screencast (a session started with the
+  // `screencast` flag). `name` has no extension: the recorder adds one, and
+  // the real path is returned.
+  async recStart(name: string): Promise<string> {
+    return (await this.call(["rec", this.dir, "start", join(this.dir, name)])).trim();
+  }
+
+  async recStop(): Promise<void> {
+    await this.call(["rec", this.dir, "stop"]);
   }
 
   // Stops the trace and returns its lines.

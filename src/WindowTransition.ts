@@ -4,6 +4,7 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
+import { finishAnimation, meterEase, meteringAnimations } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
@@ -104,6 +105,8 @@ interface Transition {
   // snapshot.
   timeoutMs: number;
   startedAt: number;
+  // What painting the snapshot took (PR-68).
+  snapshotUs: number;
   // Given a newer target while still waiting for its commit (see
   // supersedePending).
   retargeted: boolean;
@@ -313,8 +316,9 @@ export class WindowTransitions {
     // paint_to_content paints the actor's own content.
     this.supersede(window);
 
-    const clone = this.snapshot(window, actor, from);
-    if (!clone) return false;
+    const shot = this.snapshot(window, actor, from);
+    if (!shot) return false;
+    const { clone } = shot;
 
     const transition: Transition = {
       window,
@@ -330,6 +334,7 @@ export class WindowTransitions {
       timeoutId: null,
       timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       startedAt: GLib.get_monotonic_time() / 1000,
+      snapshotUs: shot.us,
       retargeted: false,
       animating: false,
     };
@@ -448,7 +453,7 @@ export class WindowTransitions {
     window: MetaWindow,
     actor: MetaWindowActor,
     from: WorkAreaRect,
-  ): StWidget | null {
+  ): { clone: StWidget; us: number } | null {
     let content: unknown;
     const startedUs = GLib.get_monotonic_time();
     try {
@@ -462,8 +467,9 @@ export class WindowTransitions {
       return null;
     }
     if (!content) return null;
+    const us = GLib.get_monotonic_time() - startedUs;
     work.snapshots += 1;
-    work.snapshotUs += GLib.get_monotonic_time() - startedUs;
+    work.snapshotUs += us;
 
     // Named after its window so a frame trace can tell whose stand-in it is
     // (test-session.sh trace, PR-48).
@@ -488,7 +494,7 @@ export class WindowTransitions {
     const parent = actor.get_parent?.() ?? global.window_group;
     parent.add_child(clone);
     parent.set_child_above_sibling(clone, actor);
-    return clone;
+    return { clone, us };
   }
 
   // The client has committed (or we gave up waiting): superimpose the two
@@ -526,6 +532,12 @@ export class WindowTransitions {
     }
 
     transition.animating = true;
+    const context = {
+      kind: "crossfade" as const,
+      waitMs: Math.round((GLib.get_monotonic_time() / 1000 - transition.startedAt) * 10) / 10,
+      trigger,
+      snapshotUs: transition.snapshotUs,
+    };
     // Stop listening: further size/position changes belong to whatever happens
     // next, not to this transition.
     this.disconnectSignals(transition);
@@ -548,6 +560,9 @@ export class WindowTransitions {
         "transition %s: geometry unchanged (%s), nothing to animate",
         window.get_title?.() ?? "unknown", trigger,
       );
+      // Hidden for the whole wait with nothing to show for it, which a
+      // record is wanted for too.
+      if (meteringAnimations()) finishAnimation(window, context, null);
       this.finish(transition, { restoreActor: true });
       return;
     }
@@ -604,6 +619,7 @@ export class WindowTransitions {
       clone.ease({ opacity: 0, duration: TRANSITION_DURATION_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
     }
 
+    let metered: (() => void) | null = null;
     actor.ease({
       translation_x: 0,
       translation_y: 0,
@@ -616,6 +632,7 @@ export class WindowTransitions {
       // fires onComplete, which would strand the clone on screen forever and
       // leak the map entry. onStopped fires either way.
       onStopped: () => {
+        metered?.();
         // Only finish the transition this ease belongs to: a newer one may
         // have replaced it in the map already, and finish() has already
         // removed the entry for one that ended normally.
@@ -624,6 +641,7 @@ export class WindowTransitions {
         }
       },
     });
+    metered = meterEase(window, actor, context);
   }
 
   // The single exit path. Every field that outlives a JS frame — the clone, the
