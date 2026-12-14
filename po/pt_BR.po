@@ -1,0 +1,93 @@
+# Brazilian Portuguese translation of the tiling extension.
+# This file is distributed under the same license as the Parquet package.
+msgid ""
+msgstr ""
+"Project-Id-Version: parquet@caioolivv.github.io\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-14 12:07-0300\n"
+"PO-Revision-Date: 2026-12-14 11:30-0300\n"
+"Last-Translator: Caio Lima de Oliveira\n"
+"Language-Team: Brazilian Portuguese\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: src/prefs/GeneralPage.ts:11
+msgid "General"
+msgstr "Geral"
+
+#: src/prefs/GeneralPage.ts:13
+msgid "Behavior"
+msgstr "Comportamento"
+
+#: src/prefs/GeneralPage.ts:14
+msgid "Resize step"
+msgstr "Passo de redimensionamento"
+
+#: src/prefs/GeneralPage.ts:15
+msgid "Share of a split each resize shortcut moves"
+msgstr "Fração da divisão que cada atalho de redimensionar move"
+
+#: src/prefs/GeneralPage.ts:16
+msgid "Drop zone edges"
+msgstr "Bordas da zona de soltar"
+
+#: src/prefs/GeneralPage.ts:17
+msgid ""
+"Share of a tile, on each side, where a dropped window splits it instead of "
+"swapping"
+msgstr ""
+"Fração de um espaço, de cada lado, onde soltar uma janela o divide em vez de "
+"trocar"
+
+#: src/prefs/GeneralPage.ts:21
+msgid "Floating windows"
+msgstr "Janelas flutuantes"
+
+#: src/prefs/GeneralPage.ts:22
+msgid "Center floated windows"
+msgstr "Centralizar janelas flutuantes"
+
+#: src/prefs/GeneralPage.ts:23
+msgid "A window taken out of the layout is centered at its own size"
+msgstr "Uma janela tirada do layout é centralizada no próprio tamanho"
+
+#: src/prefs/GeneralPage.ts:24
+msgid "Default floating size"
+msgstr "Tamanho flutuante padrão"
+
+#: src/prefs/GeneralPage.ts:25
+msgid "Share of the screen a floated window takes when its own size is unknown"
+msgstr ""
+"Fração da tela que uma janela flutuante ocupa quando o próprio tamanho é "
+"desconhecido"
+
+#: src/prefs/GeneralPage.ts:29
+msgid "Troubleshooting"
+msgstr "Solução de problemas"
+
+#: src/prefs/GeneralPage.ts:30
+msgid "Log level"
+msgstr "Nível de log"
+
+#: src/prefs/GeneralPage.ts:30
+msgid "How much the extension writes to the system journal"
+msgstr "Quanto a extensão escreve no journal do sistema"
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Errors"
+msgstr "Erros"
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Warnings"
+msgstr "Avisos"
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Information"
+msgstr "Informações"
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Debugging"
+msgstr "Depuração"

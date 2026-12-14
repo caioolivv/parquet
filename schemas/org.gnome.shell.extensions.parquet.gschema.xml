@@ -113,13 +113,13 @@
     <key type="as" name="keybinding-toggle-focus-mode">
       <default>["&lt;Shift&gt;&lt;Super&gt;f"]</default>
       <summary>Toggle focus mode</summary>
-      <description>Keyboard shortcut to toggle focus mode on the focused window's workspace and monitor: the focused window is centred and nearly maximized, and every other tiled window there is shown as a small live thumbnail around it. Toggling it off restores the tiling layout as it was.</description>
+      <description>Keyboard shortcut to toggle focus mode on the focused window's workspace and monitor: the focused window is centered and nearly maximized, and every other tiled window there is shown as a small live thumbnail around it. Toggling it off restores the tiling layout as it was.</description>
     </key>
 
     <key type="as" name="keybinding-toggle-no-tiling">
       <default>["&lt;Shift&gt;&lt;Super&gt;t"]</default>
       <summary>Turn tiling off and on</summary>
-      <description>Keyboard shortcut to turn tiling off on the focused window's workspace and monitor: its windows are scattered around the centre of the screen at their own size, the focused one in the middle, and are then left where the user puts them. Toggling it again restores the tiling layout.</description>
+      <description>Keyboard shortcut to turn tiling off on the focused window's workspace and monitor: its windows are scattered around the center of the screen at their own size, the focused one in the middle, and are then left where the user puts them. Toggling it again restores the tiling layout.</description>
     </key>
 
     <key type="as" name="keybinding-cycle-layout">
@@ -180,7 +180,7 @@
     <key type="as" name="float-list-wm-classes">
       <default>["org.gnome.Calculator", "Gnome-calculator", "us.zoom.Zoom", "zoom", "steam:Steam Settings", "steam:Sign in to Steam", "steam:Steam — Configurações", "steam:Iniciar a sessão no Steam"]</default>
       <summary>Float-by-default application identifiers</summary>
-      <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterwards. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
+      <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterward. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
     </key>
 
     <!-- Layout Strategy -->
@@ -273,8 +273,8 @@
     <key type="d" name="focus-mode-fraction">
       <range min="0.5" max="1.0"/>
       <default>0.97</default>
-      <summary>Size of the centred window in focus mode</summary>
-      <description>Share of the work area beside the thumbnail strip that the centred window takes in focus mode, on each axis.</description>
+      <summary>Size of the centered window in focus mode</summary>
+      <description>Share of the work area beside the thumbnail strip that the centered window takes in focus mode, on each axis.</description>
     </key>
 
     <key type="s" name="focus-mode-side">
@@ -325,7 +325,7 @@
       </choices>
       <default>"tiling"</default>
       <summary>Mode a screen starts in</summary>
-      <description>The layout mode each workspace and monitor takes when it first appears, unless an entry of layout-mode-overrides names it: tiling, none (tiling off) or focus. A screen set to focus enters focus mode whenever it holds two tiled windows and one of them is focused, until another mode is chosen for it by shortcut or menu. Changing it switches the screens whose mode it decides; the shortcuts still toggle a screen's mode afterwards.</description>
+      <description>The layout mode each workspace and monitor takes when it first appears, unless an entry of layout-mode-overrides names it: tiling, none (tiling off) or focus. A screen set to focus enters focus mode whenever it holds two tiled windows and one of them is focused, until another mode is chosen for it by shortcut or menu. Changing it switches the screens whose mode it decides; the shortcuts still toggle a screen's mode afterward.</description>
     </key>
 
     <key type="a(iss)" name="layout-mode-overrides">

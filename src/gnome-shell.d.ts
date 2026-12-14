@@ -187,6 +187,11 @@ declare module "gi://Gio" {
   import type { GLibVariant } from "gi://GLib";
   export interface GioSettings {
     get_value(key: string): GLibVariant;
+    set_value(key: string, value: GLibVariant): void;
+    get_default_value(key: string): GLibVariant | null;
+    reset(key: string): void;
+    // Keeps an object's property and a key in step, both ways (prefs).
+    bind(key: string, object: object, property: string, flags: number): void;
     get_int(key: string): number;
     set_int(key: string, value: number): void;
     get_string(key: string): string;
@@ -205,6 +210,7 @@ declare module "gi://Gio" {
       // GJS GObject construction takes a properties object.
       new (props: { schema_id: string }): GioSettings;
     };
+    SettingsBindFlags: { DEFAULT: number };
   };
   export default Gio;
 }
