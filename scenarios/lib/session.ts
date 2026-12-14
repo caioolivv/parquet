@@ -709,6 +709,17 @@ export class Session {
     this.tracing = true;
   }
 
+  // Records the screen with GNOME's screencast (a session started with the
+  // `screencast` flag). `name` has no extension: the recorder adds one, and
+  // the real path is returned.
+  async recStart(name: string): Promise<string> {
+    return (await this.call(["rec", this.dir, "start", join(this.dir, name)])).trim();
+  }
+
+  async recStop(): Promise<void> {
+    await this.call(["rec", this.dir, "stop"]);
+  }
+
   // Stops the trace and returns its lines.
   async traceStop(file = "trace.txt"): Promise<string[]> {
     const path = join(this.dir, file);
