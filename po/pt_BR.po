@@ -66,15 +66,15 @@ msgstr ""
 msgid "Desktop portals"
 msgstr "Portais do desktop"
 
-#: src/prefs/BlacklistPage.ts:48
+#: src/prefs/BlacklistPage.ts:63
 msgid "Add a rule"
 msgstr "Adicionar uma regra"
 
-#: src/prefs/BlacklistPage.ts:57
+#: src/prefs/BlacklistPage.ts:72
 msgid "Rule"
 msgstr "Regra"
 
-#: src/prefs/BlacklistPage.ts:67
+#: src/prefs/BlacklistPage.ts:83
 msgid "Remove"
 msgstr "Remover"
 

@@ -126,6 +126,7 @@ declare module "gi://Adw" {
   export interface AdwEntryRow extends GtkWidget {
     title: string;
     text: string;
+    show_apply_button: boolean;
     add_suffix(widget: GtkWidget): void;
   }
   export interface AdwPreferencesWindow extends GtkWidget {

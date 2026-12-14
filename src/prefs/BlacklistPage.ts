@@ -28,6 +28,22 @@ export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
   return page;
 }
 
+// Sets a row's text without leaving its apply button showing: libadwaita takes
+// any change of the text for an edit, and forgets it when the button is turned
+// off.
+function setText(row: AdwEntryRow, text: string): void {
+  row.show_apply_button = false;
+  row.text = text;
+  row.show_apply_button = true;
+}
+
+// A row refused stops being marked as soon as it is typed in again.
+function entryRow(props: { title: string; text?: string }): AdwEntryRow {
+  const row = new Adw.EntryRow({ ...props, show_apply_button: true });
+  row.connect("changed", () => row.remove_css_class("error"));
+  return row;
+}
+
 function ruleGroup(ctx: PrefsContext, key: string, title: string, description: string): AdwPreferencesGroup {
   const group = new Adw.PreferencesGroup({ title, description });
   const items: Array<{ rule: string; row: AdwEntryRow }> = [];
@@ -41,20 +57,19 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
       ctx.toast(_(problem));
       return false;
     }
-    row.remove_css_class("error");
     return true;
   };
 
-  const adder = new Adw.EntryRow({ title: _("Add a rule"), show_apply_button: true });
+  const adder = entryRow({ title: _("Add a rule") });
   adder.connect("apply", () => {
     if (!accept(adder, adder.text)) return;
     ctx.settings.set_strv(key, [...rules(), adder.text.trim()]);
-    adder.text = "";
+    setText(adder, "");
   });
   group.add(adder);
 
   const addRow = (rule: string): void => {
-    const row = new Adw.EntryRow({ title: _("Rule"), text: rule, show_apply_button: true });
+    const row = entryRow({ title: _("Rule"), text: rule });
     const item = { rule, row };
     row.connect("apply", () => {
       const index = items.indexOf(item);
@@ -63,6 +78,7 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
       // Before the write: its change signal must find this row up to date.
       item.rule = list[index] = row.text.trim();
       ctx.settings.set_strv(key, list);
+      setText(row, item.rule);
     });
     row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
       const index = items.indexOf(item);
