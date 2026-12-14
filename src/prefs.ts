@@ -12,6 +12,7 @@ import { generalPage } from "./prefs/GeneralPage.js";
 import { keybindingsPage } from "./prefs/KeybindingsPage.js";
 import { modesPage } from "./prefs/ModesPage.js";
 import { makeContext } from "./prefs/rows.js";
+import { showWelcome } from "./prefs/Welcome.js";
 
 export default class ParquetPreferences extends ExtensionPreferences {
   fillPreferencesWindow(window: AdwPreferencesWindow): void {
@@ -20,10 +21,18 @@ export default class ParquetPreferences extends ExtensionPreferences {
     // Wide enough for every page's tab to show its whole title, five of them
     // in the longest translation; the height is libadwaita's default.
     window.set_default_size(1040, 576);
-    window.add(generalPage(ctx));
+    window.add(generalPage(ctx, this.metadata));
     window.add(keybindingsPage(ctx));
     window.add(appearancePage(ctx));
     window.add(blacklistPage(ctx));
     window.add(modesPage(ctx));
+    // The welcome slides, once, the first time the window opens.
+    if (!ctx.settings.get_boolean("welcome-shown")) {
+      const id = window.connect("map", () => {
+        window.disconnect(id);
+        ctx.settings.set_boolean("welcome-shown", true);
+        showWelcome(ctx);
+      });
+    }
   }
 }

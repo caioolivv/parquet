@@ -152,7 +152,7 @@ msgstr "Miniaturas"
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Borda da tela ao longo da qual ficam as miniaturas"
 
-#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:50
 msgid "Right"
 msgstr "Direita"
 
@@ -160,7 +160,7 @@ msgstr "Direita"
 msgid "Bottom"
 msgstr "Embaixo"
 
-#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:50
 msgid "Left"
 msgstr "Esquerda"
 
@@ -188,7 +188,7 @@ msgstr "Opacidade da prévia ao soltar"
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr "Quão opaca é a prévia de onde a janela arrastada vai parar"
 
-#: src/prefs/BlacklistPage.ts:14
+#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:71
 msgid "Window Rules"
 msgstr "Regras de janelas"
 
@@ -257,27 +257,27 @@ msgstr "Remover"
 msgid "Restore default rules"
 msgstr "Restaurar regras padrão"
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:16
 msgid "General"
 msgstr "Geral"
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:18
 msgid "Behavior"
 msgstr "Comportamento"
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:19
 msgid "Resize step"
 msgstr "Passo de redimensionamento"
 
-#: src/prefs/GeneralPage.ts:18
+#: src/prefs/GeneralPage.ts:20
 msgid "Share of a split each resize shortcut moves"
 msgstr "Fração da divisão que cada atalho de redimensionar move"
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:21
 msgid "Drop zone edges"
 msgstr "Bordas da zona de soltar"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:22
 msgid ""
 "Share of a tile, on each side, where a dropped window splits it instead of "
 "swapping"
@@ -285,100 +285,128 @@ msgstr ""
 "Fração de um espaço, de cada lado, onde soltar uma janela o divide em vez de "
 "trocar"
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:26
 msgid "Floating windows"
 msgstr "Janelas flutuantes"
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:27
 msgid "Center floated windows"
 msgstr "Centralizar janelas flutuantes"
 
-#: src/prefs/GeneralPage.ts:26
+#: src/prefs/GeneralPage.ts:28
 msgid "A window taken out of the layout is centered at its own size"
 msgstr "Uma janela tirada do layout é centralizada no próprio tamanho"
 
-#: src/prefs/GeneralPage.ts:27
+#: src/prefs/GeneralPage.ts:29
 msgid "Default floating size"
 msgstr "Tamanho flutuante padrão"
 
-#: src/prefs/GeneralPage.ts:28
+#: src/prefs/GeneralPage.ts:30
 msgid "Share of the screen a floated window takes when its own size is unknown"
 msgstr ""
 "Fração da tela que uma janela flutuante ocupa quando o próprio tamanho é "
 "desconhecido"
 
-#: src/prefs/GeneralPage.ts:34
+#: src/prefs/GeneralPage.ts:36
 msgid "Troubleshooting"
 msgstr "Solução de problemas"
 
-#: src/prefs/GeneralPage.ts:35
+#: src/prefs/GeneralPage.ts:37
 msgid "Log level"
 msgstr "Nível de log"
 
-#: src/prefs/GeneralPage.ts:35
+#: src/prefs/GeneralPage.ts:37
 msgid "How much the extension writes to the system journal"
 msgstr "Quanto a extensão escreve no journal do sistema"
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Errors"
 msgstr "Erros"
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Warnings"
 msgstr "Avisos"
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Information"
 msgstr "Informações"
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Debugging"
 msgstr "Depuração"
 
-#: src/prefs/GeneralPage.ts:43
+#: src/prefs/GeneralPage.ts:46
 msgid "Top bar"
 msgstr "Barra superior"
 
-#: src/prefs/GeneralPage.ts:44
+#: src/prefs/GeneralPage.ts:47
 msgid "Show the button in the top bar"
 msgstr "Mostrar o botão na barra superior"
 
-#: src/prefs/GeneralPage.ts:45
+#: src/prefs/GeneralPage.ts:48
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Define o modo da tela, e escolhe uma janela para parar ou voltar a organizar"
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:49
 msgid "Section"
 msgstr "Seção"
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:49
 msgid "Where in the top bar the button goes"
 msgstr "Em que parte da barra superior fica o botão"
 
-#: src/prefs/GeneralPage.ts:47
+#: src/prefs/GeneralPage.ts:50
 msgid "Center"
 msgstr "Centro"
 
-#: src/prefs/GeneralPage.ts:48
+#: src/prefs/GeneralPage.ts:51
 msgid "Position"
 msgstr "Posição"
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:52
 msgid "Its place in the section, counting from the left: 0 is first"
 msgstr "O lugar dele na seção, contando da esquerda: 0 é o primeiro"
 
-#: src/prefs/GeneralPage.ts:50
+#: src/prefs/GeneralPage.ts:53
 msgid "Let Top Bar Organizer place it"
 msgstr "Deixar o Top Bar Organizer posicioná-lo"
 
-#: src/prefs/GeneralPage.ts:51
+#: src/prefs/GeneralPage.ts:54
 msgid ""
 "Off, the button stays where it is set here even when Top Bar Organizer sorts "
 "the top bar"
 msgstr ""
 "Desligado, o botão fica onde for definido aqui mesmo quando o Top Bar "
 "Organizer ordena a barra superior"
+
+#: src/prefs/GeneralPage.ts:78 src/prefs/GeneralPage.ts:86
+msgid "About"
+msgstr "Sobre"
+
+#: src/prefs/GeneralPage.ts:85
+msgid "Welcome Slides"
+msgstr "Slides de boas-vindas"
+
+#: src/prefs/GeneralPage.ts:85
+msgid "The basics, from the start"
+msgstr "O básico, desde o início"
+
+#: src/prefs/GeneralPage.ts:86
+msgid "Version, website and licence"
+msgstr "Versão, site e licença"
+
+#: src/prefs/GeneralPage.ts:98
+msgid ""
+"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgstr ""
+"Organiza janelas lado a lado em toda área de trabalho e monitor, pelo "
+"teclado ou pelo mouse."
+
+#. Translators: your names, one per line, shown in the About dialog.
+#: src/prefs/GeneralPage.ts:104
+msgid "translator-credits"
+msgstr "Caio Lima de Oliveira"
 
 #: src/prefs/KeybindingsPage.ts:16
 msgid "Focus"
@@ -539,7 +567,7 @@ msgstr "%s foi removido de “%s”"
 msgid "No tiling"
 msgstr "Sem lado a lado"
 
-#: src/prefs/ModesPage.ts:25
+#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:63
 msgid "Modes"
 msgstr "Modos"
 
@@ -609,6 +637,137 @@ msgstr "Adicionar"
 #, javascript-format
 msgid "Workspace %d, %s: %s"
 msgstr "Área de trabalho %d, %s: %s"
+
+#: src/prefs/Welcome.ts:37
+msgid "no shortcut"
+msgstr "sem atalho"
+
+#: src/prefs/Welcome.ts:42
+msgid "Welcome to Parquet"
+msgstr "Boas-vindas ao Parquet"
+
+#: src/prefs/Welcome.ts:43
+msgid ""
+"Windows share the screen instead of piling up. A new window splits the space "
+"of the focused one, and closing a window gives its space back."
+msgstr ""
+"As janelas dividem a tela em vez de se amontoarem. Uma nova janela divide o "
+"espaço da janela em foco, e fechar uma janela devolve o espaço dela."
+
+#: src/prefs/Welcome.ts:45
+msgid "The Keyboard"
+msgstr "O teclado"
+
+#: src/prefs/Welcome.ts:47
+#, javascript-format
+msgid "Focus a neighbour with %s."
+msgstr "Foque uma vizinha com %s."
+
+#: src/prefs/Welcome.ts:48
+#, javascript-format
+msgid "Swap with it: %s."
+msgstr "Troque com ela: %s."
+
+#: src/prefs/Welcome.ts:49
+#, javascript-format
+msgid "Move the window: %s."
+msgstr "Mova a janela: %s."
+
+#: src/prefs/Welcome.ts:50
+#, javascript-format
+msgid "Resize it: %s."
+msgstr "Redimensione-a: %s."
+
+#: src/prefs/Welcome.ts:51
+#, javascript-format
+msgid "%s turns it around its neighbour."
+msgstr "%s a gira em torno da vizinha."
+
+#: src/prefs/Welcome.ts:53
+msgid "The Mouse"
+msgstr "O mouse"
+
+#: src/prefs/Welcome.ts:54
+msgid ""
+"Drag a window onto another to swap them, or near a tile's edge to split that "
+"tile. Drag the border between two windows to resize both."
+msgstr ""
+"Arraste uma janela sobre outra para trocá-las, ou perto da borda de um "
+"espaço para dividi-lo. Arraste a borda entre duas janelas para redimensionar "
+"as duas."
+
+#: src/prefs/Welcome.ts:56
+msgid "Floating and Stacks"
+msgstr "Flutuantes e pilhas"
+
+#: src/prefs/Welcome.ts:58
+#, javascript-format
+msgid "%s takes a window out of the layout, and puts it back."
+msgstr "%s tira uma janela do layout, e a coloca de volta."
+
+#: src/prefs/Welcome.ts:59
+#, javascript-format
+msgid ""
+"%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch "
+"between them."
+msgstr ""
+"%s a empilha sobre uma vizinha, dividindo um espaço com abas; %s e %s "
+"alternam entre elas."
+
+#: src/prefs/Welcome.ts:61
+msgid ""
+"Holding Ctrl while dropping a dragged window in the middle of a tile stacks "
+"it there too."
+msgstr ""
+"Segurar Ctrl ao soltar uma janela arrastada no meio de um espaço também a "
+"empilha ali."
+
+#: src/prefs/Welcome.ts:65
+msgid ""
+"Each workspace and monitor is tiled, left alone, or in focus mode: one "
+"window in the middle, the others as thumbnails beside it."
+msgstr ""
+"Cada área de trabalho e monitor fica lado a lado, sem organização, ou no "
+"modo foco: uma janela no meio, as outras como miniaturas ao lado."
+
+#: src/prefs/Welcome.ts:67
+#, javascript-format
+msgid ""
+"%s turns tiling off and on, %s toggles focus mode, and so does the button in "
+"the top bar."
+msgstr ""
+"%s desliga e liga a organização, %s alterna o modo foco, e o botão na barra "
+"superior também."
+
+#: src/prefs/Welcome.ts:69
+msgid "The Modes page sets the mode each one starts in."
+msgstr "A página Modos define o modo em que cada uma começa."
+
+#: src/prefs/Welcome.ts:72
+msgid ""
+"Some windows are best left alone, or opened floating. List them on the "
+"Window Rules page, or choose Pick a Window… in the top bar's menu and click "
+"one."
+msgstr ""
+"Algumas janelas ficam melhor sem organização, ou abrindo flutuantes. Liste-"
+"as na página Regras de janelas, ou escolha Escolher uma janela… no menu da "
+"barra superior e clique em uma."
+
+#: src/prefs/Welcome.ts:97
+msgid "Back"
+msgstr "Voltar"
+
+#: src/prefs/Welcome.ts:98 src/prefs/Welcome.ts:113
+msgid "Next"
+msgstr "Próximo"
+
+#: src/prefs/Welcome.ts:107
+msgid "Welcome"
+msgstr "Boas-vindas"
+
+#: src/prefs/Welcome.ts:113
+msgid "Done"
+msgstr "Concluir"
 
 #: src/WindowRules.ts:101
 msgid "An entry with a colon but no title."
