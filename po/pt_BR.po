@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 12:07-0300\n"
+"POT-Creation-Date: 2026-12-14 12:08-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -91,3 +91,160 @@ msgstr "Informações"
 #: src/prefs/GeneralPage.ts:31
 msgid "Debugging"
 msgstr "Depuração"
+
+#: src/prefs/KeybindingsPage.ts:16
+msgid "Focus"
+msgstr "Foco"
+
+#: src/prefs/KeybindingsPage.ts:17
+msgid "Focus the window to the left"
+msgstr "Focar a janela à esquerda"
+
+#: src/prefs/KeybindingsPage.ts:18
+msgid "Focus the window below"
+msgstr "Focar a janela abaixo"
+
+#: src/prefs/KeybindingsPage.ts:19
+msgid "Focus the window above"
+msgstr "Focar a janela acima"
+
+#: src/prefs/KeybindingsPage.ts:20
+msgid "Focus the window to the right"
+msgstr "Focar a janela à direita"
+
+#: src/prefs/KeybindingsPage.ts:22
+msgid "Swap"
+msgstr "Trocar"
+
+#: src/prefs/KeybindingsPage.ts:23
+msgid "Swap with the window to the left"
+msgstr "Trocar com a janela à esquerda"
+
+#: src/prefs/KeybindingsPage.ts:24
+msgid "Swap with the window below"
+msgstr "Trocar com a janela abaixo"
+
+#: src/prefs/KeybindingsPage.ts:25
+msgid "Swap with the window above"
+msgstr "Trocar com a janela acima"
+
+#: src/prefs/KeybindingsPage.ts:26
+msgid "Swap with the window to the right"
+msgstr "Trocar com a janela à direita"
+
+#: src/prefs/KeybindingsPage.ts:28
+msgid "Move"
+msgstr "Mover"
+
+#: src/prefs/KeybindingsPage.ts:29
+msgid "Move left"
+msgstr "Mover para a esquerda"
+
+#: src/prefs/KeybindingsPage.ts:30
+msgid "Move down"
+msgstr "Mover para baixo"
+
+#: src/prefs/KeybindingsPage.ts:31
+msgid "Move up"
+msgstr "Mover para cima"
+
+#: src/prefs/KeybindingsPage.ts:32
+msgid "Move right"
+msgstr "Mover para a direita"
+
+#: src/prefs/KeybindingsPage.ts:34
+msgid "Resize"
+msgstr "Redimensionar"
+
+#: src/prefs/KeybindingsPage.ts:35
+msgid "Narrower"
+msgstr "Mais estreita"
+
+#: src/prefs/KeybindingsPage.ts:36
+msgid "Taller"
+msgstr "Mais alta"
+
+#: src/prefs/KeybindingsPage.ts:37
+msgid "Shorter"
+msgstr "Mais baixa"
+
+#: src/prefs/KeybindingsPage.ts:38
+msgid "Wider"
+msgstr "Mais larga"
+
+#: src/prefs/KeybindingsPage.ts:40
+msgid "Stacks"
+msgstr "Pilhas"
+
+#: src/prefs/KeybindingsPage.ts:41
+msgid "Stack onto the window to the left"
+msgstr "Empilhar sobre a janela à esquerda"
+
+#: src/prefs/KeybindingsPage.ts:42
+msgid "Stack onto the window below"
+msgstr "Empilhar sobre a janela abaixo"
+
+#: src/prefs/KeybindingsPage.ts:43
+msgid "Stack onto the window above"
+msgstr "Empilhar sobre a janela acima"
+
+#: src/prefs/KeybindingsPage.ts:44
+msgid "Stack onto the window to the right"
+msgstr "Empilhar sobre a janela à direita"
+
+#: src/prefs/KeybindingsPage.ts:45
+msgid "Next window of the stack"
+msgstr "Próxima janela da pilha"
+
+#: src/prefs/KeybindingsPage.ts:46
+msgid "Previous window of the stack"
+msgstr "Janela anterior da pilha"
+
+#: src/prefs/KeybindingsPage.ts:48
+msgid "Windows and modes"
+msgstr "Janelas e modos"
+
+#: src/prefs/KeybindingsPage.ts:49
+msgid "Rotate around the neighbouring window"
+msgstr "Girar em torno da janela vizinha"
+
+#: src/prefs/KeybindingsPage.ts:50
+msgid "Float or tile the window"
+msgstr "Flutuar ou organizar a janela"
+
+#: src/prefs/KeybindingsPage.ts:51
+msgid "Focus mode"
+msgstr "Modo foco"
+
+#: src/prefs/KeybindingsPage.ts:52
+msgid "Turn tiling off or on"
+msgstr "Desligar ou ligar a organização lado a lado"
+
+#: src/prefs/KeybindingsPage.ts:61
+msgid "Shortcuts"
+msgstr "Atalhos"
+
+#: src/prefs/KeybindingsPage.ts:87
+msgid "Reset to the default"
+msgstr "Restaurar o padrão"
+
+#: src/prefs/KeybindingsPage.ts:93
+msgid "Disabled"
+msgstr "Desativado"
+
+#: src/prefs/KeybindingsPage.ts:110
+msgid ""
+"Press the new shortcut, with at least one modifier.\n"
+"Escape cancels, Backspace disables it."
+msgstr ""
+"Pressione o novo atalho, com pelo menos um modificador.\n"
+"Esc cancela, Backspace o desativa."
+
+#: src/prefs/KeybindingsPage.ts:115
+msgid "Set Shortcut"
+msgstr "Definir atalho"
+
+#: src/prefs/KeybindingsPage.ts:136
+#, javascript-format
+msgid "%s is also “%s”"
+msgstr "%s também é “%s”"
