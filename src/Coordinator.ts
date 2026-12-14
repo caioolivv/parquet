@@ -603,6 +603,13 @@ export class Coordinator {
               this.tracker.release(window);
             }
           }
+          // And the other way: a window no rule matches any more is managed
+          // again, as if it had just opened. Floating windows never stopped
+          // being managed, and the filter still refuses dialogs.
+          for (const window of this.workspaceManager.listAllWindows()) {
+            if (this.tracker.isManaged(window) || !this.filter.shouldTile(window)) continue;
+            this.tracker.adopt(window, this.tracker.getFocused());
+          }
         }),
       );
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.requestRelayout()));
