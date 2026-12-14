@@ -51,7 +51,7 @@ msgid "Focus mode"
 msgstr "Modo foco"
 
 #: src/prefs/AppearancePage.ts:24
-msgid "Size of the centred window"
+msgid "Size of the centered window"
 msgstr "Tamanho da janela central"
 
 #: src/prefs/AppearancePage.ts:25

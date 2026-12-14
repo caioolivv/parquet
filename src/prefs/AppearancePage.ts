@@ -21,7 +21,7 @@ export function appearancePage(ctx: PrefsContext): AdwPreferencesPage {
   page.add(stacks);
 
   const focus = new Adw.PreferencesGroup({ title: _("Focus mode") });
-  focus.add(spinRow(ctx, "focus-mode-fraction", _("Size of the centred window"),
+  focus.add(spinRow(ctx, "focus-mode-fraction", _("Size of the centered window"),
     _("Share of the space beside the thumbnails"), { min: 0.5, max: 1, step: 0.05, digits: 2 }));
   focus.add(choiceRow(ctx, "focus-mode-side", _("Thumbnails"), _("Edge of the screen the thumbnails run along"), [
     ["right", _("Right")], ["bottom", _("Bottom")], ["left", _("Left")], ["top", _("Top")],
