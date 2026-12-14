@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:37-0300\n"
+"POT-Creation-Date: 2026-12-14 19:42-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -164,7 +164,7 @@ msgstr "Adicionar uma regra"
 msgid "Rule"
 msgstr "Regra"
 
-#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:127
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:154
 msgid "Remove"
 msgstr "Remover"
 
@@ -429,7 +429,7 @@ msgstr ""
 "O modo em que toda tela começa, a menos que definido abaixo. O modo foco "
 "começa quando a tela tem duas janelas."
 
-#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:145
+#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:197
 msgid "Every monitor"
 msgstr "Todos os monitores"
 
@@ -438,48 +438,48 @@ msgstr "Todos os monitores"
 msgid "%s, not connected"
 msgstr "%s, não conectado"
 
-#: src/prefs/ModesPage.ts:101
+#: src/prefs/ModesPage.ts:129
 msgid "Per workspace"
 msgstr "Por área de trabalho"
 
-#: src/prefs/ModesPage.ts:102
+#: src/prefs/ModesPage.ts:130
 msgid "An entry for a monitor wins over one for every monitor."
 msgstr "Uma entrada para um monitor vale mais que uma para todos os monitores."
 
-#: src/prefs/ModesPage.ts:105
+#: src/prefs/ModesPage.ts:133
 msgid "No overrides"
 msgstr "Nenhuma exceção"
 
-#: src/prefs/ModesPage.ts:105
+#: src/prefs/ModesPage.ts:133
 msgid "Every screen starts in the default mode"
 msgstr "Toda tela começa no modo padrão"
 
-#: src/prefs/ModesPage.ts:113
+#: src/prefs/ModesPage.ts:139
 #, javascript-format
 msgid "Workspace %d"
 msgstr "Área de trabalho %d"
 
-#: src/prefs/ModesPage.ts:140
+#: src/prefs/ModesPage.ts:192
 msgid "Add an override"
 msgstr "Adicionar uma exceção"
 
-#: src/prefs/ModesPage.ts:142
+#: src/prefs/ModesPage.ts:194
 msgid "Workspace"
 msgstr "Área de trabalho"
 
-#: src/prefs/ModesPage.ts:146
+#: src/prefs/ModesPage.ts:200
 msgid "Monitor"
 msgstr "Monitor"
 
-#: src/prefs/ModesPage.ts:149
+#: src/prefs/ModesPage.ts:210
 msgid "Mode"
 msgstr "Modo"
 
-#: src/prefs/ModesPage.ts:153
+#: src/prefs/ModesPage.ts:214
 msgid "Add"
 msgstr "Adicionar"
 
-#: src/prefs/ModesPage.ts:163
+#: src/prefs/ModesPage.ts:224
 #, javascript-format
 msgid "Workspace %d, %s: %s"
 msgstr "Área de trabalho %d, %s: %s"
