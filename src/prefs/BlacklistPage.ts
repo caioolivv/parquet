@@ -5,6 +5,7 @@
 // the extension itself uses, so one it would ignore is refused here.
 
 import Adw, { type AdwEntryRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
+import Gtk from "gi://Gtk";
 import { BUILTIN_BLACKLIST, ruleProblem } from "../WindowRules.js";
 import { _ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
@@ -92,6 +93,15 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
     items.push(item);
   };
 
+  // Brings back the default rules that were removed, keeping the user's.
+  const value = ctx.settings.get_default_value(key)?.recursiveUnpack();
+  const defaults = Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  const missing = (): string[] => defaults.filter((rule) => ruleProblem(rule, rules()) === null);
+  const restore = new Gtk.Button({ label: _("Restore default rules"), valign: Gtk.Align.CENTER });
+  restore.add_css_class("flat");
+  restore.connect("clicked", () => ctx.settings.set_strv(key, [...rules(), ...missing()]));
+  group.set_header_suffix(restore);
+
   // Rows whose rule did not change stay, with their focus and unsaved text.
   // The group can only append, so those are the rows that match the new list
   // in order.
@@ -107,6 +117,7 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
       group.remove(item.row);
     }
     for (const rule of next.slice(kept)) addRow(rule);
+    restore.visible = missing().length > 0;
   };
   sync();
   ctx.onChanged(key, sync);
