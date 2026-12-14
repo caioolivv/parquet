@@ -205,7 +205,7 @@ msgid "Windows and modes"
 msgstr "Janelas e modos"
 
 #: src/prefs/KeybindingsPage.ts:49
-msgid "Rotate around the neighbouring window"
+msgid "Rotate around the neighboring window"
 msgstr "Girar em torno da janela vizinha"
 
 #: src/prefs/KeybindingsPage.ts:50

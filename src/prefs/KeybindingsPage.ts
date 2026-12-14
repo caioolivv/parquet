@@ -46,7 +46,7 @@ const GROUPS: ReadonlyArray<readonly [title: string, bindings: readonly Binding[
     ["stack-prev", N_("Previous window of the stack")],
   ]],
   [N_("Windows and modes"), [
-    ["toggle-orientation", N_("Rotate around the neighbouring window")],
+    ["toggle-orientation", N_("Rotate around the neighboring window")],
     ["toggle-float", N_("Float or tile the window")],
     ["toggle-focus-mode", N_("Focus mode")],
     ["toggle-no-tiling", N_("Turn tiling off or on")],

@@ -204,7 +204,7 @@ msgid "Windows and modes"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:49
-msgid "Rotate around the neighbouring window"
+msgid "Rotate around the neighboring window"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:50
