@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:33-0300\n"
+"POT-Creation-Date: 2026-12-14 16:37-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,31 +43,31 @@ msgstr ""
 
 #: src/prefs/BlacklistPage.ts:20
 msgid ""
-"These windows open floating, centered at their own size; the float shortcut "
-"still tiles them."
-msgstr ""
-
-#: src/prefs/BlacklistPage.ts:23
-msgid "Always left alone"
+"These windows open floating at their own size, and the float shortcut still "
+"tiles them. A change here applies to windows opened afterward."
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:24
+msgid "Always left alone"
+msgstr ""
+
+#: src/prefs/BlacklistPage.ts:25
 msgid "Built in, and dialogs and other windows that belong to another window."
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:26
+#: src/prefs/BlacklistPage.ts:27
 msgid "Desktop portals"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:63
+#: src/prefs/BlacklistPage.ts:64
 msgid "Add a rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:72
+#: src/prefs/BlacklistPage.ts:73
 msgid "Rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:83
+#: src/prefs/BlacklistPage.ts:84
 msgid "Remove"
 msgstr ""
 

@@ -17,7 +17,8 @@ export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
   page.add(ruleGroup(ctx, "blacklist-wm-classes", _("Never tile"),
     `${_("These windows are left alone, as if the extension were off.")} ${syntax}`));
   page.add(ruleGroup(ctx, "float-list-wm-classes", _("Open floating"),
-    _("These windows open floating, centered at their own size; the float shortcut still tiles them.")));
+    _("These windows open floating at their own size, and the float shortcut still tiles them. " +
+      "A change here applies to windows opened afterward.")));
 
   const builtin = new Adw.PreferencesGroup({
     title: _("Always left alone"),

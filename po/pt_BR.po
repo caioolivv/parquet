@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:33-0300\n"
+"POT-Creation-Date: 2026-12-14 16:37-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -47,34 +47,35 @@ msgstr "Abrir flutuando"
 
 #: src/prefs/BlacklistPage.ts:20
 msgid ""
-"These windows open floating, centered at their own size; the float shortcut "
-"still tiles them."
+"These windows open floating at their own size, and the float shortcut still "
+"tiles them. A change here applies to windows opened afterward."
 msgstr ""
-"Estas janelas abrem flutuando, centralizadas no próprio tamanho; o atalho de "
-"flutuar ainda as organiza."
+"Estas janelas abrem flutuando no próprio tamanho, e o atalho de flutuação "
+"ainda as encaixa no mosaico. Uma alteração aqui vale para as janelas abertas "
+"depois."
 
-#: src/prefs/BlacklistPage.ts:23
+#: src/prefs/BlacklistPage.ts:24
 msgid "Always left alone"
 msgstr "Sempre deixadas como estão"
 
-#: src/prefs/BlacklistPage.ts:24
+#: src/prefs/BlacklistPage.ts:25
 msgid "Built in, and dialogs and other windows that belong to another window."
 msgstr ""
 "Embutidas, além de diálogos e outras janelas que pertencem a outra janela."
 
-#: src/prefs/BlacklistPage.ts:26
+#: src/prefs/BlacklistPage.ts:27
 msgid "Desktop portals"
 msgstr "Portais do desktop"
 
-#: src/prefs/BlacklistPage.ts:63
+#: src/prefs/BlacklistPage.ts:64
 msgid "Add a rule"
 msgstr "Adicionar uma regra"
 
-#: src/prefs/BlacklistPage.ts:72
+#: src/prefs/BlacklistPage.ts:73
 msgid "Rule"
 msgstr "Regra"
 
-#: src/prefs/BlacklistPage.ts:83
+#: src/prefs/BlacklistPage.ts:84
 msgid "Remove"
 msgstr "Remover"
 
