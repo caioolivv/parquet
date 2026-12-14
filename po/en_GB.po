@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 15:12-0300\n"
+"POT-Creation-Date: 2026-12-14 15:44-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -227,14 +227,14 @@ msgid "Disabled"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:110
-msgid "Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it."
+msgid "Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it.\n\nTo capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:115
+#: src/prefs/KeybindingsPage.ts:116
 msgid "Set Shortcut"
 msgstr ""
 
-#: src/prefs/KeybindingsPage.ts:136
+#: src/prefs/KeybindingsPage.ts:137
 #, javascript-format
 msgid "%s is also “%s”"
 msgstr ""

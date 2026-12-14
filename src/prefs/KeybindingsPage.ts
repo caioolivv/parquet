@@ -107,7 +107,8 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
 function capture(ctx: PrefsContext, key: string, title: string): void {
   const status = new Adw.StatusPage({
     title: _(title),
-    description: _("Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it."),
+    description: _("Press the new shortcut, with at least one modifier.\nEscape cancels, Backspace disables it.\n\n" +
+      "To capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."),
     icon_name: "preferences-desktop-keyboard-shortcuts-symbolic",
   });
   const view = new Adw.ToolbarView({ content: status });
@@ -140,6 +141,11 @@ function capture(ctx: PrefsContext, key: string, title: string): void {
   });
   dialog.add_controller(keys);
   dialog.present(ctx.window);
+  // Mutter acts on a bound chord before the window sees it, so ask for the
+  // desktop's shortcuts while the dialog is open. GNOME asks the user once.
+  const surface = ctx.window.get_surface();
+  surface?.inhibit_system_shortcuts(null);
+  dialog.connect("closed", () => surface?.restore_system_shortcuts());
 }
 
 function sameChord(a: string, b: string): boolean {
