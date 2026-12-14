@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { assertFocusMode, centre, selectedId, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { UUID, withSession, type Session } from "./lib/session.js";
 
-// Half the default thumbnail size (200px).
+// Half the thumbnail size the scenarios set (200px).
 const FLOOR = 100;
 
 async function strip(s: Session): Promise<number[]> {
@@ -61,6 +61,7 @@ async function wheel(s: Session, x: number, y: number, direction: "UP" | "DOWN")
 
 test("PR-57c: a strip that does not fit stops shrinking, and scrolls", async (t) => {
   await withSession(t, {}, async (s) => {
+    await s.setSetting("focus-mode-thumbnail-size", "i", 200);
     s.spawn("14", "100", "1");
     await s.waitForWindows(14);
     // Fourteen windows do not fit their tiles at their minimum size, so the
@@ -159,6 +160,7 @@ test("PR-57c: a strip that does not fit stops shrinking, and scrolls", async (t)
 // the un-maximize transition. Fails on 3fdd47d.
 test("PR-57c: a window out of sight that maximizes is not hidden when it un-maximizes", async (t) => {
   await withSession(t, {}, async (s) => {
+    await s.setSetting("focus-mode-thumbnail-size", "i", 200);
     s.spawn("14", "100", "1");
     await s.waitForWindows(14);
     const ws = await s.settled();
