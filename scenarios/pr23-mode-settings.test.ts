@@ -183,6 +183,15 @@ test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on 
     await s.waitFor(() => s.monitorCount(), (n) => n === 1, { what: "one monitor" });
     await s.settled();
     await focusIs(s, "0:0");
+
+    // Plugged back, it does not stay behind on the other monitor.
+    await s.applyMonitors([
+      { x: 0, y: 0, primary: true, connector: "Meta-0" },
+      { x: 1920, y: 0, primary: false, connector: "Meta-1" },
+    ]);
+    await s.waitFor(() => s.monitorCount(), (n) => n === 2, { what: "both monitors" });
+    await s.settled();
+    await focusIs(s, "");
   });
 });
 

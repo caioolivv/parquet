@@ -54,7 +54,8 @@ test("a screen gets its configured mode once, then again only when its configura
 
   // Only the screen whose configured mode changed.
   config = { defaultMode: "tiling", overrides: [{ workspace: 0, connector: "Meta-1", mode: "none" }] };
-  assert.deepEqual(modes.sync([a0, a1], config, true).map((c) => [c.screen.monitorIndex, c.mode]), [[1, "none"]]);
+  assert.deepEqual(modes.sync([a0, a1], config, true).map((c) => [c.screen.monitorIndex, c.mode, c.isNew]),
+    [[1, "none", false]]);
 
   // A new workspace is new; a renumbered one is not.
   const b0 = screen("b", 1, 0, "Meta-0");
@@ -68,7 +69,7 @@ test("a monitor that moves index, or comes back, takes its configured mode again
   const config: ModeConfig = { defaultMode: "none", overrides: [] };
   modes.sync([screen("a", 0, 0, "Meta-0"), screen("a", 0, 1, "Meta-1")], config, false);
   assert.deepEqual(modes.sync([screen("a", 0, 0, "Meta-1"), screen("a", 0, 1, "Meta-0")], config, false)
-    .map((c) => c.screen.connectors[0]), ["Meta-1", "Meta-0"]);
+    .map((c) => [c.screen.connectors[0], c.isNew]), [["Meta-1", true], ["Meta-0", true]]);
   modes.sync([screen("a", 0, 0, "Meta-0")], config, false);
   assert.deepEqual(modes.sync([screen("a", 0, 0, "Meta-0"), screen("a", 0, 1, "Meta-1")], config, false)
     .map((c) => c.screen.connectors[0]), ["Meta-1"]);
