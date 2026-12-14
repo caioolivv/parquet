@@ -27,6 +27,8 @@ type Zone = "center" | "left" | "right" | "top" | "bottom";
 
 type DropResolution =
   | { kind: "none" }
+  // Onto a monitor with tiling off: the window leaves the tiles and stays.
+  | { kind: "release" }
   | { kind: "snap-back"; previewRect: Rect }
   | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
   | { kind: "swap"; targetMon: number; target: MetaWindow; previewRect: Rect }
@@ -47,6 +49,8 @@ type DragSession = {
   sourceMon: number;
   sourceFrame: Rect | null;
   wasFloating: boolean;
+  // Tiled in the model, but dragged as a floating window (PR-15).
+  fromNoTiling: boolean;
   resolved: DropResolution;
   // Pointer position at grab-begin, and whether the pointer has since travelled
   // far enough for this grab to count as a drag. Until it has, the grab is
@@ -305,8 +309,14 @@ export class DragController {
       return;
     }
 
+    // Dragged off a monitor with tiling off (PR-15), a window is handled as a
+    // floating one: tiled only with Ctrl, floating where it is dropped
+    // otherwise.
+    const fromNoTiling = !wasFloating && ctx.isNoTiling(workspaceId, sourceMon);
+    const floats = wasFloating || fromNoTiling;
+
     let sourceFrame: Rect | null = null;
-    if (!wasFloating) {
+    if (!floats) {
       const tree = ctx.model.treeFor(workspaceId, sourceMon);
       const leaf = tree ? findLeaf(tree, window) : null;
       if (tree && leaf) {
@@ -332,7 +342,8 @@ export class DragController {
       workspaceId,
       sourceMon,
       sourceFrame,
-      wasFloating,
+      wasFloating: floats,
+      fromNoTiling,
       resolved: { kind: "none" },
       framesByMonitor: new Map(),
       rawFramesByMonitor: new Map(),
@@ -380,8 +391,14 @@ export class DragController {
     this.log.debug("drag end: %s -> %s", window.get_title?.() ?? "?", resolved.kind);
 
     switch (resolved.kind) {
+      case "release":
+        ctx.rehome(window);
+        ctx.requestRelayout();
+        return;
+
       case "none":
       case "snap-back":
+        if (session.fromNoTiling) ctx.dropFree(window);
         ctx.requestRelayout();
         return;
 
@@ -406,6 +423,7 @@ export class DragController {
         // Into the target's stack, shown there. A floating window is
         // un-floated only once it is in.
         if (!ctx.stackOnto(session.window, resolved.target)) {
+          if (session.fromNoTiling) ctx.dropFree(window);
           ctx.requestRelayout();
           return;
         }
@@ -420,9 +438,10 @@ export class DragController {
         if (session.wasFloating) {
           ctx.floating.restore(session.window);
           ctx.forgetFloatOrigin(session.window);
-        } else {
-          ctx.model.removeWindow(session.window);
         }
+        // Also for one dragged as floating from a tree (PR-15); a floating
+        // window has no leaf to remove.
+        ctx.model.removeWindow(session.window);
         ctx.model.setTree(
           session.workspaceId,
           resolved.targetMon,
@@ -446,6 +465,7 @@ export class DragController {
           session.workspaceId, session.window, resolved.targetMon, resolved.target,
           resolved.axis, resolved.place,
         )) {
+          if (session.fromNoTiling) ctx.dropFree(window);
           ctx.requestRelayout();
           return;
         }
@@ -556,6 +576,13 @@ export class DragController {
     // A monitor in focus mode takes no drops: its tiles are not on screen.
     if (ctx.isFocusMode(session.workspaceId, cursorMon)) {
       session.resolved = { kind: "none" };
+      this.hideOverlay();
+      return;
+    }
+
+    // A tiled window dropped where tiling is off stays where it is dropped.
+    if (ctx.isNoTiling(session.workspaceId, cursorMon)) {
+      session.resolved = session.wasFloating ? { kind: "none" } : { kind: "release" };
       this.hideOverlay();
       return;
     }
@@ -700,6 +727,8 @@ export class DragController {
 
     const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = ctx.workspaceManager.getMonitorIndexForWindow(window);
+    // Tiling off (PR-15): no splits to resize, and nothing to snap back to.
+    if (ctx.isNoTiling(workspaceId, monitorIndex)) return;
     let session: ResizeSession;
     let needsTick = true;
     if (ctx.isFocusMode(workspaceId, monitorIndex)) {

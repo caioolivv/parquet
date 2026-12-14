@@ -29,6 +29,31 @@ export class WorkspaceManager {
     };
   }
 
+  // The signals after which a workspace may have a new index.
+  onWorkspacesRenumbered(callback: VoidCallback): () => void {
+    const ids = ["workspace-added", "workspace-removed", "workspaces-reordered"].map(
+      (signal) => global.workspace_manager.connect(signal, () => callback()),
+    );
+    this.workspaceManagerSignalIds.push(...ids);
+
+    return () => {
+      for (const id of ids) {
+        const index = this.workspaceManagerSignalIds.indexOf(id);
+        if (index < 0) continue;
+        this.workspaceManagerSignalIds.splice(index, 1);
+        global.workspace_manager.disconnect(id);
+      }
+    };
+  }
+
+  // Every workspace, at its index.
+  getWorkspaces(): unknown[] {
+    return Array.from(
+      { length: global.workspace_manager.get_n_workspaces() },
+      (_, i) => global.workspace_manager.get_workspace_by_index(i),
+    );
+  }
+
   onMonitorsChanged(callback: VoidCallback): () => void {
     // monitors-changed lives on Main.layoutManager (and the underlying
     // MonitorManager), not on Meta.Display.

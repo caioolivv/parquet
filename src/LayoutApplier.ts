@@ -163,6 +163,9 @@ export interface LayoutApplierHooks {
   // A window under a user grab (drag-move or drag-resize) is the user's to
   // size; the spawn guard must not snap it back.
   isDragging?: (window: MetaWindow) => boolean;
+  // Whether the layout places the windows where this one is: not with tiling
+  // off (PR-15), where a window stays wherever it is left.
+  isLaidOut?: (window: MetaWindow) => boolean;
 }
 
 export class LayoutApplier {
@@ -651,6 +654,17 @@ export class LayoutApplier {
     if (!this.placedWindows.has(window)) this.arriving.add(window);
   }
 
+  // The window is on screen without having been placed, so its first
+  // placement animates like any other move.
+  noteShown(window: MetaWindow): void {
+    this.arriving.delete(window);
+    this.placedWindows.add(window);
+  }
+
+  private isLaidOut(window: MetaWindow): boolean {
+    return this.hooks.isLaidOut?.(window) ?? true;
+  }
+
   // The next animated placement of `window` starts drawn at `rect` (see
   // animateFromHints).
   animateFrom(window: MetaWindow, rect: WorkAreaRect): void {
@@ -768,7 +782,8 @@ export class LayoutApplier {
     if (
       this.isMaximized(window) ||
       this.floating?.isFloating(window) ||
-      (this.isManaged && !this.isManaged(window))
+      (this.isManaged && !this.isManaged(window)) ||
+      !this.isLaidOut(window)
     ) {
       this.endSpawnGuard(window);
       return;
@@ -918,7 +933,8 @@ export class LayoutApplier {
     const pending = wm._resizePending;
     const decision = decideUnmaximizeTakeover({
       change: sizeChangeKind(which),
-      tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window),
+      tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window) &&
+        this.isLaidOut(window),
       dragging: this.hooks.isDragging?.(window) ?? false,
       placed: this.placedWindows.has(window),
       ours: this.settles.has(window),
