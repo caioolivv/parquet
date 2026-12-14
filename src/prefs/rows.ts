@@ -14,9 +14,11 @@ export type PrefsContext = {
   window: AdwPreferencesWindow;
   onChanged(key: string, cb: () => void): void;
   toast(title: string): void;
+  // The path of a drawing in the extension's illustrations/ folder.
+  illustration(name: string): string;
 };
 
-export function makeContext(settings: GioSettings, window: AdwPreferencesWindow): PrefsContext {
+export function makeContext(settings: GioSettings, window: AdwPreferencesWindow, dir: string): PrefsContext {
   const ids: number[] = [];
   window.connect("close-request", () => {
     for (const id of ids.splice(0)) settings.disconnect(id);
@@ -30,6 +32,9 @@ export function makeContext(settings: GioSettings, window: AdwPreferencesWindow)
     },
     toast(title): void {
       window.add_toast(new Adw.Toast({ title, timeout: 4 }));
+    },
+    illustration(name): string {
+      return `${dir}/illustrations/${name}.svg`;
     },
   };
 }

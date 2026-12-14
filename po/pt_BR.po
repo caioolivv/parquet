@@ -47,6 +47,7 @@ msgid "Height of the tabs over a tile holding several windows, in pixels"
 msgstr "Altura das abas sobre um espaço com várias janelas, em pixels"
 
 #: src/prefs/AppearancePage.ts:23 src/prefs/KeybindingsPage.ts:51
+#: src/prefs/ModesPage.ts:20
 msgid "Focus mode"
 msgstr "Modo foco"
 
@@ -163,7 +164,7 @@ msgstr "Adicionar uma regra"
 msgid "Rule"
 msgstr "Regra"
 
-#: src/prefs/BlacklistPage.ts:85
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:127
 msgid "Remove"
 msgstr "Remover"
 
@@ -403,6 +404,85 @@ msgstr "Definir atalho"
 #, javascript-format
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
+
+#: src/prefs/ModesPage.ts:20
+msgid "Tiling"
+msgstr "Lado a lado"
+
+#: src/prefs/ModesPage.ts:20
+msgid "No tiling"
+msgstr "Sem lado a lado"
+
+#: src/prefs/ModesPage.ts:25
+msgid "Modes"
+msgstr "Modos"
+
+#: src/prefs/ModesPage.ts:28
+msgid "Default"
+msgstr "Padrão"
+
+#: src/prefs/ModesPage.ts:29
+msgid ""
+"The mode every screen starts in, unless set below. Focus mode starts once a "
+"screen has two windows."
+msgstr ""
+"O modo em que toda tela começa, a menos que definido abaixo. O modo foco "
+"começa quando a tela tem duas janelas."
+
+#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:145
+msgid "Every monitor"
+msgstr "Todos os monitores"
+
+#: src/prefs/ModesPage.ts:96
+#, javascript-format
+msgid "%s, not connected"
+msgstr "%s, não conectado"
+
+#: src/prefs/ModesPage.ts:101
+msgid "Per workspace"
+msgstr "Por área de trabalho"
+
+#: src/prefs/ModesPage.ts:102
+msgid "An entry for a monitor wins over one for every monitor."
+msgstr "Uma entrada para um monitor vale mais que uma para todos os monitores."
+
+#: src/prefs/ModesPage.ts:105
+msgid "No overrides"
+msgstr "Nenhuma exceção"
+
+#: src/prefs/ModesPage.ts:105
+msgid "Every screen starts in the default mode"
+msgstr "Toda tela começa no modo padrão"
+
+#: src/prefs/ModesPage.ts:113
+#, javascript-format
+msgid "Workspace %d"
+msgstr "Área de trabalho %d"
+
+#: src/prefs/ModesPage.ts:140
+msgid "Add an override"
+msgstr "Adicionar uma exceção"
+
+#: src/prefs/ModesPage.ts:142
+msgid "Workspace"
+msgstr "Área de trabalho"
+
+#: src/prefs/ModesPage.ts:146
+msgid "Monitor"
+msgstr "Monitor"
+
+#: src/prefs/ModesPage.ts:149
+msgid "Mode"
+msgstr "Modo"
+
+#: src/prefs/ModesPage.ts:153
+msgid "Add"
+msgstr "Adicionar"
+
+#: src/prefs/ModesPage.ts:163
+#, javascript-format
+msgid "Workspace %d, %s: %s"
+msgstr "Área de trabalho %d, %s: %s"
 
 #: src/WindowRules.ts:101
 msgid "An entry with a colon but no title."

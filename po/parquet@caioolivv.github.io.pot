@@ -50,6 +50,7 @@ msgid "Height of the tabs over a tile holding several windows, in pixels"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:23 src/prefs/KeybindingsPage.ts:51
+#: src/prefs/ModesPage.ts:20
 msgid "Focus mode"
 msgstr ""
 
@@ -155,7 +156,7 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:85
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:127
 msgid "Remove"
 msgstr ""
 
@@ -385,6 +386,83 @@ msgstr ""
 #: src/prefs/KeybindingsPage.ts:166
 #, javascript-format
 msgid "%s was removed from “%s”"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:20
+msgid "Tiling"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:20
+msgid "No tiling"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:25
+msgid "Modes"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:28
+msgid "Default"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:29
+msgid ""
+"The mode every screen starts in, unless set below. Focus mode starts once a "
+"screen has two windows."
+msgstr ""
+
+#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:145
+msgid "Every monitor"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:96
+#, javascript-format
+msgid "%s, not connected"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:101
+msgid "Per workspace"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:102
+msgid "An entry for a monitor wins over one for every monitor."
+msgstr ""
+
+#: src/prefs/ModesPage.ts:105
+msgid "No overrides"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:105
+msgid "Every screen starts in the default mode"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:113
+#, javascript-format
+msgid "Workspace %d"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:140
+msgid "Add an override"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:142
+msgid "Workspace"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:146
+msgid "Monitor"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:149
+msgid "Mode"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:153
+msgid "Add"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:163
+#, javascript-format
+msgid "Workspace %d, %s: %s"
 msgstr ""
 
 #: src/WindowRules.ts:101
