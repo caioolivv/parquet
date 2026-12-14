@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 55 / 68 PRs complete.
+**Status:** 55 / 69 PRs complete.
 
 ---
 
@@ -61,6 +61,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-62 Windows left 1px off their tile.**
 - [x] **PR-63 Removing a blacklist rule re-tiles the windows it released.** They tile as if just opened. Dialogs and floating windows stay as they are.
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
+- [ ] **PR-73 Focus mode waits for the pointer.** Entering a wanted focus mode while a title bar is pressed cancels the drag.
 
 ### Enhancements
 
@@ -144,6 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-23 Screens can start in a layout mode.** A default, and overrides per workspace and monitor, set through the settings keys.
 - **2026-12-14 — PR-72 New defaults.** `Super+Backspace` to float, Zoom and Steam's dialogs floating, and a larger focus-mode window with smaller thumbnails.
 - **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.
 - **2026-12-14 — PR-15 Tiling can be turned off.** `Shift+Super+T` scatters a screen's windows around the centre and leaves them there; pressing it again restores the layout.
