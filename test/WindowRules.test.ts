@@ -141,6 +141,8 @@ test("a rule the parser would ignore, or one already listed, is refused (PR-24)"
   assert.equal(ruleProblem("  ", []), "An empty entry.");
   assert.equal(ruleProblem("firefox:", []), "An entry with a colon but no title.");
   assert.equal(ruleProblem("Firefox ", ["firefox"]), "That rule is already in the list.");
+  assert.equal(ruleProblem("firefox : picture-in-picture", ["firefox:Picture-in-Picture"]),
+    "That rule is already in the list.");
   // Editing a rule in place does not clash with itself.
   assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
 });

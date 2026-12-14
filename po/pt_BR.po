@@ -319,14 +319,14 @@ msgstr "Definir atalho"
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
 
-#: src/WindowRules.ts:93
+#: src/WindowRules.ts:101
 msgid "An entry with a colon but no title."
 msgstr "Uma entrada com dois-pontos mas sem título."
 
-#: src/WindowRules.ts:93
+#: src/WindowRules.ts:101
 msgid "An empty entry."
 msgstr "Uma entrada vazia."
 
-#: src/WindowRules.ts:97
+#: src/WindowRules.ts:104
 msgid "That rule is already in the list."
 msgstr "Essa regra já está na lista."

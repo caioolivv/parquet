@@ -287,14 +287,14 @@ msgstr ""
 msgid "%s was removed from “%s”"
 msgstr ""
 
-#: src/WindowRules.ts:93
+#: src/WindowRules.ts:101
 msgid "An entry with a colon but no title."
 msgstr ""
 
-#: src/WindowRules.ts:93
+#: src/WindowRules.ts:101
 msgid "An empty entry."
 msgstr ""
 
-#: src/WindowRules.ts:97
+#: src/WindowRules.ts:104
 msgid "That rule is already in the list."
 msgstr ""
