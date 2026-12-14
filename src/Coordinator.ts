@@ -2564,6 +2564,11 @@ export class Coordinator {
       this.pendingConfigChanged ||= configChanged;
       return;
     }
+    // What changed while locked is applied by the first pass that runs: a
+    // pass without it would record the new modes and never apply them.
+    configChanged ||= this.pendingConfigChanged;
+    this.pendingConfiguredModes = false;
+    this.pendingConfigChanged = false;
     const connectors = this.monitorConnectors();
     const screens = this.workspaceManager.getWorkspaces().flatMap((workspace, workspaceIndex) =>
       connectors.map((c, monitorIndex) => ({ workspace, workspaceIndex, monitorIndex, connectors: c })));
@@ -3053,20 +3058,15 @@ export class Coordinator {
   // while sessionMode is still locked -- suppressed and merged into this
   // same drain -- not after it.
   private handleUnlocked(): void {
-    if (this.pendingConfiguredModes) {
-      const configChanged = this.pendingConfigChanged;
-      this.pendingConfiguredModes = false;
-      this.pendingConfigChanged = false;
-      this.applyConfiguredModes("unlocked", configChanged);
+    if (this.pendingRelayoutWhileLocked || this.pendingMonitorsChanged) {
+      this.pendingRelayoutWhileLocked = false;
+      this.pendingMonitorsChanged = false;
+      this.log.debug("unlocked - draining deferred layout work");
+      this.restoreFocusModeAfterUnlock();
+      this.handleMonitorsChanged();
     }
-    if (!this.pendingRelayoutWhileLocked && !this.pendingMonitorsChanged) {
-      return;
-    }
-    this.pendingRelayoutWhileLocked = false;
-    this.pendingMonitorsChanged = false;
-    this.log.debug("unlocked - draining deferred layout work");
-    this.restoreFocusModeAfterUnlock();
-    this.handleMonitorsChanged();
+    // After the restore, so a mode changed while locked has the last word.
+    if (this.pendingConfiguredModes) this.applyConfiguredModes("unlocked");
   }
 
   // A window closed while the screen is locked leaves the focus mode saved

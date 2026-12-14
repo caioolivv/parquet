@@ -82,7 +82,41 @@ test("PR-23: a screen configured for focus mode enters it once it has two window
 
     s.spawn("1", "0", "1");
     await s.waitFor(() => s.snapshot(), (snap) => (snap.focusMode ?? []).some((f) => f.workspace === 0), {
-      what: "focus mode on workspace 1",
+      what: "focus mode on workspace 0",
     });
+  });
+});
+
+const focusScreens = async (s: Session): Promise<string> =>
+  (await s.snapshot()).focusMode?.map((f) => `${f.workspace}:${f.monitor}`).join(" ") ?? "";
+
+async function focusIs(s: Session, expected: string): Promise<void> {
+  await s.waitFor(() => focusScreens(s), (screens) => screens === expected, {
+    what: `focus mode on [${expected}]`,
+  });
+}
+
+test("PR-23: a mode changed while locked is applied over the focus mode restored on unlock", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    await s.settled();
+    await overrides(s, [[0, "", "focus"]]);
+    await focusIs(s, "0:0");
+
+    await s.lock();
+    await overrides(s, [[0, "", "none"]]);
+    await s.unlock();
+    await noTilingIs(s, "0:0");
+    await focusIs(s, "");
+
+    await overrides(s, [[0, "", "focus"]]);
+    await focusIs(s, "0:0");
+    await s.lock();
+    await overrides(s, [[0, "", "tiling"]]);
+    const mark = s.logMark();
+    await s.unlock();
+    await s.waitForLog(/mode focus -> tiling/, mark);
+    await focusIs(s, "");
   });
 });
