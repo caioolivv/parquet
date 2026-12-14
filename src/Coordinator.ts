@@ -616,7 +616,7 @@ export class Coordinator {
       );
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.requestRelayout()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.requestRelayout()));
-      for (const k of ["focus-mode-fraction", "focus-mode-side", "focus-mode-thumbnail-size"]) {
+      for (const k of ["stack-tab-height", "focus-mode-fraction", "focus-mode-side", "focus-mode-thumbnail-size"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.requestRelayout()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
