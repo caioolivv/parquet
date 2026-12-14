@@ -120,3 +120,21 @@ test("PR-23: a mode changed while locked is applied over the focus mode restored
     await focusIs(s, "");
   });
 });
+
+test("PR-23: a monitor that moves to another index keeps its configured mode", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    await overrides(s, [[0, "Meta-1", "none"]]);
+    await noTilingIs(s, "0:1");
+
+    await s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-1" }]);
+    await s.waitFor(() => s.monitorCount(), (n) => n === 1, { what: "one monitor" });
+    await noTilingIs(s, "0:0");
+
+    await s.applyMonitors([
+      { x: 0, y: 0, primary: true, connector: "Meta-0" },
+      { x: 1920, y: 0, primary: false, connector: "Meta-1" },
+    ]);
+    await s.waitFor(() => s.monitorCount(), (n) => n === 2, { what: "both monitors" });
+    await noTilingIs(s, "0:1");
+  });
+});

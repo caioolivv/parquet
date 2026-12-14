@@ -63,11 +63,12 @@ test("a screen gets its configured mode once, then again only when its configura
     .map((c) => [c.screen.workspace, c.mode]), []);
 });
 
-test("a monitor that moves index keeps its record; one unplugged takes its mode again when back", () => {
+test("a monitor that moves index, or comes back, takes its configured mode again", () => {
   const modes = new ConfiguredModes<string>();
   const config: ModeConfig = { defaultMode: "none", overrides: [] };
   modes.sync([screen("a", 0, 0, "Meta-0"), screen("a", 0, 1, "Meta-1")], config, false);
-  assert.deepEqual(modes.sync([screen("a", 0, 0, "Meta-1"), screen("a", 0, 1, "Meta-0")], config, false), []);
+  assert.deepEqual(modes.sync([screen("a", 0, 0, "Meta-1"), screen("a", 0, 1, "Meta-0")], config, false)
+    .map((c) => c.screen.connectors[0]), ["Meta-1", "Meta-0"]);
   modes.sync([screen("a", 0, 0, "Meta-0")], config, false);
   assert.deepEqual(modes.sync([screen("a", 0, 0, "Meta-0"), screen("a", 0, 1, "Meta-1")], config, false)
     .map((c) => c.screen.connectors[0]), ["Meta-1"]);

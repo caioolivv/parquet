@@ -70,10 +70,10 @@ export type Screen<Workspace> = {
 // renumbered (an empty one closing) keep their modes, even where their new
 // index has another entry.
 //
-// A screen is a workspace and a monitor's connectors, so a monitor that only
-// moves to another index is not new. One unplugged is forgotten, as its mode
-// is (LayoutModes.prune), and takes its configured mode again when it is
-// plugged back.
+// A screen is a workspace, a monitor index and its connectors. The mode's
+// state is kept by index (LayoutModes), so a monitor that moves to another
+// index is new and takes its configured mode there. One unplugged is
+// forgotten, and takes its configured mode again when it is plugged back.
 export class ConfiguredModes<Workspace> {
   private readonly applied = new Map<Workspace, Map<string, LayoutMode>>();
 
@@ -114,8 +114,8 @@ export class ConfiguredModes<Workspace> {
   }
 }
 
-// A monitor's identity across hot-plugs: its connectors, or its index when
-// Mutter reports none.
+// A monitor at an index: what the mode's state is kept under, and which
+// monitor it is, by its connectors when Mutter reports them.
 function screenId(screen: Screen<unknown>): string {
-  return screen.connectors.length > 0 ? [...screen.connectors].sort().join("+") : `#${screen.monitorIndex}`;
+  return `${screen.monitorIndex}:${[...screen.connectors].sort().join("+")}`;
 }
