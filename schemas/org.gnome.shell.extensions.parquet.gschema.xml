@@ -3,7 +3,7 @@
   <schema id="org.gnome.shell.extensions.parquet" path="/org/gnome/shell/extensions/parquet/">
     <!-- Keybindings -->
     <key type="as" name="keybinding-toggle-float">
-      <default>["&lt;Super&gt;g"]</default>
+      <default>["&lt;Super&gt;BackSpace"]</default>
       <summary>Toggle floating for focused window</summary>
       <description>Keyboard shortcut to toggle floating state of the currently focused window</description>
     </key>
@@ -178,7 +178,7 @@
     </key>
 
     <key type="as" name="float-list-wm-classes">
-      <default>["org.gnome.Calculator", "Gnome-calculator"]</default>
+      <default>["org.gnome.Calculator", "Gnome-calculator", "us.zoom.Zoom", "zoom", "steam:Steam Settings", "steam:Sign in to Steam", "steam:Steam — Configurações", "steam:Iniciar a sessão no Steam"]</default>
       <summary>Float-by-default application identifiers</summary>
       <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterwards. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
     </key>
@@ -272,7 +272,7 @@
     <!-- Focus mode -->
     <key type="d" name="focus-mode-fraction">
       <range min="0.5" max="1.0"/>
-      <default>0.9</default>
+      <default>0.97</default>
       <summary>Size of the centred window in focus mode</summary>
       <description>Share of the work area beside the thumbnail strip that the centred window takes in focus mode, on each axis.</description>
     </key>
@@ -291,7 +291,7 @@
 
     <key type="i" name="focus-mode-thumbnail-size">
       <range min="64" max="512"/>
-      <default>200</default>
+      <default>120</default>
       <summary>Size of focus mode's thumbnails, in pixels</summary>
       <description>Side of each square thumbnail in focus mode, and the thickness of their strip. Thumbnails shrink when there are too many to fit along the strip; the strip never takes more than a third of the screen across it.</description>
     </key>

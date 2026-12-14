@@ -250,7 +250,7 @@ test("PR-15: turning tiling off with nothing tiled leaves the next window where 
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);
     await s.settled();
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (snap) => snap.floating.length === 1, { what: "floating" });
     const mark = s.logMark();
     await toggleOff(s);

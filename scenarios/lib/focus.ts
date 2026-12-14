@@ -14,8 +14,10 @@ export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+// Whole pixels: the pointer goes to whole pixels, and a drag waits for it
+// to be exactly there.
 export function centre(r: Rect): [number, number] {
-  return [r.x + r.width / 2, r.y + r.height / 2];
+  return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
 }
 
 export async function waitForMode(s: Session, on: boolean): Promise<Snapshot> {

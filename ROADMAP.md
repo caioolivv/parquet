@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 54 / 67 PRs complete.
+**Status:** 55 / 68 PRs complete.
 
 ---
 
@@ -65,7 +65,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 ### Enhancements
 
 - [x] **PR-44 Centre and size windows on float.** A floated window is centred at the app's own size, and floating twice returns it to where it was.
-- [x] **PR-46 Float-by-default app list.** Listed apps open floating but can still be tiled with `Super+G`.
+- [x] **PR-46 Float-by-default app list.** Listed apps open floating but can still be tiled with `Super+Backspace`.
 - [x] **PR-49 Window title rules.** Blacklist and float-list entries can match a window title, e.g. `firefox:Picture-in-Picture`.
 - [x] **PR-38 Rotate the focused window.** `Super+E` rotates it clockwise around its neighbour: above, right, below, left.
 - [x] **PR-39 Window stacking.** Several windows share one tile, with a libadwaita-style tab bar.
@@ -73,6 +73,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-57a Focus mode with live thumbnails.** `Shift+Super+F` centres the focused window and shows the others as live thumbnails in a strip.
 - [x] **PR-57b Focus mode: interaction rules.** New windows, moves, maximize, monitors, lock and dialogs keep the mode going instead of ending it.
 - [x] **PR-57c Focus mode: keyboard selection.** The focus shortcuts select thumbnails; a strip that does not fit scrolls.
+- [x] **PR-72 New defaults.** `Super+Backspace` floats, Zoom and Steam's dialogs open floating, and focus mode's window is larger with smaller thumbnails.
 
 ## M3.6 — Automated tests
 
@@ -143,6 +144,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-72 New defaults.** `Super+Backspace` to float, Zoom and Steam's dialogs floating, and a larger focus-mode window with smaller thumbnails.
 - **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.
 - **2026-12-14 — PR-15 Tiling can be turned off.** `Shift+Super+T` scatters a screen's windows around the centre and leaves them there; pressing it again restores the layout.
 - **2026-12-14 — PR-38 `Super+E` rotates the focused window** clockwise around its neighbour.

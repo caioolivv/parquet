@@ -110,14 +110,15 @@ test("PR-57: the centred window snaps back after a move or resize drag", async (
     const held = (await s.window(ws[0].title)).frame;
 
     let mark = s.logMark();
-    await s.drag(ws[0].id, centre(held), [held.x + held.width / 2 - 300, held.y + held.height / 2 + 150]);
+    const [cx, cy] = centre(held);
+    await s.drag(ws[0].id, [cx, cy], [cx - 300, cy + 150]);
     await s.waitForLog(/drag end in focus mode/, mark);
     await assertFocusMode(s, ws[0].id);
     assert.deepEqual((await s.window(ws[0].title)).frame, held, "back on its frame after a move");
 
     mark = s.logMark();
     const edge = held.x + held.width - 2;
-    const y = held.y + held.height / 2;
+    const y = Math.round(held.y + held.height / 2);
     await s.drag(ws[0].id, [edge, y], [edge - 300, y], { op: "RESIZING_E" });
     await s.waitForLog(/resize end \(snap-back\)/, mark);
     await assertFocusMode(s, ws[0].id);

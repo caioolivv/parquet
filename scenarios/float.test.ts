@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Floating (PR-05, PR-44, PR-46).
-// - Super+G floats a tiled window: centred on its monitor's work area, at the
+// - Super+Backspace floats a tiled window: centred on its monitor's work area, at the
 //   size the app opened at (640x400 for spawn-windows.js), while the window
-//   left behind takes the whole monitor. Super+G again puts it back exactly
+//   left behind takes the whole monitor. Super+Backspace again puts it back exactly
 //   where it was.
 // - A window whose class is on the float list opens floating, centred.
 
@@ -20,7 +20,7 @@ const centred = (size: { width: number; height: number }, area: Rect): Rect => (
   height: size.height,
 });
 
-test("float: Super+G floats a window centred at its own size, and back to its tile", async (t) => {
+test("float: Super+Backspace floats a window centred at its own size, and back to its tile", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -28,7 +28,7 @@ test("float: Super+G floats a window centred at its own size, and back to its ti
     const [{ workArea }] = await s.monitors();
 
     await s.focus(right.title);
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (sn) => sn.floating.some((f) => f.id === right.id), {
       what: `${right.title} to float`,
     });
@@ -38,7 +38,7 @@ test("float: Super+G floats a window centred at its own size, and back to its ti
     assert.equal(rect(r.frame), rect(centred({ width: 640, height: 400 }, workArea)), "floated, centred, natural size");
     assert.equal(l.frame.width, workArea.width - 16, "the other window takes the monitor");
 
-    await s.keys("Super_L", "g");
+    await s.keys("Super_L", "BackSpace");
     await s.waitFor(() => s.snapshot(), (sn) => !sn.floating.some((f) => f.id === right.id), {
       what: `${right.title} to tile again`,
     });
