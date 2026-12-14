@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 57 / 69 PRs complete.
+**Status:** 58 / 69 PRs complete.
 
 ---
 
@@ -102,7 +102,7 @@ Animations should look the same on every display and in every power state, and t
 - [x] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes.
 - [x] **PR-22 Keybindings page.** Capture-and-bind for every shortcut.
 - [ ] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
-- [ ] **PR-24 Blacklist page.** Add, remove and edit rules.
+- [x] **PR-24 Blacklist page.** Add, remove and edit rules.
 - [ ] **PR-25 Appearance page.** Toggles and per-app lists for the M5 features.
 
 ## M5 — Appearance overrides
@@ -145,6 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-24 Window rules are edited in Preferences.** Never-tile and open-floating lists, with rules checked as they are typed.
 - **2026-12-14 — PR-22 Shortcuts are set from the keyboard.** Press the new chord on its row; Backspace disables it, and a reset button restores the default.
 - **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese and British English.
 - **2026-12-14 — PR-23 Screens can start in a layout mode.** A default, and overrides per workspace and monitor, set through the settings keys.
