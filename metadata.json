@@ -1,9 +1,10 @@
 {
-  "uuid": "tiling@archlinux.local",
-  "name": "GNOME Tiling MVP",
-  "description": "Static tiling MVP extension with Coordinator and dynamic split.",
+  "uuid": "parquet@caioolivv.github.io",
+  "name": "Parquet",
+  "description": "Tiles windows on every workspace and monitor, from the keyboard or the mouse.",
   "shell-version": ["50", "51"],
   "session-modes": ["user", "unlock-dialog"],
-  "settings-schema": "org.gnome.shell.extensions.tiling",
+  "settings-schema": "org.gnome.shell.extensions.parquet",
+  "url": "https://github.com/caioolivv/parquet",
   "version": 1
 }

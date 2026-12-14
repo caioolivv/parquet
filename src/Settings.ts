@@ -216,7 +216,7 @@ export class Settings {
       // At info it is filtered out by exactly the "warn"/"error" pins that
       // make the key look most broken.
       this.log.warn(
-        "log-level setting (%s) ignored; GNOME_TILING_LOG_LEVEL pins the level to %s",
+        "log-level setting (%s) ignored; PARQUET_LOG_LEVEL pins the level to %s",
         this.logLevel,
         getLogLevel(),
       );

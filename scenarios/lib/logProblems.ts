@@ -5,7 +5,7 @@
 //
 // A problem is a message whose first line is a warning or error (`GNOME Shell-WARNING/CRITICAL`,
 // `JS ERROR`, `JS WARNING`, `Gjs-CRITICAL`, `Gjs-WARNING`) that carries the
-// `[gnome-tiling]` prefix or names the extension's UUID anywhere in it. GJS
+// `[parquet]` prefix or names the extension's UUID anywhere in it. GJS
 // logs an uncaught exception as one message over several lines, the error
 // first and then the stack, and an exception thrown from one of the
 // extension's signal handlers or GLib callbacks names the extension only in
@@ -13,7 +13,7 @@
 // The shell's own complaints about the sandbox (no logind, ...) are not ours
 // and are not matched.
 
-// Logged at every start in the sandbox, whose GNOME_TILING_LOG_LEVEL outranks
+// Logged at every start in the sandbox, whose PARQUET_LOG_LEVEL outranks
 // the log-level key (see Settings): expected, so always allowed.
 export const ALWAYS_ALLOWED: readonly RegExp[] = [/log-level setting \(\w+\) ignored/];
 
@@ -57,5 +57,5 @@ export function findProblems(lines: readonly string[], uuid: string, allow: read
   return logMessages(lines)
     .filter((m) => SHELL_PROBLEM.test(m[0]) || GJS_PROBLEM.test(m[0]))
     .map((m) => m.join("\n"))
-    .filter((m) => (m.includes("[gnome-tiling]") || m.includes(uuid)) && !allowed.some((re) => re.test(m)));
+    .filter((m) => (m.includes("[parquet]") || m.includes(uuid)) && !allowed.some((re) => re.test(m)));
 }

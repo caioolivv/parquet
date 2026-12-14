@@ -66,8 +66,8 @@
 #     shell. Never enable unsafe mode in the user's real session for this.
 set -eu
 
-DISPLAY_NAME=gnome-tiling-test
-UUID=tiling@archlinux.local
+DISPLAY_NAME=parquet-test
+UUID=parquet@caioolivv.github.io
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 cmd="${1:-}"; dir="${2:-}"
@@ -246,7 +246,7 @@ EOF
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
     --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SIZES "$sizes" --setenv TEST_SCREENCAST "$screencast" \
     --setenv GSETTINGS_BACKEND memory --setenv G_MESSAGES_DEBUG all \
-    --setenv GNOME_TILING_LOG_LEVEL "${TEST_LOG_LEVEL:-debug}" \
+    --setenv PARQUET_LOG_LEVEL "${TEST_LOG_LEVEL:-debug}" \
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
   # With SCENARIO_TIMING set, each wait below reports on stderr how long after
@@ -449,8 +449,8 @@ trace)
   # paint, and a line is kept only when something changed. Snapshot clones
   # (WindowTransition's St.Widget siblings in the window group) are recorded
   # too: as "c<window id>" with the window's frame when named after their
-  # window ("gnome-tiling-clone:<id>"), else as "clone@<index>" (a retiring
-  # snapshot, "gnome-tiling-clone-retiring:<id>", is one of those). The shell's
+  # window ("parquet-clone:<id>"), else as "clone@<index>" (a retiring
+  # snapshot, "parquet-clone-retiring:<id>", is one of those). The shell's
   # own size-change snapshot (un-maximize stretch) is recorded as "s<window
   # id>", "pending" until the shell shows it. The drag's drop preview (in
   # Main.uiGroup) is recorded as p0. Each line carries "#<paint>@<monitor>:<n>":
@@ -503,7 +503,7 @@ trace)
           last.set(perView + key, text);
           lines.push(ms + 'ms #' + paint + ' ' + key + ': ' + text);
         };
-        const preview = Main.uiGroup.get_children().find((a) => a.name === 'gnome-tiling-drag-preview');
+        const preview = Main.uiGroup.get_children().find((a) => a.name === 'parquet-drag-preview');
         if (preview && preview.visible) {
           const e = preview.get_transformed_extents();
           note('p0', JSON.stringify('preview') + ' drawn ' + r(e) + ' op=' + preview.opacity + ' frame ' + r(e));
@@ -545,7 +545,7 @@ trace)
               }
             } catch (e) { /* shell-private state; the trace must not throw from a paint handler */ }
           } else if (a.content) {
-            const m = /^gnome-tiling-clone:([0-9]+)/.exec(a.name || '');
+            const m = /^parquet-clone:([0-9]+)/.exec(a.name || '');
             const owner = m && global.get_window_actors().find((x) => String(x.meta_window.get_id()) === m[1]);
             if (owner) {
               const w = owner.meta_window, f = w.get_frame_rect();

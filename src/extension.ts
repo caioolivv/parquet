@@ -6,7 +6,7 @@ import type { Snapshot } from "./DebugSnapshot.js";
 import { Settings } from "./Settings.js";
 import type { AnimationRecord, WorkReport } from "./Stats.js";
 
-export default class GnomeTilingExtension extends Extension {
+export default class ParquetExtension extends Extension {
   private coordinator: Coordinator | null = null;
   private settings: Settings | null = null;
 

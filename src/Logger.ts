@@ -13,10 +13,10 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 
 const DEFAULT_LEVEL: LogLevel = "info";
 
-// Level requested via GNOME_TILING_LOG_LEVEL, or null when unset. Read once,
+// Level requested via PARQUET_LOG_LEVEL, or null when unset. Read once,
 // at module load.
 function resolveEnvLevel(): LogLevel | null {
-  const env = GLib.getenv("GNOME_TILING_LOG_LEVEL");
+  const env = GLib.getenv("PARQUET_LOG_LEVEL");
   if (!env) return null;
 
   const normalized = env.toLowerCase() as LogLevel;
@@ -27,7 +27,7 @@ function resolveEnvLevel(): LogLevel | null {
   // Don't fail silently: a typo here is otherwise indistinguishable from the
   // variable having no effect at all.
   console.warn(
-    `[gnome-tiling][Logger] ignoring GNOME_TILING_LOG_LEVEL="${env}": ` +
+    `[parquet][Logger] ignoring PARQUET_LOG_LEVEL="${env}": ` +
       `expected one of ${Object.keys(LEVEL_RANK).join(", ")}`,
   );
   return null;
@@ -59,7 +59,7 @@ export class Logger {
   private readonly prefix: string;
 
   constructor(subsystem: string) {
-    this.prefix = `[gnome-tiling][${subsystem}]`;
+    this.prefix = `[parquet][${subsystem}]`;
   }
 
   // For a caller on a hot path, to skip building what debug() would only

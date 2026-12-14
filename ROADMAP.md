@@ -1,8 +1,8 @@
-# gnome-tiling 1.0 Roadmap
+# Parquet 1.0 Roadmap
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 53 / 66 PRs complete.
+**Status:** 54 / 67 PRs complete.
 
 ---
 
@@ -111,6 +111,7 @@ Animations should look the same on every display and in every power state, and t
 
 ## M6 — Release prep
 
+- [x] **PR-71 Rename to Parquet.** A name of its own, clear of GNOME's and of other tiling extensions'.
 - [ ] **PR-32 Final review and refactor.** Structural cleanup, no behaviour changes.
 - [ ] **PR-29 Code documentation.** Doc comments good enough that each file explains itself.
 - [ ] **PR-30 README.** Install guide, development workflow, screenshots, GIFs, a keybinding cheatsheet and a comparison with similar extensions.
@@ -142,6 +143,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.
 - **2026-12-14 — PR-15 Tiling can be turned off.** `Shift+Super+T` scatters a screen's windows around the centre and leaves them there; pressing it again restores the layout.
 - **2026-12-14 — PR-38 `Super+E` rotates the focused window** clockwise around its neighbour.
 - **2026-12-14 — PR-63 Removing a blacklist rule tiles its windows again.** No need to reopen them.

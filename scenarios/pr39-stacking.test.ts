@@ -480,7 +480,7 @@ async function scroll(s: Session, x: number, y: number, direction: "UP" | "DOWN"
 // The label of an overflow mark, "" when it is hidden.
 function markLabel(s: Session, which: "before" | "after"): Promise<string> {
   return s.eval<string>(`const all = (a) => [a, ...a.get_children().flatMap(all)];
-    const m = all(global.window_group).find((a) => a.get_name() === "gnome-tiling-mark:${which}");
+    const m = all(global.window_group).find((a) => a.get_name() === "parquet-mark:${which}");
     m && m.visible ? m.label : ""`);
 }
 

@@ -41,7 +41,7 @@ const FOCUS_STYLE: ThumbnailStyle = {
   cornerRadiusPx: 20,
   hoverScale: 1.05,
   insetPx: 6,
-  namePrefix: "gnome-tiling-thumb:",
+  namePrefix: "parquet-thumb:",
 };
 
 type Thumb = Thumbnail;
@@ -915,7 +915,7 @@ export class FocusMode {
     if (!content) return;
     work.snapshots += 1;
     work.snapshotUs += GLib.get_monotonic_time() - startedUs;
-    const ghost = new St.Widget({ reactive: false, content, name: `gnome-tiling-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
     ghost.set_position(Math.round(drawn.x), Math.round(drawn.y));
     ghost.set_size(Math.round(drawn.width), Math.round(drawn.height));
     this.fadeGhost(ghost, actor, below);
@@ -932,7 +932,7 @@ export class FocusMode {
     const drawn = drawnNow(actor, frame, buffer);
     const kx = drawn.width / frame.width;
     const ky = drawn.height / frame.height;
-    const ghost = new St.Widget({ reactive: false, name: `gnome-tiling-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
     const clone = new Clutter.Clone({ source: actor });
     ghost.add_child(clone);
     const width = Math.round((actor.width || buffer.width) * kx);

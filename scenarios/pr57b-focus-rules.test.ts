@@ -268,7 +268,7 @@ test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => 
         const layer = group._workspaceGroups.find(g => g.workspace?.index() === 0);
         const kids = layer.get_children();
         const centred = kids.findIndex(c => c.source?.meta_window && Number(c.source.meta_window.get_id()) === ${ws[0].id});
-        kids.filter(c => (c.source?.name ?? "").startsWith("gnome-tiling-thumb:"))
+        kids.filter(c => (c.source?.name ?? "").startsWith("parquet-thumb:"))
           .map(c => ({ name: c.source.name, x: Math.round(c.x), y: Math.round(c.y),
             belowCentred: centred >= 0 && kids.indexOf(c) < centred }));
       }`);
@@ -276,11 +276,11 @@ test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => 
     const [mon] = await s.monitors();
     assert.deepEqual(
       slide.map((c) => c.name).sort(),
-      thumbs.map((x) => `gnome-tiling-thumb:${x.id}`).sort(),
+      thumbs.map((x) => `parquet-thumb:${x.id}`).sort(),
       "every thumbnail is in the slide",
     );
     for (const c of slide) {
-      const thumb = thumbs.find((x) => `gnome-tiling-thumb:${x.id}` === c.name)!;
+      const thumb = thumbs.find((x) => `parquet-thumb:${x.id}` === c.name)!;
       assert.ok(Math.abs(c.x - (thumb.rect.x - mon.geometry.x)) <= 1 &&
         Math.abs(c.y - (thumb.rect.y - mon.geometry.y)) <= 1, `${c.name} drawn where its thumbnail is`);
       assert.ok(c.belowCentred, `${c.name} below the centred window`);

@@ -33,7 +33,7 @@ async function shown(s: Session): Promise<number[]> {
 function marks(s: Session): Promise<{ before: string; after: string }> {
   return s.eval(`(() => {
     const label = (which) => {
-      const m = global.window_group.get_children().find(c => c.name === "gnome-tiling-mark:" + which);
+      const m = global.window_group.get_children().find(c => c.name === "parquet-mark:" + which);
       return m && m.visible ? m.label : "";
     };
     return { before: label("before"), after: label("after") };
@@ -43,7 +43,7 @@ function marks(s: Session): Promise<{ before: string; after: string }> {
 // The thumbnails that take themselves for hovered.
 function hovered(s: Session): Promise<number[]> {
   return s.eval(`global.window_group.get_children()
-    .filter(c => (c.name ?? "").startsWith("gnome-tiling-thumb:") && c.hover)
+    .filter(c => (c.name ?? "").startsWith("parquet-thumb:") && c.hover)
     .map(c => Number(c.name.split(":")[1]))`);
 }
 

@@ -140,7 +140,7 @@ test("PR-57: a hovered thumbnail shows a close button that closes its window", a
 
     const [thumb] = await s.thumbnails();
     const extras = (): Promise<{ close: Rect & { visible: boolean }; caption: { visible: boolean; text: string } }> =>
-      s.eval(`const box = global.window_group.get_children().find(c => c.name === "gnome-tiling-thumb:${thumb.id}");
+      s.eval(`const box = global.window_group.get_children().find(c => c.name === "parquet-thumb:${thumb.id}");
         const all = [];
         const walk = (a) => { for (const c of a.get_children()) { all.push(c); walk(c); } };
         walk(box);

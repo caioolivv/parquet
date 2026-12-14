@@ -79,7 +79,7 @@ function snippet(): unknown {
 }
 
 const SharpRoundedClipEffect = GObject.registerClass(
-  { GTypeName: "GnomeTilingSharpRoundedClipEffect" },
+  { GTypeName: "ParquetSharpRoundedClipEffect" },
   class SharpRoundedClipEffect extends Clutter.Effect {
     private pipeline: CoglPipeline | null = null;
     private readonly locations = new Map<string, number>();
