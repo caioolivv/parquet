@@ -124,6 +124,15 @@ export interface DragContext {
   // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
   // suspended, so drags neither start from it nor drop onto it.
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
+  // Whether tiling is off on a (workspace, monitor) (PR-15): drags there are
+  // Mutter's own, and a drop there stays where it lands.
+  isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
+  // Moves a window's leaf to the tree of where the window now is, if it is
+  // not there already.
+  rehome: (window: MetaWindow) => void;
+  // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
+  // tiled monitor the window floats where it was dropped.
+  dropFree: (window: MetaWindow) => void;
 }
 
 export class Coordinator {
@@ -312,6 +321,10 @@ export class Coordinator {
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
+      isNoTiling: (workspaceId: number, monitorIndex: number): boolean =>
+        this.isNoTiling(workspaceId, monitorIndex),
+      rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
+      dropFree: (w: MetaWindow): void => this.dropFree(w),
     };
   }
 
@@ -1937,6 +1950,27 @@ export class Coordinator {
       what, names.join(", "),
     );
     return false;
+  }
+
+  private rehomeIfMoved(window: MetaWindow): void {
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    if (!this.model.contains(window, workspaceId, monitorIndex)) this.rehome(window);
+  }
+
+  private dropFree(window: MetaWindow): void {
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    if (this.isSuspended(workspaceId, monitorIndex)) {
+      this.rehomeIfMoved(window);
+      return;
+    }
+    // Left where it is, unlike a float toggled from the keyboard.
+    this.cancelPendingUnmaximize(window);
+    this.tracker.clearMaximized(window);
+    this.floating.save(window, this.readFrame(window));
+    this.model.removeWindow(window);
+    this.log.info("floating: %s, dragged off a monitor with tiling off", window.get_title?.() ?? "unknown");
   }
 
   // Moves a window's leaf to the tree of where the window now is, after
