@@ -3,6 +3,7 @@
 import type { GioSettings } from "gi://Gio";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 import { parseMode, parseOverrides, type ModeConfig } from "./ModeOverrides.js";
+import type { PanelPlacement } from "./PanelIndicator.js";
 
 export class Settings {
   private readonly gsettings: GioSettings;
@@ -111,6 +112,19 @@ export class Settings {
     return {
       defaultMode: parseMode(this.gsettings.get_string("default-layout-mode")) ?? "tiling",
       overrides: parseOverrides(this.gsettings.get_value("layout-mode-overrides").recursiveUnpack()),
+    };
+  }
+
+  get showPanelIndicator(): boolean {
+    return this.gsettings.get_boolean("show-panel-indicator");
+  }
+
+  get panelPlacement(): PanelPlacement {
+    const box = this.gsettings.get_string("panel-indicator-box");
+    return {
+      box: box === "left" || box === "center" ? box : "right",
+      position: this.gsettings.get_int("panel-indicator-position"),
+      organizer: this.gsettings.get_boolean("panel-indicator-organizer"),
     };
   }
 

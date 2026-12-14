@@ -16,6 +16,89 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/PanelIndicator.ts:42 src/prefs/ModesPage.ts:20
+msgid "Tiling"
+msgstr ""
+
+#: src/PanelIndicator.ts:42
+msgid "No Tiling"
+msgstr ""
+
+#: src/PanelIndicator.ts:42
+msgid "Focus Mode"
+msgstr ""
+
+#: src/PanelIndicator.ts:156
+#, javascript-format
+msgid "Workspace %d, Monitor %d"
+msgstr ""
+
+#: src/PanelIndicator.ts:158
+msgid "Focus Mode (when there are two windows)"
+msgstr ""
+
+#: src/PanelIndicator.ts:170
+msgid "Pick a Window…"
+msgstr ""
+
+#: src/PanelIndicator.ts:181
+msgid "Preferences"
+msgstr ""
+
+#: src/PanelIndicator.ts:198
+msgid "Untitled window"
+msgstr ""
+
+#: src/PanelIndicator.ts:201
+msgid "Cancel"
+msgstr ""
+
+#: src/PanelIndicator.ts:202
+msgid "Close"
+msgstr ""
+
+#: src/PanelIndicator.ts:216
+msgid "Dialogs are never tiled: they stay with the window they belong to."
+msgstr ""
+
+#: src/PanelIndicator.ts:219
+msgid "This window is never tiled: it is on the built-in list."
+msgstr ""
+
+#: src/PanelIndicator.ts:223
+#, javascript-format
+msgid "This window is not tiled, because of the rule %s."
+msgid_plural "This window is not tiled, because of the rules %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/PanelIndicator.ts:225
+msgid "Tile Again"
+msgstr ""
+
+#: src/PanelIndicator.ts:227
+msgid "This window has nothing a rule could name it by."
+msgstr ""
+
+#: src/PanelIndicator.ts:232
+#, javascript-format
+msgid "Stop tiling every %s window, or only windows with this title?"
+msgstr ""
+
+#: src/PanelIndicator.ts:233
+msgid "Stop tiling this window?"
+msgstr ""
+
+#: src/PanelIndicator.ts:235
+msgid "This Window"
+msgstr ""
+
+#: src/PanelIndicator.ts:236
+#, javascript-format
+msgid "Every %s Window"
+msgstr ""
 
 #: src/prefs/AppearancePage.ts:11
 msgid "Appearance"
@@ -386,10 +469,6 @@ msgstr ""
 #: src/prefs/KeybindingsPage.ts:166
 #, javascript-format
 msgid "%s was removed from “%s”"
-msgstr ""
-
-#: src/prefs/ModesPage.ts:20
-msgid "Tiling"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:20

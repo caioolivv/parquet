@@ -27,6 +27,11 @@ declare module "gi://Meta" {
     KeyBindingFlags: {
       NONE: number;
     };
+    // The pointer's shape, for the top bar's window picker (PR-70).
+    Cursor: {
+      DEFAULT: number;
+      CROSSHAIR: number;
+    };
     GrabOp: {
       MOVING: number;
       MOVING_UNCONSTRAINED: number;
@@ -131,7 +136,7 @@ declare module "gi://St" {
       x_expand?: boolean;
       x_align?: number;
     }) => StWidget;
-    Icon: new (params: { icon_name: string; icon_size: number }) => StWidget;
+    Icon: new (params: { icon_name?: string; gicon?: unknown; icon_size?: number; style_class?: string }) => StWidget & { icon_name: string; gicon: unknown };
     Settings: { get(): { readonly enable_animations: boolean } };
   };
   export default St;
@@ -145,7 +150,7 @@ declare module "gi://Shell" {
     };
     WindowTracker: {
       get_default(): {
-        get_window_app(window: unknown): { create_icon_texture(size: number): StWidget } | null;
+        get_window_app(window: unknown): { create_icon_texture(size: number): StWidget; get_name(): string | null } | null;
       };
     };
   };
@@ -183,6 +188,11 @@ declare module "gi://GLib" {
   export default GLib;
 }
 
+// GJS modules know their own file:// URL (the top bar's icons, PR-70).
+interface ImportMeta {
+  readonly url: string;
+}
+
 declare module "gi://Gio" {
   import type { GLibVariant } from "gi://GLib";
   export interface GioSettings {
@@ -211,21 +221,50 @@ declare module "gi://Gio" {
       new (props: { schema_id: string }): GioSettings;
     };
     SettingsBindFlags: { DEFAULT: number };
+    // A GIcon from a name or a file path: the top bar's own icons (PR-70).
+    icon_new_for_string(name: string): unknown;
   };
   export default Gio;
 }
 
 declare module "resource:///org/gnome/shell/extensions/extension.js" {
   import type { GioSettings } from "gi://Gio";
+  export function gettext(text: string): string;
+  export function ngettext(singular: string, plural: string, n: number): string;
   export class Extension {
     enable(): void;
     disable(): void;
     getSettings(schemaId?: string): GioSettings;
+    openPreferences(): void;
+    // The extension a module belongs to, from the module's own URL.
+    static lookupByURL(url: string): Extension | null;
   }
 }
 
 declare module "resource:///org/gnome/shell/ui/main.js" {
   import type { GioSettings } from "gi://Gio";
+  import type { Button } from "resource:///org/gnome/shell/ui/panelMenu.js";
+  // The top bar (PR-70).
+  // One of the top bar's three sections.
+  export interface PanelBox {
+    get_children(): unknown[];
+    insert_child_at_index(child: unknown, index: number): void;
+    remove_child(child: unknown): void;
+    connect(signal: "child-added" | "child-removed", cb: () => void): number;
+    disconnect(id: number): void;
+  }
+  export const panel: {
+    statusArea: Record<string, Button | undefined>;
+    addToStatusArea(role: string, indicator: Button, position?: number, box?: string): Button;
+    _leftBox: PanelBox;
+    _centerBox: PanelBox;
+    _rightBox: PanelBox;
+  };
+  // Whether another extension is on (Top Bar Organizer, PR-70): state 1 is
+  // ACTIVE.
+  export const extensionManager: {
+    lookup(uuid: string): { state: number } | undefined;
+  };
   export const layoutManager: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
@@ -418,6 +457,12 @@ declare module "gi://Clutter" {
 
 declare const global: {
   get_current_time(): number;
+  // Window actors in stacking order, bottom first.
+  get_window_actors(): Array<{
+    meta_window: import("./types.js").MetaWindow;
+    visible: boolean;
+    opacity: number;
+  }>;
   // Mutter's backend, for monitors' connectors (PR-23).
   backend?: {
     get_monitor_manager(): {
@@ -444,6 +489,9 @@ declare const global: {
     connect(signal: string, cb: (...args: unknown[]) => void): number;
     disconnect(id: number): void;
     get_primary_monitor?: () => number;
+    // The monitor the pointer is on.
+    get_current_monitor?: () => number;
+    set_cursor?: (cursor: number) => void;
     get_n_monitors?: () => number;
     get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;
@@ -517,4 +565,69 @@ declare module "gi://Graphene" {
     Point3D: new (params: { x: number; y: number; z: number }) => unknown;
   };
   export default Graphene;
+}
+
+// The top bar's button and its menu (PR-70): only what PanelIndicator uses.
+declare module "resource:///org/gnome/shell/ui/popupMenu.js" {
+  export const Ornament: { NONE: number; DOT: number; CHECK: number; HIDDEN: number };
+  export class PopupBaseMenuItem {
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+    setOrnament(ornament: number): void;
+    setSensitive(sensitive: boolean): void;
+    label: { text: string };
+    destroy(): void;
+  }
+  export class PopupMenuItem extends PopupBaseMenuItem {
+    constructor(text: string, params?: { reactive?: boolean; style_class?: string });
+  }
+  export class PopupSeparatorMenuItem extends PopupBaseMenuItem {
+    constructor(text?: string);
+  }
+  export class PopupMenu {
+    addMenuItem(item: PopupBaseMenuItem, position?: number): void;
+    removeAll(): void;
+    open(animate?: unknown): void;
+    close(animate?: unknown): void;
+    readonly isOpen: boolean;
+    connect(signal: string, cb: (...args: unknown[]) => void): number;
+  }
+}
+
+declare module "resource:///org/gnome/shell/ui/panelMenu.js" {
+  import type { PopupMenu } from "resource:///org/gnome/shell/ui/popupMenu.js";
+  export class Button {
+    constructor(menuAlignment: number, nameText: string, dontCreateMenu?: boolean);
+    readonly menu: PopupMenu;
+    // The St.Bin the top bar holds, which the section's order moves.
+    readonly container: { get_parent(): unknown };
+    add_child(child: unknown): void;
+    set_style(style: string | null): void;
+    get_width(): number;
+    destroy(): void;
+  }
+}
+
+declare module "resource:///org/gnome/shell/ui/dialog.js" {
+  export class MessageDialogContent {
+    constructor(params: { title?: string; description?: string });
+  }
+}
+
+declare module "resource:///org/gnome/shell/ui/modalDialog.js" {
+  export interface ButtonInfo {
+    label: string;
+    action: () => void;
+    key?: number;
+    default?: boolean;
+  }
+  export class ModalDialog {
+    constructor(params?: { styleClass?: string; destroyOnClose?: boolean });
+    name: string;
+    readonly contentLayout: { add_child(child: unknown): void };
+    setButtons(buttons: ButtonInfo[]): void;
+    open(): boolean;
+    close(): void;
+    connect(signal: "closed" | "destroy", cb: () => void): number;
+    destroy(): void;
+  }
 }
