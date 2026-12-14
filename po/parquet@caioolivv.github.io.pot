@@ -1,0 +1,92 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the parquet@caioolivv.github.io package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: parquet@caioolivv.github.io\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-14 12:07-0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/prefs/GeneralPage.ts:11
+msgid "General"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:13
+msgid "Behaviour"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:14
+msgid "Resize step"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:15
+msgid "Share of a split each resize shortcut moves"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:16
+msgid "Drop zone edges"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:17
+msgid ""
+"Share of a tile, on each side, where a dropped window splits it instead of "
+"swapping"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:21
+msgid "Floating windows"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:22
+msgid "Centre floated windows"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:23
+msgid "A window taken out of the layout is centred at its own size"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:24
+msgid "Default floating size"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:25
+msgid "Share of the screen a floated window takes when its own size is unknown"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:29
+msgid "Troubleshooting"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:30
+msgid "Log level"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:30
+msgid "How much the extension writes to the system journal"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Errors"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Warnings"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Information"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:31
+msgid "Debugging"
+msgstr ""
