@@ -253,6 +253,7 @@ declare module "resource:///org/gnome/shell/ui/main.js" {
     connect(signal: "child-added" | "child-removed", cb: () => void): number;
     disconnect(id: number): void;
   }
+  export const overview: { readonly visible: boolean; hide(): void };
   export const panel: {
     statusArea: Record<string, Button | undefined>;
     addToStatusArea(role: string, indicator: Button, position?: number, box?: string): Button;

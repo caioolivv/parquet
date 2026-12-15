@@ -187,3 +187,20 @@ test("PR-70: while picking, the window under the pointer is outlined", async (t)
     assert.equal(await outline(), "none");
   });
 });
+
+test("PR-70: picking leaves the overview, which draws windows elsewhere", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("1", "100", "1");
+    await s.waitForWindows(1);
+    await s.settled();
+    await s.eval(`Main.overview.show(); 0`);
+    await s.waitFor(() => s.eval<boolean>(`Main.overview.visibleTarget && !Main.overview.animationInProgress`),
+      (shown) => shown, { what: "the overview shown" });
+    const mark = s.logMark();
+    await choose(s, "Pick a Window…");
+    await s.waitForLog(/picking a window/, mark);
+    await s.waitFor(() => s.eval<boolean>(`Main.overview.visible`), (visible) => !visible, { what: "the overview gone" });
+    await s.keys("Escape");
+    await s.waitFor(() => s.eval<number>("Main.modalCount"), (n) => n === 0, { what: "the grab let go" });
+  });
+});

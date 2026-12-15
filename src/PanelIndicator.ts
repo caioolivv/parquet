@@ -270,6 +270,9 @@ class WindowPicker {
 
   begin(): void {
     if (this.grab !== null) return;
+    // The overview draws windows away from their frames, which are what a
+    // pick goes by.
+    if (Main.overview.visible) Main.overview.hide();
     const actor = new Clutter.Actor({ reactive: true, name: "parquet-window-picker" });
     actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
     const keys = new Clutter.KeyController();
