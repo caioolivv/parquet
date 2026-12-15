@@ -63,11 +63,6 @@ function cursor(x, y) {
   return `<path d="M${x} ${y} l0 15 l4 -4 l3 7 l3 -1.4 l-3 -6.6 l5.5 0 z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`;
 }
 
-function keycap(x, y, label, width = 22) {
-  return `<g><rect x="${x}" y="${y}" width="${width}" height="20" rx="4" fill="#2b2b2b"/><rect x="${x}" y="${y}" width="${width}" height="17" rx="4" fill="#454545"/>` +
-    `<text x="${x + width / 2}" y="${y + 12.5}" font-family="Cantarell, sans-serif" font-size="9" font-weight="bold" fill="#fff" text-anchor="middle">${label}</text></g>`;
-}
-
 const top = BAR + GAP;
 const inner = H - top - GAP;
 const half = (W - 3 * GAP) / 2;
@@ -80,6 +75,30 @@ function tiled({ focusedIndex = -1 } = {}) {
     win(GAP * 2 + half, top, half, rightH, { focused: focusedIndex === 1 }),
     win(GAP * 2 + half, top + rightH + GAP, half, rightH, { focused: focusedIndex === 2 }),
   ].join("\n");
+}
+
+// The focused window with a neighbour on each side, and an arrow towards each.
+// The arrows stand for directions, not keys, which the text below names.
+function directions() {
+  const side = 80;
+  const x = GAP * 2 + side;
+  const w = W - 2 * x;
+  const short = 44;
+  const h = inner - 2 * (short + GAP);
+  const y = top + short + GAP;
+  const windows = [
+    win(GAP, top, side, inner, { lines: 4 }),
+    win(x, top, w, short, { lines: 2 }),
+    win(x, y, w, h, { focused: true }),
+    win(x, y + h + GAP, w, short, { lines: 2 }),
+    win(W - GAP - side, top, side, inner, { lines: 4 }),
+  ];
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const arrows = [[x, cy, 180], [cx, y + h + GAP / 2, 90], [cx, y - GAP / 2, 270], [x + w, cy, 0]]
+    .map(([ax, ay, turn]) => `<g transform="translate(${ax} ${ay}) rotate(${turn})"><circle r="11" fill="${ACCENT}" stroke="#fff" stroke-width="1.5"/>` +
+      `<path d="M-2.5 -5 L2.5 0 L-2.5 5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+  return [...windows, ...arrows].join("\n");
 }
 
 function scattered() {
@@ -103,11 +122,7 @@ const drawings = {
   "mode-none": screen("sunset", scattered()),
   "mode-focus": screen("blue", focusMode()),
 
-  "welcome-keyboard": screen("purple", `${tiled({ focusedIndex: 1 })}
-<rect x="${W / 2 - 88}" y="${H - 40}" width="176" height="30" rx="8" fill="#000" opacity="0.55"/>
-${keycap(W / 2 - 81, H - 35, "Super", 40)}
-<text x="${W / 2 - 35}" y="${H - 21}" font-family="Cantarell, sans-serif" font-size="11" font-weight="bold" fill="#fff">+</text>
-${["H", "J", "K", "L"].map((k, i) => keycap(W / 2 - 25 + i * 25, H - 35, k)).join("")}`),
+  "welcome-keyboard": screen("purple", directions()),
   "welcome-mouse": screen("green", `${win(GAP, top, half, inner)}
 <rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="${ACCENT}" opacity="0.45"/>
 <rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="none" stroke="${ACCENT}" stroke-width="2"/>
