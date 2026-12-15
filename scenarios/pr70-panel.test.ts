@@ -204,3 +204,32 @@ test("PR-70: picking leaves the overview, which draws windows elsewhere", async 
     await s.waitFor(() => s.eval<number>("Main.modalCount"), (n) => n === 0, { what: "the grab let go" });
   });
 });
+
+test("PR-70: a focused window that is not tiled still names the screen", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("2", "100", "1");
+    const [a, b] = await s.waitForWindows(2);
+    await s.settled();
+    await s.eval(`global.get_window_actors().map(x => x.meta_window).find(w => w.get_id() === ${b.id}).move_to_monitor(1); 0`);
+    await s.settled();
+    await s.focus(b.title);
+    const wmClass = await s.eval<string>(`global.display.focus_window.get_wm_class()`);
+    await s.setSetting("blacklist-wm-classes", "as", [`${wmClass}:${b.title}`]);
+    await s.waitFor(() => tiled(s, b.id), (yes) => !yes, { what: "the window out of the layout" });
+    await s.focus(a.title);
+    await s.focus(b.title);
+
+    await s.waitFor(() => items(s), (labels) => labels.includes("No Tiling"), { what: "the menu" });
+    const header = await s.eval<string>(`${BUTTON}.menu._getMenuItems()[0].label.text`);
+    assert.equal(header, "Workspace 1, Monitor 2");
+    await choose(s, "No Tiling");
+    await s.eval(`${BUTTON}.menu.close(); 0`);
+
+    // The icon follows focus to and from the unmanaged window.
+    const icon = (): Promise<string> => s.eval<string>(`${BUTTON}.get_first_child().gicon.to_string().split("/").pop()`);
+    await s.focus(a.title);
+    await s.waitFor(icon, (name) => name === "tiling-mode-symbolic.svg", { what: "the first screen's icon" });
+    await s.focus(b.title);
+    await s.waitFor(icon, (name) => name === "tiling-off-symbolic.svg", { what: "the second screen's icon" });
+  });
+});

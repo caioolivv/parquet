@@ -547,6 +547,7 @@ export class Coordinator {
         if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title?.() ?? "unknown"} took focus`)) {
           this.requestRelayout();
         }
+        this.panel?.refresh();
       }),
     );
 
@@ -2605,7 +2606,10 @@ export class Coordinator {
   // The focused window's workspace and monitor, or the active workspace on
   // the pointer's monitor.
   private panelScreen(): { workspaceId: number; monitorIndex: number } {
-    const focused = this.tracker.getFocusedManaged();
+    // Any window, tiled or not: the button is clicked on the panel, so the
+    // pointer's monitor says nothing about a focused dialog or blacklisted
+    // window.
+    const focused = global.display.focus_window as MetaWindow | null | undefined;
     if (focused) {
       return {
         workspaceId: this.workspaceManager.getWorkspaceIdForWindow(focused),
