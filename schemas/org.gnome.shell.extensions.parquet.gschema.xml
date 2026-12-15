@@ -303,6 +303,19 @@
       <description>Height of the bar of tabs along the top of a tile holding a stack of windows, one tab per window with its icon and title, drawn like libadwaita's tabs. The tabs share the bar's length; when there are too many to fit, the bar scrolls. The bar never takes more than a third of the tile's height.</description>
     </key>
 
+    <!-- Logging -->
+    <key type="s" name="log-level">
+      <choices>
+        <choice value="error"/>
+        <choice value="warn"/>
+        <choice value="info"/>
+        <choice value="debug"/>
+      </choices>
+      <default>"info"</default>
+      <summary>Logging level</summary>
+      <description>Global log level: error, warn, info, or debug</description>
+    </key>
+
     <!-- Layout modes -->
     <key type="s" name="default-layout-mode">
       <choices>
@@ -357,19 +370,6 @@
       <default>false</default>
       <summary>Whether the welcome slides were shown</summary>
       <description>Set once Preferences has shown the welcome slides, which it does the first time it opens.</description>
-    </key>
-
-    <!-- Logging -->
-    <key type="s" name="log-level">
-      <choices>
-        <choice value="error"/>
-        <choice value="warn"/>
-        <choice value="info"/>
-        <choice value="debug"/>
-      </choices>
-      <default>"info"</default>
-      <summary>Logging level</summary>
-      <description>Global log level: error, warn, info, or debug</description>
     </key>
   </schema>
 </schemalist>
