@@ -20,6 +20,16 @@ function label(ctx: PrefsContext, key: string): string | null {
   return ok ? Gtk.accelerator_get_label(keyval, mods) : null;
 }
 
+// The arrow for an arrow key's name, or the name itself. GTK translates key
+// names, so they are compared as it gives them.
+function arrow(name: string): string {
+  for (const [key, symbol] of Object.entries(ARROWS)) {
+    const [, keyval] = Gtk.accelerator_parse(key);
+    if (Gtk.accelerator_get_label(keyval, 0) === name) return symbol;
+  }
+  return name;
+}
+
 // Four directional shortcuts in one line: "Super+Shift+ H J K L" when they
 // share their modifiers, each in full otherwise.
 function directions(ctx: PrefsContext, action: string): string {
@@ -30,7 +40,7 @@ function directions(ctx: PrefsContext, action: string): string {
     return [k.slice(0, cut + 1), k.slice(cut + 1)] as const;
   });
   if (parts.some(([mods]) => mods !== parts[0][0])) return (keys as string[]).join("  ");
-  return `${parts[0][0]} ${parts.map(([, key]) => ARROWS[key] ?? key).join(" ")}`;
+  return `${parts[0][0]} ${parts.map(([, key]) => arrow(key)).join(" ")}`;
 }
 
 function bold(text: string | null): string {
