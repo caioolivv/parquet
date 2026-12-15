@@ -140,3 +140,28 @@ export function findMatch(
 function equalsIgnoringCase(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
+
+// Where a window stands with the blacklist, for the top bar's picker (PR-70):
+// left alone by a built-in rule, by entries of the user's list (all of which
+// must go for it to tile again), or by neither, with the rules that would
+// leave its app, or just this window, alone. A rule is null when it cannot
+// be written: an identifier with a colon, or a window with no title.
+export type BlacklistState =
+  | { kind: "builtin" }
+  | { kind: "listed"; entries: string[] }
+  | { kind: "not-listed"; appRule: string | null; windowRule: string | null };
+
+export function blacklistState(userList: readonly string[], identifiers: string[], title: string | null): BlacklistState {
+  if (findMatch(BUILTIN_BLACKLIST, identifiers, title) !== null) return { kind: "builtin" };
+  const entries = userList.filter((entry) => {
+    const rule = parseRule(entry);
+    return rule !== null && matchesRule(rule, identifiers, title);
+  });
+  if (entries.length > 0) return { kind: "listed", entries };
+  const app = identifiers.find((id) => !id.includes(":")) ?? null;
+  return {
+    kind: "not-listed",
+    appRule: app,
+    windowRule: app !== null && title ? `${app}:${title}` : null,
+  };
+}

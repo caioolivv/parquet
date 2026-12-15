@@ -9,6 +9,7 @@ import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLay
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
 import { LayoutModes, nextMode, renumbering, type LayoutMode } from "./LayoutModes.js";
 import { configuredMode, ConfiguredModes } from "./ModeOverrides.js";
+import { PanelIndicator, type PanelHost } from "./PanelIndicator.js";
 import { scatterRects } from "./Scatter.js";
 import { WindowHider } from "./WindowHider.js";
 import { Stacks } from "./Stacks.js";
@@ -226,6 +227,8 @@ export class Coordinator {
   // The configured modes changed, or a screen appeared, while locked.
   private pendingConfiguredModes = false;
   private pendingConfigChanged = false;
+  // The top bar's button (PR-70), while shown.
+  private panel: PanelIndicator | null = null;
 
   constructor(settings?: Settings) {
     this.settings = settings;
@@ -518,6 +521,7 @@ export class Coordinator {
         // A screen waiting for focus mode may now have what it needs (PR-23).
         if (this.awaitsFocus(newFocus)) this.requestRelayout();
         this.handleFocusChanged(newFocus);
+        this.panel?.refresh();
       }),
     );
 
@@ -543,6 +547,7 @@ export class Coordinator {
         if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title?.() ?? "unknown"} took focus`)) {
           this.requestRelayout();
         }
+        this.panel?.refresh();
       }),
     );
 
@@ -622,12 +627,21 @@ export class Coordinator {
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.applyConfiguredModes("settings changed", true)));
       }
+      this.unsubscribers.push(this.settings.onChanged("show-panel-indicator", () => this.syncPanel()));
+      for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
+        this.unsubscribers.push(this.settings.onChanged(key, () => {
+          if (this.settings) this.panel?.setPlacement(this.settings.panelPlacement);
+        }));
+      }
     }
 
     this.lockGuard.start();
     this.unsubscribers.push(
       this.lockGuard.onUnlocked(() => this.handleUnlocked()),
     );
+    // The top bar's button is gone while locked, with any pick it had going.
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.syncPanel()));
+    this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.syncPanel()));
     // Locking ends focus mode everywhere, so no window is left hidden behind
     // the lock screen. The windows go back to their tiles on unlock, through
     // the relayout the lock deferred.
@@ -645,6 +659,7 @@ export class Coordinator {
 
     // Every screen takes its configured mode (PR-23).
     this.applyConfiguredModes("enabled");
+    this.syncPanel();
     this.requestRelayout();
   }
 
@@ -662,6 +677,8 @@ export class Coordinator {
     this.focusMode.clearSelection("disabled");
     this.selectionGrab.end();
     this.endFocusModeForDisable();
+    this.panel?.destroy();
+    this.panel = null;
     this.modes.clear();
     this.configuredModes.clear();
     this.pendingConfiguredModes = false;
@@ -2215,6 +2232,8 @@ export class Coordinator {
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
+    this.panel?.refresh();
+
     if (this.relayoutMissed) {
       this.relayoutMissed = false;
       // Coalescing idle path only — never immediate, or a burst of missed
@@ -2499,10 +2518,11 @@ export class Coordinator {
     this.setScreenMode(workspaceId, monitorIndex, nextMode(this.modeOf(workspaceId, monitorIndex), "none"), "toggled");
   }
 
-  // Puts a screen in a mode, as its shortcut does (PR-15) or the
-  // configuration (PR-23). A screen put in focus mode wants it until another
-  // mode is chosen: it enters at once if it can, and otherwise tiles until it
-  // holds two tiled windows and one is focused, each time it does.
+  // Puts a screen in a mode, as its shortcut does (PR-15), the top bar's
+  // button (PR-70) or the configuration (PR-23). A screen put in focus mode
+  // wants it until another mode is chosen: it enters at once if it can, and
+  // otherwise tiles until it holds two tiled windows and one is focused, each
+  // time it does.
   private setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
     const workspace = this.workspaceAt(workspaceId);
     this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
@@ -2559,6 +2579,49 @@ export class Coordinator {
     if (this.focusRefusal(workspaceId, monitorIndex, focused) !== null) return;
     this.log.debug("focus mode: entering the wanted mode on workspace %d monitor %d", workspaceId, monitorIndex);
     this.enterFocus(workspaceId, monitorIndex, focused);
+  }
+
+  // Shows the top bar's button (PR-70) when its setting asks for it and the
+  // screen is not locked, and takes it away otherwise.
+  private syncPanel(): void {
+    const want = this.started && (this.settings?.showPanelIndicator ?? false) && !this.lockGuard.isLocked();
+    if (!want) {
+      this.panel?.destroy();
+      this.panel = null;
+      return;
+    }
+    if (this.panel || !this.settings) return;
+    const settings = this.settings;
+    const host: PanelHost = {
+      currentScreen: () => this.panelScreen(),
+      modeOf: (workspaceId, monitorIndex) => this.modeOf(workspaceId, monitorIndex),
+      wantsFocus: (workspaceId, monitorIndex) => this.modes.wantsFocus(this.workspaceAt(workspaceId), monitorIndex),
+      setMode: (workspaceId, monitorIndex, mode) => this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
+      thumbnails: () => this.focusMode.shownThumbnails(),
+      blacklist: () => settings.blacklist,
+      setBlacklist: (entries) => { settings.blacklist = entries; },
+    };
+    this.panel = new PanelIndicator(host, settings.panelPlacement);
+  }
+
+  // The focused window's workspace and monitor, or the active workspace on
+  // the pointer's monitor.
+  private panelScreen(): { workspaceId: number; monitorIndex: number } {
+    // Any window, tiled or not: the button is clicked on the panel, so the
+    // pointer's monitor says nothing about a focused dialog or blacklisted
+    // window.
+    const focused = global.display.focus_window as MetaWindow | null | undefined;
+    if (focused) {
+      return {
+        workspaceId: this.workspaceManager.getWorkspaceIdForWindow(focused),
+        monitorIndex: this.workspaceManager.getMonitorIndexForWindow(focused),
+      };
+    }
+    const monitorIndex = global.display.get_current_monitor?.() ?? 0;
+    return {
+      workspaceId: this.workspaceManager.getActiveWorkspaceId(),
+      monitorIndex: Math.min(Math.max(0, monitorIndex), this.workspaceManager.getMonitorCount() - 1),
+    };
   }
 
   // Applies the configured modes (PR-23) to the screens that are new or whose

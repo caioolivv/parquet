@@ -166,13 +166,17 @@ test("PR-23: a screen set to focus mode goes back into it when it has two window
 test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on the other", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
-    for (const w of await s.waitForWindows(2)) {
+    await s.waitForWindows(2);
+    // One at a time, each once the last relayout has landed: a resize still in
+    // flight would pull a window just moved back to the first monitor.
+    let moved = await s.settled();
+    for (const { id } of moved) {
       await s.eval(`global.get_window_actors().map(a => a.meta_window)
-        .find(w => Number(w.get_id()) === ${w.id}).move_to_monitor(1); 0`);
+        .find(w => Number(w.get_id()) === ${id}).move_to_monitor(1); 0`);
+      moved = await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === id)!.monitor === 1, {
+        what: `window ${id} on monitor 1`,
+      });
     }
-    const moved = await s.waitFor(() => s.settled(), (ws) => ws.every((w) => w.monitor === 1), {
-      what: "both windows on monitor 1",
-    });
     await s.focus(moved[0].title);
     await s.keys("Shift_L", "Super_L", "f");
     await focusIs(s, "0:1");

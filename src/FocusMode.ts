@@ -291,6 +291,21 @@ export class FocusMode {
     return null;
   }
 
+  // The thumbnails on screen, with where each is drawn, for picking a window
+  // from the top bar's button (PR-70).
+  shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
+    return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
+      if (isDestroyed(thumb.box) || !thumb.box.visible) return [];
+      const box = thumb.box as unknown as {
+        get_transformed_position(): [number, number];
+        get_transformed_size(): [number, number];
+      };
+      const [x, y] = box.get_transformed_position();
+      const [width, height] = box.get_transformed_size();
+      return [{ window: thumb.window, actor: thumb.box as unknown, rect: { x, y, width, height } }];
+    }));
+  }
+
   // The pointer moved to stage point (x, y) during a selection: a thumbnail
   // of the selection's strip under it takes the selection over, as hover
   // would. Elsewhere the selection stays where it is, without its close

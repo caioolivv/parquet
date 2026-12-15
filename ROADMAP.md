@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 60 / 69 PRs complete.
+**Status:** 61 / 71 PRs complete.
 
 ---
 
@@ -62,6 +62,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-63 Removing a blacklist rule re-tiles the windows it released.** They tile as if just opened. Dialogs and floating windows stay as they are.
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
 - [ ] **PR-73 Focus mode waits for the pointer.** Entering a wanted focus mode while a title bar is pressed cancels the drag.
+- [ ] **PR-74 Releasing a hidden window leaves it invisible.** A never-tile rule added in focus mode or on a stack shows the released windows, at their tiles. Issue #77.
 
 ### Enhancements
 
@@ -104,6 +105,7 @@ Animations should look the same on every display and in every power state, and t
 - [x] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
 - [x] **PR-24 Blacklist page.** Add, remove and edit rules.
 - [x] **PR-25 Appearance page.** Gaps, stack tabs, focus mode and the drop preview. The M5 features add their own rows.
+- [x] **PR-70 Top bar button.** Sets the current screen's mode, and picks a window to stop or start tiling it. Its place in the top bar is a setting.
 
 ## M5 — Appearance overrides
 
@@ -132,6 +134,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 - **Keep drawn sizes exact when a move passes a sibling.** With gaps, PR-56 keeps tile sizes but a window can still change by a few pixels.
 - **PR-55's refit over-fits by a few pixels.** Harmless; the bounds could use the real gap insets.
 - **Firefox flashes when it resizes itself after being tiled.** Issue #47. Hiding the window again was tried and found worse than the flash.
+- **A window moved to another monitor can be pulled back** by a resize still in flight. Seen only in a scenario, with slow clients.
 - **A second window maximized at creation still flashes for a frame.** A `todo` case in `scenarios/spawn-flash.serial.test.ts`.
 - **Honour reduced motion** in the extension's own animations.
 - **Cycle the focus-mode strip's side from the keyboard.** `Super+Shift+E` cycles right, bottom, left, top, and the choice persists.
@@ -145,6 +148,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-70 A button in the top bar.** It sets the screen's mode, picks a window to stop or start tiling, and opens Preferences.
 - **2026-12-14 — PR-23 Each workspace and monitor can start in its own mode.** A default mode, picked from drawings of each, and overrides per workspace and monitor.
 - **2026-12-14 — PR-25 An Appearance page.** Gaps, the stack tab bar, focus mode's sizes and side, and the drop preview's opacity.
 - **2026-12-14 — PR-24 Window rules are edited in Preferences.** Never-tile and open-floating lists, with rules checked as they are typed.

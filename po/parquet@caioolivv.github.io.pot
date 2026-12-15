@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 19:42-0300\n"
+"POT-Creation-Date: 2026-12-14 21:34-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,6 +16,89 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/PanelIndicator.ts:42 src/prefs/ModesPage.ts:20
+msgid "Tiling"
+msgstr ""
+
+#: src/PanelIndicator.ts:42
+msgid "No Tiling"
+msgstr ""
+
+#: src/PanelIndicator.ts:42
+msgid "Focus Mode"
+msgstr ""
+
+#: src/PanelIndicator.ts:156
+#, javascript-format
+msgid "Workspace %d, Monitor %d"
+msgstr ""
+
+#: src/PanelIndicator.ts:158
+msgid "Focus Mode (when there are two windows)"
+msgstr ""
+
+#: src/PanelIndicator.ts:170
+msgid "Pick a Window…"
+msgstr ""
+
+#: src/PanelIndicator.ts:181
+msgid "Preferences"
+msgstr ""
+
+#: src/PanelIndicator.ts:198
+msgid "Untitled window"
+msgstr ""
+
+#: src/PanelIndicator.ts:201
+msgid "Cancel"
+msgstr ""
+
+#: src/PanelIndicator.ts:202
+msgid "Close"
+msgstr ""
+
+#: src/PanelIndicator.ts:216
+msgid "Dialogs are never tiled: they stay with the window they belong to."
+msgstr ""
+
+#: src/PanelIndicator.ts:219
+msgid "This window is never tiled: it is on the built-in list."
+msgstr ""
+
+#: src/PanelIndicator.ts:223
+#, javascript-format
+msgid "This window is not tiled, because of the rule %s."
+msgid_plural "This window is not tiled, because of the rules %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/PanelIndicator.ts:225
+msgid "Tile Again"
+msgstr ""
+
+#: src/PanelIndicator.ts:227
+msgid "This window has nothing a rule could name it by."
+msgstr ""
+
+#: src/PanelIndicator.ts:232
+#, javascript-format
+msgid "Stop tiling every %s window, or only windows with this title?"
+msgstr ""
+
+#: src/PanelIndicator.ts:233
+msgid "Stop tiling this window?"
+msgstr ""
+
+#: src/PanelIndicator.ts:235
+msgid "This Window"
+msgstr ""
+
+#: src/PanelIndicator.ts:236
+#, javascript-format
+msgid "Every %s Window"
+msgstr ""
 
 #: src/prefs/AppearancePage.ts:11
 msgid "Appearance"
@@ -70,7 +153,7 @@ msgstr ""
 msgid "Edge of the screen the thumbnails run along"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Right"
 msgstr ""
 
@@ -78,7 +161,7 @@ msgstr ""
 msgid "Bottom"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:27
+#: src/prefs/AppearancePage.ts:27 src/prefs/GeneralPage.ts:47
 msgid "Left"
 msgstr ""
 
@@ -156,7 +239,7 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:154
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:162
 msgid "Remove"
 msgstr ""
 
@@ -164,78 +247,120 @@ msgstr ""
 msgid "Restore default rules"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:11
+#: src/prefs/GeneralPage.ts:14
 msgid "General"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:13
+#: src/prefs/GeneralPage.ts:16
 msgid "Behavior"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:17
 msgid "Resize step"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:15
+#: src/prefs/GeneralPage.ts:18
 msgid "Share of a split each resize shortcut moves"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:19
 msgid "Drop zone edges"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:20
 msgid ""
 "Share of a tile, on each side, where a dropped window splits it instead of "
 "swapping"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:24
 msgid "Floating windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:25
 msgid "Center floated windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:26
 msgid "A window taken out of the layout is centered at its own size"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:27
 msgid "Default floating size"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:28
 msgid "Share of the screen a floated window takes when its own size is unknown"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:29
+#: src/prefs/GeneralPage.ts:34
 msgid "Troubleshooting"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "Log level"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:30
+#: src/prefs/GeneralPage.ts:35
 msgid "How much the extension writes to the system journal"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Errors"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Warnings"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Information"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:31
+#: src/prefs/GeneralPage.ts:36
 msgid "Debugging"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:43
+msgid "Top bar"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:44
+msgid "Show the button in the top bar"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:45
+msgid "Set the screen's mode, and pick a window to stop or start tiling"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Section"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:46
+msgid "Where in the top bar the button goes"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:47
+msgid "Center"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:48
+msgid "Position"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Its place in the section, counting from the left: 0 is first"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:50
+msgid "Let Top Bar Organizer place it"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:51
+msgid ""
+"Off, the button stays where it is set here even when Top Bar Organizer sorts "
+"the top bar"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:16
@@ -389,10 +514,6 @@ msgid "%s was removed from “%s”"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:20
-msgid "Tiling"
-msgstr ""
-
-#: src/prefs/ModesPage.ts:20
 msgid "No tiling"
 msgstr ""
 
@@ -410,57 +531,57 @@ msgid ""
 "screen has two windows."
 msgstr ""
 
-#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:197
+#: src/prefs/ModesPage.ts:105 src/prefs/ModesPage.ts:205
 msgid "Every monitor"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:96
+#: src/prefs/ModesPage.ts:106
 #, javascript-format
 msgid "%s, not connected"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:129
+#: src/prefs/ModesPage.ts:137
 msgid "Per workspace"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:130
+#: src/prefs/ModesPage.ts:138
 msgid "An entry for a monitor wins over one for every monitor."
 msgstr ""
 
-#: src/prefs/ModesPage.ts:133
+#: src/prefs/ModesPage.ts:141
 msgid "No overrides"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:133
+#: src/prefs/ModesPage.ts:141
 msgid "Every screen starts in the default mode"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:139
+#: src/prefs/ModesPage.ts:147
 #, javascript-format
 msgid "Workspace %d"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:192
+#: src/prefs/ModesPage.ts:200
 msgid "Add an override"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:194
+#: src/prefs/ModesPage.ts:202
 msgid "Workspace"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:200
+#: src/prefs/ModesPage.ts:208
 msgid "Monitor"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:210
+#: src/prefs/ModesPage.ts:218
 msgid "Mode"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:214
+#: src/prefs/ModesPage.ts:222
 msgid "Add"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:224
+#: src/prefs/ModesPage.ts:232
 #, javascript-format
 msgid "Workspace %d, %s: %s"
 msgstr ""
