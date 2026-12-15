@@ -95,7 +95,8 @@ function monitors(): Array<{ connector: string; label: string }> {
     const connector = monitor?.get_connector();
     if (!monitor || !connector) continue;
     const name = monitor.get_description?.() ?? monitor.get_model();
-    out.push({ connector, label: name ? `${name} (${connector})` : connector });
+    // The connector first: a long name is cut off in the Add form.
+    out.push({ connector, label: name ? `${connector}: ${name}` : connector });
   }
   return out;
 }
