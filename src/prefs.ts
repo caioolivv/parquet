@@ -10,11 +10,12 @@ import { appearancePage } from "./prefs/AppearancePage.js";
 import { blacklistPage } from "./prefs/BlacklistPage.js";
 import { generalPage } from "./prefs/GeneralPage.js";
 import { keybindingsPage } from "./prefs/KeybindingsPage.js";
+import { modesPage } from "./prefs/ModesPage.js";
 import { makeContext } from "./prefs/rows.js";
 
 export default class ParquetPreferences extends ExtensionPreferences {
   fillPreferencesWindow(window: AdwPreferencesWindow): void {
-    const ctx = makeContext(this.getSettings(), window);
+    const ctx = makeContext(this.getSettings(), window, this.path);
     window.search_enabled = true;
     // Wide enough for every page's tab to show its whole title, five of them
     // in the longest translation; the height is libadwaita's default.
@@ -23,5 +24,6 @@ export default class ParquetPreferences extends ExtensionPreferences {
     window.add(keybindingsPage(ctx));
     window.add(appearancePage(ctx));
     window.add(blacklistPage(ctx));
+    window.add(modesPage(ctx));
   }
 }

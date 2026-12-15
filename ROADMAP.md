@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 59 / 69 PRs complete.
+**Status:** 60 / 69 PRs complete.
 
 ---
 
@@ -101,7 +101,7 @@ Animations should look the same on every display and in every power state, and t
 
 - [x] **PR-21 Prefs window scaffold.** Pages: General, Keybindings, Appearance, Blacklist, Modes.
 - [x] **PR-22 Keybindings page.** Capture-and-bind for every shortcut.
-- [ ] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
+- [x] **PR-23 Modes page.** The default mode, plus overrides per workspace and monitor.
 - [x] **PR-24 Blacklist page.** Add, remove and edit rules.
 - [x] **PR-25 Appearance page.** Gaps, stack tabs, focus mode and the drop preview. The M5 features add their own rows.
 
@@ -145,6 +145,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-14 — PR-23 Each workspace and monitor can start in its own mode.** A default mode, picked from drawings of each, and overrides per workspace and monitor.
 - **2026-12-14 — PR-25 An Appearance page.** Gaps, the stack tab bar, focus mode's sizes and side, and the drop preview's opacity.
 - **2026-12-14 — PR-24 Window rules are edited in Preferences.** Never-tile and open-floating lists, with rules checked as they are typed.
 - **2026-12-14 — PR-22 Shortcuts are set from the keyboard.** Press the new chord on its row; Backspace disables it, and a reset button restores the default.

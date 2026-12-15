@@ -79,6 +79,8 @@ declare module "gi://Gdk" {
     get_connector(): string | null;
     get_model(): string | null;
     get_description?(): string | null;
+    connect(signal: string, cb: () => void): number;
+    disconnect(id: number): void;
   }
   const Gdk: {
     KEY_Escape: number;
@@ -89,7 +91,12 @@ declare module "gi://Gdk" {
     keyval_to_lower(keyval: number): number;
     Display: {
       get_default(): {
-        get_monitors(): { get_n_items(): number; get_item(position: number): GdkMonitor | null };
+        get_monitors(): {
+          get_n_items(): number;
+          get_item(position: number): GdkMonitor | null;
+          connect(signal: "items-changed", cb: () => void): number;
+          disconnect(id: number): void;
+        };
       } | null;
     };
   };

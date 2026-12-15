@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:37-0300\n"
+"POT-Creation-Date: 2026-12-14 19:42-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -50,6 +50,7 @@ msgid "Height of the tabs over a tile holding several windows, in pixels"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:23 src/prefs/KeybindingsPage.ts:51
+#: src/prefs/ModesPage.ts:20
 msgid "Focus mode"
 msgstr ""
 
@@ -155,7 +156,7 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:85
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:154
 msgid "Remove"
 msgstr ""
 
@@ -385,6 +386,83 @@ msgstr ""
 #: src/prefs/KeybindingsPage.ts:166
 #, javascript-format
 msgid "%s was removed from “%s”"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:20
+msgid "Tiling"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:20
+msgid "No tiling"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:25
+msgid "Modes"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:28
+msgid "Default"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:29
+msgid ""
+"The mode every screen starts in, unless set below. Focus mode starts once a "
+"screen has two windows."
+msgstr ""
+
+#: src/prefs/ModesPage.ts:95 src/prefs/ModesPage.ts:197
+msgid "Every monitor"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:96
+#, javascript-format
+msgid "%s, not connected"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:129
+msgid "Per workspace"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:130
+msgid "An entry for a monitor wins over one for every monitor."
+msgstr ""
+
+#: src/prefs/ModesPage.ts:133
+msgid "No overrides"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:133
+msgid "Every screen starts in the default mode"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:139
+#, javascript-format
+msgid "Workspace %d"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:192
+msgid "Add an override"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:194
+msgid "Workspace"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:200
+msgid "Monitor"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:210
+msgid "Mode"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:214
+msgid "Add"
+msgstr ""
+
+#: src/prefs/ModesPage.ts:224
+#, javascript-format
+msgid "Workspace %d, %s: %s"
 msgstr ""
 
 #: src/WindowRules.ts:101
