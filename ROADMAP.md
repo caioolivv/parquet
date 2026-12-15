@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 61 / 70 PRs complete.
+**Status:** 61 / 71 PRs complete.
 
 ---
 
@@ -62,6 +62,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-63 Removing a blacklist rule re-tiles the windows it released.** They tile as if just opened. Dialogs and floating windows stay as they are.
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
 - [ ] **PR-73 Focus mode waits for the pointer.** Entering a wanted focus mode while a title bar is pressed cancels the drag.
+- [ ] **PR-74 Releasing a hidden window leaves it invisible.** A never-tile rule added in focus mode or on a stack shows the released windows, at their tiles. Issue #77.
 
 ### Enhancements
 
@@ -133,6 +134,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 - **Keep drawn sizes exact when a move passes a sibling.** With gaps, PR-56 keeps tile sizes but a window can still change by a few pixels.
 - **PR-55's refit over-fits by a few pixels.** Harmless; the bounds could use the real gap insets.
 - **Firefox flashes when it resizes itself after being tiled.** Issue #47. Hiding the window again was tried and found worse than the flash.
+- **A window moved to another monitor can be pulled back** by a resize still in flight. Seen only in a scenario, with slow clients.
 - **A second window maximized at creation still flashes for a frame.** A `todo` case in `scenarios/spawn-flash.serial.test.ts`.
 - **Honour reduced motion** in the extension's own animations.
 - **Cycle the focus-mode strip's side from the keyboard.** `Super+Shift+E` cycles right, bottom, left, top, and the choice persists.
