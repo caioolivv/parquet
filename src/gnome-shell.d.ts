@@ -480,6 +480,7 @@ declare const global: {
     get_actor_at_pos?(mode: number, x: number, y: number): unknown;
   };
   window_group: {
+    get_children(): unknown[];
     add_child(actor: unknown): void;
     remove_child(actor: unknown): void;
     set_child_above_sibling(child: unknown, sibling: unknown | null): void;

@@ -233,3 +233,32 @@ test("PR-70: a focused window that is not tiled still names the screen", async (
     await s.waitFor(icon, (name) => name === "tiling-off-symbolic.svg", { what: "the second screen's icon" });
   });
 });
+
+const outlineRect = (s: Session): Promise<string> => s.eval<string>(`(() => {
+  const h = Main.uiGroup.get_children().find(c => c.name === "parquet-pick-highlight");
+  return h?.visible ? [h.x, h.y, h.width, h.height].join(",") : "none"; })()`);
+
+test("PR-70: a focus mode thumbnail can be picked", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    await s.settled();
+    await choose(s, "Focus Mode");
+    await s.eval(`${BUTTON}.menu.close(); 0`);
+    const [thumb] = await s.waitFor(() => s.thumbnails(), (list) => list.length === 1 && list[0].visible,
+      { what: "a thumbnail" });
+    await s.settled();
+    const { x, y, width, height } = (await s.thumbnails())[0].rect;
+    const title = await s.eval<string>(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => w.get_id() === ${thumb.id}).get_title()`);
+
+    const mark = s.logMark();
+    await choose(s, "Pick a Window…");
+    await s.waitForLog(/picking a window/, mark);
+    await s.pointTo(x + Math.round(width / 2), y + Math.round(height / 2));
+    await s.waitFor(() => outlineRect(s), (o) => o !== "none", { what: "the thumbnail outlined" });
+    await slowClick(s, x + Math.round(width / 2), y + Math.round(height / 2));
+    await s.waitForLog(new RegExp(`picked ${title}`), mark);
+    await press(s, "Cancel");
+  });
+});

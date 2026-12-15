@@ -2597,6 +2597,7 @@ export class Coordinator {
       modeOf: (workspaceId, monitorIndex) => this.modeOf(workspaceId, monitorIndex),
       wantsFocus: (workspaceId, monitorIndex) => this.modes.wantsFocus(this.workspaceAt(workspaceId), monitorIndex),
       setMode: (workspaceId, monitorIndex, mode) => this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
+      thumbnails: () => this.focusMode.shownThumbnails(),
       blacklist: () => settings.blacklist,
       setBlacklist: (entries) => { settings.blacklist = entries; },
     };
