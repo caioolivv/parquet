@@ -364,5 +364,12 @@
       <summary>Let Top Bar Organizer place the button</summary>
       <description>When Top Bar Organizer is enabled, let it decide where the button goes. Off, the button returns to panel-indicator-box and panel-indicator-position whenever Top Bar Organizer moves it. Without Top Bar Organizer this has no effect.</description>
     </key>
+
+    <!-- Preferences -->
+    <key type="b" name="welcome-shown">
+      <default>false</default>
+      <summary>Whether the welcome slides were shown</summary>
+      <description>Set once Preferences has shown the welcome slides, which it does the first time it opens.</description>
+    </key>
   </schema>
 </schemalist>

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Writes the simplified desktop drawings of the Modes page into
-// illustrations/: a screen with a top bar, white windows with a
+// Writes the simplified desktop drawings of the welcome slides and the Modes
+// page into illustrations/: a screen with a top bar, white windows with a
 // few grey lines, GNOME's accent blue for what the drawing is about.
 // Run after changing a drawing: node scripts/illustrations.mjs
 
@@ -59,6 +59,10 @@ function win(x, y, w, h, { focused = false, faded = false, shadow = true, lines 
   return `<g opacity="${faded ? 0.55 : 1}"${shadow ? ' filter="url(#shadow)"' : ""}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#fafafa"/>${dots}${rows.join("")}</g>${ring}`;
 }
 
+function cursor(x, y) {
+  return `<path d="M${x} ${y} l0 15 l4 -4 l3 7 l3 -1.4 l-3 -6.6 l5.5 0 z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`;
+}
+
 const top = BAR + GAP;
 const inner = H - top - GAP;
 const half = (W - 3 * GAP) / 2;
@@ -71,6 +75,30 @@ function tiled({ focusedIndex = -1 } = {}) {
     win(GAP * 2 + half, top, half, rightH, { focused: focusedIndex === 1 }),
     win(GAP * 2 + half, top + rightH + GAP, half, rightH, { focused: focusedIndex === 2 }),
   ].join("\n");
+}
+
+// The focused window with a neighbour on each side, and an arrow towards each.
+// The arrows stand for directions, not keys, which the text below names.
+function directions() {
+  const side = 80;
+  const x = GAP * 2 + side;
+  const w = W - 2 * x;
+  const short = 44;
+  const h = inner - 2 * (short + GAP);
+  const y = top + short + GAP;
+  const windows = [
+    win(GAP, top, side, inner, { lines: 4 }),
+    win(x, top, w, short, { lines: 2 }),
+    win(x, y, w, h, { focused: true }),
+    win(x, y + h + GAP, w, short, { lines: 2 }),
+    win(W - GAP - side, top, side, inner, { lines: 4 }),
+  ];
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const arrows = [[x, cy, 180], [cx, y + h + GAP / 2, 90], [cx, y - GAP / 2, 270], [x + w, cy, 0]]
+    .map(([ax, ay, turn]) => `<g transform="translate(${ax} ${ay}) rotate(${turn})"><circle r="11" fill="${ACCENT}" stroke="#fff" stroke-width="1.5"/>` +
+      `<path d="M-2.5 -5 L2.5 0 L-2.5 5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+  return [...windows, ...arrows].join("\n");
 }
 
 function scattered() {
@@ -93,6 +121,34 @@ const drawings = {
   "mode-tiling": screen("teal", tiled()),
   "mode-none": screen("sunset", scattered()),
   "mode-focus": screen("blue", focusMode()),
+
+  "welcome-keyboard": screen("purple", directions()),
+  "welcome-mouse": screen("green", `${win(GAP, top, half, inner)}
+<rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="${ACCENT}" opacity="0.45"/>
+<rect x="${GAP * 2 + half}" y="${top}" width="${half}" height="${inner}" rx="5" fill="none" stroke="${ACCENT}" stroke-width="2"/>
+${win(120, 70, 120, 80, { faded: true })}
+${cursor(200, 100)}`),
+  "welcome-float": screen("slate", `<rect x="${GAP}" y="${top}" width="${half}" height="16" rx="5" fill="#e6e6e6"/>
+<rect x="${GAP + 3}" y="${top + 3}" width="${half / 2 - 4}" height="10" rx="3" fill="#fafafa"/>
+<rect x="${GAP + half / 2 + 6}" y="${top + 6}" width="${half / 2 - 20}" height="4" rx="2" fill="#bdbdbd"/>
+<rect x="${GAP + 10}" y="${top + 7}" width="${half / 2 - 22}" height="3" rx="1.5" fill="#999"/>
+${win(GAP, top + 18, half, inner - 18, { lines: 4 })}
+${win(GAP * 2 + half, top, half, inner)}
+${win(95, 55, 130, 95, { focused: true })}`),
+  "welcome-modes": screen("blue", `${["teal", "sunset", "blue"].map((_, i) => {
+    const x = 14 + i * 100;
+    const body = i === 0
+      ? `${win(x + 4, 52, 42, 86, { shadow: false, lines: 2 })}${win(x + 50, 52, 42, 41, { shadow: false, lines: 1 })}${win(x + 50, 97, 42, 41, { shadow: false, lines: 1 })}`
+      : i === 1
+        ? `${win(x + 6, 58, 52, 40, { shadow: false, lines: 1 })}${win(x + 34, 82, 54, 44, { shadow: false, lines: 1 })}`
+        : `${win(x + 6, 56, 60, 78, { shadow: false, lines: 3 })}${[0, 1, 2].map((j) => win(x + 71, 58 + j * 26, 16, 20, { shadow: false, lines: 0 })).join("")}`;
+    return `<rect x="${x}" y="44" width="92" height="102" rx="8" fill="#000" opacity="0.25"/>${body}`;
+  }).join("\n")}`),
+  "welcome-rules": screen("sunset", `${tiled()}
+${win(110, 64, 120, 84, { focused: true })}
+<circle cx="226" cy="68" r="13" fill="#e01b24"/>
+<rect x="218" y="66" width="16" height="4" rx="2" fill="#fff"/>
+${cursor(170, 120)}`),
 };
 
 mkdirSync(OUT, { recursive: true });
