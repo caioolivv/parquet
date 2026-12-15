@@ -74,6 +74,7 @@ export class PanelIndicator {
   private dialog: ModalDialog.ModalDialog | null = null;
   private readonly boxSignals: Array<[Main.PanelBox, number]> = [];
   private placeIdle: number | null = null;
+  private pickIdle: number | null = null;
 
   constructor(private readonly host: PanelHost, private placement: PanelPlacement) {
     this.button = new PanelMenu.Button(0.5, "Parquet", false);
@@ -111,6 +112,8 @@ export class PanelIndicator {
   }
 
   destroy(): void {
+    if (this.pickIdle !== null) GLib.source_remove(this.pickIdle);
+    this.pickIdle = null;
     this.picker.end();
     this.dialog?.close();
     this.dialog = null;
@@ -177,7 +180,9 @@ export class PanelIndicator {
     const pick = new PopupMenu.PopupMenuItem(_("Pick a Window…"));
     pick.connect("activate", () => {
       // Once the menu has let go of its own grab.
-      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      if (this.pickIdle !== null) return;
+      this.pickIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        this.pickIdle = null;
         this.picker.begin();
         return GLib.SOURCE_REMOVE;
       });
