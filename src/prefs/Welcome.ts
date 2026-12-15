@@ -49,7 +49,7 @@ function bold(text: string | null): string {
 
 function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text: string]> {
   return [
-    ["welcome-tiling", _("Welcome to Parquet"),
+    ["mode-tiling", _("Welcome to Parquet"),
       _("Windows share the screen instead of piling up. A new window splits the space of the focused one, " +
         "and closing a window gives its space back.")],
     ["welcome-keyboard", _("The Keyboard"),

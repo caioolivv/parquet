@@ -103,7 +103,6 @@ const drawings = {
   "mode-none": screen("sunset", scattered()),
   "mode-focus": screen("blue", focusMode()),
 
-  "welcome-tiling": screen("teal", tiled()),
   "welcome-keyboard": screen("purple", `${tiled({ focusedIndex: 1 })}
 <rect x="${W / 2 - 88}" y="${H - 40}" width="176" height="30" rx="8" fill="#000" opacity="0.55"/>
 ${keycap(W / 2 - 81, H - 35, "Super", 40)}
