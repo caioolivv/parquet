@@ -69,8 +69,17 @@ function modeCards(ctx: PrefsContext): GtkWidget {
   return box;
 }
 
+const screenKey = (entry: ModeOverride): string => `${entry.workspace}:${entry.connector}`;
+
+// The first entry per screen, which is the one the extension applies: a
+// hand-edited key can hold more, and the rows are told apart by screen.
 function read(ctx: PrefsContext): ModeOverride[] {
-  return parseOverrides(ctx.settings.get_value(KEY).recursiveUnpack());
+  const seen = new Set<string>();
+  return parseOverrides(ctx.settings.get_value(KEY).recursiveUnpack()).filter((entry) => {
+    if (seen.has(screenKey(entry))) return false;
+    seen.add(screenKey(entry));
+    return true;
+  });
 }
 
 function write(ctx: PrefsContext, overrides: readonly ModeOverride[]): void {
@@ -121,8 +130,6 @@ function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
     return false;
   });
 }
-
-const screenKey = (entry: ModeOverride): string => `${entry.workspace}:${entry.connector}`;
 
 function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
   const group = new Adw.PreferencesGroup({
