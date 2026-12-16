@@ -2,7 +2,7 @@
 
 Living to-do list for the 1.0 release. Each item is sized for a single PR and describes the idea, not the implementation: how a PR was built, what was measured and what was rejected live in its PR description, its commits and the code. As PRs merge, they get checked off.
 
-**Status:** 61 / 71 PRs complete.
+**Status:** 61 / 75 PRs complete.
 
 ---
 
@@ -63,6 +63,8 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
 - [ ] **PR-73 Focus mode waits for the pointer.** Entering a wanted focus mode while a title bar is pressed cancels the drag.
 - [ ] **PR-74 Releasing a hidden window leaves it invisible.** A never-tile rule added in focus mode or on a stack shows the released windows, at their tiles. Issue #77.
+- [ ] **PR-75 Hidden stacked windows flash on a workspace change.** Switching to a workspace no longer shows the stack's hidden windows on top of the shown one for a frame. Issue #78.
+- [ ] **PR-76 Floating a window in focus mode.** The float shortcut works while focus mode is on. Issue #79.
 
 ### Enhancements
 
@@ -76,6 +78,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-57b Focus mode: interaction rules.** New windows, moves, maximize, monitors, lock and dialogs keep the mode going instead of ending it.
 - [x] **PR-57c Focus mode: keyboard selection.** The focus shortcuts select thumbnails; a strip that does not fit scrolls.
 - [x] **PR-72 New defaults.** `Super+Backspace` floats, Zoom and Steam's dialogs open floating, and focus mode's window is larger with smaller thumbnails.
+- [ ] **PR-77 Clearer "Pick a window" menu.** Better wording, and the choice between never tiling a window and opening it floating. Issue #80.
 
 ## M3.6 — Automated tests
 
@@ -93,6 +96,7 @@ Animations should look the same on every display and in every power state, and t
 - [x] **PR-66 Animations at the display's refresh rate.** Drag feedback follows the display's frame clock.
 - [x] **PR-67 Do less work.** No wakeups when idle; GNOME's animation setting alone turns animations off.
 - [x] **PR-68 Animations that work in power-saver.** Slow clients no longer lose their animation or show at their own size.
+- [ ] **PR-78 Overview thumbnail animation.** Windows animate smoothly into and out of the overview. Issue #81.
 
 ## M3.8 — Layout modes
 
