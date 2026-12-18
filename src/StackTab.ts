@@ -6,6 +6,7 @@ import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
 import type { Logger } from "./Logger.js";
 import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "./TabStyle.js";
+import { scaledMs } from "./AnimationSpeed.js";
 import { isDestroyed } from "./Thumbnail.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
@@ -136,7 +137,7 @@ export class StackTab {
     }
     box.ease({
       x: slot.x, y: slot.y, width: slot.width, height: slot.height,
-      duration: MOVE_MS,
+      duration: scaledMs(MOVE_MS),
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
   }
@@ -147,7 +148,7 @@ export class StackTab {
     if (isDestroyed(box)) return;
     this.opacity = opacity;
     box.opacity = 0;
-    box.ease({ opacity, duration: MOVE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    box.ease({ opacity, duration: scaledMs(MOVE_MS), mode: Clutter.AnimationMode.EASE_OUT_QUAD });
   }
 
   // Dimmed while its stack's window does not have the focus.
@@ -155,7 +156,7 @@ export class StackTab {
     const { box } = this;
     if (isDestroyed(box) || opacity === this.opacity) return;
     this.opacity = opacity;
-    box.ease({ opacity, duration: MOVE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    box.ease({ opacity, duration: scaledMs(MOVE_MS), mode: Clutter.AnimationMode.EASE_OUT_QUAD });
   }
 
   // The tint for the tab's state, and the close button while the tab is

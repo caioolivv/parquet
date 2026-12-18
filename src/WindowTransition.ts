@@ -5,8 +5,9 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import {
-  animateCascade, finishAnimation, meterEase, meteringAnimations, MOTION_DURATION_MS, MOTION_MODE,
+  animateCascade, finishAnimation, meterEase, meteringAnimations, motionMs, MOTION_MODE,
 } from "./Animations.js";
+import { scaledMs } from "./AnimationSpeed.js";
 import { Logger } from "./Logger.js";
 import { FrameMeter, work } from "./Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
@@ -550,7 +551,7 @@ export class WindowTransitions {
     this.stopCascadeClock(c);
     c.from = { x: from.x, y: from.y };
     c.meter = meteringAnimations() ? new FrameMeter(GLib.get_monotonic_time()) : null;
-    const timeline = new Clutter.Timeline({ actor: c.actor, duration: MOTION_DURATION_MS });
+    const timeline = new Clutter.Timeline({ actor: c.actor, duration: motionMs() });
     timeline.set_progress_mode(MOTION_MODE);
     c.timeline = timeline;
     timeline.connect("new-frame", () => {
@@ -689,7 +690,7 @@ export class WindowTransitions {
     clone.connect("destroy", () => this.retiring.delete(clone));
     clone.ease({
       opacity: 0,
-      duration: RETIRE_FADE_MS,
+      duration: scaledMs(RETIRE_FADE_MS),
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
         if (this.retiring.delete(clone)) clone.destroy();
@@ -850,25 +851,25 @@ export class WindowTransitions {
       y: to.y,
       scale_x: scaleX,
       scale_y: scaleY,
-      duration: MOTION_DURATION_MS,
+      duration: motionMs(),
       mode: MOTION_MODE,
     });
     // The snapshot's fade, apart from its motion: see LARGE_AREA_RATIO.
     if (growing) {
       clone.ease({
         opacity: 0,
-        duration: Math.round(MOTION_DURATION_MS * GROWING_FADE_SHARE),
+        duration: Math.round(motionMs() * GROWING_FADE_SHARE),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else if (shrinking) {
       clone.ease({
         opacity: 0,
-        delay: Math.round(MOTION_DURATION_MS * (1 - SHRINKING_FADE_SHARE)),
-        duration: Math.round(MOTION_DURATION_MS * SHRINKING_FADE_SHARE),
+        delay: Math.round(motionMs() * (1 - SHRINKING_FADE_SHARE)),
+        duration: Math.round(motionMs() * SHRINKING_FADE_SHARE),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else {
-      clone.ease({ opacity: 0, duration: MOTION_DURATION_MS, mode: MOTION_MODE });
+      clone.ease({ opacity: 0, duration: motionMs(), mode: MOTION_MODE });
     }
 
     let metered: (() => void) | null = null;
@@ -877,7 +878,7 @@ export class WindowTransitions {
       translation_y: 0,
       scale_x: 1.0,
       scale_y: 1.0,
-      duration: MOTION_DURATION_MS,
+      duration: motionMs(),
       mode: MOTION_MODE,
       // onStopped, not onComplete: a transition removed from the actor by
       // anything else — animateCascade's remove_all_transitions, say — never
