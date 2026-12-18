@@ -133,6 +133,10 @@ interface FollowedCascade {
   // Where the ease started, drawn, and where it ends: what was asked of Mutter.
   from: { x: number; y: number };
   target: WorkAreaRect;
+  // The frame sizes the cascade expects: the frame's when it started, and
+  // every target's. A frame at none of them was changed by something else (a
+  // maximize, a resize drag), which the cascade must not draw over.
+  sizes: Array<{ width: number; height: number }>;
   // Null once the ease has run its course and the window, drawn at `target`,
   // waits for its frame to get there.
   timeline: ClutterTimeline | null;
@@ -476,11 +480,13 @@ export class WindowTransitions {
     actor.remove_all_transitions?.();
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
+    const start = window.get_frame_rect?.() ?? window.get_frame?.();
     const c: FollowedCascade = {
       window,
       actor,
       from: { x: from.x, y: from.y },
       target: copyRect(target),
+      sizes: [{ width: target.width, height: target.height }],
       timeline: null,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -488,6 +494,7 @@ export class WindowTransitions {
       timeoutId: null,
       meter: null,
     };
+    if (start) c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
       c.actorDestroyId = 0;
       this.dropCascade(window, false);
@@ -512,6 +519,7 @@ export class WindowTransitions {
     if (sameRect(c.target, target)) return true;
     const drawn = this.cascadeDrawn(c);
     c.target = copyRect(target);
+    c.sizes.push({ width: target.width, height: target.height });
     applyGeometry();
     if (drawn) this.runCascade(c, drawn);
     else this.dropCascade(window, true);
@@ -552,6 +560,14 @@ export class WindowTransitions {
     const frame = c.window.get_frame_rect?.() ?? c.window.get_frame?.();
     if (!frame || c.actor.is_destroyed?.() === true) {
       this.dropCascade(c.window, true);
+      return;
+    }
+    if (!c.sizes.some((size) =>
+      Math.abs(frame.width - size.width) <= SIZE_LANDED_EPSILON_PX &&
+      Math.abs(frame.height - size.height) <= SIZE_LANDED_EPSILON_PX)) {
+      // Something else resized the window (a backstop: the shell's maximize
+      // and a grab hand it over themselves).
+      this.handOverCascade(c.window);
       return;
     }
     if (c.timeline === null) {
@@ -604,9 +620,10 @@ export class WindowTransitions {
 
   // Ends a following cascade with a plain ease from where the window is drawn
   // to its frame, which is what a cascade in flight was before PR-79: what
-  // comes next (a snapshot transition, an unanimated placement) knows how to
-  // take over from that.
-  private handOverCascade(window: MetaWindow): void {
+  // comes next (a snapshot transition, an unanimated placement, the shell's
+  // own maximize animation, a grab) knows how to take over from that. Safe to
+  // call for a window with no cascade.
+  handOverCascade(window: MetaWindow): void {
     const c = this.cascades.get(window);
     if (!c) return;
     const drawn = this.cascadeDrawn(c);

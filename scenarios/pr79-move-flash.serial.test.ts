@@ -21,7 +21,7 @@ import { test } from "node:test";
 
 import { type Session, withSession } from "./lib/session.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { drawnOffItsWay, leaps, movesAwayFromTarget } from "./lib/trace.js";
+import { drawnOffItsWay, leaps, movesAwayFromTarget, parseTrace } from "./lib/trace.js";
 
 const RIGHT = ["Super_L", "Alt_L", "l"];
 const LEFT = ["Super_L", "Alt_L", "h"];
@@ -33,7 +33,9 @@ type Case = {
   gapMs: number;
 };
 
-async function trace(s: Session, c: Case): Promise<string[]> {
+// Two windows on tiles a pixel apart, the left one focused; returns the
+// trace of `chords`.
+async function traceChords(s: Session, c: Case): Promise<string[]> {
   s.spawn("2", "100", "1", "--slow-commit", "70");
   await s.waitForWindows(2);
   if (c.unequal) {
@@ -48,8 +50,30 @@ async function trace(s: Session, c: Case): Promise<string[]> {
   await s.traceStart();
   await s.keySequence(c.chords, c.gapMs);
   await s.settled({ timeoutMs: 20000 });
-  const lines = await s.traceStop();
+  return s.traceStop();
+}
+
+async function trace(s: Session, c: Case): Promise<string[]> {
+  const lines = await traceChords(s, c);
   return [...drawnOffItsWay(lines), ...leaps(lines), ...movesAwayFromTarget(lines), ...await checkInvariants(s)];
+}
+
+// Paints where a maximized window was drawn away from both its frame and the
+// shell's stretch snapshot of it: whatever animates a maximize, the window is
+// drawn where one of the two is.
+function offFrameWhileMaximized(lines: string[], tol = 8): string[] {
+  const shell = new Map<number, number>();
+  const out: string[] = [];
+  for (const e of parseTrace(lines)) {
+    if (e.layer === "shell") shell.set(e.id, e.drawn.x);
+    if (e.layer !== "actor" || e.opacity === 0 || e.frame.width < 1900) continue;
+    const x = (e.at ?? e.drawn).x;
+    const snapshot = shell.get(e.id);
+    if (Math.abs(x - e.frame.x) > tol && (snapshot === undefined || Math.abs(x - snapshot) > tol)) {
+      out.push(`${e.ms}ms #${e.paint} ${e.title} drawn at x=${x}, frame at ${e.frame.x}, snapshot at ${snapshot ?? "-"}`);
+    }
+  }
+  return out;
 }
 
 const cases: Array<[string, Case]> = [
@@ -67,3 +91,18 @@ for (const [label, c] of cases) {
     });
   });
 }
+
+// A maximize whose commit lands while the cascade is still easing: the
+// shell's own maximize animation takes over, and the cascade, which a
+// maximize never reaches through a relayout, must not keep drawing the
+// window toward its old tile over the maximized frame.
+test("PR-79: a maximize during the cascade is drawn at its frame or the shell's snapshot", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const lines = await traceChords(s, { unequal: true, chords: [RIGHT, ["Super_L", "Up"]], gapMs: 60 });
+    assert.ok(
+      parseTrace(lines).some((e) => e.layer === "actor" && e.frame.width >= 1900),
+      "the window should have been maximized",
+    );
+    assert.deepEqual(offFrameWhileMaximized(lines), []);
+  });
+});

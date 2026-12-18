@@ -961,6 +961,10 @@ export class LayoutApplier {
   private onShellSizeChange(actor: unknown, which: unknown, oldFrame: unknown): void {
     const window = (actor as { meta_window?: MetaWindow } | null)?.meta_window;
     if (!window) return;
+    // A maximized window is left out of relayouts, so nothing else would end
+    // a cascade following its frame (PR-79), which would go on drawing it
+    // toward its old tile over the shell's own animation.
+    this.transitions.handOverCascade(window);
     const wm = Main.wm;
     const pending = wm._resizePending;
     const decision = decideUnmaximizeTakeover({
