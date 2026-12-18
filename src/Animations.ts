@@ -7,7 +7,7 @@ import { Logger } from "./Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
-const CASCADE_DURATION_MS = 200;
+export const CASCADE_DURATION_MS = 200;
 
 // Whether to animate. Only the desktop decides (PR-67): animating is part of
 // how this tiler works, so it has no switch of its own. St.Settings is where

@@ -389,6 +389,23 @@ export class LayoutApplier {
     const applyGeometry = (): void =>
       frame.window.move_resize_frame(false, newX, newY, newW, newH);
 
+    // A cascade is following this window's frame (PR-79): point it at this
+    // target, sent even when it is where the frame is, so that it overrides
+    // the request in flight. The ease carries on from where the window is
+    // drawn. Not for a size change, which needs a snapshot transition.
+    if (this.transitions.isFollowingCascade(frame.window)) {
+      if (
+        animate &&
+        !this.isSizeChange(current, this.clampToMinSize(frame.window, target)) &&
+        this.transitions.retargetCascade(frame.window, target, applyGeometry)
+      ) {
+        this.logPlacement(frame.window, current, target, target, "cascade (following its frame)");
+        return;
+      }
+      if (animate) this.transitions.supersede(frame.window);
+      else this.transitions.cancel(frame.window);
+    }
+
     // A transition is still waiting for this window's client to commit an
     // earlier target (PR-48). Its snapshot stays where it is and the
     // transition is pointed here instead: anything else would make the
@@ -516,7 +533,14 @@ export class LayoutApplier {
     if (animatable) {
       const path = sizeChange ? "cascade (transition refused)" : "cascade";
       this.logPlacement(frame.window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
-      this.animateTo(frame.window, from, newX, newY);
+      // A window the client has still to answer (a resize of a few pixels,
+      // below TRANSITION_MIN_DELTA_PX) is moved by Mutter only at its commit:
+      // a translation set now would come on top of the old position, and draw
+      // the window a whole tile off its way until then. Its cascade follows
+      // the frame instead (PR-79).
+      const after = this.readFrame(frame.window);
+      const moved = Math.abs(after.x - newX) <= 1 && Math.abs(after.y - newY) <= 1;
+      if (moved || !this.followCascade(frame.window, from, target)) this.animateTo(frame.window, from, newX, newY);
     } else {
       this.logPlacement(
         frame.window, current, target, reachable,
@@ -615,6 +639,14 @@ export class LayoutApplier {
       Math.abs(current.width - next.width) > TRANSITION_MIN_DELTA_PX ||
       Math.abs(current.height - next.height) > TRANSITION_MIN_DELTA_PX
     );
+  }
+
+  // The cascade for a window whose frame has not moved yet (see
+  // WindowTransitions.followCascade).
+  private followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
+    if (!this.transitions.followCascade(window, from, target)) return false;
+    work.cascades += 1;
+    return true;
   }
 
   // Slides the actor from its old position for a change that has *already*
