@@ -7,7 +7,12 @@ import { Logger } from "./Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
-export const CASCADE_DURATION_MS = 200;
+// How long a window takes to move or resize, and the curve it follows. GNOME
+// Shell's own window animations (map, minimize, size change) run 150ms on an
+// ease-out-expo, which has covered nine tenths of the way after 50ms: a window
+// that moves with them looks settled as soon as the others do (PR-80).
+export const MOTION_DURATION_MS = 150;
+export const MOTION_MODE = Clutter.AnimationMode.EASE_OUT_EXPO;
 
 // Whether to animate. Only the desktop decides (PR-67): animating is part of
 // how this tiler works, so it has no switch of its own. St.Settings is where
@@ -108,8 +113,8 @@ export function animateCascade(
   actor.ease({
     translation_x: 0,
     translation_y: 0,
-    duration: CASCADE_DURATION_MS,
-    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    duration: MOTION_DURATION_MS,
+    mode: MOTION_MODE,
     onComplete: () => {
       // Snap to exact zero to guard against floating-point drift in
       // the interpolation.

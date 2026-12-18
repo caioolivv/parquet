@@ -5,14 +5,12 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import {
-  animateCascade, CASCADE_DURATION_MS, finishAnimation, meterEase, meteringAnimations,
+  animateCascade, finishAnimation, meterEase, meteringAnimations, MOTION_DURATION_MS, MOTION_MODE,
 } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { FrameMeter, work } from "./Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
-
-const TRANSITION_DURATION_MS = 250;
 
 // How long to wait for the client to commit the new size before giving up. A
 // client that never commits — it refused the resize, it is already at its
@@ -61,7 +59,7 @@ const RETIRE_FADE_MS = 100;
 // the same rect, so fading both would let what is behind them show through
 // mid-crossfade, a dip in the window's opacity as it settles.
 const LARGE_AREA_RATIO = 2.5;
-const GROWING_FADE_SHARE = 0.25;
+const GROWING_FADE_SHARE = 0.12;
 const SHRINKING_FADE_SHARE = 0.2;
 
 // Minimum size delta, per axis, that counts as the client having committed the
@@ -552,8 +550,8 @@ export class WindowTransitions {
     this.stopCascadeClock(c);
     c.from = { x: from.x, y: from.y };
     c.meter = meteringAnimations() ? new FrameMeter(GLib.get_monotonic_time()) : null;
-    const timeline = new Clutter.Timeline({ actor: c.actor, duration: CASCADE_DURATION_MS });
-    timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
+    const timeline = new Clutter.Timeline({ actor: c.actor, duration: MOTION_DURATION_MS });
+    timeline.set_progress_mode(MOTION_MODE);
     c.timeline = timeline;
     timeline.connect("new-frame", () => {
       if (c.timeline !== timeline) return;
@@ -852,25 +850,25 @@ export class WindowTransitions {
       y: to.y,
       scale_x: scaleX,
       scale_y: scaleY,
-      duration: TRANSITION_DURATION_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      duration: MOTION_DURATION_MS,
+      mode: MOTION_MODE,
     });
     // The snapshot's fade, apart from its motion: see LARGE_AREA_RATIO.
     if (growing) {
       clone.ease({
         opacity: 0,
-        duration: Math.round(TRANSITION_DURATION_MS * GROWING_FADE_SHARE),
+        duration: Math.round(MOTION_DURATION_MS * GROWING_FADE_SHARE),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else if (shrinking) {
       clone.ease({
         opacity: 0,
-        delay: Math.round(TRANSITION_DURATION_MS * (1 - SHRINKING_FADE_SHARE)),
-        duration: Math.round(TRANSITION_DURATION_MS * SHRINKING_FADE_SHARE),
+        delay: Math.round(MOTION_DURATION_MS * (1 - SHRINKING_FADE_SHARE)),
+        duration: Math.round(MOTION_DURATION_MS * SHRINKING_FADE_SHARE),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else {
-      clone.ease({ opacity: 0, duration: TRANSITION_DURATION_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+      clone.ease({ opacity: 0, duration: MOTION_DURATION_MS, mode: MOTION_MODE });
     }
 
     let metered: (() => void) | null = null;
@@ -879,8 +877,8 @@ export class WindowTransitions {
       translation_y: 0,
       scale_x: 1.0,
       scale_y: 1.0,
-      duration: TRANSITION_DURATION_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      duration: MOTION_DURATION_MS,
+      mode: MOTION_MODE,
       // onStopped, not onComplete: a transition removed from the actor by
       // anything else — animateCascade's remove_all_transitions, say — never
       // fires onComplete, which would strand the clone on screen forever and

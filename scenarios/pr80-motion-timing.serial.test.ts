@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// PR-80 (issue #112): windows moved and resized on GNOME's own timing, 150ms
+// on an ease-out-expo, where Parquet ran 200ms (a move) and 250ms (a resize)
+// on an ease-out-quad. The time an ease runs is read from the extension's
+// own animation records.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { AnimationRecord } from "../src/Stats.js";
+import { withSession } from "./lib/session.js";
+
+const RIGHT = ["Super_L", "Alt_L", "l"];
+
+// An ease of 150ms runs a frame or two over on a loaded machine; 200ms
+// (a move) and 250ms (a resize) are the old durations.
+const MAX_RAN_MS = 185;
+const MIN_RAN_MS = 100;
+
+function ran(records: AnimationRecord[], kind: AnimationRecord["kind"]): number[] {
+  return records.filter((r) => r.kind === kind && r.frames !== null).map((r) => r.frames!.ranMs);
+}
+
+test("PR-80: a keyboard move eases for 150ms", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    const ws = (await s.waitForWindows(2)).sort((a, b) => a.frame.x - b.frame.x);
+    await s.settled();
+    await s.clearMinimizeBinding();
+    await s.animations();
+    await s.focus(ws[0].title);
+    await s.settled();
+    await s.keys(...RIGHT);
+    await s.settled();
+    // The record is written when the ease stops.
+    const records = await s.waitFor(() => s.animations(), (r) => r.length > 0, { what: "the move's animation" });
+    const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
+    assert.ok(times.length > 0, "an animation ran");
+    for (const ms of times) {
+      assert.ok(ms >= MIN_RAN_MS && ms <= MAX_RAN_MS, `a move eased for ${ms}ms, not about 150`);
+    }
+  });
+});
+
+test("PR-80: a neighbour growing into a closed window's tile eases for 150ms", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1", "--slow-commit", "20");
+    const ws = (await s.waitForWindows(2)).sort((a, b) => a.frame.x - b.frame.x);
+    await s.settled();
+    await s.clearMinimizeBinding();
+    await s.animations();
+    await s.closeWindow(ws[1].id);
+    await s.settled();
+    const records = await s.waitFor(() => s.animations(), (r) => r.some((x) => x.kind === "crossfade"), {
+      what: "the crossfade's record",
+    });
+    const times = ran(records, "crossfade");
+    assert.ok(times.length > 0, "a crossfade ran");
+    for (const ms of times) {
+      assert.ok(ms >= MIN_RAN_MS && ms <= MAX_RAN_MS, `the neighbour eased for ${ms}ms, not about 150`);
+    }
+  });
+});

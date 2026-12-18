@@ -448,6 +448,7 @@ declare module "gi://Clutter" {
     AnimationMode: {
       LINEAR: number;
       EASE_OUT_QUAD: number;
+      EASE_OUT_EXPO: number;
     };
     OffscreenRedirect: {
       ALWAYS: number;
