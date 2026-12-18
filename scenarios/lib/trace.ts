@@ -174,6 +174,23 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   return out;
 }
 
+type Span = { x: [number, number]; y: [number, number] };
+
+// Each window's span: from the least to the greatest x and y of every frame
+// and target it had in the trace.
+function spans(entries: TraceEntry[]): Map<number, Span> {
+  const span = new Map<number, Span>();
+  for (const e of entries) {
+    const s = span.get(e.id) ?? { x: [Infinity, -Infinity], y: [Infinity, -Infinity] };
+    for (const r of [e.frame, e.target ?? e.frame]) {
+      s.x = [Math.min(s.x[0], r.x), Math.max(s.x[1], r.x)];
+      s.y = [Math.min(s.y[0], r.y), Math.max(s.y[1], r.y)];
+    }
+    span.set(e.id, s);
+  }
+  return span;
+}
+
 // Paints where a window was drawn outside the span between where it was and
 // where it is going (PR-79): left of every frame and target it had in the
 // trace, or right of them, and likewise above and below. An ease stays between
@@ -185,15 +202,7 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
 // `drawn` rect. `tol` px allows rounding.
 export function drawnOffItsWay(lines: string[], tol = 4): string[] {
   const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
-  const span = new Map<number, { x: [number, number]; y: [number, number] }>();
-  for (const e of entries) {
-    const s = span.get(e.id) ?? { x: [Infinity, -Infinity], y: [Infinity, -Infinity] };
-    for (const r of [e.frame, e.target ?? e.frame]) {
-      s.x = [Math.min(s.x[0], r.x), Math.max(s.x[1], r.x)];
-      s.y = [Math.min(s.y[0], r.y), Math.max(s.y[1], r.y)];
-    }
-    span.set(e.id, s);
-  }
+  const span = spans(entries);
   const out: string[] = [];
   for (const e of entries) {
     if (e.opacity === 0) continue;
@@ -212,15 +221,7 @@ export function drawnOffItsWay(lines: string[], tol = 4): string[] {
 // sixth of the way at 60Hz. The span is the window's, as in drawnOffItsWay.
 export function leaps(lines: string[], share = 0.5): string[] {
   const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
-  const span = new Map<number, { x: [number, number]; y: [number, number] }>();
-  for (const e of entries) {
-    const s = span.get(e.id) ?? { x: [Infinity, -Infinity], y: [Infinity, -Infinity] };
-    for (const r of [e.frame, e.target ?? e.frame]) {
-      s.x = [Math.min(s.x[0], r.x), Math.max(s.x[1], r.x)];
-      s.y = [Math.min(s.y[0], r.y), Math.max(s.y[1], r.y)];
-    }
-    span.set(e.id, s);
-  }
+  const span = spans(entries);
   const last = new Map<number, Rect>();
   const out: string[] = [];
   for (const e of entries) {
