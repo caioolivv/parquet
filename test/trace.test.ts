@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { movesAwayFromTarget, parseTrace } from "../scenarios/lib/trace.js";
+import { drawnOffItsWay, leaps, movesAwayFromTarget, parseTrace } from "../scenarios/lib/trace.js";
 
 // Frames: the left and right halves of a 1920px monitor.
 const LEFT = "948x1032+8+40";
@@ -164,5 +164,37 @@ describe("movesAwayFromTarget", () => {
       actor(2, 800, 255, RIGHT),
       `2.0ms #2 s7: "a" drawn 948x1032+0+40 op=200 frame ${RIGHT}`,
     ]), []);
+  });
+});
+
+describe("drawnOffItsWay", () => {
+  const at = (paint: number, x: number, frame: string, target: string): string =>
+    `${paint}.0ms #${paint} w7: "a" drawn 948x1032+${x}+40 op=255 scale=1.000,1.000 at 948x1032+${x}+40 frame ${frame} target ${target}`;
+
+  it("finds a window drawn past its target on the first paint, which an ease never does", () => {
+    // Frame still on the right, going left; the cascade's offset came on top.
+    const lines = [at(1, 1917, RIGHT, LEFT), at(2, 1770, RIGHT, LEFT), at(3, 700, LEFT, LEFT)];
+    assert.equal(drawnOffItsWay(lines).length, 2);
+    assert.deepEqual(movesAwayFromTarget(lines), []);
+  });
+
+  it("accepts an ease between the two tiles", () => {
+    assert.deepEqual(
+      drawnOffItsWay([at(1, 964, RIGHT, LEFT), at(2, 600, RIGHT, LEFT), at(3, 8, LEFT, LEFT)]),
+      [],
+    );
+  });
+});
+
+describe("leaps", () => {
+  const at = (paint: number, x: number, frame: string, target: string): string =>
+    `${paint}.0ms #${paint} w7: "a" drawn 948x1032+${x}+40 op=255 scale=1.000,1.000 at 948x1032+${x}+40 frame ${frame} target ${target}`;
+
+  it("finds a window jumping from one tile to the other without animating", () => {
+    assert.equal(leaps([at(1, 964, RIGHT, LEFT), at(2, 8, LEFT, LEFT)]).length, 1);
+  });
+
+  it("accepts an ease, whose steps are a fraction of the way", () => {
+    assert.deepEqual(leaps([at(1, 964, RIGHT, LEFT), at(2, 810, RIGHT, LEFT), at(3, 400, LEFT, LEFT), at(4, 8, LEFT, LEFT)]), []);
   });
 });

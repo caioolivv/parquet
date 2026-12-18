@@ -108,6 +108,9 @@ export interface DragContext {
   markPendingCrossMonitor: (w: MetaWindow) => void;
   markDragging: (w: MetaWindow) => void;
   unmarkDragging: (w: MetaWindow) => void;
+  // Ends an animation of ours that follows the window's frame (PR-79), which
+  // would otherwise go on drawing it toward a tile while the grab moves it.
+  endFollowingAnimation: (w: MetaWindow) => void;
   forgetFloatOrigin: (w: MetaWindow) => void;
   minFrameSize: (w: MetaWindow) => MinFrame;
   trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
@@ -314,6 +317,7 @@ export class Coordinator {
       unmarkDragging: (w: MetaWindow): void => {
         this.draggingWindows.delete(w);
       },
+      endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       // A drag that drops a floating window back into the layout un-floats it
       // without going through toggleFloat, so it has to drop the record too —
       // the window is being placed where it was dropped, not where it came

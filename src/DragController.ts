@@ -280,6 +280,11 @@ export class DragController {
     const isCardinal = op === RESIZING_N || op === RESIZING_S || op === RESIZING_E || op === RESIZING_W;
     const isCorner = op === RESIZING_NE || op === RESIZING_NW || op === RESIZING_SE || op === RESIZING_SW;
 
+    // A cascade following the window's frame would hold the window at its
+    // tile while the grab moves the frame (PR-79). Any grab: a resize drag is
+    // also caught by the cascade's own size check, but only once it resizes.
+    if (isMove || isCardinal || isCorner) this.coordinator.dragContext().endFollowingAnimation(window);
+
     if (isCardinal || isCorner) {
       this.onResizeGrabBegin(window, op, isCorner);
       return;

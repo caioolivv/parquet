@@ -173,3 +173,69 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   }
   return out;
 }
+
+type Span = { x: [number, number]; y: [number, number] };
+
+// Each window's span: from the least to the greatest x and y of every frame
+// and target it had in the trace.
+function spans(entries: TraceEntry[]): Map<number, Span> {
+  const span = new Map<number, Span>();
+  for (const e of entries) {
+    const s = span.get(e.id) ?? { x: [Infinity, -Infinity], y: [Infinity, -Infinity] };
+    for (const r of [e.frame, e.target ?? e.frame]) {
+      s.x = [Math.min(s.x[0], r.x), Math.max(s.x[1], r.x)];
+      s.y = [Math.min(s.y[0], r.y), Math.max(s.y[1], r.y)];
+    }
+    span.set(e.id, s);
+  }
+  return span;
+}
+
+// Paints where a window was drawn outside the span between where it was and
+// where it is going (PR-79): left of every frame and target it had in the
+// trace, or right of them, and likewise above and below. An ease stays between
+// its ends. A cascade started before Mutter moved the frame is added to the
+// old position instead, and draws the window a whole tile past its target for
+// the wait; it is in the very first line of the trace, so "further from the
+// target than the paint before" (movesAwayFromTarget) cannot see it. Layers
+// follow the same rule as there: the actor's frame is `at`, a clone's its
+// `drawn` rect. `tol` px allows rounding.
+export function drawnOffItsWay(lines: string[], tol = 4): string[] {
+  const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
+  const span = spans(entries);
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.opacity === 0) continue;
+    const s = span.get(e.id)!;
+    const r = e.layer === "actor" ? e.at ?? e.drawn : e.drawn;
+    if (r.x < s.x[0] - tol || r.x > s.x[1] + tol || r.y < s.y[0] - tol || r.y > s.y[1] + tol) {
+      out.push(`${e.ms}ms #${e.paint} ${e.title} (${e.layer}) drawn at ${r.x},${r.y}, outside ${s.x.join("..")} x ${s.y.join("..")}`);
+    }
+  }
+  return out;
+}
+
+// Paints where a window leapt across more than `share` of the way between its
+// tiles in one go (PR-79): a move that did not animate, the window jumping
+// from one tile to the other. The first step of a 200ms ease-out is about a
+// sixth of the way at 60Hz. The span is the window's, as in drawnOffItsWay.
+export function leaps(lines: string[], share = 0.5): string[] {
+  const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
+  const span = spans(entries);
+  const last = new Map<number, Rect>();
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.opacity === 0) continue;
+    const r = e.layer === "actor" ? e.at ?? e.drawn : e.drawn;
+    const was = last.get(e.id);
+    last.set(e.id, r);
+    if (!was) continue;
+    const s = span.get(e.id)!;
+    const w = s.x[1] - s.x[0];
+    const h = s.y[1] - s.y[0];
+    if ((w > 0 && Math.abs(r.x - was.x) > share * w) || (h > 0 && Math.abs(r.y - was.y) > share * h)) {
+      out.push(`${e.ms}ms #${e.paint} ${e.title} (${e.layer}) leapt ${was.x},${was.y} -> ${r.x},${r.y} in one paint`);
+    }
+  }
+  return out;
+}
