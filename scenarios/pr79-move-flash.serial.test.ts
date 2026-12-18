@@ -31,12 +31,14 @@ type Case = {
   unequal: boolean;
   chords: string[][];
   gapMs: number;
+  // How much later than usual the client commits (default 70ms).
+  slowCommit?: number;
 };
 
 // Two windows on tiles a pixel apart, the left one focused; returns the
 // trace of `chords`.
 async function traceChords(s: Session, c: Case): Promise<string[]> {
-  s.spawn("2", "100", "1", "--slow-commit", "70");
+  s.spawn("2", "100", "1", "--slow-commit", String(c.slowCommit ?? 70));
   await s.waitForWindows(2);
   if (c.unequal) {
     await s.setSetting("gap-inner", "i", 5);
@@ -82,6 +84,13 @@ const cases: Array<[string, Case]> = [
   // is held where it is drawn, and turns back from there.
   ["a move back before the first one's commit", { unequal: true, chords: [RIGHT, LEFT], gapMs: 60 }],
   ["moves that do not overlap", { unequal: true, chords: [RIGHT, LEFT, RIGHT], gapMs: 600 }],
+  // Past the 200ms ease: the window stays drawn at its tile until the
+  // commit, rather than easing back toward the old one and jumping. The
+  // client's queued commits land 300-400ms after the move at 175ms, between
+  // the old wait (the ease and 100ms) and the cap; 150ms lands inside the
+  // old wait, 200ms past the cap. A narrow window: a failure here alone is
+  // worth a rerun with SCENARIO_JOBS=1 before anything else.
+  ["a move from a client slower than the ease", { unequal: true, chords: [RIGHT], gapMs: 100, slowCommit: 175 }],
   ["control: a move between equal tiles", { unequal: false, chords: [RIGHT, LEFT], gapMs: 600 }],
 ];
 for (const [label, c] of cases) {

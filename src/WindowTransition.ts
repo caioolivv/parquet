@@ -145,6 +145,9 @@ interface FollowedCascade {
   actorDestroyId: number;
   // The wait for the frame once the ease is over.
   timeoutId: number | null;
+  // When the cascade began (ms, monotonic): the wait for the frame ends
+  // RETARGET_CAP_FACTOR x COMMIT_TIMEOUT_MS after it, as a transition's does.
+  startedAt: number;
   meter: FrameMeter | null;
 }
 
@@ -492,6 +495,7 @@ export class WindowTransitions {
       positionChangedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
+      startedAt: GLib.get_monotonic_time() / 1000,
       meter: null,
     };
     if (start) c.sizes.push({ width: start.width, height: start.height });
@@ -591,8 +595,11 @@ export class WindowTransitions {
   }
 
   // The ease has run its course. The window stays drawn at its target until
-  // its frame gets there, within the commit wait; past it, it eases from
-  // there to wherever the frame is (a client that refused the move).
+  // its frame gets there, within the same cap as a transition's commit wait
+  // (400ms from the start): a slow client (Firefox under power-saver commits
+  // past 100ms) lands where the window is already drawn. Past the cap, it
+  // eases from there to wherever the frame is (a client that refused the
+  // move), and a commit later still lands with a jump.
   private cascadeEased(c: FollowedCascade): void {
     c.timeline = null;
     if (c.meter) {
@@ -605,7 +612,9 @@ export class WindowTransitions {
     }
     this.followFrame(c);
     if (this.cascades.get(c.window) !== c) return;
-    c.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COMMIT_TIMEOUT_MS, () => {
+    const elapsed = GLib.get_monotonic_time() / 1000 - c.startedAt;
+    const wait = Math.max(1, RETARGET_CAP_FACTOR * COMMIT_TIMEOUT_MS - elapsed);
+    c.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
       if (this.cascades.get(c.window) === c) {
         c.timeoutId = null;
         this.log.debug(
