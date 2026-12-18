@@ -525,8 +525,13 @@ export class WindowTransitions {
     c.target = copyRect(target);
     c.sizes.push({ width: target.width, height: target.height });
     applyGeometry();
-    if (drawn) this.runCascade(c, drawn);
-    else this.dropCascade(window, true);
+    if (drawn) {
+      // A new animation, counted as followCascade's first one is (PR-67).
+      work.cascades += 1;
+      this.runCascade(c, drawn);
+    } else {
+      this.dropCascade(window, true);
+    }
     return true;
   }
 
