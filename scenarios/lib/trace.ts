@@ -217,9 +217,11 @@ export function drawnOffItsWay(lines: string[], tol = 4): string[] {
 
 // Paints where a window leapt across more than `share` of the way between its
 // tiles in one go (PR-79): a move that did not animate, the window jumping
-// from one tile to the other. The first step of a 200ms ease-out is about a
-// sixth of the way at 60Hz. The span is the window's, as in drawnOffItsWay.
-export function leaps(lines: string[], share = 0.5): string[] {
+// from one tile to the other. The first step of the 150ms ease-out-expo
+// (PR-80) is already over half of the way at 60Hz, and about two thirds when
+// the first paint comes late, so only a step of most of the way counts. The
+// span is the window's, as in drawnOffItsWay.
+export function leaps(lines: string[], share = 0.8): string[] {
   const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
   const span = spans(entries);
   const last = new Map<number, Rect>();
