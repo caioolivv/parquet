@@ -40,6 +40,7 @@ import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
+import { setAnimationSpeed } from "./AnimationSpeed.js";
 import { animationsEnabled } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
@@ -623,6 +624,10 @@ export class Coordinator {
           }
         }),
       );
+      setAnimationSpeed(this.settings.animationSpeed);
+      this.unsubscribers.push(this.settings.onChanged("animation-speed", () => {
+        if (this.settings) setAnimationSpeed(this.settings.animationSpeed);
+      }));
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.requestRelayout()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.requestRelayout()));
       for (const k of ["stack-tab-height", "focus-mode-fraction", "focus-mode-side", "focus-mode-thumbnail-size"]) {
@@ -708,6 +713,7 @@ export class Coordinator {
     }
     this.relayoutMissed = false;
 
+    setAnimationSpeed("normal");
     while (this.unsubscribers.length > 0) {
       const unsubscribe = this.unsubscribers.pop();
       if (unsubscribe) {

@@ -190,6 +190,19 @@
       <description>Default LayoutStrategy id for new workspaces</description>
     </key>
 
+    <!-- Animations -->
+    <key type="s" name="animation-speed">
+      <choices>
+        <choice value="slow"/>
+        <choice value="normal"/>
+        <choice value="fast"/>
+        <choice value="fastest"/>
+      </choices>
+      <default>"normal"</default>
+      <summary>Animation speed</summary>
+      <description>How fast the extension's own animations run. Normal is the pace they are designed at (GNOME's own for moving windows); slow takes 1.3 times as long, fast 0.8 times and fastest 0.2 times. GNOME's own slow-down factor, if something sets one, comes on top.</description>
+    </key>
+
     <!-- Drag-to-move -->
     <key type="d" name="drag-preview-opacity">
       <range min="0.0" max="1.0"/>
