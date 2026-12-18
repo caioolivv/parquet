@@ -25,16 +25,17 @@ function ran(records: AnimationRecord[], kind: AnimationRecord["kind"]): number[
 test("PR-80: a keyboard move eases for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
-    const ws = (await s.waitForWindows(2)).sort((a, b) => a.frame.x - b.frame.x);
-    await s.settled();
+    await s.waitForWindows(2);
+    const ws = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
     await s.clearMinimizeBinding();
     await s.animations();
     await s.focus(ws[0].title);
     await s.settled();
+    const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
     await s.keys(...RIGHT);
     await s.settled();
     // The record is written when the ease stops.
-    const records = await s.waitFor(() => s.animations(), (r) => r.length > 0, { what: "the move's animation" });
+    const records = await s.waitFor(() => s.animations(mark), (r) => r.length > 0, { what: "the move's animation" });
     const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
     assert.ok(times.length > 0, "an animation ran");
     for (const ms of times) {
@@ -46,13 +47,14 @@ test("PR-80: a keyboard move eases for 150ms", async (t) => {
 test("PR-80: a neighbour growing into a closed window's tile eases for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "20");
-    const ws = (await s.waitForWindows(2)).sort((a, b) => a.frame.x - b.frame.x);
-    await s.settled();
+    await s.waitForWindows(2);
+    const ws = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
     await s.clearMinimizeBinding();
     await s.animations();
+    const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
     await s.closeWindow(ws[1].id);
     await s.settled();
-    const records = await s.waitFor(() => s.animations(), (r) => r.some((x) => x.kind === "crossfade"), {
+    const records = await s.waitFor(() => s.animations(mark), (r) => r.some((x) => x.kind === "crossfade"), {
       what: "the crossfade's record",
     });
     const times = ran(records, "crossfade");
