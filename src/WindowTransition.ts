@@ -535,11 +535,16 @@ export class WindowTransitions {
     return true;
   }
 
-  // Where a following cascade has the window drawn: its frame, offset.
+  // Where a following cascade has the window drawn: where the ease has it,
+  // or its target once the ease is over. Not the frame plus the translation:
+  // called from a frame signal, the translation is still the one worked out
+  // against the frame before, and the sum is off by however far the frame
+  // has just moved, a spot that was never painted.
   private cascadeDrawn(c: FollowedCascade): { x: number; y: number } | null {
-    const frame = c.window.get_frame_rect?.() ?? c.window.get_frame?.();
-    if (!frame || c.actor.is_destroyed?.() === true) return null;
-    return { x: frame.x + (c.actor.translation_x ?? 0), y: frame.y + (c.actor.translation_y ?? 0) };
+    if (c.actor.is_destroyed?.() === true) return null;
+    if (c.timeline === null) return { x: c.target.x, y: c.target.y };
+    const p = c.timeline.get_progress();
+    return { x: c.from.x + (c.target.x - c.from.x) * p, y: c.from.y + (c.target.y - c.from.y) * p };
   }
 
   // (Re)starts the ease from `from`.
@@ -579,20 +584,16 @@ export class WindowTransitions {
       this.handOverCascade(c.window);
       return;
     }
-    if (c.timeline === null) {
-      // The ease is over and the window drawn at its target: done once the
-      // frame is there too.
-      if (this.atTarget(c, frame)) {
-        this.dropCascade(c.window, true);
-        return;
-      }
-      c.actor.translation_x = c.target.x - frame.x;
-      c.actor.translation_y = c.target.y - frame.y;
+    // The ease is over and the window drawn at its target: done once the
+    // frame is there too.
+    if (c.timeline === null && this.atTarget(c, frame)) {
+      this.dropCascade(c.window, true);
       return;
     }
-    const p = c.timeline.get_progress();
-    c.actor.translation_x = c.from.x + (c.target.x - c.from.x) * p - frame.x;
-    c.actor.translation_y = c.from.y + (c.target.y - c.from.y) * p - frame.y;
+    const drawn = this.cascadeDrawn(c);
+    if (!drawn) return;
+    c.actor.translation_x = drawn.x - frame.x;
+    c.actor.translation_y = drawn.y - frame.y;
   }
 
   private atTarget(c: FollowedCascade, frame: { x: number; y: number }): boolean {
