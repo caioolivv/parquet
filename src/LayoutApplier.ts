@@ -641,6 +641,12 @@ export class LayoutApplier {
     );
   }
 
+  // Ends a cascade following the window's frame, if any, with a plain ease
+  // to the frame: for a grab, which moves the frame itself (PR-79).
+  endFollowingAnimation(window: MetaWindow): void {
+    this.transitions.handOverCascade(window);
+  }
+
   // The cascade for a window whose frame has not moved yet (see
   // WindowTransitions.followCascade).
   private followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
