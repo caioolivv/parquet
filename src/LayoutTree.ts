@@ -31,6 +31,18 @@ export function makeLeaf(window: MetaWindow): LeafNode {
   return { kind: "leaf", window, parent: null };
 }
 
+// A copy of a tree, sharing only its windows: for trying a change out
+// without touching the layout (PR-81).
+export function copyTree(node: TreeNode, parent: SplitNode | null = null): TreeNode {
+  if (node.kind === "leaf") {
+    return { ...node, parent, ...(node.stack ? { stack: [...node.stack] } : {}) };
+  }
+  const split: SplitNode = { ...node, parent };
+  split.first = copyTree(node.first, split);
+  split.second = copyTree(node.second, split);
+  return split;
+}
+
 // Every window of a leaf, in its stack's order: just `window` for a leaf
 // that is not a stack.
 export function membersOf(leaf: LeafNode): MetaWindow[] {

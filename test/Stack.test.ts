@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 
 import {
+  copyTree,
   restackAt,
   cycleStack,
   extractVisibleWindows,
@@ -20,11 +21,12 @@ import {
   swapWindowsInTrees,
   unstackMember,
   type LeafNode,
+  type SplitNode,
 } from "../src/LayoutTree.js";
 import { subtreeMinSpan, type MinFrameSize } from "../src/MinSize.js";
 import { mergeOrphansIntoTree } from "../src/MonitorMerge.js";
 import type { WorkAreaRect } from "../src/types.js";
-import { assertTreeConsistent, leaf, nameOf, split, windows } from "./helpers.js";
+import { assertTreeConsistent, leaf, nameOf, shape, split, windows } from "./helpers.js";
 
 // Stacks (PR-39): several windows sharing one tile, one shown at a time.
 
@@ -191,4 +193,24 @@ describe("stacks in the layout tree", () => {
     assert.deepEqual(names(membersOf(tile)), ["b", "a"]);
     assert.equal(tile.window, b);
   });
+});
+
+test("a copied tree shares its windows and nothing else", () => {
+  const [a, b, c, d] = windows("a", "b", "c", "d");
+  const stacked = leaf(a);
+  stackInto(stacked, b);
+  const root = split("vertical", 0.3, stacked, split("horizontal", 0.6, leaf(c), leaf(d)));
+  const before = shape(root);
+  const copy = copyTree(root);
+  assertTreeConsistent(copy);
+  assert.equal(shape(copy), before);
+  const copied = findLeaf(copy, b)!;
+  assert.notEqual(copied, stacked);
+  assert.deepEqual(membersOf(copied), membersOf(stacked));
+  copied.stack!.pop();
+  (copy as SplitNode).ratio = 0.9;
+  removeWindow(copy, d);
+  assert.equal(shape(root), before);
+  assert.equal(membersOf(stacked).length, 2);
+  assertTreeConsistent(root);
 });

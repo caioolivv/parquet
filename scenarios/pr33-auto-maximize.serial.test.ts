@@ -13,6 +13,9 @@
 // does not show it (its tile is nearly the auto-maximized size, and PR-33's
 // parent passes that case), so the window under test opens beside another.
 //
+// It is also of an app the extension has not seen: since PR-81 another would
+// open at its tile, which is too small to be auto-maximized.
+//
 // Checked on PR-33's parent (with GNOME 51 added to its metadata): the
 // window is drawn outside its rest rectangle on 10+ paints. One paint
 // remains today: that is PR-54 (spawn-flash's maximized-at-creation case),
@@ -38,7 +41,7 @@ test("PR-33: a window auto-maximized at creation is tiled without a long flash",
 
     await s.traceStart();
     const mark = s.logMark();
-    s.spawn("1", "0", "1", "--size", "1800x1000");
+    s.spawn("1", "0", "1", "--size", "1800x1000", "--app-id", "org.parquet.Large");
     const ws = await s.waitForWindows(2);
     const w = ws.find((x) => x.title.includes("size1800x1000"));
     assert.ok(w, "the large window did not open");

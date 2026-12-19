@@ -61,8 +61,9 @@ test("PR-67: animations off takes no snapshot", async (t) => {
     }
 
     // A new window is still held until its client draws it at its tile
-    // (PR-54), then shown: that is no animation.
-    s.spawn("1", "0", "1", "--size", "300x200", "--slow-commit", "60");
+    // (PR-54), then shown: that is no animation. Of an app not seen before, or
+    // it would be pre-sized instead (PR-81).
+    s.spawn("1", "0", "1", "--size", "300x200", "--slow-commit", "60", "--app-id", "org.parquet.Small");
     await s.waitForWindows(3);
     await s.settled();
     assert.deepEqual(await checkInvariants(s), []);
