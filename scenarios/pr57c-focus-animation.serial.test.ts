@@ -142,7 +142,8 @@ test("PR-57c: entering, swapping and leaving focus mode draw nothing magnified",
     // 1526x928, starts 1.11 times as tall.
     assert.ok(f.actorScale <= 1.2, `no window is drawn magnified (max ${f.actorScale.toFixed(2)}: ${f.actorAt})`);
     // The growing window's snapshot fades out over the first 37ms of the
-    // 220ms ease-out-cubic (PR-80): half opaque until about 8% of the way.
+    // 220ms ease-out-cubic (PR-80): half opaque for 19ms, by when it has come
+    // 23% of the way.
     assert.ok(f.minCover >= 0.95, `no window fades out as it settles (cover down to ${f.minCover.toFixed(2)})`);
     assert.ok(f.snapshotScale <= 1.7, `no snapshot is drawn magnified (max ${f.snapshotScale.toFixed(2)})`);
   });
