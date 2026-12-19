@@ -5,7 +5,6 @@ import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St, { type StWidget } from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { scaledMs } from "./AnimationSpeed.js";
 import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
@@ -973,7 +972,7 @@ export class FocusMode {
     this.ghosts.add(ghost);
     ghost.ease({
       opacity: 0,
-      duration: scaledMs(FADE_MS),
+      duration: FADE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
         if (this.ghosts.delete(ghost)) ghost.destroy();

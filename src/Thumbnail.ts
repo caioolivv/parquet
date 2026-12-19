@@ -6,7 +6,6 @@ import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
 import { readAccentHex } from "./Accent.js";
-import { scaledMs } from "./AnimationSpeed.js";
 import type { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
@@ -337,7 +336,7 @@ export class Thumbnail {
       opacity: 255,
       scale_x: 1,
       scale_y: 1,
-      duration: scaledMs(FADE_MS),
+      duration: FADE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => this.land(),
     });
@@ -466,13 +465,13 @@ export class Thumbnail {
     }
     content.ease({
       scale_x: scale, scale_y: scale,
-      duration: scaledMs(HOVER_MS),
+      duration: HOVER_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
     const fadeIn = [...(highlighted && !wasHighlighted ? [caption] : []), ...(showClose ? [close] : [])];
     for (const widget of fadeIn) {
       widget.opacity = 0;
-      widget.ease({ opacity: 255, duration: scaledMs(HOVER_MS), mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+      widget.ease({ opacity: 255, duration: HOVER_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
     }
   }
 
@@ -554,7 +553,7 @@ export class Thumbnail {
       return;
     }
     box.reactive = false;
-    const flight = new Clutter.Timeline({ duration: scaledMs(ANIMATION_MS), actor: box });
+    const flight = new Clutter.Timeline({ duration: ANIMATION_MS, actor: box });
     flight.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
     const step = (): void => {
       if (isDestroyed(box)) return;

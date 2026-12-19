@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Appearance preferences (PR-25): gaps, stack tabs, focus mode, the drop
-// preview and the animation speed. The M5 overrides add their rows here as they land.
+// Appearance preferences (PR-25): gaps, stack tabs, focus mode and the drop
+// preview. The M5 overrides add their rows here as they land.
 
 import Adw, { type AdwPreferencesPage } from "gi://Adw";
 import { _ } from "./i18n.js";
@@ -34,12 +34,5 @@ export function appearancePage(ctx: PrefsContext): AdwPreferencesPage {
   drag.add(spinRow(ctx, "drag-preview-opacity", _("Drop preview opacity"),
     _("How opaque the preview of where a dragged window lands is"), { min: 0, max: 1, step: 0.05, digits: 2 }));
   page.add(drag);
-
-  const animations = new Adw.PreferencesGroup({ title: _("Animations") });
-  animations.add(choiceRow(ctx, "animation-speed", _("Speed"),
-    _("How fast Parquet's animations run. Windows opening and closing follow the desktop's"), [
-      ["slow", _("Slow")], ["normal", _("Normal")], ["fast", _("Fast")], ["fastest", _("Fastest")],
-    ]));
-  page.add(animations);
   return page;
 }

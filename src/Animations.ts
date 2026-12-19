@@ -3,7 +3,6 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
-import { scaledMs } from "./AnimationSpeed.js";
 import { Logger } from "./Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
@@ -14,11 +13,6 @@ import type { MetaWindow, MetaWindowActor } from "./types.js";
 // that moves with them looks settled as soon as the others do (PR-80).
 export const MOTION_DURATION_MS = 150;
 export const MOTION_MODE = Clutter.AnimationMode.EASE_OUT_EXPO;
-
-// The same at the user's animation speed (issue #113).
-export function motionMs(): number {
-  return scaledMs(MOTION_DURATION_MS);
-}
 
 // Whether to animate. Only the desktop decides (PR-67): animating is part of
 // how this tiler works, so it has no switch of its own. St.Settings is where
@@ -119,7 +113,7 @@ export function animateCascade(
   actor.ease({
     translation_x: 0,
     translation_y: 0,
-    duration: motionMs(),
+    duration: MOTION_DURATION_MS,
     mode: MOTION_MODE,
     onComplete: () => {
       // Snap to exact zero to guard against floating-point drift in

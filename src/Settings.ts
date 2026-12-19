@@ -75,10 +75,6 @@ export class Settings {
     return this.gsettings.get_double("resize-step");
   }
 
-  get animationSpeed(): string {
-    return this.gsettings.get_string("animation-speed");
-  }
-
   get dragPreviewOpacity(): number {
     return this.gsettings.get_double("drag-preview-opacity");
   }

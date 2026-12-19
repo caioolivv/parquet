@@ -3,7 +3,6 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
-import { scaledMs } from "./AnimationSpeed.js";
 import { finishAnimation, meteringAnimations } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
@@ -120,7 +119,7 @@ export class SpawnHold {
     container.opacity = 0;
     container.ease({
       opacity: 255,
-      duration: scaledMs(REVEAL_MS),
+      duration: REVEAL_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
         container.opacity = 255;
@@ -168,7 +167,7 @@ export class SpawnHold {
       if (fade && hold.fade) {
         hold.container.ease({
           opacity: 255,
-          duration: scaledMs(REVEAL_MS),
+          duration: REVEAL_MS,
           mode: Clutter.AnimationMode.EASE_OUT_QUAD,
           onStopped: () => {
             hold.container.opacity = 255;

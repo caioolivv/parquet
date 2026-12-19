@@ -3,7 +3,6 @@
 import Clutter from "gi://Clutter";
 import St, { type StWidget } from "gi://St";
 import type { Logger } from "./Logger.js";
-import { scaledMs } from "./AnimationSpeed.js";
 import { APPEAR_SCALE, FADE_MS, isDestroyed } from "./Thumbnail.js";
 import type { WorkAreaRect } from "./types.js";
 
@@ -151,7 +150,7 @@ export class Fader {
       opacity: 0,
       scale_x: APPEAR_SCALE,
       scale_y: APPEAR_SCALE,
-      duration: scaledMs(FADE_MS),
+      duration: FADE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
         if (this.fading.delete(box) && !isDestroyed(box)) box.destroy();
