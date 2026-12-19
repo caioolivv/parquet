@@ -43,18 +43,24 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
 // already at that size, so it passes.
 // `every` also checks the arrival of every window the case opens, not only
 // the newest: while visible it is only ever at the size of a tile it was given.
-const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boolean; every?: boolean }> = [
+// `beside` opens a window of another app first, untraced, so that the case's
+// own is the first of an app the extension does not know: since PR-81 only
+// those are not pre-sized, and go through the hold.
+const cases: Array<{
+  label: string; args: string[]; todo?: string; ownSize?: boolean; every?: boolean; beside?: boolean;
+}> = [
   { label: "spawn: the sole window", args: ["1", "0", "1"] },
   // PR-54: before its fix, intermittently (about 1 run in 15), the second
   // window was drawn during the shell's fade-in at its spawn geometry, centred
   // (450x295+735+478 at opacity 170), before its tile placement landed.
-  { label: "PR-54: a second window", args: ["2", "300", "1"], ownSize: true },
+  { label: "PR-54: a second window", args: ["1", "0", "1"], ownSize: true, beside: true },
+  { label: "PR-54: a second window of the same app", args: ["2", "300", "1"], ownSize: true },
   // The same with a client that takes 100ms longer to commit each new size:
   // deterministic where the plain case was intermittent. Before PR-54 it was
   // drawn on six paints at its own size, centred, while the shell faded it in
   // (352x234+784+539 at opacity 133, up to 654x420+633+353 at 249). A client
   // over the hold's 400ms cap would still be shown at its own size.
-  { label: "PR-54: a second window from a slow client", args: ["2", "300", "1", "--slow-commit", "100"], ownSize: true },
+  { label: "PR-54: a second window from a slow client", args: ["1", "0", "1", "--slow-commit", "100"], ownSize: true, beside: true },
   // Three windows in a burst from one client, 45ms slow to commit: a guard
   // only (it passes before the review fix too). The client redraws its
   // windows one after another, and the first two are each given a second tile
@@ -82,12 +88,18 @@ const cases: Array<{ label: string; args: string[]; todo?: string; ownSize?: boo
   },
 ];
 
-for (const { label, args, todo, ownSize, every } of cases) {
+for (const { label, args, todo, ownSize, every, beside } of cases) {
   test(`${label} is never drawn outside its tile while it appears`, { todo }, async (t) => {
     await withSession(t, {}, async (s) => {
+      if (beside) {
+        s.spawn("1", "0", "1", "--app-id", "org.parquet.First");
+        await s.waitForWindows(1);
+        await s.settled();
+      }
+      const mark = s.logMark();
       await s.traceStart();
       s.spawn(...args);
-      const count = Number(args[0]);
+      const count = Number(args[0]) + (beside ? 1 : 0);
       const ws = await s.waitForWindows(count);
       await s.settled();
       const lines = await s.traceStop();
@@ -128,6 +140,7 @@ for (const { label, args, todo, ownSize, every } of cases) {
           assert.deepEqual(off, [], `${win.title} shown at a size of its own`);
         }
       }
+      if (beside) assert.ok(s.logSince(mark).some((l) => l.includes(`holding ${newest.title}`)), "it was held");
     });
   });
 }
@@ -165,7 +178,7 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
       });
       0`);
     await s.traceStart();
-    s.spawn("1", "0", "1", "--slow-commit", "90");
+    s.spawn("1", "0", "1", "--slow-commit", "90", "--app-id", "org.parquet.Held");
     await s.waitFor(() => s.eval<boolean>("global._testRetargeted"), (v) => v, { what: "Super+E to be sent" });
     const ws = await s.waitForWindows(2);
     await s.settled();
@@ -189,10 +202,18 @@ test("PR-54: a held window given a new tile is first shown at the new one", asyn
 // is its own) is not kept hidden for a commit that never comes: it is visible
 // soon after it is first traced. Before the fix it was held, and shown only at
 // the hold's cap (200ms then).
-test("PR-54: a window kept from its tile by its maximum size is not held to the cap", async (t) => {
+// Of the same app as the window beside it, it is pre-sized (PR-81), and has
+// to come out the same.
+for (const known of [false, true]) test(`PR-54: a window kept from its tile by its maximum size is not held to the cap${known ? ", of a known app" : ""}`, async (t) => {
   await withSession(t, {}, async (s) => {
     await s.traceStart();
-    s.spawn("2", "300", "1", "--fixed");
+    if (known) {
+      s.spawn("2", "300", "1", "--fixed");
+    } else {
+      s.spawn("1", "0", "1", "--app-id", "org.parquet.First");
+      await s.waitForWindows(1);
+      s.spawn("1", "0", "1", "--fixed");
+    }
     const ws = await s.waitForWindows(2);
     await s.settled();
     const lines = await s.traceStop();

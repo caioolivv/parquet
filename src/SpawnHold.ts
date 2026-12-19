@@ -57,10 +57,10 @@ interface Hold {
 // at once. Only windows arriving at their first frame are held, never ones
 // adopted at enable (the caller decides).
 //
-// Resizing the window before its first buffer instead (the tile in Mutter's
-// initial configure) was built and dropped: it cost float toggle the size a
-// window asks for, a client restoring its window state (Black Box) undoes it
-// through Mutter, and the hold covers those windows anyway.
+// Since PR-81 most windows never need it: one whose app's own size is known
+// is given its tile before it draws anything (SpawnPresize). The hold is for
+// the rest: an app's first window ever, or one whose tile changed, or turned
+// out smaller than its minimum, while it opened.
 export class SpawnHold {
   private readonly log = new Logger("SpawnHold");
   private readonly holds = new Map<MetaWindow, Hold>();
