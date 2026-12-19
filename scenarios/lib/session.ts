@@ -24,6 +24,7 @@ import type { AnimationRecord, WorkReport } from "../../src/Stats.js";
 import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";
+import { Turn } from "./turns.js";
 
 export const UUID = "parquet@caioolivv.github.io";
 export const POLL_MS = 50;
@@ -946,11 +947,25 @@ export async function withSession(
       return;
     }
   }
-  const s = new Session(t.name);
+  const turn = await Turn.toStart();
+  try {
+    await inSession(new Session(t.name), opts, body, turn);
+  } finally {
+    turn.end();
+  }
+}
+
+async function inSession(
+  s: Session,
+  opts: ScenarioOptions,
+  body: (s: Session) => Promise<void>,
+  turn: Turn,
+): Promise<void> {
   let failure: unknown = null;
   let started = 0;
   try {
     await s.start(opts);
+    await turn.alone();
     started = Date.now();
     await body(s);
     const problems = s.problems(opts.allowProblems);

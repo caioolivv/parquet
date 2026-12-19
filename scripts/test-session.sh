@@ -273,6 +273,9 @@ EOF
   done
   mark bus
   guard
+  # GNOME's startup animation, 500ms and more, is of no interest here: the
+  # shell's own factor hurries it (PR-81), until it is over, below.
+  raw_eval 'imports.gi.St.Settings.get().slow_down_factor = 0.01; 0' >/dev/null
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
     --method org.gnome.Shell.Extensions.EnableExtension "$UUID" >/dev/null
@@ -308,6 +311,8 @@ EOF
       kill $pid; exit 1; }
     sleep 0.05
   done
+  [ "$(raw_eval 'const t = imports.gi.St.Settings.get(); t.slow_down_factor = 1; t.slow_down_factor')" = "(true, '1')" ] || {
+    echo "could not restore the shell's animation speed" >&2; kill $pid; exit 1; }
   mark normal
   echo "ready: $dir (pid $pid)"
   # Killing this script kills the sandbox with it (--die-with-parent).
