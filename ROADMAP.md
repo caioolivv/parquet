@@ -62,6 +62,7 @@ Issues and ideas surfaced during real-world use. Correctness fixes land before t
 - [x] **PR-63 Removing a blacklist rule re-tiles the windows it released.** They tile as if just opened. Dialogs and floating windows stay as they are.
 - [x] **PR-65 Firefox and VS Code flash oversized when un-maximized.** A manual un-maximize animates straight from full screen to the window's tile.
 - [x] **PR-79 Windows flash during a keyboard move.** A moved window eases from where it is drawn, whatever the scale. Issue #108.
+- [x] **PR-80 Animation timing.** Neighbours of a window that opens or closes move with GNOME's open animation; moves the user asks for ease more slowly and smoothly. Issue #112.
 - [ ] **PR-73 Focus mode waits for the pointer.** Entering a wanted focus mode while a title bar is pressed cancels the drag.
 - [ ] **PR-74 Releasing a hidden window leaves it invisible.** A never-tile rule added in focus mode or on a stack shows the released windows, at their tiles. Issue #77.
 - [ ] **PR-75 Hidden stacked windows flash on a workspace change.** Switching to a workspace no longer shows the stack's hidden windows on top of the shown one for a frame. Issue #78.
@@ -153,6 +154,7 @@ Ideas to revisit late in 1.0 development or after release. Not committed scope y
 
 _Update this section as PRs land — newest first._
 
+- **2026-12-18 — PR-80 Quicker neighbours, smoother moves.** The layout makes room for a new window, or closes a gap, in 150ms with GNOME's open curve; moves, swaps and focus mode ease over 220ms on a smoother curve.
 - **2026-12-17 — PR-79 Windows no longer flash during a keyboard move.** A moved window eases to its tile at once, without waiting for its app to answer.
 - **2026-12-14 — PR-21 Welcome slides and About.** The basics, shown the first time Preferences opens and again from the General page, which also opens an About dialog.
 - **2026-12-14 — PR-70 A button in the top bar.** It sets the screen's mode, picks a window to stop or start tiling, and opens Preferences.

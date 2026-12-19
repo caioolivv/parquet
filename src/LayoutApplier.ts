@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { animateCascade, animationsEnabled } from "./Animations.js";
+import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
@@ -68,6 +68,8 @@ const SPAWN_GUARD_RECHECK_MS = 150;
 
 export interface ApplyOptions {
   skipAnimation?: boolean;
+  // How the windows move (PR-80); deliberate unless said otherwise.
+  motion?: MotionKind;
 }
 
 interface ShellWM {
@@ -234,14 +236,16 @@ export class LayoutApplier {
     const skipAnimation = options?.skipAnimation ?? false;
     const animationsOn = !skipAnimation && animationsEnabled();
 
-    for (const frame of frames) {
-      if (this.floating?.isFloating(frame.window)) {
-        continue;
+    withMotion(options?.motion ?? "deliberate", () => {
+      for (const frame of frames) {
+        if (this.floating?.isFloating(frame.window)) {
+          continue;
+        }
+        const reveal = this.revealOnPlace.delete(frame.window);
+        this.place(frame, animationsOn && !reveal && frame.instant !== true, false);
+        if (reveal && animationsOn) this.revealAtTile(frame.window);
       }
-      const reveal = this.revealOnPlace.delete(frame.window);
-      this.place(frame, animationsOn && !reveal && frame.instant !== true, false);
-      if (reveal && animationsOn) this.revealAtTile(frame.window);
-    }
+    });
   }
 
   // GLib sources armed by the applier and what it owns (PR-67), the debug
