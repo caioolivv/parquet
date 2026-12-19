@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-80 (issue #112): windows moved and resized on GNOME's own timing, 150ms
-// on an ease-out-expo, where Parquet ran 200ms (a move) and 250ms (a resize)
-// on an ease-out-quad. The time an ease runs is read from the extension's
-// own animation records.
+// PR-80 (issue #112): the layout moves windows at two speeds. Making room for
+// a window that opened, or closing the gap of one that closed, takes 150ms on
+// an ease-out-expo, GNOME's open animation; a move the user asked for takes
+// 220ms on an ease-out-cubic. Parquet ran 200ms (a move) and 250ms (a resize)
+// on an ease-out-quad for both. The time an ease runs is read from the
+// extension's own animation records.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,16 +15,16 @@ import { withSession } from "./lib/session.js";
 
 const RIGHT = ["Super_L", "Alt_L", "l"];
 
-// An ease of 150ms runs a frame or two over on a loaded machine; 200ms
-// (a move) and 250ms (a resize) are the old durations.
-const MAX_RAN_MS = 185;
-const MIN_RAN_MS = 100;
+// An ease runs a frame or two over on a loaded machine. The old durations,
+// 200ms (a move) and 250ms (a resize), fall outside both ranges.
+const QUICK = { min: 100, max: 185 };
+const DELIBERATE = { min: 205, max: 245 };
 
 function ran(records: AnimationRecord[], kind: AnimationRecord["kind"]): number[] {
   return records.filter((r) => r.kind === kind && r.frames !== null).map((r) => r.frames!.ranMs);
 }
 
-test("PR-80: a keyboard move eases for 150ms", async (t) => {
+test("PR-80: a keyboard move eases for 220ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -39,7 +41,7 @@ test("PR-80: a keyboard move eases for 150ms", async (t) => {
     const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
     assert.ok(times.length > 0, "an animation ran");
     for (const ms of times) {
-      assert.ok(ms >= MIN_RAN_MS && ms <= MAX_RAN_MS, `a move eased for ${ms}ms, not about 150`);
+      assert.ok(ms >= DELIBERATE.min && ms <= DELIBERATE.max, `a move eased for ${ms}ms, not about 220`);
     }
   });
 });
@@ -60,7 +62,29 @@ test("PR-80: a neighbour growing into a closed window's tile eases for 150ms", a
     const times = ran(records, "crossfade");
     assert.ok(times.length > 0, "a crossfade ran");
     for (const ms of times) {
-      assert.ok(ms >= MIN_RAN_MS && ms <= MAX_RAN_MS, `the neighbour eased for ${ms}ms, not about 150`);
+      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `the neighbour eased for ${ms}ms, not about 150`);
+    }
+  });
+});
+
+test("PR-80: neighbours making room for a new window ease for 150ms", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("2", "100", "1");
+    await s.waitForWindows(2);
+    await s.settled();
+    await s.clearMinimizeBinding();
+    await s.animations();
+    const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
+    s.spawn("1", "0", "1");
+    await s.waitForWindows(3);
+    await s.settled();
+    const records = await s.waitFor(() => s.animations(mark), (r) => r.some((x) => x.frames !== null), {
+      what: "the neighbours' animations",
+    });
+    const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
+    assert.ok(times.length > 0, "a neighbour moved");
+    for (const ms of times) {
+      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `a neighbour eased for ${ms}ms, not about 150`);
     }
   });
 });

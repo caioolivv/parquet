@@ -7,12 +7,57 @@ import { Logger } from "./Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
 
-// How long a window takes to move or resize, and the curve it follows. GNOME
-// Shell's own window animations (map, minimize, size change) run 150ms on an
-// ease-out-expo, which has covered nine tenths of the way after 50ms: a window
-// that moves with them looks settled as soon as the others do (PR-80).
-export const MOTION_DURATION_MS = 150;
-export const MOTION_MODE = Clutter.AnimationMode.EASE_OUT_EXPO;
+// How long a window takes to move or resize to a new tile, and the curve it
+// follows (PR-80). Two kinds:
+//
+// - Quick: the layout making room for a window that opened, or closing the
+//   gap of one that closed. It runs alongside GNOME's own open animation,
+//   150ms on an ease-out-expo, and with its timing, so the neighbours settle
+//   as the new window does.
+// - Deliberate: a change the user asked for (a move, a swap, a resize, focus
+//   mode). Windows travel far, often a whole tile, and an expo covers over
+//   half of that in its first frame, which reads as a jump. An ease-out-cubic,
+//   the curve GNOME slides workspaces on, covers about a fifth and reads as one
+//   motion; 220ms was picked by feel against 150-250ms on expo, quad and cubic
+//   curves (GNOME moves windows over 250ms on an ease-out-quad).
+export type MotionKind = "quick" | "deliberate";
+
+export interface Motion {
+  name: MotionKind;
+  ms: number;
+  mode: number;
+  // The share of the animation over which a window growing past
+  // WindowTransition's LARGE_AREA_RATIO fades its snapshot out: done while the
+  // snapshot is still near its own size, which a front-loaded curve reaches
+  // sooner.
+  growingFadeShare: number;
+}
+
+const MODES = Clutter.AnimationMode as unknown as { EASE_OUT_CUBIC: number; EASE_OUT_EXPO: number };
+
+const MOTIONS: Record<MotionKind, Motion> = {
+  quick: { name: "quick", ms: 150, mode: MODES.EASE_OUT_EXPO, growingFadeShare: 0.12 },
+  deliberate: { name: "deliberate", ms: 220, mode: MODES.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
+};
+
+let motionKind: MotionKind = "deliberate";
+
+// Runs `fn` with the windows it moves taking the motion of `kind`: what a
+// transition or cascade started inside it keeps for its whole run.
+export function withMotion<T>(kind: MotionKind, fn: () => T): T {
+  const was = motionKind;
+  motionKind = kind;
+  try {
+    return fn();
+  } finally {
+    motionKind = was;
+  }
+}
+
+// The motion for a window starting to move now.
+export function currentMotion(): Motion {
+  return MOTIONS[motionKind];
+}
 
 // Whether to animate. Only the desktop decides (PR-67): animating is part of
 // how this tiler works, so it has no switch of its own. St.Settings is where
@@ -100,6 +145,7 @@ export function animateCascade(
   toX: number,
   toY: number,
 ): void {
+  const motion = currentMotion();
   const dx = fromX - toX;
   const dy = fromY - toY;
   if (dx === 0 && dy === 0) return;
@@ -113,8 +159,8 @@ export function animateCascade(
   actor.ease({
     translation_x: 0,
     translation_y: 0,
-    duration: MOTION_DURATION_MS,
-    mode: MOTION_MODE,
+    duration: motion.ms,
+    mode: motion.mode,
     onComplete: () => {
       // Snap to exact zero to guard against floating-point drift in
       // the interpolation.

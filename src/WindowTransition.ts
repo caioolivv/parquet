@@ -5,7 +5,7 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 import type { StWidget } from "gi://St";
 import {
-  animateCascade, finishAnimation, meterEase, meteringAnimations, MOTION_DURATION_MS, MOTION_MODE,
+  animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { FrameMeter, work } from "./Stats.js";
@@ -51,15 +51,14 @@ const RETIRE_FADE_MS = 100;
 // blurred for most of the animation, and shrinking back shows the new ones
 // the same way. Ordinary tiling stays under it (a split or a merge halves or
 // doubles a tile's area), so its crossfade is unchanged. Over the ratio, a
-// growing window's snapshot fades out within
-// GROWING_FADE_SHARE of the animation, while it is still near its own size,
+// growing window's snapshot fades out within its motion's
+// growingFadeShare of the animation, while it is still near its own size,
 // and a shrinking window's snapshot stays opaque over it until the last
 // SHRINKING_FADE_SHARE, by when the window under it is near its own size.
 // The window itself stays opaque throughout: the two layers always cover
 // the same rect, so fading both would let what is behind them show through
 // mid-crossfade, a dip in the window's opacity as it settles.
 const LARGE_AREA_RATIO = 2.5;
-const GROWING_FADE_SHARE = 0.12;
 const SHRINKING_FADE_SHARE = 0.2;
 
 // Minimum size delta, per axis, that counts as the client having committed the
@@ -113,6 +112,8 @@ interface Transition {
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
+  // How it moves, decided when it began (PR-80).
+  motion: Motion;
 }
 
 // A cascade that follows its window's frame (PR-79). A "pure move" between
@@ -147,6 +148,8 @@ interface FollowedCascade {
   // RETARGET_CAP_FACTOR x COMMIT_TIMEOUT_MS after it, as a transition's does.
   startedAt: number;
   meter: FrameMeter | null;
+  // How it moves, decided when it began (PR-80).
+  motion: Motion;
 }
 
 // Animates a window from one geometry to another the way GNOME Shell animates
@@ -367,6 +370,7 @@ export class WindowTransitions {
       from: copyRect(from),
       target: target ? copyRect(target) : null,
       awaitArrival: options?.awaitArrival ?? false,
+      motion: currentMotion(),
       originalOpacity: actor.opacity ?? 255,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -495,6 +499,7 @@ export class WindowTransitions {
       timeoutId: null,
       startedAt: GLib.get_monotonic_time() / 1000,
       meter: null,
+      motion: currentMotion(),
     };
     if (start) c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
@@ -550,8 +555,8 @@ export class WindowTransitions {
     this.stopCascadeClock(c);
     c.from = { x: from.x, y: from.y };
     c.meter = meteringAnimations() ? new FrameMeter(GLib.get_monotonic_time()) : null;
-    const timeline = new Clutter.Timeline({ actor: c.actor, duration: MOTION_DURATION_MS });
-    timeline.set_progress_mode(MOTION_MODE);
+    const timeline = new Clutter.Timeline({ actor: c.actor, duration: c.motion.ms });
+    timeline.set_progress_mode(c.motion.mode);
     c.timeline = timeline;
     timeline.connect("new-frame", () => {
       if (c.timeline !== timeline) return;
@@ -820,11 +825,11 @@ export class WindowTransitions {
     }
 
     this.log.debug(
-      "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s",
+      "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s, motion %s",
       window.get_title?.() ?? "unknown",
       from.width, from.height, from.x, from.y,
       to.width, to.height, to.x, to.y,
-      scaleX.toFixed(2), scaleY.toFixed(2), trigger,
+      scaleX.toFixed(2), scaleY.toFixed(2), trigger, transition.motion.name,
     );
 
     const areaRatio = (to.width * to.height) / (from.width * from.height);
@@ -850,25 +855,25 @@ export class WindowTransitions {
       y: to.y,
       scale_x: scaleX,
       scale_y: scaleY,
-      duration: MOTION_DURATION_MS,
-      mode: MOTION_MODE,
+      duration: transition.motion.ms,
+      mode: transition.motion.mode,
     });
     // The snapshot's fade, apart from its motion: see LARGE_AREA_RATIO.
     if (growing) {
       clone.ease({
         opacity: 0,
-        duration: Math.round(MOTION_DURATION_MS * GROWING_FADE_SHARE),
+        duration: Math.round(transition.motion.ms * transition.motion.growingFadeShare),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else if (shrinking) {
       clone.ease({
         opacity: 0,
-        delay: Math.round(MOTION_DURATION_MS * (1 - SHRINKING_FADE_SHARE)),
-        duration: Math.round(MOTION_DURATION_MS * SHRINKING_FADE_SHARE),
+        delay: Math.round(transition.motion.ms * (1 - SHRINKING_FADE_SHARE)),
+        duration: Math.round(transition.motion.ms * SHRINKING_FADE_SHARE),
         mode: Clutter.AnimationMode.LINEAR,
       });
     } else {
-      clone.ease({ opacity: 0, duration: MOTION_DURATION_MS, mode: MOTION_MODE });
+      clone.ease({ opacity: 0, duration: transition.motion.ms, mode: transition.motion.mode });
     }
 
     let metered: (() => void) | null = null;
@@ -877,8 +882,8 @@ export class WindowTransitions {
       translation_y: 0,
       scale_x: 1.0,
       scale_y: 1.0,
-      duration: MOTION_DURATION_MS,
-      mode: MOTION_MODE,
+      duration: transition.motion.ms,
+      mode: transition.motion.mode,
       // onStopped, not onComplete: a transition removed from the actor by
       // anything else — animateCascade's remove_all_transitions, say — never
       // fires onComplete, which would strand the clone on screen forever and

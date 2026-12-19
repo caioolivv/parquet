@@ -40,7 +40,7 @@ import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
-import { animationsEnabled } from "./Animations.js";
+import { animationsEnabled, type MotionKind } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
@@ -167,6 +167,9 @@ export class Coordinator {
   // spawn burst). Retried via the coalescing idle path once the in-flight
   // apply finishes, instead of being silently dropped.
   private relayoutMissed = false;
+  // How the windows of the pending relayout move (PR-80): quick only when
+  // every request it gathers is a window opening or closing.
+  private pendingMotion: MotionKind | "either" | null = null;
   // Monotonic timestamps of the relayouts in the last second, for the storm
   // warning; relayoutRateWarned keeps it to one line per burst.
   private relayoutTimes: number[] = [];
@@ -408,7 +411,7 @@ export class Coordinator {
         // handler, and the idle path runs *after* the compositor redraw, so the
         // window would paint at its native size for a frame before snapping to
         // its tile. Placing it now closes that gap.
-        this.requestRelayout({ immediate: true });
+        this.requestRelayout({ immediate: true, motion: "quick" });
       }),
     );
 
@@ -431,7 +434,7 @@ export class Coordinator {
         this.hider.forget(window);
         this.applier.forgetWindow(window);
         this.model.removeWindow(window);
-        this.requestRelayout();
+        this.requestRelayout({ motion: "quick" });
       }),
     );
 
@@ -501,7 +504,10 @@ export class Coordinator {
             // monitor with a top bar arrives short by the bar's height (1048
             // instead of 1064 here). This second pass is on the new monitor and
             // stays there, so it cannot feed back into another move.
-            this.requestRelayout();
+            // It changes nothing in the layout, so it leaves the motion to
+            // whatever else its pass gathers: a closing window passes here
+            // first, then asks for a quick one (PR-80).
+            this.requestRelayout({ motion: "either" });
             return;
           }
           if (hadPendingMove) {
@@ -706,6 +712,7 @@ export class Coordinator {
       GLib.source_remove(this.relayoutSourceId);
       this.relayoutSourceId = null;
     }
+    this.pendingMotion = null;
     this.relayoutMissed = false;
 
     while (this.unsubscribers.length > 0) {
@@ -2070,7 +2077,11 @@ export class Coordinator {
     return this.floating.getFloatingWindows();
   }
 
-  private requestRelayout(options?: { immediate?: boolean }): void {
+  // `motion` is how the windows move (PR-80): deliberate unless said
+  // otherwise; "either" for a pass that only re-applies the layout, which
+  // takes the motion of the other requests it is gathered with.
+  private requestRelayout(options?: { immediate?: boolean; motion?: MotionKind | "either" }): void {
+    const motion = options?.motion ?? "deliberate";
     if (!this.started) {
       return;
     }
@@ -2090,26 +2101,32 @@ export class Coordinator {
     // before the redraw that would otherwise show the window's native size.
     // Cancel any pending idle relayout so we don't redundantly apply twice.
     if (options?.immediate) {
+      let gathered = motion;
       if (this.relayoutSourceId !== null) {
         GLib.source_remove(this.relayoutSourceId);
         this.relayoutSourceId = null;
+        gathered = gatherMotion(this.pendingMotion, motion);
+        this.pendingMotion = null;
       }
-      this.performRelayout();
+      this.performRelayout(gathered === "either" ? "deliberate" : gathered);
       return;
     }
 
+    this.pendingMotion = gatherMotion(this.pendingMotion, motion);
     if (this.relayoutSourceId !== null) {
       return;
     }
 
     this.relayoutSourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       this.relayoutSourceId = null;
-      this.performRelayout();
+      const gathered = this.pendingMotion === null || this.pendingMotion === "either" ? "deliberate" : this.pendingMotion;
+      this.pendingMotion = null;
+      this.performRelayout(gathered);
       return GLib.SOURCE_REMOVE;
     });
   }
 
-  private performRelayout(): void {
+  private performRelayout(motion: MotionKind = "deliberate"): void {
     if (!this.started) {
       return;
     }
@@ -2226,7 +2243,7 @@ export class Coordinator {
 
     this.applying = true;
     try {
-      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0 });
+      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0, motion });
       // The one in the middle of a scatter is drawn over the others.
       for (const window of scattered) window.raise?.();
       if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
@@ -3190,4 +3207,15 @@ export class Coordinator {
       this.focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
     }
   }
+}
+
+// The motion of a relayout pass that gathers `pending` and `next` (PR-80):
+// deliberate wins over quick, and "either" over nothing.
+function gatherMotion(
+  pending: MotionKind | "either" | null,
+  next: MotionKind | "either",
+): MotionKind | "either" {
+  if (pending === "deliberate" || next === "deliberate") return "deliberate";
+  if (pending === "quick" || next === "quick") return "quick";
+  return "either";
 }
