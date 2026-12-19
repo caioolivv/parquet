@@ -2,8 +2,8 @@
 
 // PR-80 (issue #112): the layout moves windows at two speeds. Making room for
 // a window that opened, or closing the gap of one that closed, takes 150ms on
-// an ease-out-expo, GNOME's open animation; a move the user asked for takes
-// 220ms on an ease-out-cubic. Parquet ran 200ms (a move) and 250ms (a resize)
+// an ease-out-quad (an ease-out-expo until PR-81), the time of GNOME's open
+// animation; a move the user asked for takes 220ms on an ease-out-cubic. Parquet ran 200ms (a move) and 250ms (a resize)
 // on an ease-out-quad for both. The time an ease runs is read from the
 // extension's own animation records.
 

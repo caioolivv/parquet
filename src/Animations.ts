@@ -11,15 +11,16 @@ import type { MetaWindow, MetaWindowActor } from "./types.js";
 // follows (PR-80). Two kinds:
 //
 // - Quick: the layout making room for a window that opened, or closing the
-//   gap of one that closed. It runs alongside GNOME's own open animation,
-//   150ms on an ease-out-expo, and with its timing, so the neighbours settle
-//   as the new window does.
+//   gap of one that closed. It takes the 150ms of GNOME's own open animation,
+//   so the neighbours settle as the new window does, but on a gentler curve:
+//   that animation's ease-out-expo covers over half of the way in one frame,
+//   which made opening beside other windows feel faster than GNOME (PR-81).
 // - Deliberate: a change the user asked for (a move, a swap, a resize, focus
-//   mode). Windows travel far, often a whole tile, and an expo covers over
-//   half of that in its first frame, which reads as a jump. An ease-out-cubic,
-//   the curve GNOME slides workspaces on, covers about a fifth and reads as one
-//   motion; 220ms was picked by feel against 150-250ms on expo, quad and cubic
-//   curves (GNOME moves windows over 250ms on an ease-out-quad).
+//   mode). Windows travel far, often a whole tile, where an expo reads as a
+//   jump. An ease-out-cubic, the curve GNOME slides workspaces on, covers
+//   about a fifth of the way in its first frame and reads as one motion; 220ms
+//   was picked by feel against 150-250ms on expo, quad and cubic curves (GNOME
+//   moves windows over 250ms on an ease-out-quad).
 export type MotionKind = "quick" | "deliberate";
 
 export interface Motion {
@@ -34,7 +35,7 @@ export interface Motion {
 }
 
 const MOTIONS: Record<MotionKind, Motion> = {
-  quick: { name: "quick", ms: 150, mode: Clutter.AnimationMode.EASE_OUT_EXPO, growingFadeShare: 0.12 },
+  quick: { name: "quick", ms: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD, growingFadeShare: 0.25 },
   deliberate: { name: "deliberate", ms: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
 };
 
