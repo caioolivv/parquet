@@ -3,7 +3,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed] [--animate] [--app-id ID]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--animate] [--app-id ID]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -34,6 +34,9 @@
 //           it is already maximized at its first frame, like an app restoring a
 //           maximized window (PR-43). Not the same as --maximize-at below, which
 //           maximizes a window that is already mapped.
+//   --fullscreen
+//           ask for every window to be full screen before it is first shown.
+//           Titles get " full".
 //   --fixed
 //           make the *last* window of each round non-resizable, which GTK
 //           sends as an xdg-toplevel maximum size equal to its minimum: a
@@ -92,6 +95,8 @@ const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
 const spawnMaximized = args.includes("--maximized");
 if (spawnMaximized) args.splice(args.indexOf("--maximized"), 1);
+const spawnFullscreen = args.includes("--fullscreen");
+if (spawnFullscreen) args.splice(args.indexOf("--fullscreen"), 1);
 const animate = args.includes("--animate");
 if (animate) args.splice(args.indexOf("--animate"), 1);
 const fixedLast = args.includes("--fixed");
@@ -168,6 +173,10 @@ function openWindow(round, index) {
   if (spawnMaximized) {
     win.maximize();
     win.set_title(`${win.get_title()} max`);
+  }
+  if (spawnFullscreen) {
+    win.fullscreen();
+    win.set_title(`${win.get_title()} full`);
   }
   win.present();
   open.push(win);

@@ -786,14 +786,15 @@ export class Coordinator {
   // Two cases must not be captured:
   //   - "adopted" windows (already open when we started to manage them) carry
   //     whatever geometry they were left at — often a tile.
-  //   - windows that spawn maximized, whose frame is the whole work area.
+  //   - windows that spawn maximized or full screen, whose frame is the whole
+  //     work area or monitor. It would be remembered for the app, too (PR-81).
   // Both fall through to the fraction default at float time.
   //
   // A pre-sized window opened at its tile: `own` is the size its app would
   // have picked, known from an earlier window (PR-81).
   private captureNaturalSize(window: MetaWindow, timing: AddedTiming, own: Size | null): void {
     if (timing !== "first-frame") return;
-    if (window.maximized_horizontally || window.maximized_vertically) return;
+    if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return;
 
     const frame = window.get_frame_rect?.() ?? window.get_frame?.();
     if (!frame || frame.width <= 0 || frame.height <= 0) return;

@@ -56,6 +56,21 @@ test("PR-81: a pre-sized window floats at the size its app picks, after disable 
   });
 });
 
+// The frame of a window that opens full screen is its monitor's, not a size its
+// app picks. Passes on the parent, which remembers nothing between windows.
+test("PR-81: a window that opens full screen does not change the size its app is known by", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const app = ["--app-id", "org.parquet.Full", "--size", "700x500"];
+    await openOne(s, ...app);
+    const full = await openOne(s, ...app, "--fullscreen");
+    const [{ geometry }] = await s.monitors();
+    assert.equal(size(full.frame), size(geometry), "it opened full screen");
+    await s.closeWindow(full.id);
+    await s.settled();
+    assert.equal(size(await float(s, await openOne(s, ...app))), "700x500");
+  });
+});
+
 // A dialog that names its parent after its first configure is taken for a
 // window, once: then its app is known to do that. On the parent it keeps the
 // size it picked, 480x300; a branch that only pre-sizes leaves it at a tile.
