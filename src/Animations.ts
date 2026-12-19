@@ -33,11 +33,9 @@ export interface Motion {
   growingFadeShare: number;
 }
 
-const MODES = Clutter.AnimationMode as unknown as { EASE_OUT_CUBIC: number; EASE_OUT_EXPO: number };
-
 const MOTIONS: Record<MotionKind, Motion> = {
-  quick: { name: "quick", ms: 150, mode: MODES.EASE_OUT_EXPO, growingFadeShare: 0.12 },
-  deliberate: { name: "deliberate", ms: 220, mode: MODES.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
+  quick: { name: "quick", ms: 150, mode: Clutter.AnimationMode.EASE_OUT_EXPO, growingFadeShare: 0.12 },
+  deliberate: { name: "deliberate", ms: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
 };
 
 let motionKind: MotionKind = "deliberate";
