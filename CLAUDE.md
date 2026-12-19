@@ -73,9 +73,9 @@ out of `WindowFilter.ts`) rather than mocking Mutter.
 Scenarios in `scenarios/*.test.ts` start the sandboxed headless shell of
 `scripts/test-session.sh` (one per test), drive it and assert on what Mutter
 and the extension report through Eval.
-`scripts/run-scenarios.mjs` runs the files in parallel, then the
-`*.serial.test.ts` files one at a time. They run locally only: there is no CI
-for them (PR-60 is deferred), so run them before committing a change to
+`scripts/run-scenarios.mjs` runs the files in parallel, then the scenarios of
+the `*.serial.test.ts` files one at a time. They run locally only: there is no
+CI for them (PR-60 is deferred), so run them before committing a change to
 anything the shell executes.
 
 ```bash
@@ -87,9 +87,13 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
 
 - **Serial group.** A scenario that traces frames, samples at every paint or
   times anything in milliseconds goes in a `*.serial.test.ts` file: load from
-  other sessions skews it. Split such a test into its own file rather than
-  serialising a large one. `SCENARIO_JOBS` sets how many files run at once
-  (default half the cores, at most 8); `SCENARIO_JOBS=1` runs everything one
+  other sessions skews it. Only the starts of their sessions overlap, in
+  batches; each scenario then runs alone, beside idle shells
+  (`scripts/scenario-turns.mjs`), so the time node prints for one includes its
+  wait (`SCENARIO_TIMING` does not). Split such a test into its own file
+  rather than serialising a large one. `SCENARIO_JOBS` sets how many files run at once
+  (default half the cores, at most 8), longest first by
+  `build/scenario-durations.json`; `SCENARIO_JOBS=1` runs everything one
   at a time, for telling a load-induced failure from a real one.
 - **While iterating**, run what the change can affect, and the full suite
   before committing:
@@ -101,7 +105,8 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   | `DragController` | `pr35,pr36,pr39,pr55,pr57-,pr65,pr66` |
   | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `pr35,pr36,pr55,pr56,gaps,close,random` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
-  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash` |
+  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash,pr81` |
+  | `SpawnPresize`, `AppSizes` | `pr81,spawn-flash,pr43,pr45,float` |
   | `LayoutModes`, `Scatter`, `ModeOverrides` | `pr15,pr23,pr57` |
   | `PanelIndicator`, `WindowPick` | `pr70,rules` |
   | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,focus,pr35,random` |
@@ -256,10 +261,11 @@ $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
 $T spawn $D 2 100 1 --slow-commit 70 # every resize committed 70ms late
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
+$T spawn $D 1 0 1 --app-id org.x.Y   # another app: the first of an app is not pre-sized
 $T spawn $D 2 300 1 --fixed          # last window non-resizable (max size = its own)
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
-$T app   $D firefox                  # also blackbox; run again for a 2nd window
+$T app   $D firefox                  # also blackbox, xeyes, glxgears (X11); run again for a 2nd window
 $T keys  $D Super_L Shift_L h        # a chord, named as Clutter KEY_* names
 $T eval  $D 'global.get_window_actors().map(a => a.meta_window.get_title() + "=" + a.opacity).join(" | ")'
 $T shot  $D $D/shot.png              # must be inside $D; then read the PNG
