@@ -3,7 +3,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed] [--animate]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fixed] [--animate] [--app-id ID]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -44,6 +44,12 @@
 //           background through a colour wheel, so a scaled-down copy of it
 //           (a focus-mode thumbnail, PR-57) can be checked for staying live
 //           by comparing two screenshots. Titles get " anim".
+//
+//   --app-id ID
+//           the client's app id, "gjs" otherwise. The extension remembers the
+//           size each app picks for itself (PR-81) and pre-sizes only windows
+//           of an app it knows: a new id opens as an app never seen before.
+//           Goes with --dialog too.
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
 //
@@ -90,6 +96,7 @@ const animate = args.includes("--animate");
 if (animate) args.splice(args.indexOf("--animate"), 1);
 const fixedLast = args.includes("--fixed");
 if (fixedLast) args.splice(args.indexOf("--fixed"), 1);
+const appId = takeOption("--app-id");
 const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
@@ -97,6 +104,8 @@ const closeAfter = Number.parseInt(takeOption("--close-after") ?? "0", 10);
 const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] =
   args.map((a) => Number.parseInt(a, 10)).filter((n) => Number.isFinite(n));
 
+// GDK sends the program name as the Wayland app id; it has to be set first.
+if (appId !== undefined) GLib.set_prgname(appId);
 Gtk.init();
 const loop = new GLib.MainLoop(null, false);
 let open = [];

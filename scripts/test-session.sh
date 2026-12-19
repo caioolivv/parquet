@@ -13,7 +13,8 @@
 #                                        optionally, refresh rate, by connector
 #                                        (default 1920x1080@60 each)
 #   test-session.sh app   <dir> <name>   launch an allowlisted app (spotify,
-#                                        firefox, firefox-profile, blackbox)
+#                                        firefox, firefox-profile, blackbox,
+#                                        xeyes, glxgears)
 #   test-session.sh eval  <dir> '<js>'   Shell Eval inside the test session
 #   test-session.sh bridge <dir>         Shell Eval over one kept-open connection,
 #                                        for the scenario harness (eval-bridge.js)
@@ -337,7 +338,11 @@ app)
   # Firefox draws. Copy only what does, never credentials or site data.
   firefox-profile) argv='["firefox", "--no-remote", "--profile", "/out/firefox-profile"]' ;;
   blackbox) argv='["blackbox-terminal"]' ;;
-  *) echo "unknown app: ${1:-} (known: spotify, firefox, firefox-profile, blackbox)" >&2; exit 2 ;;
+  # X11 clients, on the sandbox's Xwayland: one that takes any size, and one
+  # with no WM class to name its app by.
+  xeyes) argv='["xeyes", "-geometry", "400x300"]' ;;
+  glxgears) argv='["glxgears"]' ;;
+  *) echo "unknown app: ${1:-} (known: spotify, firefox, firefox-profile, blackbox, xeyes, glxgears)" >&2; exit 2 ;;
   esac
   guard
   raw_eval "const Gio = imports.gi.Gio;
