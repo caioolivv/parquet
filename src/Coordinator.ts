@@ -40,7 +40,7 @@ import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
-import { animationsEnabled, type MotionKind } from "./Animations.js";
+import { animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
@@ -154,6 +154,11 @@ export class Coordinator {
   private readonly settings: Settings | undefined;
 
   private relayoutSourceId: number | null = null;
+  // Windows at their first frame whose opening relayout has not run yet: what
+  // makes room for them moves as they open, quickly (PR-80).
+  private readonly opening = new Set<MetaWindow>();
+  // The motion of the un-maximize being issued right now (PR-80).
+  private unmaximizeMotion: MotionKind | null = null;
   // Idle activations of thumbnails that maximized or went fullscreen
   // (PR-57b), by window, cancelled on removal and disable.
   private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
@@ -387,7 +392,10 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
         this.captureNaturalSize(window, ctx.timing);
-        if (ctx.timing === "first-frame") this.applier.noteArriving(window);
+        if (ctx.timing === "first-frame") {
+          this.applier.noteArriving(window);
+          this.opening.add(window);
+        }
         if (this.filter.shouldFloatByDefault(window)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
@@ -421,6 +429,7 @@ export class Coordinator {
       this.tracker.onRemoved((window) => {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
+        this.opening.delete(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
         this.forgetFromSavedFocusMode(window);
@@ -577,7 +586,7 @@ export class Coordinator {
           this.workspaceManager.getMonitorIndexForWindow(window),
         );
         this.applier.awaitUnmaximizeCommit(window, workArea);
-        this.requestRelayout();
+        this.requestRelayout({ motion: this.unmaximizeMotion ?? "deliberate" });
       }),
     );
 
@@ -714,6 +723,7 @@ export class Coordinator {
       GLib.source_remove(this.relayoutSourceId);
       this.relayoutSourceId = null;
     }
+    this.opening.clear();
     this.pendingMotion = null;
     this.relayoutMissed = false;
     this.missedMotion = null;
@@ -1068,7 +1078,7 @@ export class Coordinator {
 
     for (const km of [...kept]) {
       if (this.shouldUnmaximize(km, newFocus)) {
-        this.scheduleUnmaximize(km);
+        this.scheduleUnmaximize(km, this.opening.has(newFocus) ? "quick" : "deliberate");
       }
     }
   }
@@ -1187,7 +1197,10 @@ export class Coordinator {
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
   // emission, where mutating window state synchronously can re-enter Mutter.
-  private scheduleUnmaximize(km: MetaWindow): void {
+  //
+  // `motion` is how the window moves: quickly when it makes room for one
+  // that has just opened (PR-80).
+  private scheduleUnmaximize(km: MetaWindow, motion: MotionKind): void {
     if (this.pendingUnmaximize.has(km)) return;
 
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
@@ -1218,7 +1231,7 @@ export class Coordinator {
       // membership ourselves, since no falling edge is coming.
       if (!this.isMaximizedNonFloating(km)) {
         this.tracker.clearMaximized(km);
-        this.requestRelayout();
+        this.requestRelayout({ motion });
         return GLib.SOURCE_REMOVE;
       }
 
@@ -1228,7 +1241,12 @@ export class Coordinator {
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
-      this.applier.unmaximizeForRetile(km, "policy");
+      this.unmaximizeMotion = motion;
+      try {
+        withMotion(motion, () => this.applier.unmaximizeForRetile(km, "policy"));
+      } finally {
+        this.unmaximizeMotion = null;
+      }
       return GLib.SOURCE_REMOVE;
     });
 
@@ -2162,6 +2180,7 @@ export class Coordinator {
     if (this.draggingWindows.size === 0) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
+    this.opening.clear();
 
     const startedUs = GLib.get_monotonic_time();
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();

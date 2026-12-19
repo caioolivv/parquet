@@ -88,3 +88,25 @@ test("PR-80: neighbours making room for a new window ease for 150ms", async (t) 
     }
   });
 });
+
+// PR-80's gap: the maximized window under a new one moved at the pace of a
+// move the user asked for, 220ms, while everything else took 150ms.
+test("PR-80: a maximized window makes room for a new one in 150ms", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("--dialog", "toplevel", "--maximize-at", "500", "--dialog-at", "2500");
+    const [parent] = await s.waitForWindows(1, "test-dialog parent");
+    await s.waitFor(() => s.window(parent.title), (w) => w.maximized, { what: "the first window to maximize" });
+    const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
+    await s.waitForWindows(2, "test-dialog");
+    await s.settled();
+    const records = await s.waitFor(
+      () => s.animations(mark),
+      (r) => r.some((x) => x.window === parent.title && x.frames !== null),
+      { what: "the first window's animation" },
+    );
+    for (const r of records.filter((x) => x.window === parent.title && x.frames !== null)) {
+      const ms = r.frames!.ranMs;
+      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `it eased for ${ms}ms, not about 150`);
+    }
+  });
+});
