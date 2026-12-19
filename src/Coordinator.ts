@@ -167,6 +167,8 @@ export class Coordinator {
   // spawn burst). Retried via the coalescing idle path once the in-flight
   // apply finishes, instead of being silently dropped.
   private relayoutMissed = false;
+  // How the windows of the missed one move, for its retry (PR-80).
+  private missedMotion: MotionKind | "either" | null = null;
   // How the windows of the pending relayout move (PR-80): quick only when
   // every request it gathers is a window opening or closing.
   private pendingMotion: MotionKind | "either" | null = null;
@@ -714,6 +716,7 @@ export class Coordinator {
     }
     this.pendingMotion = null;
     this.relayoutMissed = false;
+    this.missedMotion = null;
 
     while (this.unsubscribers.length > 0) {
       const unsubscribe = this.unsubscribers.pop();
@@ -2144,6 +2147,7 @@ export class Coordinator {
       // Retried below once the in-flight apply() finishes, rather than lost.
       this.log.debug("relayout re-entered while applying - deferred");
       this.relayoutMissed = true;
+      this.missedMotion = gatherMotion(this.missedMotion, motion);
       return;
     }
 
@@ -2256,7 +2260,9 @@ export class Coordinator {
     this.panel?.refresh();
 
     if (this.relayoutMissed) {
+      const motion = this.missedMotion ?? "deliberate";
       this.relayoutMissed = false;
+      this.missedMotion = null;
       // Coalescing idle path only — never immediate, or a burst of missed
       // relayouts could recurse straight back into the re-entrancy guard.
       // Tradeoff: if the dropped request was itself {immediate: true} (new-
@@ -2264,7 +2270,7 @@ export class Coordinator {
       // frame at its native size before this idle pass snaps it to its tile
       // — strictly better than staying untiled, but not a full fix for that
       // specific overlap.
-      this.requestRelayout();
+      this.requestRelayout({ motion });
     }
   }
 
