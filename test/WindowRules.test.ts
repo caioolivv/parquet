@@ -10,6 +10,7 @@ import {
   parseRule,
   ruleProblem,
   blacklistState,
+  titleCouldMatter,
   titleOf,
 } from "../src/WindowRules.js";
 import { fakeWindow } from "./helpers.js";
@@ -159,4 +160,14 @@ test("a picked window is built in, listed by every matching entry, or offered bo
   // No title: only the app rule. An identifier with a colon cannot be written.
   assert.deepEqual(blacklistState([], ["a:b", "nautilus"], null),
     { kind: "not-listed", appRule: "nautilus", windowRule: null });
+});
+
+test("titleCouldMatter: only rules with a title, for this app or any", () => {
+  assert.equal(titleCouldMatter([], ["firefox"]), false);
+  assert.equal(titleCouldMatter(["firefox"], ["firefox"]), false);
+  assert.equal(titleCouldMatter(["firefox:Library"], ["Firefox"]), true);
+  assert.equal(titleCouldMatter(["firefox:Library"], ["code"]), false);
+  assert.equal(titleCouldMatter([":Picture-in-Picture"], ["code"]), true);
+  assert.equal(titleCouldMatter([":Picture-in-Picture"], []), true);
+  assert.equal(titleCouldMatter(["firefox:", ""], ["firefox"]), false);
 });

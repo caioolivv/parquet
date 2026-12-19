@@ -243,6 +243,11 @@ export class WindowTracker {
     return focused && this.tracked.has(focused) ? focused : null;
   }
 
+  // The window a new one will be placed beside, until its first frame.
+  focusAtCreationOf(window: MetaWindow): MetaWindow | null {
+    return this.pendingFocusAtCreation.get(window) ?? null;
+  }
+
   isKeptMaximized(window: MetaWindow): boolean {
     return this.maximizedWindows.has(window);
   }

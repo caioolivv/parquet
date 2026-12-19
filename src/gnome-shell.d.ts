@@ -2,6 +2,8 @@
 
 declare module "gi://Meta" {
   const Meta: {
+    // An interface to implement (PR-81); absent before Mutter 51.
+    ExternalConstraint?: unknown;
     WindowType: {
       NORMAL: number;
     };
@@ -178,6 +180,9 @@ declare module "gi://GLib" {
     timeout_add(priority: number, intervalMs: number, fn: () => boolean): number;
     source_remove(id: number): void;
     getenv(name: string): string | null;
+    get_user_state_dir(): string;
+    build_filenamev(parts: string[]): string;
+    mkdir_with_parents(path: string, mode: number): number;
     get_monotonic_time(): number;
     Variant: new (signature: string, value: unknown) => GLibVariant;
   };
@@ -186,6 +191,14 @@ declare module "gi://GLib" {
     recursiveUnpack(): unknown;
   }
   export default GLib;
+}
+
+// GJS provides these as globals.
+declare class TextDecoder {
+  decode(bytes: Uint8Array): string;
+}
+declare class TextEncoder {
+  encode(text: string): Uint8Array;
 }
 
 // GJS modules know their own file:// URL (the top bar's icons, PR-70).
@@ -215,7 +228,21 @@ declare module "gi://Gio" {
     connect(signal: string, cb: () => void): number;
     disconnect(id: number): void;
   }
+  export interface GioFile {
+    load_contents_async(cancellable: null, cb: (file: GioFile, res: unknown) => void): void;
+    load_contents_finish(res: unknown): [boolean, Uint8Array, string];
+    replace_contents(
+      contents: Uint8Array, etag: null, backup: boolean, flags: number, cancellable: null,
+    ): [boolean, string];
+    replace_contents_bytes_async(
+      contents: Uint8Array, etag: null, backup: boolean, flags: number, cancellable: null,
+      cb: (file: GioFile, res: unknown) => void,
+    ): void;
+    replace_contents_finish(res: unknown): [boolean, string];
+  }
   const Gio: {
+    File: { new_for_path(path: string): GioFile };
+    FileCreateFlags: { REPLACE_DESTINATION: number };
     Settings: {
       // GJS GObject construction takes a properties object.
       new (props: { schema_id: string }): GioSettings;
@@ -516,13 +543,17 @@ declare const global: {
   compositor?: {
     get_laters?(): {
       add(laterType: number, callback: () => boolean): number;
+      remove(id: number): void;
     };
   };
 };
 
 declare module "gi://GObject" {
   const GObject: {
-    registerClass<T extends abstract new (...args: never[]) => object>(meta: { GTypeName?: string }, klass: T): T;
+    Object: new () => object;
+    registerClass<T extends abstract new (...args: never[]) => object>(
+      meta: { GTypeName?: string; Implements?: unknown[] }, klass: T,
+    ): T;
   };
   export default GObject;
 }

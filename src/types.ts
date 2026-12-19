@@ -91,6 +91,9 @@ export type MetaWindow = {
     width: number;
     height: number;
   };
+  // Has the last word on every move and resize (PR-81). Mutter 51 and later.
+  add_external_constraint?(constraint: unknown): void;
+  remove_external_constraint?(constraint: unknown): void;
   move_resize_frame(
     userOp: boolean,
     x: number,
@@ -98,6 +101,15 @@ export type MetaWindow = {
     width: number,
     height: number,
   ): void;
+};
+
+// What Mutter is about to tell a new window's client to be (PR-81), as the
+// `configure` signal passes it.
+export type MetaWindowConfig = {
+  get_is_initial(): boolean;
+  get_is_fullscreen?(): boolean;
+  set_position(x: number, y: number): void;
+  set_size(width: number, height: number): void;
 };
 
 export type MetaWorkspace = {

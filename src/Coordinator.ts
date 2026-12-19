@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+import Meta from "gi://Meta";
 import { describeFocusMode, describeTiles, describeTree, type Snapshot, type SnapshotTile, type SnapshotTree, type WindowRef } from "./DebugSnapshot.js";
 import { DeferredRaise } from "./DeferredRaise.js";
 import { DragController } from "./DragController.js";
+import type { Size } from "./AppSizes.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "./FloatGeometry.js";
 import { computeFocusLayout, parseFocusSide, type FocusLayout } from "./FocusLayout.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "./FocusMode.js";
@@ -25,22 +27,24 @@ import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
 import { applyGaps } from "./LayoutEngine.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
 import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
+import { type Place, type Presized, SpawnPresize } from "./SpawnPresize.js";
 import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
+import { identifiersOf } from "./WindowRules.js";
 import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
 import { WorkspaceManager } from "./WorkspaceManager.js";
 import type { Settings } from "./Settings.js";
 import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "./Stats.js";
-import { animationsEnabled, type MotionKind } from "./Animations.js";
+import { animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
 
 function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
@@ -149,11 +153,24 @@ export class Coordinator {
   private readonly registry = new StrategyRegistry();
   private readonly applier: LayoutApplier;
   private readonly workspaceManager = new WorkspaceManager();
+  // Gives new windows their tile before they are first drawn (PR-81).
+  private readonly presize = new SpawnPresize({
+    predict: (window, ahead): Place | null => this.predictTile(window, ahead),
+    hasSibling: (window): boolean => this.hasSibling(window),
+    rejected: (window, own): void => this.placeRejected(window, own),
+  });
   readonly keybindings = new KeybindingRegistry();
   private readonly unsubscribers: Array<() => void> = [];
   private readonly settings: Settings | undefined;
 
   private relayoutSourceId: number | null = null;
+  // The relayout for pre-sized windows, before the next paint, or 0 (PR-81).
+  private openingLaterId = 0;
+  // Windows at their first frame whose opening relayout has not run yet: what
+  // makes room for them moves as they open, quickly (PR-80).
+  private readonly opening = new Set<MetaWindow>();
+  // The motion of the un-maximize being issued right now (PR-80).
+  private unmaximizeMotion: MotionKind | null = null;
   // Idle activations of thumbnails that maximized or went fullscreen
   // (PR-57b), by window, cancelled on removal and disable.
   private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
@@ -367,6 +384,7 @@ export class Coordinator {
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
+    this.presize.enable();
 
     // Seed the trees with pre-existing windows. Track previous-window per
     // (workspace, monitor) so the dwindle algorithm produces a sensible
@@ -386,8 +404,12 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
-        this.captureNaturalSize(window, ctx.timing);
-        if (ctx.timing === "first-frame") this.applier.noteArriving(window);
+        const presized = this.presize.settle(window);
+        this.captureNaturalSize(window, ctx.timing, presized?.own ?? null);
+        if (ctx.timing === "first-frame") {
+          this.applier.noteArriving(window);
+          this.opening.add(window);
+        }
         if (this.filter.shouldFloatByDefault(window)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
@@ -398,7 +420,7 @@ export class Coordinator {
           return;
         }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-        const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+        const monitorIndex = this.monitorToTileOn(window, presized);
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
         const strategy = this.registry.getFor(workspaceId, monitorIndex);
         this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
@@ -413,7 +435,13 @@ export class Coordinator {
         // handler, and the idle path runs *after* the compositor redraw, so the
         // window would paint at its native size for a frame before snapping to
         // its tile. Placing it now closes that gap.
-        this.requestRelayout({ immediate: true, motion: "quick" });
+        //
+        // A pre-sized window is at its tile already, and there is no gap to
+        // close. Its neighbours' relayout waits until just before the next
+        // paint, the first one to show them move either way: a snapshot of
+        // one taken here, between paints, shows black for a frame (PR-81).
+        if (presized && this.isAtTile(window, workspaceId, monitorIndex)) this.relayoutBeforeNextPaint();
+        else this.requestRelayout({ immediate: true, motion: "quick" });
       }),
     );
 
@@ -421,6 +449,7 @@ export class Coordinator {
       this.tracker.onRemoved((window) => {
         this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
+        this.opening.delete(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
         this.forgetFromSavedFocusMode(window);
@@ -577,7 +606,7 @@ export class Coordinator {
           this.workspaceManager.getMonitorIndexForWindow(window),
         );
         this.applier.awaitUnmaximizeCommit(window, workArea);
-        this.requestRelayout();
+        this.requestRelayout({ motion: this.unmaximizeMotion ?? "deliberate" });
       }),
     );
 
@@ -714,6 +743,8 @@ export class Coordinator {
       GLib.source_remove(this.relayoutSourceId);
       this.relayoutSourceId = null;
     }
+    this.cancelOpeningRelayout();
+    this.opening.clear();
     this.pendingMotion = null;
     this.relayoutMissed = false;
     this.missedMotion = null;
@@ -725,6 +756,7 @@ export class Coordinator {
       }
     }
 
+    this.presize.disable();
     this.tracker.stop();
     this.workspaceManager.destroy();
     this.model.clear();
@@ -754,21 +786,25 @@ export class Coordinator {
   // Two cases must not be captured:
   //   - "adopted" windows (already open when we started to manage them) carry
   //     whatever geometry they were left at — often a tile.
-  //   - windows that spawn maximized, whose frame is the whole work area.
+  //   - windows that spawn maximized or full screen, whose frame is the whole
+  //     work area or monitor. It would be remembered for the app, too (PR-81).
   // Both fall through to the fraction default at float time.
-  private captureNaturalSize(window: MetaWindow, timing: AddedTiming): void {
+  //
+  // A pre-sized window opened at its tile: `own` is the size its app would
+  // have picked, known from an earlier window (PR-81).
+  private captureNaturalSize(window: MetaWindow, timing: AddedTiming, own: Size | null): void {
     if (timing !== "first-frame") return;
-    if (window.maximized_horizontally || window.maximized_vertically) return;
+    if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return;
 
     const frame = window.get_frame_rect?.() ?? window.get_frame?.();
     if (!frame || frame.width <= 0 || frame.height <= 0) return;
 
-    this.naturalSizes.set(window, {
-      x: frame.x, y: frame.y, width: frame.width, height: frame.height,
-    });
+    const { width, height } = own ?? frame;
+    this.naturalSizes.set(window, { x: frame.x, y: frame.y, width, height });
+    if (!own) this.presize.learn(window, { width, height });
     this.log.debug(
-      "float-geometry: captured natural size for %s: %dx%d",
-      window.get_title?.() ?? "unknown", frame.width, frame.height,
+      "float-geometry: captured natural size for %s: %dx%d%s",
+      window.get_title?.() ?? "unknown", width, height, own ? " (its app's)" : "",
     );
   }
 
@@ -1068,7 +1104,7 @@ export class Coordinator {
 
     for (const km of [...kept]) {
       if (this.shouldUnmaximize(km, newFocus)) {
-        this.scheduleUnmaximize(km);
+        this.scheduleUnmaximize(km, this.opening.has(newFocus) ? "quick" : "deliberate");
       }
     }
   }
@@ -1187,7 +1223,10 @@ export class Coordinator {
   // Deferring to an idle also sidesteps the re-entrancy hazard the old code
   // documented: on the focus path this runs inside the notify::focus-window
   // emission, where mutating window state synchronously can re-enter Mutter.
-  private scheduleUnmaximize(km: MetaWindow): void {
+  //
+  // `motion` is how the window moves: quickly when it makes room for one
+  // that has just opened (PR-80).
+  private scheduleUnmaximize(km: MetaWindow, motion: MotionKind): void {
     if (this.pendingUnmaximize.has(km)) return;
 
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
@@ -1218,7 +1257,7 @@ export class Coordinator {
       // membership ourselves, since no falling edge is coming.
       if (!this.isMaximizedNonFloating(km)) {
         this.tracker.clearMaximized(km);
-        this.requestRelayout();
+        this.requestRelayout({ motion });
         return GLib.SOURCE_REMOVE;
       }
 
@@ -1228,7 +1267,12 @@ export class Coordinator {
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
-      this.applier.unmaximizeForRetile(km, "policy");
+      this.unmaximizeMotion = motion;
+      try {
+        withMotion(motion, () => this.applier.unmaximizeForRetile(km, "policy"));
+      } finally {
+        this.unmaximizeMotion = null;
+      }
       return GLib.SOURCE_REMOVE;
     });
 
@@ -1859,8 +1903,15 @@ export class Coordinator {
   // never flips and refuses what cannot fit.
   private fitInserted(what: string, workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const root = this.model.treeFor(workspaceId, monitorIndex);
-    const leaf = root ? findLeaf(root, window) : null;
-    if (!root || !leaf) return;
+    if (root) this.fitInsertedInto(what, root, workspaceId, monitorIndex, window);
+  }
+
+  // fitInserted on a given tree, which need not be the layout's (PR-81).
+  private fitInsertedInto(
+    what: string, root: TreeNode, workspaceId: number, monitorIndex: number, window: MetaWindow,
+  ): void {
+    const leaf = findLeaf(root, window);
+    if (!leaf) return;
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const result = fitInsertion(root, leaf, workArea, this.fitEnv());
     if (result === "fits") return;
@@ -1875,6 +1926,106 @@ export class Coordinator {
       what, window.get_title?.() ?? "unknown", monitorIndex, outcome,
       parent ? `, its split now ${parent.axis} at ${parent.ratio.toFixed(3)}` : "",
     );
+  }
+
+  // The tile `window`, whose client has not drawn anything yet, will get at
+  // its first frame, or null when it will get none (PR-81). Worked out on a
+  // copy of its tree: the layout does not know about the window until then.
+  //
+  // `ahead` are the windows opening at the same time that will be in the
+  // layout before it, so two opened together are not given the same tile.
+  private predictTile(window: MetaWindow, ahead: MetaWindow[]): Place | null {
+    if (!this.started || this.lockGuard.isLocked() || !this.willTile(window)) return null;
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.openingMonitor(window);
+    if (workspaceId !== this.workspaceManager.getActiveWorkspaceId()) return null;
+    if (this.isSuspended(workspaceId, monitorIndex)) return null;
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const strategy = this.registry.getFor(workspaceId, monitorIndex);
+    const current = this.model.treeFor(workspaceId, monitorIndex);
+    let tree = current ? copyTree(current) : null;
+    const before = ahead.filter((w) =>
+      this.willTile(w) && this.openingMonitor(w) === monitorIndex &&
+      this.workspaceManager.getWorkspaceIdForWindow(w) === workspaceId);
+    for (const next of [...before, window]) {
+      tree = strategy.insert(tree, next, this.tracker.focusAtCreationOf(next), workArea);
+      this.fitInsertedInto("predict", tree, workspaceId, monitorIndex, next);
+    }
+    const frame = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
+    if (!frame) return null;
+    const tile = {
+      x: Math.trunc(frame.x), y: Math.trunc(frame.y),
+      width: Math.max(1, Math.trunc(frame.width)), height: Math.max(1, Math.trunc(frame.height)),
+    };
+    return { tile, monitorIndex };
+  }
+
+  // Whether a window that is still opening will be tiled, as far as can be
+  // told: its title, which a rule may look at, can still change.
+  private willTile(window: MetaWindow): boolean {
+    return this.filter.shouldTile(window) && !this.filter.shouldFloatByDefault(window) &&
+      !this.filter.dependsOnTitle(window);
+  }
+
+  // The monitor a window will open on. Mutter reports monitor 0 for one it
+  // has not placed, and places it on the pointer's, unless it is an X11 window
+  // that asks for a position (Spotify, where it last was).
+  private openingMonitor(window: MetaWindow): number {
+    const frame = this.readFrame(window);
+    if (frame.width > 0 && (frame.x !== 0 || frame.y !== 0)) {
+      const x = frame.x + frame.width / 2;
+      const y = frame.y + frame.height / 2;
+      for (let m = 0; m < this.workspaceManager.getMonitorCount(); m += 1) {
+        const g = global.display.get_monitor_geometry?.(m);
+        if (g && x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height) return m;
+      }
+    }
+    return global.display.get_current_monitor?.() ?? this.workspaceManager.getMonitorIndexForWindow(window);
+  }
+
+  // The monitor a window that has just opened is tiled on. One given a tile
+  // at a monitor's edge, but wider than it, can be mostly over the next
+  // monitor: it still belongs where its tile is. One that maximized meanwhile
+  // is not at its tile, so it is wherever it is.
+  private monitorToTileOn(window: MetaWindow, presized: Presized | null): number {
+    const live = this.workspaceManager.getMonitorIndexForWindow(window);
+    if (!presized || window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return live;
+    return presized.monitorIndex < this.workspaceManager.getMonitorCount() ? presized.monitorIndex : live;
+  }
+
+  private hasSibling(window: MetaWindow): boolean {
+    const app = identifiersOf(window)[0];
+    return this.tracker.getManagedWindows().some((w) =>
+      w !== window && this.tracker.isAdded(w) && identifiersOf(w)[0] === app);
+  }
+
+  // A pre-sized window that is not tiled after all (PR-81): nothing else
+  // would ever move it off the tile. Back to its app's own size, or a float's
+  // default one for a dialog, over its parent if it has one.
+  private placeRejected(window: MetaWindow, own: Size | null): void {
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(
+      this.workspaceManager.getWorkspaceIdForWindow(window),
+      this.workspaceManager.getMonitorIndexForWindow(window),
+    );
+    const { rect } = computeFloatFrame({
+      workArea,
+      natural: own ? { x: 0, y: 0, ...own } : null,
+      fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+    });
+    const parent = window.get_transient_for?.() ?? null;
+    const at = parent ? centredOver(this.readFrame(parent), rect, workArea) : rect;
+    window.move_resize_frame(false, at.x, at.y, at.width, at.height);
+  }
+
+  // Whether the window's frame is the tile the layout has for it.
+  private isAtTile(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
+    if (this.isSuspended(workspaceId, monitorIndex)) return false;
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+    const tile = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
+    const frame = this.readFrame(window);
+    return tile !== undefined &&
+      Math.abs(frame.x - tile.x) <= 1 && Math.abs(frame.y - tile.y) <= 1 &&
+      Math.abs(frame.width - tile.width) <= 1 && Math.abs(frame.height - tile.height) <= 1;
   }
 
   // Moves `window` (tiled anywhere on `workspaceId`, or floating) into a new
@@ -2104,12 +2255,11 @@ export class Coordinator {
     // before the redraw that would otherwise show the window's native size.
     // Cancel any pending idle relayout so we don't redundantly apply twice.
     if (options?.immediate) {
-      let gathered = motion;
+      const gathered = gatherMotion(this.pendingMotion, motion);
+      this.pendingMotion = null;
       if (this.relayoutSourceId !== null) {
         GLib.source_remove(this.relayoutSourceId);
         this.relayoutSourceId = null;
-        gathered = gatherMotion(this.pendingMotion, motion);
-        this.pendingMotion = null;
       }
       this.performRelayout(gathered === "either" ? "deliberate" : gathered);
       return;
@@ -2127,6 +2277,29 @@ export class Coordinator {
       this.performRelayout(gathered);
       return GLib.SOURCE_REMOVE;
     });
+  }
+
+  // The relayout for a window that opened at its tile (PR-81). Any other that
+  // runs first does its work, and takes its motion in through pendingMotion.
+  private relayoutBeforeNextPaint(): void {
+    const laters = global.compositor?.get_laters?.();
+    if (!laters) {
+      this.requestRelayout({ immediate: true, motion: "quick" });
+      return;
+    }
+    this.pendingMotion = gatherMotion(this.pendingMotion, "quick");
+    if (this.openingLaterId !== 0) return;
+    this.openingLaterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+      this.openingLaterId = 0;
+      this.requestRelayout({ immediate: true, motion: "quick" });
+      return false;
+    });
+  }
+
+  private cancelOpeningRelayout(): void {
+    if (this.openingLaterId === 0) return;
+    global.compositor?.get_laters?.()?.remove(this.openingLaterId);
+    this.openingLaterId = 0;
   }
 
   private performRelayout(motion: MotionKind = "deliberate"): void {
@@ -2162,6 +2335,8 @@ export class Coordinator {
     if (this.draggingWindows.size === 0) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
+    this.cancelOpeningRelayout();
+    this.opening.clear();
 
     const startedUs = GLib.get_monotonic_time();
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
@@ -2944,6 +3119,7 @@ export class Coordinator {
     const armed = (this.relayoutSourceId !== null ? 1 : 0)
       + this.pendingUnmaximize.size
       + this.pendingThumbnailActivations.size
+      + (this.openingLaterId !== 0 ? 1 : 0)
       + this.applier.pendingSources()
       + this.deferredRaise.pendingSources()
       + this.dragController.pendingSources()
@@ -3213,6 +3389,17 @@ export class Coordinator {
       this.focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
     }
   }
+}
+
+// `size` centred over `over`, kept inside `area`.
+function centredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
+  const within = (at: number, start: number, room: number): number => Math.max(start, Math.min(at, start + room));
+  return {
+    x: within(Math.trunc(over.x + (over.width - size.width) / 2), area.x, area.width - size.width),
+    y: within(Math.trunc(over.y + (over.height - size.height) / 2), area.y, area.height - size.height),
+    width: size.width,
+    height: size.height,
+  };
 }
 
 // The motion of a relayout pass that gathers `pending` and `next` (PR-80):

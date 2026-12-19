@@ -137,6 +137,17 @@ export function findMatch(
   return null;
 }
 
+// Whether an entry that also looks at the title could match a window of this
+// app once its title is known: one can be set, or change, up to the window's
+// first frame (PR-81).
+export function titleCouldMatter(entries: readonly string[], identifiers: string[]): boolean {
+  return entries.some((entry) => {
+    const rule = parseRule(entry);
+    return rule !== null && rule.title !== null &&
+      matchesRule({ identifier: rule.identifier, title: null }, identifiers, null);
+  });
+}
+
 function equalsIgnoringCase(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }

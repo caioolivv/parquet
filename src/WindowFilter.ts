@@ -9,6 +9,7 @@ import {
   BUILTIN_BLACKLIST,
   findMatch,
   identifiersOf,
+  titleCouldMatter,
   titleOf,
   type DiscardReporter,
 } from "./WindowRules.js";
@@ -72,6 +73,15 @@ export class WindowFilter {
     }
 
     return true;
+  }
+
+  // Whether the user's rules could still change their mind about this window
+  // when its title does (PR-81).
+  dependsOnTitle(window: MetaWindow): boolean {
+    return titleCouldMatter(
+      [...(this.settings?.blacklist ?? []), ...(this.settings?.floatList ?? [])],
+      identifiersOf(window),
+    );
   }
 
   // Whether this window should start out floating rather than tiled. Unlike
