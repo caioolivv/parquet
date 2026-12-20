@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import Meta from "gi://Meta";
 import { describeFocusMode, describeTiles, describeTree, type Snapshot, type SnapshotTile, type SnapshotTree, type WindowRef } from "../model/DebugSnapshot.js";
 import { DeferredRaise } from "../shell/DeferredRaise.js";
 import { DragController } from "../input/DragController.js";
@@ -12,6 +11,7 @@ import { FocusMode, iconOverhang, type FocusModeInfo } from "../ui/FocusMode.js"
 import { LayoutModes, nextMode, renumbering, type LayoutMode } from "../model/LayoutModes.js";
 import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
 import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
+import { RelayoutSchedule } from "./RelayoutSchedule.js";
 import { scatterRects } from "../model/Scatter.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { Stacks } from "../ui/Stacks.js";
@@ -89,11 +89,6 @@ const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 // And for stack-tab-height.
 const DEFAULT_STACK_TAB_HEIGHT = 34;
 
-// More relayouts than this within RELAYOUT_RATE_WINDOW_US is a feedback loop,
-// not user activity: a spawn burst or a hot-plug merge stays well under it.
-const RELAYOUT_RATE_LIMIT = 20;
-const RELAYOUT_RATE_WINDOW_US = 1_000_000;
-
 function directionAxis(direction: Direction): SplitAxis {
   return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
 }
@@ -117,12 +112,11 @@ export class Coordinator {
   private readonly unsubscribers: Array<() => void> = [];
   private readonly settings: Settings | undefined;
 
-  private relayoutSourceId: number | null = null;
-  // The relayout for pre-sized windows, before the next paint, or 0 (PR-81).
-  private openingLaterId = 0;
-  // Windows at their first frame whose opening relayout has not run yet: what
-  // makes room for them moves as they open, quickly (PR-80).
-  private readonly opening = new Set<MetaWindow>();
+  private readonly relayouts = new RelayoutSchedule({
+    relayout: (motion: MotionKind): void => this.performRelayout(motion),
+    isLocked: (): boolean => this.lockGuard.isLocked(),
+    isResizing: (): boolean => this.dragController.isResizing(),
+  });
   // The motion of the un-maximize being issued right now (PR-80).
   private unmaximizeMotion: MotionKind | null = null;
   // Idle activations of thumbnails that maximized or went fullscreen
@@ -132,21 +126,6 @@ export class Coordinator {
   // The windows are shown for the lock, so nothing hidden sits under it.
   private focusModeBeforeLock: FocusModeInfo[] = [];
   private started = false;
-  private applying = false;
-  // Set when a relayout is requested while performRelayout is already running
-  // (e.g. an {immediate: true} new-window placement landing mid-apply during a
-  // spawn burst). Retried via the coalescing idle path once the in-flight
-  // apply finishes, instead of being silently dropped.
-  private relayoutMissed = false;
-  // How the windows of the missed one move, for its retry (PR-80).
-  private missedMotion: MotionKind | "either" | null = null;
-  // How the windows of the pending relayout move (PR-80): quick only when
-  // every request it gathers is a window opening or closing.
-  private pendingMotion: MotionKind | "either" | null = null;
-  // Monotonic timestamps of the relayouts in the last second, for the storm
-  // warning; relayoutRateWarned keeps it to one line per burst.
-  private relayoutTimes: number[] = [];
-  private relayoutRateWarned = false;
   // Each window's frame as captured the moment before we first tiled it —
   // i.e. the size the app asked for. Used to give a floated window its
   // "natural" size rather than whatever tile it happened to occupy. Holds
@@ -187,15 +166,10 @@ export class Coordinator {
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
-    relayout: (): void => this.requestRelayout(),
+    relayout: (): void => this.relayouts.request(),
   });
   // Holds the keyboard while a thumbnail is selected (PR-57c).
   private readonly selectionGrab: FocusSelectionGrab;
-  // Set instead of acting when a relayout / monitors-changed lands while the
-  // session is locked; drained once by handleUnlocked() on the locked ->
-  // unlocked edge. See LockGuard.
-  private pendingRelayoutWhileLocked = false;
-  private pendingMonitorsChanged = false;
   // The configured modes changed, or a screen appeared, while locked.
   private pendingConfiguredModes = false;
   private pendingConfigChanged = false;
@@ -210,7 +184,7 @@ export class Coordinator {
       settings,
       (window) => this.tracker.isManaged(window),
       {
-        requestRelayout: (): void => this.requestRelayout(),
+        requestRelayout: (): void => this.relayouts.request(),
         isDragging: (window): boolean => this.dragController.isDragging(window),
         isLaidOut: (window): boolean => !this.isOnNoTilingKey(window),
       },
@@ -221,7 +195,7 @@ export class Coordinator {
       animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
       revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
       selectionEnded: (): void => this.selectionGrab.end(),
-      relayout: (): void => this.requestRelayout(),
+      relayout: (): void => this.relayouts.request(),
     }, this.hider);
     this.selectionGrab = new FocusSelectionGrab(
       (action) => this.keybindings.nameOfAction(action),
@@ -270,7 +244,7 @@ export class Coordinator {
       workspaceManager: this.workspaceManager,
       floating: this.floating,
       settings: this.settings,
-      requestRelayout: (): void => this.requestRelayout(),
+      requestRelayout: (): void => this.relayouts.request(),
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       // A drag that drops a floating window back into the layout un-floats it
       // without going through toggleFloat, so it has to drop the record too —
@@ -303,6 +277,7 @@ export class Coordinator {
     }
 
     this.started = true;
+    this.relayouts.start();
 
     if (this.settings) {
       this.keybindings.start(this.settings);
@@ -336,7 +311,7 @@ export class Coordinator {
         this.captureNaturalSize(window, ctx.timing, presized?.own ?? null);
         if (ctx.timing === "first-frame") {
           this.applier.noteArriving(window);
-          this.opening.add(window);
+          this.relayouts.noteOpening(window);
         }
         if (shouldFloatByDefault(window, this.settings)) {
           // Managed, but never entered the layout: it is floating from birth,
@@ -367,15 +342,15 @@ export class Coordinator {
         // close. Its neighbours' relayout waits until just before the next
         // paint, the first one to show them move either way: a snapshot of
         // one taken here, between paints, shows black for a frame (PR-81).
-        if (presized && this.isAtTile(window, workspaceId, monitorIndex)) this.relayoutBeforeNextPaint();
-        else this.requestRelayout({ immediate: true, motion: "quick" });
+        if (presized && this.isAtTile(window, workspaceId, monitorIndex)) this.relayouts.beforeNextPaint();
+        else this.relayouts.request({ immediate: true, motion: "quick" });
       }),
     );
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
         this.dragController.forget(window);
-        this.opening.delete(window);
+        this.relayouts.forget(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
         this.forgetFromSavedFocusMode(window);
@@ -391,7 +366,7 @@ export class Coordinator {
         this.hider.forget(window);
         this.applier.forget(window);
         this.model.removeWindow(window);
-        this.requestRelayout({ motion: "quick" });
+        this.relayouts.request({ motion: "quick" });
       }),
     );
 
@@ -419,7 +394,7 @@ export class Coordinator {
         // surprise-un-maximizing it the instant the user unlocks.
         if (this.lockGuard.isLocked()) {
           this.log.debug("onMoved %s: deferred, locked", title);
-          this.pendingRelayoutWhileLocked = true;
+          this.relayouts.deferUntilUnlock();
           return;
         }
         // A moved maximized window should re-tile in its new location. Drop its
@@ -455,12 +430,12 @@ export class Coordinator {
             // It changes nothing in the layout, so it leaves the motion to
             // whatever else its pass gathers: a closing window passes here
             // first, then asks for a quick one (PR-80).
-            this.requestRelayout({ motion: "either" });
+            this.relayouts.request({ motion: "either" });
             return;
           }
         }
         this.rehome(window);
-        this.requestRelayout();
+        this.relayouts.request();
       }),
     );
 
@@ -470,11 +445,11 @@ export class Coordinator {
         // app itself. It becomes the centred window, so nobody types into a
         // window they cannot see. On the relayout's idle, never inside this
         // notify (PR-34).
-        if (this.focusMode.promote(newFocus)) this.requestRelayout();
+        if (this.focusMode.promote(newFocus)) this.relayouts.request();
         // Likewise a hidden window of a stack: it is the one shown (PR-39).
-        if (this.showInStack(newFocus, "focused")) this.requestRelayout();
+        if (this.showInStack(newFocus, "focused")) this.relayouts.request();
         // A screen waiting for focus mode may now have what it needs (PR-23).
-        if (this.awaitsFocus(newFocus)) this.requestRelayout();
+        if (this.awaitsFocus(newFocus)) this.relayouts.request();
         this.handleFocusChanged(newFocus);
         this.panel?.refresh();
       }),
@@ -495,12 +470,12 @@ export class Coordinator {
             "focus mode: %s's dialog %s took focus, promoting it",
             ancestor.get_title() ?? "unknown", window.get_title() ?? "unknown",
           );
-          this.requestRelayout();
+          this.relayouts.request();
         }
         // Likewise a dialog of a window hidden in a stack shows that window.
         const hiddenAncestor = this.ancestorWhere(window, (w) => this.stacks.isHidden(w));
         if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)) {
-          this.requestRelayout();
+          this.relayouts.request();
         }
         this.panel?.refresh();
       }),
@@ -520,7 +495,7 @@ export class Coordinator {
           this.workspaceManager.getMonitorIndexForWindow(window),
         );
         this.applier.awaitUnmaximizeCommit(window, workArea);
-        this.requestRelayout({ motion: this.unmaximizeMotion ?? "deliberate" });
+        this.relayouts.request({ motion: this.unmaximizeMotion ?? "deliberate" });
       }),
     );
 
@@ -534,7 +509,7 @@ export class Coordinator {
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const g = global.display.get_monitor_geometry(monitorIndex);
         this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
-        this.requestRelayout();
+        this.relayouts.request();
       }),
     );
 
@@ -543,7 +518,7 @@ export class Coordinator {
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
         this.stackStrips.onActiveWorkspaceChanged();
-        this.requestRelayout();
+        this.relayouts.request();
       }),
     );
 
@@ -574,10 +549,10 @@ export class Coordinator {
           }
         }),
       );
-      this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.requestRelayout()));
-      this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.requestRelayout()));
+      this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
+      this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
       for (const k of ["stack-tab-height", "focus-mode-fraction", "focus-mode-side", "focus-mode-thumbnail-size"]) {
-        this.unsubscribers.push(this.settings.onChanged(k, () => this.requestRelayout()));
+        this.unsubscribers.push(this.settings.onChanged(k, () => this.relayouts.request()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.applyConfiguredModes("settings changed", true)));
@@ -605,7 +580,7 @@ export class Coordinator {
         if (this.focusMode.isEmpty()) return;
         this.focusModeBeforeLock = this.focusMode.describe();
         this.focusMode.endAllNow("locked");
-        this.pendingRelayoutWhileLocked = true;
+        this.relayouts.deferUntilUnlock();
       }),
     );
 
@@ -615,7 +590,7 @@ export class Coordinator {
     // Every screen takes its configured mode (PR-23).
     this.applyConfiguredModes("enabled");
     this.syncPanel();
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   destroy(): void {
@@ -645,23 +620,12 @@ export class Coordinator {
     this.hider.destroy();
 
     this.started = false;
+    this.relayouts.destroy();
     this.log.info("stopping");
 
     this.dragController.destroy();
     this.keybindings.destroy();
     this.lockGuard.destroy();
-    this.pendingRelayoutWhileLocked = false;
-    this.pendingMonitorsChanged = false;
-
-    if (this.relayoutSourceId !== null) {
-      GLib.source_remove(this.relayoutSourceId);
-      this.relayoutSourceId = null;
-    }
-    this.cancelOpeningRelayout();
-    this.opening.clear();
-    this.pendingMotion = null;
-    this.relayoutMissed = false;
-    this.missedMotion = null;
 
     while (this.unsubscribers.length > 0) {
       const unsubscribe = this.unsubscribers.pop();
@@ -788,7 +752,7 @@ export class Coordinator {
       this.placeOnFloat(window);
     }
 
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // Drops any float origin whose recorded subtree contains `window`. A closing
@@ -1013,7 +977,7 @@ export class Coordinator {
 
     for (const km of [...kept]) {
       if (this.shouldUnmaximize(km, newFocus)) {
-        this.scheduleUnmaximize(km, this.opening.has(newFocus) ? "quick" : "deliberate");
+        this.scheduleUnmaximize(km, this.relayouts.isOpening(newFocus) ? "quick" : "deliberate");
       }
     }
   }
@@ -1141,16 +1105,16 @@ export class Coordinator {
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
       this.pendingUnmaximize.delete(km);
       if (!this.started) return GLib.SOURCE_REMOVE;
-      // This idle was armed before the session locked and is not routed
-      // through performRelayout()'s gate — re-check here so an unmaximize()
-      // never fires against a screen the user cannot see. We don't re-arm
-      // this idle directly; setting the pending flag routes through
-      // handleUnlocked() -> handleMonitorsChanged() -> performRelayout() on
+      // This idle was armed before the session locked and is not a
+      // relayout, which the lock would hold back — re-check here so an
+      // unmaximize() never fires against a screen the user cannot see. We
+      // don't re-arm this idle directly; the deferred layout work runs
+      // handleUnlocked() -> handleMonitorsChanged() -> a relayout on
       // unlock, and reconcileMaximizePolicy() re-evaluates the predicate and
       // calls scheduleUnmaximize() again from there if focus is still
       // elsewhere — the same choke point that arms it in the first place.
       if (this.lockGuard.isLocked()) {
-        this.pendingRelayoutWhileLocked = true;
+        this.relayouts.deferUntilUnlock();
         return GLib.SOURCE_REMOVE;
       }
       // The window may have been closed, released, or re-focused during the
@@ -1166,7 +1130,7 @@ export class Coordinator {
       // membership ourselves, since no falling edge is coming.
       if (!this.isMaximizedNonFloating(km)) {
         this.tracker.clearMaximized(km);
-        this.requestRelayout({ motion });
+        this.relayouts.request({ motion });
         return GLib.SOURCE_REMOVE;
       }
 
@@ -1272,7 +1236,7 @@ export class Coordinator {
     if (!target) return;
     if (!this.trySwap(`swap ${direction}`, workspaceId, focused, target)) return;
 
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // Makes `window` the one its stack shows, if it is hidden in one (PR-39):
@@ -1382,7 +1346,7 @@ export class Coordinator {
       "%s: %s joins %s's stack (%d windows)",
       what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(targetLeaf).length,
     );
-    this.requestRelayout();
+    this.relayouts.request();
     return true;
   }
 
@@ -1408,7 +1372,7 @@ export class Coordinator {
     }
     // Shown at once, before it takes focus, so focus never sits on a hidden
     // window.
-    this.requestRelayout({ immediate: true });
+    this.relayouts.request({ immediate: true });
     next.focus(global.get_current_time());
   }
 
@@ -1425,7 +1389,7 @@ export class Coordinator {
     if (!this.tryInsertNextTo(`unstack ${direction}`, workspaceId, window, monitorIndex, other, directionAxis(direction), place)) {
       return;
     }
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   private moveInDirection(direction: Direction): void {
@@ -1466,7 +1430,7 @@ export class Coordinator {
       if (emptyMon !== null) {
         this.model.removeWindow(focused);
         this.model.setTree(workspaceId, emptyMon, makeLeaf(focused));
-        this.requestRelayout();
+        this.relayouts.request();
         return;
       }
       if (!focusedLeaf || !focusedLeaf.parent) return;
@@ -1490,7 +1454,7 @@ export class Coordinator {
         },
         () => Object.assign(parent, was),
       );
-      if (rotated) this.requestRelayout();
+      if (rotated) this.relayouts.request();
       return;
     }
 
@@ -1534,7 +1498,7 @@ export class Coordinator {
         },
         () => Object.assign(parent, was),
       );
-      if (moved) this.requestRelayout();
+      if (moved) this.relayouts.request();
       return;
     }
 
@@ -1563,7 +1527,7 @@ export class Coordinator {
     // the target on the side the move chose (PR-35).
     if (!this.tryInsertNextTo(`move ${direction}`, workspaceId, focused, targetMon, target, axis, place)) return;
 
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // Returns the nearest empty monitor that the source tile actually shares a
@@ -1688,7 +1652,7 @@ export class Coordinator {
         }
         if (Math.abs(next - split.ratio) < 1e-9) return;
         split.ratio = next;
-        this.requestRelayout();
+        this.relayouts.request();
         return;
       }
       node = split;
@@ -1733,7 +1697,7 @@ export class Coordinator {
       focused.get_title() ?? "unknown",
       parent.axis === "vertical" ? (isFirst ? "left of" : "right of") : (isFirst ? "above" : "below"),
     );
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // Swaps two windows' tiles through tryLayoutChange, so the splits above
@@ -2115,95 +2079,9 @@ export class Coordinator {
     return this.floating.getFloatingWindows();
   }
 
-  // `motion` is how the windows move (PR-80): deliberate unless said
-  // otherwise; "either" for a pass that only re-applies the layout, which
-  // takes the motion of the other requests it is gathered with.
-  private requestRelayout(options?: { immediate?: boolean; motion?: MotionKind | "either" }): void {
-    const motion = options?.motion ?? "deliberate";
-    if (!this.started) {
-      return;
-    }
-
-    // Suppressed while locked: recorded and drained once on unlock by
-    // handleUnlocked(). This also blocks the {immediate: true} synchronous
-    // branch below. performRelayout() carries the same gate, since an idle
-    // armed just before the lock invokes it directly without going through
-    // this function.
-    if (this.lockGuard.isLocked()) {
-      this.pendingRelayoutWhileLocked = true;
-      return;
-    }
-
-    // Immediate path: apply right now instead of on the next idle. Used for new
-    // window placement (from inside the first-frame handler) so the tile lands
-    // before the redraw that would otherwise show the window's native size.
-    // Cancel any pending idle relayout so we don't redundantly apply twice.
-    if (options?.immediate) {
-      const gathered = gatherMotion(this.pendingMotion, motion);
-      this.pendingMotion = null;
-      if (this.relayoutSourceId !== null) {
-        GLib.source_remove(this.relayoutSourceId);
-        this.relayoutSourceId = null;
-      }
-      this.performRelayout(gathered === "either" ? "deliberate" : gathered);
-      return;
-    }
-
-    this.pendingMotion = gatherMotion(this.pendingMotion, motion);
-    if (this.relayoutSourceId !== null) {
-      return;
-    }
-
-    this.relayoutSourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-      this.relayoutSourceId = null;
-      const gathered = this.pendingMotion === null || this.pendingMotion === "either" ? "deliberate" : this.pendingMotion;
-      this.pendingMotion = null;
-      this.performRelayout(gathered);
-      return GLib.SOURCE_REMOVE;
-    });
-  }
-
-  // The relayout for a window that opened at its tile (PR-81). Any other that
-  // runs first does its work, and takes its motion in through pendingMotion.
-  private relayoutBeforeNextPaint(): void {
-    const laters = global.compositor.get_laters();
-    this.pendingMotion = gatherMotion(this.pendingMotion, "quick");
-    if (this.openingLaterId !== 0) return;
-    this.openingLaterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
-      this.openingLaterId = 0;
-      this.requestRelayout({ immediate: true, motion: "quick" });
-      return false;
-    });
-  }
-
-  private cancelOpeningRelayout(): void {
-    if (this.openingLaterId === 0) return;
-    global.compositor.get_laters().remove(this.openingLaterId);
-    this.openingLaterId = 0;
-  }
-
-  private performRelayout(motion: MotionKind = "deliberate"): void {
-    if (!this.started) {
-      return;
-    }
-
-    // Load-bearing: an idle armed just before the lock (or the relayoutMissed
-    // retry) calls performRelayout() directly, never going through
-    // requestRelayout()'s gate above. Without this check that idle would run
-    // a full apply() pass against a screen the user cannot see.
-    if (this.lockGuard.isLocked()) {
-      this.pendingRelayoutWhileLocked = true;
-      return;
-    }
-
-    if (this.applying) {
-      // Retried below once the in-flight apply() finishes, rather than lost.
-      this.log.debug("relayout re-entered while applying - deferred");
-      this.relayoutMissed = true;
-      this.missedMotion = gatherMotion(this.missedMotion, motion);
-      return;
-    }
-
+  // The relayout itself, which only RelayoutSchedule calls: it holds every
+  // relayout back while locked, and never runs one inside another.
+  private performRelayout(motion: MotionKind): void {
     // Re-evaluate the maximize policy against the current focus before
     // computing frames: a kept window must also un-maximize when the *focused*
     // window moves onto its workspace+monitor (keyboard move, drag drop,
@@ -2215,8 +2093,7 @@ export class Coordinator {
     if (!this.dragController.anyDragging()) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
-    this.cancelOpeningRelayout();
-    this.opening.clear();
+    this.relayouts.openingPlaced();
 
     const startedUs = GLib.get_monotonic_time();
     const workspaceId = this.workspaceManager.getActiveWorkspaceId();
@@ -2286,9 +2163,6 @@ export class Coordinator {
       monitorCount,
     );
     this.auditModel();
-    // A drag-resize relayouts once per displayed frame for as long as the
-    // pointer moves, which is no loop.
-    if (!this.dragController.isResizing()) this.noteRelayoutRate();
 
     // Windows of focus-mode states that ended are shown now, in the same
     // turn as their placement, which starts from their thumbnails.
@@ -2300,33 +2174,19 @@ export class Coordinator {
     // the user came back. Skipped mid-drag, which only changes this one.
     const hiddenFrames = this.dragController.anyDragging() ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
 
-    this.applying = true;
     try {
-      this.applier.apply(allFrames, { skipAnimation: this.dragController.anyDragging(), motion });
-      // The one in the middle of a scatter is drawn over the others.
-      for (const window of scattered) window.raise();
-      if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
+      this.relayouts.whileApplying(() => {
+        this.applier.apply(allFrames, { skipAnimation: this.dragController.anyDragging(), motion });
+        // The one in the middle of a scatter is drawn over the others.
+        for (const window of scattered) window.raise();
+        if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
+      });
     } finally {
-      this.applying = false;
       work.relayouts += 1;
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
     this.panel?.refresh();
-
-    if (this.relayoutMissed) {
-      const motion = this.missedMotion ?? "deliberate";
-      this.relayoutMissed = false;
-      this.missedMotion = null;
-      // Coalescing idle path only — never immediate, or a burst of missed
-      // relayouts could recurse straight back into the re-entrancy guard.
-      // Tradeoff: if the dropped request was itself {immediate: true} (new-
-      // window placement landing mid-apply), the window can still show one
-      // frame at its native size before this idle pass snaps it to its tile
-      // — strictly better than staying untiled, but not a full fix for that
-      // specific overlap.
-      this.requestRelayout({ motion });
-    }
   }
 
   // The tiles of every workspace but the active one, for windows that are on
@@ -2625,7 +2485,7 @@ export class Coordinator {
         this.log.debug("focus mode wanted: workspace %d monitor %d", workspaceId, monitorIndex);
       }
     }
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   private turnTilingOff(workspaceId: number, monitorIndex: number): void {
@@ -2782,7 +2642,7 @@ export class Coordinator {
       // Turned off by hand, the screen no longer wants it.
       this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, false);
       this.focusMode.exit(workspaceId, monitorIndex, "toggled");
-      this.requestRelayout();
+      this.relayouts.request();
       return;
     }
     const refusal = this.focusRefusal(workspaceId, monitorIndex, focused);
@@ -2835,7 +2695,7 @@ export class Coordinator {
       this.cancelPendingUnmaximize(focused);
       this.applier.unmaximizeForRetile(focused);
     }
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // A window became maximized or fullscreen. A thumbnail that does is
@@ -2996,10 +2856,9 @@ export class Coordinator {
   // The work counters and what is armed right now, for the scenario tests
   // (PR-67). Reads nothing from Mutter, so it costs next to nothing.
   debugWork(): WorkReport {
-    const armed = (this.relayoutSourceId !== null ? 1 : 0)
+    const armed = this.relayouts.pendingSources()
       + this.pendingUnmaximize.size
       + this.pendingThumbnailActivations.size
-      + (this.openingLaterId !== 0 ? 1 : 0)
       + this.applier.pendingSources()
       + this.deferredRaise.pendingSources()
       + this.dragController.pendingSources()
@@ -3067,27 +2926,6 @@ export class Coordinator {
     }
   }
 
-  // Warns once per burst when relayouts run faster than anything but a drag
-  // could cause them: the signature of a feedback loop between placement and
-  // onMoved.
-  private noteRelayoutRate(): void {
-    const now = GLib.get_monotonic_time();
-    const windowStart = now - RELAYOUT_RATE_WINDOW_US;
-    this.relayoutTimes = this.relayoutTimes.filter((t) => t > windowStart);
-    this.relayoutTimes.push(now);
-    if (this.relayoutTimes.length > RELAYOUT_RATE_LIMIT) {
-      if (!this.relayoutRateWarned) {
-        this.relayoutRateWarned = true;
-        this.log.warn(
-          "relayout storm: %d relayouts in the last second (feedback loop?)",
-          this.relayoutTimes.length,
-        );
-      }
-    } else {
-      this.relayoutRateWarned = false;
-    }
-  }
-
   // Trees and focus mode are keyed by workspace index, which changes when an
   // earlier workspace goes or workspaces are reordered. Mutter has moved a
   // removed workspace's windows elsewhere by then (onMoved). Bookkeeping
@@ -3106,7 +2944,7 @@ export class Coordinator {
     this.focusMode.onActiveWorkspaceChanged();
     // A new workspace takes its configured mode (PR-23).
     this.applyConfiguredModes("workspaces changed");
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   private handleMonitorsChanged(): void {
@@ -3117,7 +2955,7 @@ export class Coordinator {
     // every tree onto monitor 0 while the user cannot see it happen.
     // handleUnlocked() re-runs this once on the locked -> unlocked edge.
     if (this.lockGuard.isLocked()) {
-      this.pendingMonitorsChanged = true;
+      this.relayouts.deferUntilUnlock();
       return;
     }
 
@@ -3207,20 +3045,20 @@ export class Coordinator {
 
     // A monitor plugged in takes its configured mode (PR-23).
     this.applyConfiguredModes("monitors changed");
-    this.requestRelayout();
+    this.relayouts.request();
   }
 
   // Runs once on the locked -> unlocked edge (LockGuard.onUnlocked), draining
   // whatever was suppressed while locked. Always routes through
-  // handleMonitorsChanged() rather than a bare requestRelayout(): the
+  // handleMonitorsChanged() rather than a bare relayout request: the
   // suppressed onMoved handler above can leave the model disagreeing with a
   // window's actual (workspace, monitor), and handleMonitorsChanged()'s
   // Phase 2 drift catch-all is what repairs that. Phase 1 is a no-op when no
   // monitor was actually removed, and the function already ends in a
-  // requestRelayout().
+  // relayout request.
   //
-  // No re-check of the monitor count against what triggered
-  // pendingMonitorsChanged: the read here is live, taken *after* the unlock
+  // No re-check of the monitor count against the monitors-changed the lock
+  // held back: the read here is live, taken *after* the unlock
   // edge fires, so it already reflects reality at drain time -- there's
   // nothing stale to re-check. The remaining risk is a race between this
   // drain and DPMS restoring the outputs: if the drain ran first, Phase 1
@@ -3230,9 +3068,7 @@ export class Coordinator {
   // while sessionMode is still locked -- suppressed and merged into this
   // same drain -- not after it.
   private handleUnlocked(): void {
-    if (this.pendingRelayoutWhileLocked || this.pendingMonitorsChanged) {
-      this.pendingRelayoutWhileLocked = false;
-      this.pendingMonitorsChanged = false;
+    if (this.relayouts.takeDeferred()) {
       this.log.debug("unlocked - draining deferred layout work");
       this.restoreFocusModeAfterUnlock();
       this.handleMonitorsChanged();
@@ -3280,15 +3116,4 @@ function centredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAr
     width: size.width,
     height: size.height,
   };
-}
-
-// The motion of a relayout pass that gathers `pending` and `next` (PR-80):
-// deliberate wins over quick, and "either" over nothing.
-function gatherMotion(
-  pending: MotionKind | "either" | null,
-  next: MotionKind | "either",
-): MotionKind | "either" {
-  if (pending === "deliberate" || next === "deliberate") return "deliberate";
-  if (pending === "quick" || next === "quick") return "quick";
-  return "either";
 }

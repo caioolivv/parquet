@@ -160,7 +160,7 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
   | `LockGuard`, `extension.ts` | `lock-unlock,enable-disable,smoke` |
 
-  `Coordinator` touches everything: run the full suite.
+  `Coordinator` and `RelayoutSchedule` touch everything: run the full suite.
 - **More in `docs/scenarios.md`:** read it before writing a scenario or
   using the environment variables (filters, timing, fuzzing, the cost and
   power measurements). In short: every scenario also fails on any warning or
