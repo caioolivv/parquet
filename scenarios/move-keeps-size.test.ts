@@ -13,7 +13,7 @@ import { assertNoOverlap } from "./lib/assert.js";
 import { withSession } from "./lib/session.js";
 import { resizeUntil } from "./lib/steps.js";
 
-test("PR-56: moving past a sibling keeps both windows' sizes", async (t) => {
+test("move: moving past a sibling keeps both windows' sizes", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);

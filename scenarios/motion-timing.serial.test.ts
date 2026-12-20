@@ -24,7 +24,7 @@ function ran(records: AnimationRecord[], kind: AnimationRecord["kind"]): number[
   return records.filter((r) => r.kind === kind && r.frames !== null).map((r) => r.frames!.ranMs);
 }
 
-test("PR-80: a keyboard move eases for 220ms", async (t) => {
+test("motion timing: a keyboard move eases for 220ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -46,7 +46,7 @@ test("PR-80: a keyboard move eases for 220ms", async (t) => {
   });
 });
 
-test("PR-80: a neighbour growing into a closed window's tile eases for 150ms", async (t) => {
+test("motion timing: a neighbour growing into a closed window's tile eases for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "20");
     await s.waitForWindows(2);
@@ -67,7 +67,7 @@ test("PR-80: a neighbour growing into a closed window's tile eases for 150ms", a
   });
 });
 
-test("PR-80: neighbours making room for a new window ease for 150ms", async (t) => {
+test("motion timing: neighbours making room for a new window ease for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -91,7 +91,7 @@ test("PR-80: neighbours making room for a new window ease for 150ms", async (t) 
 
 // PR-80's gap: the maximized window under a new one moved at the pace of a
 // move the user asked for, 220ms, while everything else took 150ms.
-test("PR-80: a maximized window makes room for a new one in 150ms", async (t) => {
+test("motion timing: a maximized window makes room for a new one in 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("--dialog", "toplevel", "--maximize-at", "500", "--dialog-at", "2500");
     const [parent] = await s.waitForWindows(1, "test-dialog parent");

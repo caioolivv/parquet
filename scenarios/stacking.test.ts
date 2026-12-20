@@ -56,7 +56,7 @@ function inside(inner: Rect, outer: Rect): boolean {
     inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 }
 
-test("PR-39: the stack keys stack a window onto its neighbour, and Super+] and Super+[ cycle it", async (t) => {
+test("stacking: the stack keys stack a window onto its neighbour, and Super+] and Super+[ cycle it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1, w2] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -104,7 +104,7 @@ test("PR-39: the stack keys stack a window onto its neighbour, and Super+] and S
   });
 });
 
-test("PR-39: focusing a hidden window of a stack shows it, and closing the shown one shows another", async (t) => {
+test("stacking: focusing a hidden window of a stack shows it, and closing the shown one shows another", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -133,7 +133,7 @@ test("PR-39: focusing a hidden window of a stack shows it, and closing the shown
   });
 });
 
-test("PR-39: a move key takes the shown window out of its stack, beside it", async (t) => {
+test("stacking: a move key takes the shown window out of its stack, beside it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -152,7 +152,7 @@ test("PR-39: a move key takes the shown window out of its stack, beside it", asy
   });
 });
 
-test("PR-39: directional focus from a neighbour lands on the window a stack shows", async (t) => {
+test("stacking: directional focus from a neighbour lands on the window a stack shows", async (t) => {
   // Fails on main only through the missing keys; the lookup itself sees one
   // frame per tile, the shown window's, by construction (flattenToFrames).
   await withSession(t, {}, async (s) => {
@@ -173,7 +173,7 @@ test("PR-39: directional focus from a neighbour lands on the window a stack show
   });
 });
 
-test("PR-39: a Ctrl drop in a tile's centre stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
+test("stacking: a Ctrl drop in a tile's centre stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -234,7 +234,7 @@ test("PR-39: a Ctrl drop in a tile's centre stacks the window, a plain drop stil
   });
 });
 
-test("PR-39: hidden windows stay hidden across a workspace switch, and its strip goes and comes with it", async (t) => {
+test("stacking: hidden windows stay hidden across a workspace switch, and its strip goes and comes with it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1, w2] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -252,7 +252,7 @@ test("PR-39: hidden windows stay hidden across a workspace switch, and its strip
   });
 });
 
-test("PR-39: a stack survives a lock/unlock cycle, its hidden window still hidden", async (t) => {
+test("stacking: a stack survives a lock/unlock cycle, its hidden window still hidden", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1, w2] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -273,7 +273,7 @@ test("PR-39: a stack survives a lock/unlock cycle, its hidden window still hidde
   });
 });
 
-test("PR-39: focus mode with a stack leaves its hidden windows alone, and disable shows every window", async (t) => {
+test("stacking: focus mode with a stack leaves its hidden windows alone, and disable shows every window", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -312,7 +312,7 @@ test("PR-39: focus mode with a stack leaves its hidden windows alone, and disabl
 // focus mode knew of the new window, so it centred another window for a
 // moment, made the new one a thumbnail and promoted it back, rebuilding the
 // other window's thumbnail on the way.
-test("PR-39: cycling a stack in focus mode centres the next window straight away", async (t) => {
+test("stacking: cycling a stack in focus mode centres the next window straight away", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -345,7 +345,7 @@ test("PR-39: cycling a stack in focus mode centres the next window straight away
 // Stacking a window onto a tile narrower than its minimum width: the window
 // took the tile anyway, and refusing it, was drawn over its neighbour.
 // Joining a stack now refits the splits as a move does, or is refused.
-test("PR-39: stacking a window onto a tile too small for it makes room for it", async (t) => {
+test("stacking: stacking a window onto a tile too small for it makes room for it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "300", "1", "--min-width", "1200");
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -367,7 +367,7 @@ test("PR-39: stacking a window onto a tile too small for it makes room for it", 
 // (a 980px minimum for the client) cannot join a stack on a 1032px work
 // area, since the bar takes about 42px of it. The
 // command does nothing: both windows stay where they were.
-test("PR-39: stacking is refused, with nothing changed, when the window cannot fit under the bar", async (t) => {
+test("stacking: stacking is refused, with nothing changed, when the window cannot fit under the bar", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "300", "1", "--min-height", "980");
     const ws = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -391,7 +391,7 @@ test("PR-39: stacking is refused, with nothing changed, when the window cannot f
 
 // Float and un-float are a round trip (PR-44), for a stack's window too: it
 // went back beside the stack, split from its neighbour, instead of into it.
-test("PR-39: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
+test("stacking: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -419,7 +419,7 @@ test("PR-39: floating a stack's window and un-floating it puts it back in its st
 // A stack's shown window starts below its strip, a strip and a gap inside
 // its tile. A drag of its top edge set the split from that edge as if it
 // were the tile's, so on release the window jumped back down by the strip.
-test("PR-39: dragging a stack's top edge leaves its window where the pointer left it", async (t) => {
+test("stacking: dragging a stack's top edge leaves its window where the pointer left it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("4", "100", "1");
     const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
@@ -447,7 +447,7 @@ test("PR-39: dragging a stack's top edge leaves its window where the pointer lef
   });
 });
 
-test("PR-39: a stack's tile keeps room for its tab bar above a window's minimum height", async (t) => {
+test("stacking: a stack's tile keeps room for its tab bar above a window's minimum height", async (t) => {
   await withSession(t, {}, async (s) => {
     // w4 cannot be under 400px tall. Stacked, its tile needs 400px plus the
     // bar: without counting the bar, w2 grows until w4 is asked for less
@@ -496,7 +496,7 @@ function markLabel(s: Session, which: "before" | "after"): Promise<string> {
     m && m.visible ? m.label : ""`);
 }
 
-test("PR-39: a stack's tabs past their minimum width scroll, wheel and sideways, and a click shows a window", async (t) => {
+test("stacking: a stack's tabs past their minimum width scroll, wheel and sideways, and a click shows a window", async (t) => {
   await withSession(t, { flags: ["size=640x480"] }, async (s) => {
     await openInTurn(s, 4);
     const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
@@ -553,7 +553,7 @@ test("PR-39: a stack's tabs past their minimum width scroll, wheel and sideways,
   });
 });
 
-test("PR-25: a new tab bar height applies to a stack at once", async (t) => {
+test("stacking: a new tab bar height applies to a stack at once", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));

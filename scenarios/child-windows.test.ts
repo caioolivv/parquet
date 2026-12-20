@@ -47,7 +47,7 @@ for (const mode of ["modal", "nested", "late", "filechooser"]) {
   });
 }
 
-test("PR-45 control: an unrelated toplevel un-maximizes the parent", async (t) => {
+test("child windows: an unrelated toplevel un-maximizes the parent (control)", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("--dialog", "toplevel");
     await parentMaximized(s);

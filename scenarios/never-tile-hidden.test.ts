@@ -17,7 +17,7 @@ const neverTile = async (s: Session): Promise<void> => {
   await s.settled();
 };
 
-test("PR-74 a never-tile rule shows focus mode's thumbnail windows", { todo }, async (t) => {
+test("rules: a never-tile rule shows focus mode's thumbnail windows", { todo }, async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -30,7 +30,7 @@ test("PR-74 a never-tile rule shows focus mode's thumbnail windows", { todo }, a
   });
 });
 
-test("PR-74 a never-tile rule shows a stack's covered window", { todo }, async (t) => {
+test("rules: a never-tile rule shows a stack's covered window", { todo }, async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const windows = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));

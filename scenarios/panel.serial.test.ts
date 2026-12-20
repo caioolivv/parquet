@@ -42,7 +42,7 @@ async function press(s: Session, label: string): Promise<void> {
 const tiled = async (s: Session, id: number): Promise<boolean> =>
   JSON.stringify((await s.snapshot()).trees).includes(`"id":${id}`);
 
-test("PR-70: the top bar's button sets the screen's mode", async (t) => {
+test("panel: the top bar's button sets the screen's mode", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -91,7 +91,7 @@ async function pick(s: Session, x: number, y: number): Promise<void> {
   await s.waitForLog(/picked /, mark);
 }
 
-test("PR-70: a picked window stops tiling, and tiles again", async (t) => {
+test("panel: a picked window stops tiling, and tiles again", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [a] = await s.waitForWindows(2);
@@ -127,7 +127,7 @@ test("PR-70: a picked window stops tiling, and tiles again", async (t) => {
   });
 });
 
-test("PR-70: the button follows its setting", async (t) => {
+test("panel: the button follows its setting", async (t) => {
   await withSession(t, {}, async (s) => {
     assert.equal(await s.eval<boolean>(`${BUTTON} !== undefined`), true);
     await s.setSetting("show-panel-indicator", "b", false);
@@ -137,7 +137,7 @@ test("PR-70: the button follows its setting", async (t) => {
   });
 });
 
-test("PR-70: the button keeps its place when another item is added", async (t) => {
+test("panel: the button keeps its place when another item is added", async (t) => {
   await withSession(t, {}, async (s) => {
     const place = (): Promise<string> => s.eval(`(() => {
       const c = ${BUTTON}.container, p = c.get_parent();
@@ -149,15 +149,15 @@ test("PR-70: the button keeps its place when another item is added", async (t) =
 
     // An item added before it, as another extension would, or Top Bar
     // Organizer sorting the section: the button goes back to its place.
-    await s.eval(`const b = new ${BUTTON}.constructor(0, "pr70", true);
+    await s.eval(`const b = new ${BUTTON}.constructor(0, "test-other", true);
       b.add_child(new (imports.gi.St.Label)({ text: "x" }));
-      Main.panel.addToStatusArea("pr70-other", b, 0, "left"); 0`);
+      Main.panel.addToStatusArea("test-other", b, 0, "left"); 0`);
     await s.waitFor(place, (p) => p === "left 1", { what: "the button back in second place" });
-    await s.eval(`Main.panel.statusArea["pr70-other"].destroy(); 0`);
+    await s.eval(`Main.panel.statusArea["test-other"].destroy(); 0`);
   });
 });
 
-test("PR-70: while picking, the window under the pointer is outlined", async (t) => {
+test("panel: while picking, the window under the pointer is outlined", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [a, b] = await s.waitForWindows(2);
@@ -188,7 +188,7 @@ test("PR-70: while picking, the window under the pointer is outlined", async (t)
   });
 });
 
-test("PR-70: picking leaves the overview, which draws windows elsewhere", async (t) => {
+test("panel: picking leaves the overview, which draws windows elsewhere", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "100", "1");
     await s.waitForWindows(1);
@@ -205,7 +205,7 @@ test("PR-70: picking leaves the overview, which draws windows elsewhere", async 
   });
 });
 
-test("PR-70: a focused window that is not tiled still names the screen", async (t) => {
+test("panel: a focused window that is not tiled still names the screen", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
     const [a, b] = await s.waitForWindows(2);
@@ -238,7 +238,7 @@ const outlineRect = (s: Session): Promise<string> => s.eval<string>(`(() => {
   const h = Main.uiGroup.get_children().find(c => c.name === "parquet-pick-highlight");
   return h?.visible ? [h.x, h.y, h.width, h.height].join(",") : "none"; })()`);
 
-test("PR-70: a focus mode thumbnail can be picked", async (t) => {
+test("panel: a focus mode thumbnail can be picked", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);

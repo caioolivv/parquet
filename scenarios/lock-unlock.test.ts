@@ -19,7 +19,7 @@ import { checkInvariants } from "./lib/invariants.js";
 import { withSession } from "./lib/session.js";
 import { resizeUntil } from "./lib/steps.js";
 
-test("PR-41: the layout survives a lock/unlock cycle", async (t) => {
+test("lock: the layout survives a lock/unlock cycle", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "200", "1");
     await s.waitForWindows(3);

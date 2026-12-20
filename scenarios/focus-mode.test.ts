@@ -17,7 +17,7 @@ import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./
 import { checkInvariants } from "./lib/invariants.js";
 import { UUID, withSession, type Rect } from "./lib/session.js";
 
-test("PR-57: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {
+test("focus mode: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -54,7 +54,7 @@ test("PR-57: focus mode centres the focused window, thumbnails the rest, and res
   });
 });
 
-test("PR-57: a clicked thumbnail swaps with the centred window, and so does focusing it", async (t) => {
+test("focus mode: a clicked thumbnail swaps with the centred window, and so does focusing it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("4", "100", "1");
     const ws = await s.waitForWindows(4);
@@ -98,7 +98,7 @@ test("PR-57: a clicked thumbnail swaps with the centred window, and so does focu
 
 // The centred window is held like a tile: a move or resize grab on it ends
 // with the window back on its centred frame.
-test("PR-57: the centred window snaps back after a move or resize drag", async (t) => {
+test("focus mode: the centred window snaps back after a move or resize drag", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -129,7 +129,7 @@ test("PR-57: the centred window snaps back after a move or resize drag", async (
 // Under the pointer a thumbnail shows its title and a close button, as the
 // overview's previews do; the button closes the window, and the mode goes on
 // with the rest.
-test("PR-57: a hovered thumbnail shows a close button that closes its window", async (t) => {
+test("focus mode: a hovered thumbnail shows a close button that closes its window", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -170,7 +170,7 @@ test("PR-57: a hovered thumbnail shows a close button that closes its window", a
   });
 });
 
-test("PR-57: closing the centred window centres another, and the mode ends with one window left", async (t) => {
+test("focus mode: closing the centred window centres another, and the mode ends with one window left", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -195,7 +195,7 @@ test("PR-57: closing the centred window centres another, and the mode ends with 
   });
 });
 
-test("PR-57: disabling or locking with focus mode on leaves no window hidden", async (t) => {
+test("focus mode: disabling or locking with focus mode on leaves no window hidden", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -233,7 +233,7 @@ test("PR-57: disabling or locking with focus mode on leaves no window hidden", a
   });
 });
 
-test("PR-57: thumbnails are live", async (t) => {
+test("focus mode: thumbnails are live", async (t) => {
   await withSession(t, {}, async (s) => {
     // Each window repaints itself every 100ms through a colour wheel.
     s.spawn("2", "100", "1", "--animate");
@@ -258,7 +258,7 @@ test("PR-57: thumbnails are live", async (t) => {
 });
 
 // Commands that would change the suspended layout do nothing.
-test("PR-57: layout commands do nothing in focus mode", async (t) => {
+test("focus mode: layout commands do nothing in focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -280,7 +280,7 @@ test("PR-57: layout commands do nothing in focus mode", async (t) => {
 // would put every hidden window back on screen, full size, under the
 // thumbnails: each is hidden again from its notify::visible. The overview
 // draws windows itself and must leave them hidden too.
-test("PR-57: thumbnail windows stay hidden across a workspace switch and the overview", async (t) => {
+test("focus mode: thumbnail windows stay hidden across a workspace switch and the overview", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -320,7 +320,7 @@ test("PR-57: thumbnail windows stay hidden across a workspace switch and the ove
   });
 });
 
-test("PR-57: the thumbnails go along the side chosen in the settings", async (t) => {
+test("focus mode: the thumbnails go along the side chosen in the settings", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);

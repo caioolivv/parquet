@@ -21,7 +21,7 @@ import { type WindowState, withSession } from "./lib/session.js";
 
 const CAP = /deferred resize for .* (landed \(cap|did not land by the cap)/;
 
-test("PR-43: windows spawned maximized are placed at their client's commit", async (t) => {
+test("maximized: windows spawned maximized are placed at their client's commit", async (t) => {
   await withSession(t, {}, async (s) => {
     const mark = s.logMark();
     // Four rounds of three windows, each maximized at its first frame; each
@@ -39,7 +39,7 @@ test("PR-43: windows spawned maximized are placed at their client's commit", asy
 // A window maximized at its first frame is tiled (PR-34), so the maximize
 // here comes after mapping, from the client: the --dialog parent, with its
 // child pushed far past the end of the test.
-test("PR-42: maximizing on one workspace keeps another workspace's window maximized", async (t) => {
+test("maximized: maximizing on one workspace keeps another workspace's window maximized", async (t) => {
   await withSession(t, {}, async (s) => {
     const maximizedLater = ["--dialog", "toplevel", "--maximize-at", "300", "--dialog-at", "600000"];
     const byId = async (id: number): Promise<WindowState> => {

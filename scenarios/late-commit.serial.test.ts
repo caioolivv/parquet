@@ -12,7 +12,7 @@ import { type Rect, withSession } from "./lib/session.js";
 
 const rect = (r: Rect): string => `${r.width}x${r.height}+${r.x}+${r.y}`;
 
-test("PR-68: a new window slow to redraw is not shown at its own size", async (t) => {
+test("late commit: a new window slow to redraw is not shown at its own size", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);

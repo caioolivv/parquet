@@ -57,7 +57,7 @@ async function open(s: Session, n: number): Promise<WindowState[]> {
   return ws;
 }
 
-test("PR-57c: the focus keys walk the strip on each side, and stop at its ends", async (t) => {
+test("focus mode: the focus keys walk the strip on each side, and stop at its ends", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -105,7 +105,7 @@ test("PR-57c: the focus keys walk the strip on each side, and stop at its ends",
   });
 });
 
-test("PR-57c: Return, or the swap key aimed at the centred window, promotes the selection", async (t) => {
+test("focus mode: Return, or the swap key aimed at the centred window, promotes the selection", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -131,7 +131,7 @@ test("PR-57c: Return, or the swap key aimed at the centred window, promotes the 
   });
 });
 
-test("PR-57c: Escape leaves everything as it was", async (t) => {
+test("focus mode: Escape leaves everything as it was", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -150,7 +150,7 @@ test("PR-57c: Escape leaves everything as it was", async (t) => {
   });
 });
 
-test("PR-57c: a click ends the selection, and a click on a thumbnail promotes it", async (t) => {
+test("focus mode: a click ends the selection, and a click on a thumbnail promotes it", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -188,7 +188,7 @@ async function closeButton(s: Session, id: number): Promise<{ x: number; y: numb
   })()`);
 }
 
-test("PR-57c: the pointer on another thumbnail takes the selection over, close button included", async (t) => {
+test("focus mode: the pointer on another thumbnail takes the selection over, close button included", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -215,7 +215,7 @@ test("PR-57c: the pointer on another thumbnail takes the selection over, close b
   });
 });
 
-test("PR-57c: the toggle during a selection ends it and focus mode", async (t) => {
+test("focus mode: the toggle during a selection ends it and focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -231,7 +231,7 @@ test("PR-57c: the toggle during a selection ends it and focus mode", async (t) =
   });
 });
 
-test("PR-57c: the keyboard is let go when the selection's thumbnail, its mode or the extension goes", async (t) => {
+test("focus mode: the keyboard is let go when the selection's thumbnail, its mode or the extension goes", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);

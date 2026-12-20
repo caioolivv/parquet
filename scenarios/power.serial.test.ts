@@ -5,8 +5,8 @@
 // which depends on the machine. Switch the profile on the host:
 //
 //   powerprofilesctl launch -p power-saver env PR68_MEASURE=1 \
-//     PR68_OUT=/tmp/pr68.jsonl TEST_LOG_LEVEL=info \
-//     SCENARIO_FILES=pr68 npm run test:scenarios
+//     PR68_OUT=/tmp/power.jsonl TEST_LOG_LEVEL=info \
+//     SCENARIO_FILES=power.serial npm run test:scenarios
 //
 // PR68_SIZE (default 1920x1080@60) and PR68_SCALE pick the monitor,
 // PR68_REPEAT (default 10) the repetitions. Each repetition is one JSON line:
@@ -121,7 +121,7 @@ for (const slow of [0, 40, 80, 120]) {
   });
 }
 
-test("PR-68 measure: firefox", { timeout: 120000 + REPEAT * 30000 }, async (t) => {
+test("power: firefox", { timeout: 120000 + REPEAT * 30000 }, async (t) => {
   await withSession(t, { flags: [`size=${SIZE}`], requires: [measure] }, async (s) => {
     await setUp(s, async () => {
       await s.app("firefox");

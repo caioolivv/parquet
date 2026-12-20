@@ -34,7 +34,7 @@ function changes(entries: TraceEntry[], key: (e: TraceEntry) => string): TraceEn
   return entries.filter((e, i) => i > 0 && key(e) !== key(entries[i - 1]));
 }
 
-test("PR-66: a drag-resize moves the neighbour on the same frame", async (t) => {
+test("frame pacing: a drag-resize moves the neighbour on the same frame", async (t) => {
   await withSession(t, OPTS, async (s) => {
     const [left, right] = await twoWindows(s);
     const x = left.frame.x + left.frame.width - 1;
@@ -55,7 +55,7 @@ test("PR-66: a drag-resize moves the neighbour on the same frame", async (t) => 
   });
 });
 
-test("PR-66: the drop preview follows the pointer at the display's rate", async (t) => {
+test("frame pacing: the drop preview follows the pointer at the display's rate", async (t) => {
   await withSession(t, OPTS, async (s) => {
     const [left, right] = await twoWindows(s);
     const from: [number, number] = [left.frame.x + 200, left.frame.y + 10];
@@ -73,7 +73,7 @@ test("PR-66: the drop preview follows the pointer at the display's rate", async 
   });
 });
 
-test("PR-66: a cascade and a crossfade draw a new state on most frames", async (t) => {
+test("frame pacing: a cascade and a crossfade draw a new state on most frames", async (t) => {
   await withSession(t, OPTS, async (s) => {
     const [left] = await twoWindows(s);
     await s.focus(left.title);

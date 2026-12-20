@@ -106,7 +106,7 @@ async function landed(s: Session): Promise<void> {
   );
 }
 
-test("PR-57c: entering, swapping and leaving focus mode draw nothing magnified", async (t) => {
+test("focus mode: entering, swapping and leaving focus mode draw nothing magnified", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("4", "100", "1");
     const ws = await s.waitForWindows(4);

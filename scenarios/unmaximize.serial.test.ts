@@ -164,7 +164,7 @@ async function landsOnTile(s: Session, id: number): Promise<WindowState> {
   return w;
 }
 
-test("PR-65 control: a window un-maximized to the tile it had is one motion", async (t) => {
+test("un-maximize: a window un-maximized to the tile it had is one motion (control)", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
@@ -178,7 +178,7 @@ test("PR-65 control: a window un-maximized to the tile it had is one motion", as
   });
 });
 
-test("PR-65 (a): a Wayland window un-maximized after its tile changed is one motion", async (t) => {
+test("un-maximize: a Wayland window un-maximized after its tile changed is one motion", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { other, win } = await maximizedBesideAnother(s);
@@ -233,7 +233,7 @@ test(
   },
 );
 
-test("PR-65 (c): an un-maximize to an unchanged tile is never drawn past the work area", async (t) => {
+test("un-maximize: an un-maximize to an unchanged tile is never drawn past the work area", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
@@ -249,7 +249,7 @@ test("PR-65 (c): an un-maximize to an unchanged tile is never drawn past the wor
 // pointer. That window is the user's to move until the drop, so the shell's
 // effect is kept, and the drop tiles it as any other. A guard: on main it
 // fails only for want of the log line naming the decision.
-test("PR-65: a window dragged off its maximized state keeps the shell's effect", async (t) => {
+test("un-maximize: a window dragged off its maximized state keeps the shell's effect", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
@@ -270,7 +270,7 @@ test("PR-65: a window dragged off its maximized state keeps the shell's effect",
 // the same, and the window goes to its tile unanimated. Left to run, the
 // stretch would keep scaling the window for the frame it restored to after
 // the settle moved it to its new tile (PR-43 measured this as up to 3x).
-test("PR-65: with animations off, an un-maximize after a tile change is not animated", async (t) => {
+test("un-maximize: with animations off, an un-maximize after a tile change is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     await s.setAnimations(false);
@@ -301,7 +301,7 @@ test("PR-65: with animations off, an un-maximize after a tile change is not anim
 // that the maximize then gave it: drawn up to 3630px wide for about 250ms.
 // Asserted on the frame as drawn whatever its opacity, which varied from run
 // to run (some runs hid the window behind the snapshot instead).
-test("PR-65: a window maximized again mid un-maximize is never drawn past the work area", async (t) => {
+test("un-maximize: a window maximized again mid un-maximize is never drawn past the work area", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     const { win } = await maximizedBesideAnother(s);
@@ -335,7 +335,7 @@ test("PR-65: a window maximized again mid un-maximize is never drawn past the wo
 // is not animated either. Before its fix it played the shell's stretch,
 // which heads for the frame the client restores to, and, the tile having
 // changed meanwhile, was cut short by the move to the tile at the commit.
-test("PR-65: with animations off, the focus policy's un-maximize is not animated", async (t) => {
+test("un-maximize: with animations off, the focus policy's un-maximize is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
     await s.setAnimations(false);

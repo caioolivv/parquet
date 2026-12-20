@@ -28,7 +28,7 @@ async function onWindow(s: Session, id: number, method: string): Promise<void> {
 // takes the same path, but refuses a window taller than the target's work
 // area, as these are): with focus it is centred (the user is looking at it),
 // without it joins the strip. The mode stays on.
-test("PR-57b: a window moved in is centred if focused, and a thumbnail if not", async (t) => {
+test("focus mode: a window moved in is centred if focused, and a thumbnail if not", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("5", "100", "1");
     const ws = await s.waitForWindows(5);
@@ -64,7 +64,7 @@ test("PR-57b: a window moved in is centred if focused, and a thumbnail if not", 
 
 // A thumbnail's window sent to another workspace leaves the strip, and is
 // shown there; the mode stays on with the rest.
-test("PR-57b: a thumbnail moved to another workspace leaves the strip and is shown there", async (t) => {
+test("focus mode: a thumbnail moved to another workspace leaves the strip and is shown there", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -95,7 +95,7 @@ test("PR-57b: a thumbnail moved to another workspace leaves the strip and is sho
 // the state it left, no longer laid out, gets a new centred window at once
 // rather than keeping the one that left (review of PR-57b), and shows it on
 // the way back.
-test("PR-57b: the centred window sent to another workspace is replaced in the state it left", async (t) => {
+test("focus mode: the centred window sent to another workspace is replaced in the state it left", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -140,7 +140,7 @@ async function maximize(s: Session, id: number, title: string): Promise<void> {
 
 // The toggle on a maximized window un-maximizes it into the centred frame
 // (PR-57a refused it).
-test("PR-57b: focus mode on a maximized window un-maximizes it into the centred frame", async (t) => {
+test("focus mode: focus mode on a maximized window un-maximizes it into the centred frame", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -160,7 +160,7 @@ test("PR-57b: focus mode on a maximized window un-maximizes it into the centred 
 // stays on, and un-maximizing puts it back on the centred frame. PR-57a
 // already allowed this, so unlike the others this one passes there too: it
 // guards the rule, it does not reproduce a bug.
-test("PR-57b: the centred window maximizes and un-maximizes with the mode on", async (t) => {
+test("focus mode: the centred window maximizes and un-maximizes with the mode on", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -185,7 +185,7 @@ test("PR-57b: the centred window maximizes and un-maximizes with the mode on", a
 
 // A thumbnail whose window maximizes (its app, or anything else asking) is
 // promoted and stays maximized, with focus.
-test("PR-57b: a thumbnail that maximizes is promoted and stays maximized", async (t) => {
+test("focus mode: a thumbnail that maximizes is promoted and stays maximized", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -212,7 +212,7 @@ test("PR-57b: a thumbnail that maximizes is promoted and stays maximized", async
 // stays full screen, covering the monitor, rather than being pulled back to
 // the centred frame. Leaving full screen puts it on the centred frame, not
 // back at the hidden square it went full screen from (review of PR-57b).
-test("PR-57b: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
+test("focus mode: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -248,7 +248,7 @@ test("PR-57b: a thumbnail that goes full screen is promoted and stays full scree
 // thumbnails, which are not window actors, were missing from it until it
 // ended. Now each one is cloned into its workspace's layer, where the
 // thumbnail is drawn (relative to the monitor), below the centred window.
-test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => {
+test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);
@@ -298,7 +298,7 @@ test("PR-57b: thumbnails are drawn in the workspace-switch slide", async (t) => 
 // monitor they are merged into, where that monitor's own windows join the
 // strip; then a scale change there re-fits the layout. The mode stays on
 // throughout.
-test("PR-57b: focus mode follows its windows when their monitor goes away, and re-fits to a new scale", async (t) => {
+test("focus mode: focus mode follows its windows when their monitor goes away, and re-fits to a new scale", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("4", "100", "1");
     const ws = await s.waitForWindows(4);
@@ -338,7 +338,7 @@ test("PR-57b: focus mode follows its windows when their monitor goes away, and r
 
 // Locking shows every window (nothing hidden under the lock screen); unlock
 // brings focus mode back as it was, minus a window closed meanwhile.
-test("PR-57b: unlock restores focus mode, without a window closed during the lock", async (t) => {
+test("focus mode: unlock restores focus mode, without a window closed during the lock", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("4", "100", "1");
     const ws = await s.waitForWindows(4);
@@ -366,7 +366,7 @@ test("PR-57b: unlock restores focus mode, without a window closed during the loc
 // A dialog of a window hidden behind a thumbnail takes focus (the app opened
 // it, or the user activated the thumbnail of a window with a modal open):
 // its parent is centred, so the dialog is not over a window nobody can see.
-test("PR-57b: a thumbnail's dialog taking focus centres its parent", async (t) => {
+test("focus mode: a thumbnail's dialog taking focus centres its parent", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);

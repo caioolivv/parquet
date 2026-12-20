@@ -65,7 +65,7 @@ async function assertHalves(s: Session): Promise<void> {
   for (const w of ws) assert.equal(w.frame.width, Math.round((workArea.width - 24) / 2), `${w.title} at half width`);
 }
 
-test("rules: removing a rule tiles the windows it had released (PR-63)", async (t) => {
+test("rules: removing a rule tiles the windows it had released", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -80,7 +80,7 @@ test("rules: removing a rule tiles the windows it had released (PR-63)", async (
   });
 });
 
-test("rules: removing a rule tiles a window that opened blacklisted (PR-63)", async (t) => {
+test("rules: removing a rule tiles a window that opened blacklisted", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
     s.spawn("2", "100", "1");

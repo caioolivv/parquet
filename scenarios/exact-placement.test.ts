@@ -46,8 +46,8 @@ async function assertOnTile(s: Session, id: number): Promise<void> {
 }
 
 // Mutter does this itself to a window when a monitor comes back (see
-// pr52-monitors): here it is done by hand, so it happens every run.
-test("PR-62: a window nudged 1px off its tile is put back", async (t) => {
+// monitor-hotplug): here it is done by hand, so it happens every run.
+test("exact placement: a window nudged 1px off its tile is put back", async (t) => {
   await withSession(t, {}, async (s) => {
     const { id, frame } = await leftOfPair(s);
     const nudge = async (): Promise<void> => {
@@ -78,7 +78,7 @@ test("PR-62: a window nudged 1px off its tile is put back", async (t) => {
 
 // The tile moves by a pixel while the window is maximized, so the frame it
 // restores to is 1px off.
-test("PR-62: a window un-maximized 1px off its new tile lands on it", async (t) => {
+test("exact placement: a window un-maximized 1px off its new tile lands on it", async (t) => {
   await withSession(t, {}, async (s) => {
     const left = await leftOfPair(s);
     await s.focus(left.title);

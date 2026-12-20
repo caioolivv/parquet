@@ -38,7 +38,7 @@ async function modeIs(s: Session, mode: "tiling" | "none" | "focus"): Promise<vo
   );
 }
 
-test("PR-15: turning tiling off scatters the windows, and back on restores the layout", async (t) => {
+test("modes: turning tiling off scatters the windows, and back on restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -111,7 +111,7 @@ test("PR-15: turning tiling off scatters the windows, and back on restores the l
   });
 });
 
-test("PR-15: each mode's shortcut switches from the other, and back to tiling", async (t) => {
+test("modes: each mode's shortcut switches from the other, and back to tiling", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -129,7 +129,7 @@ test("PR-15: each mode's shortcut switches from the other, and back to tiling", 
   });
 });
 
-test("PR-15: drags onto and off a monitor with tiling off", async (t) => {
+test("modes: drags onto and off a monitor with tiling off", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -196,7 +196,7 @@ const toSecondWorkspace = (s: Session, title: string): Promise<unknown> =>
     w.change_workspace_by_index(1, false);
     wm.get_workspace_by_index(1).activate(t); 0`);
 
-test("PR-15: a mode and its layout follow their workspace when an earlier one is removed", async (t) => {
+test("modes: a mode and its layout follow their workspace when an earlier one is removed", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
@@ -245,7 +245,7 @@ test("PR-15: a mode and its layout follow their workspace when an earlier one is
   });
 });
 
-test("PR-15: turning tiling off with nothing tiled leaves the next window where it opens", async (t) => {
+test("modes: turning tiling off with nothing tiled leaves the next window where it opens", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);
@@ -264,7 +264,7 @@ test("PR-15: turning tiling off with nothing tiled leaves the next window where 
   });
 });
 
-test("PR-15: Ctrl tiles a window dragged off a monitor with tiling off, onto a tile", async (t) => {
+test("modes: Ctrl tiles a window dragged off a monitor with tiling off, onto a tile", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);

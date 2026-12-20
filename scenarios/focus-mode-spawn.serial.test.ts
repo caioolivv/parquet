@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // PR-57b: how a window that appears with focus mode on is drawn. Split from
-// pr57b-focus-rules.test.ts because it traces frames, so it runs in the serial
+// focus-mode-events.test.ts because it traces frames, so it runs in the serial
 // group (PR-69).
 //
 // Fails on PR-57a (98d4497) on its outcome: there the mode is off.
@@ -22,7 +22,7 @@ function inside(a: { x: number; y: number; width: number; height: number }, b: t
 // A new window becomes the centred one, drawn there from its first visible
 // frame (no flash at a square or at its own size), and the one it replaces
 // takes the first slot of the strip.
-test("PR-57b: a new window opens centred, and the old centred window takes the first slot", async (t) => {
+test("focus mode: a new window opens centred, and the old centred window takes the first slot", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     const ws = await s.waitForWindows(3);

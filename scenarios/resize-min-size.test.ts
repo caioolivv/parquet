@@ -13,7 +13,7 @@ import { assertNoOverlap, rect } from "./lib/assert.js";
 import { withSession } from "./lib/session.js";
 import { putOnRight } from "./lib/steps.js";
 
-test("PR-36: keyboard resize stops at the neighbour's minimum width", async (t) => {
+test("min-size resize: keyboard resize stops at the neighbour's minimum width", async (t) => {
   await withSession(t, {}, async (s) => {
     // The second window refuses to be narrower than 800px.
     s.spawn("2", "100", "1", "--min-width", "800");
@@ -39,7 +39,7 @@ test("PR-36: keyboard resize stops at the neighbour's minimum width", async (t) 
 // The same bound for the mouse: DragController's tick bounds the ratio by
 // the same minimum sizes. Driven with Session.drag, which starts the resize
 // grab on the left window's right edge the way the shell would.
-test("PR-36: drag-resize stops at the neighbour's minimum width", async (t) => {
+test("min-size resize: drag-resize stops at the neighbour's minimum width", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--min-width", "800");
     await s.waitForWindows(2);

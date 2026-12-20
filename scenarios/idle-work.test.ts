@@ -30,7 +30,7 @@ async function assertAtRest(s: Session, after: string): Promise<void> {
   assert.deepEqual(second.work, first.work, `work done while idle ${after}`);
 }
 
-test("PR-67: nothing runs at rest, after spawns, a drag and a close", async (t) => {
+test("idle work: nothing runs at rest, after spawns, a drag and a close", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);

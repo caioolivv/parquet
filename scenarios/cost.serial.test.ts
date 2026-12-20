@@ -3,10 +3,10 @@
 // PR-67's measurements: what the shell costs at rest and over a scripted
 // session, and how much work the extension does in it. Nothing here asserts a
 // cost, which depends on the machine and its power profile; the counts that
-// must hold are in pr67-work.test.ts. Minutes long, so it only runs when asked:
+// must hold are in idle-work.test.ts. Minutes long, so it only runs when asked:
 //
-//   PR67_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=pr67-cost \
-//     PR67_OUT=/tmp/pr67.jsonl npm run test:scenarios
+//   PR67_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=cost.serial \
+//     PR67_OUT=/tmp/cost.jsonl npm run test:scenarios
 //
 // PR67_IDLE_S (default 60) is the idle window, PR67_SIZE and PR67_SCALE the
 // monitor (e.g. 3840x2160 and 2), PR67_ANIMATIONS=off GNOME's animations
@@ -110,7 +110,7 @@ for (const [label, extra, focusMode] of [
   });
 }
 
-test("PR-67 cost: a scripted session", async (t) => {
+test("cost: a scripted session", async (t) => {
   await withSession(t, { flags, requires: [measure] }, async (s) => {
     await scaled(s);
     await s.clearMinimizeBinding();
@@ -138,7 +138,7 @@ test("PR-67 cost: a scripted session", async (t) => {
   });
 });
 
-test("PR-67 cost: a spawn burst", async (t) => {
+test("cost: a spawn burst", async (t) => {
   await withSession(t, { flags, requires: [measure] }, async (s) => {
     await scaled(s);
     await measured(t, s, "burst of 8", async () => {
@@ -149,7 +149,7 @@ test("PR-67 cost: a spawn burst", async (t) => {
   });
 });
 
-test("PR-67 cost: a monitor unplugged and plugged back", async (t) => {
+test("cost: a monitor unplugged and plugged back", async (t) => {
   await withSession(t, { monitors: 2, requires: [measure] }, async (s) => {
     s.spawn("6", "300", "1");
     await s.waitForWindows(6);

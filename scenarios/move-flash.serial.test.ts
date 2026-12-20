@@ -105,7 +105,7 @@ for (const [label, c] of cases) {
 // shell's own maximize animation takes over, and the cascade, which a
 // maximize never reaches through a relayout, must not keep drawing the
 // window toward its old tile over the maximized frame.
-test("PR-79: a maximize during the cascade is drawn at its frame or the shell's snapshot", async (t) => {
+test("move flash: a maximize during the cascade is drawn at its frame or the shell's snapshot", async (t) => {
   await withSession(t, {}, async (s) => {
     const lines = await traceChords(s, { unequal: true, chords: [RIGHT, ["Super_L", "Up"]], gapMs: 60 });
     assert.ok(

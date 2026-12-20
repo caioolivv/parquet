@@ -66,7 +66,7 @@ for (const slow of [[], ["--slow-commit", "100"]]) {
 
 // Mutter emits first-frame between paints. A snapshot of the neighbour taken
 // there, to crossfade it into its smaller tile, showed solid black for a frame.
-test("PR-81: the neighbour is not drawn black as a window opens", {
+test("presize: the neighbour is not drawn black as a window opens", {
   skip: ["ffmpeg", "pipewire", "wireplumber"].some((c) => !needs.command(c).ok()) && "needs ffmpeg and PipeWire",
 }, async (t) => {
   await withSession(t, { flags: ["screencast"] }, async (s) => {
@@ -93,7 +93,7 @@ test("PR-81: the neighbour is not drawn black as a window opens", {
 // Opened 5ms apart, the windows are all configured before the first of them
 // is in the layout: each tile has to count the ones ahead of it. On PR-81's
 // parent this fails as the other cases do, at the size the app picked.
-test("PR-81: windows opened in a burst are only ever at tiles they were given", async (t) => {
+test("presize: windows opened in a burst are only ever at tiles they were given", async (t) => {
   await withSession(t, {}, async (s) => {
     const first = await teach(s);
     await s.traceStart();
@@ -154,7 +154,7 @@ for (const closing of [false, true]) {
 
 // An X11 window states its size when it asks to be shown, so even an app's
 // first one is pre-sized, and floats at that size.
-test("PR-81: an X11 window opens at its tile", { skip: !needs.command("xeyes").ok() && "needs xeyes" }, async (t) => {
+test("presize: an X11 window opens at its tile", { skip: !needs.command("xeyes").ok() && "needs xeyes" }, async (t) => {
   await withSession(t, {}, async (s) => {
     await teach(s);
     const { lines, win } = await traced(s, () => s.app("xeyes"));

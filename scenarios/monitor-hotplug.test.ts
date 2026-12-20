@@ -29,7 +29,7 @@ async function monitorsBecome(s: Session, n: number): Promise<void> {
 // preferred output, which our own moves do not change, so the windows stay
 // merged on monitor 0. What must hold is that each window is re-homed once,
 // and that nothing moves again afterwards.
-test("PR-52/53: a monitor dropped and restored re-homes each window once", async (t) => {
+test("monitor hot-plug: a monitor dropped and restored re-homes each window once", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     // Two windows on monitor 0, then the right one moved to monitor 1.
     s.spawn("2", "100", "1");
@@ -81,7 +81,7 @@ test("PR-52/53: a monitor dropped and restored re-homes each window once", async
 // before its first frame. Spotify does once it has a saved position, which a
 // fresh profile lacks: so it is moved to monitor 1, closed (saving that
 // position in the sandbox's home, kept for the session), and launched again.
-test("PR-52: Spotify reopening on monitor 1 gets one leaf and its own tile", async (t) => {
+test("monitor hot-plug: Spotify reopening on monitor 1 gets one leaf and its own tile", async (t) => {
   await withSession(
     t,
     { monitors: 2, flags: ["flatpak"], requires: [needs.flatpakApp("com.spotify.Client")] },

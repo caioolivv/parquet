@@ -30,7 +30,7 @@ async function chord(s: Session, ...names: string[]): Promise<void> {
   await s.settled();
 }
 
-test("PR-67: animations off takes no snapshot", async (t) => {
+test("animations off: animations off takes no snapshot", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "60");
     await s.waitForWindows(2);
@@ -87,7 +87,7 @@ test("PR-67: animations off takes no snapshot", async (t) => {
 // The un-maximize paths, which mix animation with the wait for the client
 // that must stay (PR-33): the maximize policy's own, and the one asked for
 // elsewhere, where the shell has already prepared its stretch (PR-65).
-test("PR-67: animations off still lands an un-maximized window on its tile", async (t) => {
+test("animations off: animations off still lands an un-maximized window on its tile", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "60");
     await s.waitForWindows(2);

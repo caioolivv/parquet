@@ -61,7 +61,7 @@ async function closedOpacities(s: Session, count: number): Promise<Array<[string
   );
 }
 
-test("PR-51: rapid spawns leave every window opaque", async (t) => {
+test("spawn opacity: rapid spawns leave every window opaque", async (t) => {
   await withSession(t, {}, async (s) => {
     await recordOpacityAtClose(s);
     // Two windows 100ms apart, 12 rounds, each round open for 600ms. On the
@@ -77,7 +77,7 @@ test("PR-51: rapid spawns leave every window opaque", async (t) => {
   });
 });
 
-test("PR-51: windows mapped while the overview closes end opaque", async (t) => {
+test("spawn opacity: windows mapped while the overview closes end opaque", async (t) => {
   await withSession(t, {}, async (s) => {
     await recordOpacityAtClose(s);
     await s.eval("Main.overview.show(); 0");

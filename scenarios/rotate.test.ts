@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { assertNoOverlap } from "./lib/assert.js";
 import { withSession, type WindowState } from "./lib/session.js";
 
-test("PR-38: Super+E rotates the focused window clockwise around its neighbor", async (t) => {
+test("rotate: Super+E rotates the focused window clockwise around its neighbor", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);

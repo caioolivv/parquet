@@ -12,7 +12,7 @@ import { assertNoOverlap, rect } from "./lib/assert.js";
 import { withSession } from "./lib/session.js";
 import { putOnRight, resizeUntil } from "./lib/steps.js";
 
-test("PR-55(a): Super+E refits a split whose window needs more height", async (t) => {
+test("refit: Super+E refits a split whose window needs more height", async (t) => {
   await withSession(t, {}, async (s) => {
     // The second window refuses to be shorter than 600px.
     s.spawn("2", "100", "1", "--min-height", "600");
@@ -33,7 +33,7 @@ test("PR-55(a): Super+E refits a split whose window needs more height", async (t
   });
 });
 
-test("PR-55(b): a swap into a too-narrow tile refits the split", async (t) => {
+test("refit: a swap into a too-narrow tile refits the split", async (t) => {
   await withSession(t, {}, async (s) => {
     // The second window refuses to be narrower than 700px.
     s.spawn("2", "100", "1", "--min-width", "700");
@@ -57,7 +57,7 @@ test("PR-55(b): a swap into a too-narrow tile refits the split", async (t) => {
 // The drag-and-drop swap shares trySwap with the keyboard: dropped on the
 // centre of the narrow tile, the wide window swaps into it and the split
 // refits.
-test("PR-55(b): a drag swap into a too-narrow tile refits the split", async (t) => {
+test("refit: a drag swap into a too-narrow tile refits the split", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--min-width", "700");
     await s.waitForWindows(2);

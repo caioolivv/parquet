@@ -113,7 +113,7 @@ for (const [label, c] of cases) {
 // the way there they do jump: once its transition has given up waiting, a
 // client this slow pops at each late commit, which a longer wait would hide
 // at the cost of a longer-frozen snapshot (see COMMIT_TIMEOUT_MS).
-test("PR-48: a swap straight back from a client slower than the commit wait leaves both windows on their tiles", async (t) => {
+test("transitions: a swap straight back from a client slower than the commit wait leaves both windows on their tiles", async (t) => {
   await withSession(t, {}, async (s) => {
     const c: Case = { chords: SWAPS.slice(0, 2), gapMs: 120, unequal: true, slowCommit: 150, restOnly: true };
     assert.deepEqual(await traceChords(s, c), [], "windows not on their tiles");

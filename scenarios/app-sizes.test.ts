@@ -32,7 +32,7 @@ const presized = (app: string): RegExp => new RegExp(`\\bpre-sized ${app.replace
 
 // Fails on the parent only for want of the log line: there, the window's own
 // size is seen at its first frame, and floating it uses that.
-test("PR-81: a pre-sized window floats at the size its app picks, after disable and enable too", async (t) => {
+test("app sizes: a pre-sized window floats at the size its app picks, after disable and enable too", async (t) => {
   await withSession(t, {}, async (s) => {
     const app = ["--app-id", "org.parquet.Sized", "--size", "700x500"];
     const first = await openOne(s, ...app);
@@ -58,7 +58,7 @@ test("PR-81: a pre-sized window floats at the size its app picks, after disable 
 
 // The frame of a window that opens full screen is its monitor's, not a size its
 // app picks. Passes on the parent, which remembers nothing between windows.
-test("PR-81: a window that opens full screen does not change the size its app is known by", async (t) => {
+test("app sizes: a window that opens full screen does not change the size its app is known by", async (t) => {
   await withSession(t, {}, async (s) => {
     const app = ["--app-id", "org.parquet.Full", "--size", "700x500"];
     await openOne(s, ...app);
@@ -74,7 +74,7 @@ test("PR-81: a window that opens full screen does not change the size its app is
 // A dialog that names its parent after its first configure is taken for a
 // window, once: then its app is known to do that. On the parent it keeps the
 // size it picked, 480x300; a branch that only pre-sizes leaves it at a tile.
-test("PR-81: a dialog whose parent is set late is not left at a tile", async (t) => {
+test("app sizes: a dialog whose parent is set late is not left at a tile", async (t) => {
   await withSession(t, {}, async (s) => {
     const args = ["--dialog", "late", "--maximize-at", "0", "--dialog-at", "900", "--app-id", "org.parquet.Late"];
     const client = s.spawn(...args);
@@ -98,7 +98,7 @@ test("PR-81: a dialog whose parent is set late is not left at a tile", async (t)
 });
 
 // Mutter says monitor 0 for a window it has not placed yet.
-test("PR-81: a window is pre-sized on the monitor it opens on", async (t) => {
+test("app sizes: a window is pre-sized on the monitor it opens on", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     await openOne(s, "--app-id", "org.parquet.Mon");
     const monitors = await s.monitors();
@@ -119,7 +119,7 @@ test("PR-81: a window is pre-sized on the monitor it opens on", async (t) => {
 // Its tile is 476px wide, at the right edge of monitor 0, and it takes 1200:
 // as it opens, most of it is over monitor 1. Passes on the parent; on this
 // branch it was tiled on monitor 1 until the tile decided.
-test("PR-81: a window wider than its tile stays on the tile's monitor", async (t) => {
+test("app sizes: a window wider than its tile stays on the tile's monitor", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("3", "300", "1", "--app-id", "org.parquet.Wide");
     await s.waitForWindows(3);
@@ -132,7 +132,7 @@ test("PR-81: a window wider than its tile stays on the tile's monitor", async (t
 
 // Guards: these pass on the parent, which pre-sizes nothing, and fail on this
 // branch without the check each names.
-test("PR-81: games open as they like", async (t) => {
+test("app sizes: games open as they like", async (t) => {
   await withSession(t, {}, async (s) => {
     for (const app of ["steam_app_570", "gamescope"]) {
       const mark = s.logMark();
@@ -144,7 +144,7 @@ test("PR-81: games open as they like", async (t) => {
   });
 });
 
-test("PR-81: a window a title rule leaves alone keeps its own size", async (t) => {
+test("app sizes: a window a title rule leaves alone keeps its own size", async (t) => {
   await withSession(t, {}, async (s) => {
     await openOne(s, "--app-id", "org.parquet.Ruled");
     await s.setSetting("blacklist-wm-classes", "as", ["org.parquet.Ruled:test-window r1 w1 size500x350"]);

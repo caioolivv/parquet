@@ -152,7 +152,7 @@ for (const { label, args, todo, ownSize, every, beside } of cases) {
 // new one about 90ms later. Before the review fix, the hold let it go at the
 // first commit, and it was shown at the old tile (948x1032) before moving to
 // its new one; now it stays hidden until it reaches the new tile.
-test("PR-54: a held window given a new tile is first shown at the new one", async (t) => {
+test("spawn flash: a held window given a new tile is first shown at the new one", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1");
     const [first] = await s.waitForWindows(1);

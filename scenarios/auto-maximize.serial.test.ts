@@ -33,7 +33,7 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
   a.x >= b.x - tol && a.y >= b.y - tol &&
   a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
 
-test("PR-33: a window auto-maximized at creation is tiled without a long flash", async (t) => {
+test("auto-maximize: a window auto-maximized at creation is tiled without a long flash", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);

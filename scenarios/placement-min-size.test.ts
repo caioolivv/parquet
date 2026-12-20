@@ -27,7 +27,7 @@ function assertOnMonitor(windows: WindowState[], monitor: number, area: Rect): v
   }
 }
 
-test("PR-35(a): a window opened into a tile narrower than its minimum gets room", async (t) => {
+test("min-size placement: a window opened into a tile narrower than its minimum gets room", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "300", "1", "--min-width", "1200");
     await s.waitForWindows(2);
@@ -41,7 +41,7 @@ test("PR-35(a): a window opened into a tile narrower than its minimum gets room"
   });
 });
 
-test("PR-35(a): stacks a pair that cannot sit side by side, contains what cannot fit", async (t) => {
+test("min-size placement: stacks a pair that cannot sit side by side, contains what cannot fit", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "300", "1", "--min-width", "1200");
     await s.waitForWindows(2);
@@ -65,7 +65,7 @@ test("PR-35(a): stacks a pair that cannot sit side by side, contains what cannot
   });
 });
 
-test("PR-35(b): a window moved to another monitor by Mutter goes where it landed", async (t) => {
+test("min-size placement: a window moved to another monitor by Mutter goes where it landed", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("3", "300", "1");
     await s.waitForWindows(3);
@@ -101,7 +101,7 @@ test("PR-35(b): a window moved to another monitor by Mutter goes where it landed
 // another, unlike what the drop preview showed. A drop or move onto a side
 // where the window cannot fit is now refused, like PR-55's swaps and flips.
 // The drag drop shares the path but cannot be driven in the sandbox.
-test("PR-35: a move beside a window it cannot fit next to is refused, not stacked", async (t) => {
+test("min-size placement: a move beside a window it cannot fit next to is refused, not stacked", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("1", "0", "1", "--min-width", "1200");
     const [first] = await s.waitForWindows(1);
@@ -154,7 +154,7 @@ const centre = (r: Rect): [number, number] => [r.x + Math.floor(r.width / 2), r.
 // Inside the right-hand drop zone of a tile (the last quarter of its width).
 const rightZone = (r: Rect): [number, number] => [r.x + Math.floor(r.width * 0.9), r.y + Math.floor(r.height / 2)];
 
-test("PR-35: a drop beside a window it cannot fit next to snaps back", async (t) => {
+test("min-size placement: a drop beside a window it cannot fit next to snaps back", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     const [host, dragged] = await oneWidePerMonitor(s);
     const mark = s.logMark();
@@ -171,7 +171,7 @@ test("PR-35: a drop beside a window it cannot fit next to snaps back", async (t)
   });
 });
 
-test("PR-35: a floating window dropped where it cannot fit stays floating", async (t) => {
+test("min-size placement: a floating window dropped where it cannot fit stays floating", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     const [host, dragged] = await oneWidePerMonitor(s);
     await s.focus(dragged.title);
@@ -196,7 +196,7 @@ test("PR-35: a floating window dropped where it cannot fit stays floating", asyn
 
 // The control: a drop that fits still goes where the preview showed. Passes
 // on main as well; it guards against refusing drops that fit.
-test("PR-35: a drop that fits is still placed where it was dropped", async (t) => {
+test("min-size placement: a drop that fits is still placed where it was dropped", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "300", "1");
     await s.waitForWindows(2);

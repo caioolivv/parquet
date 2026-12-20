@@ -59,7 +59,7 @@ async function wheel(s: Session, x: number, y: number, direction: "UP" | "DOWN")
     0`);
 }
 
-test("PR-57c: a strip that does not fit stops shrinking, and scrolls", async (t) => {
+test("focus mode: a strip that does not fit stops shrinking, and scrolls", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.setSetting("focus-mode-thumbnail-size", "i", 200);
     s.spawn("14", "100", "1");
@@ -158,7 +158,7 @@ test("PR-57c: a strip that does not fit stops shrinking, and scrolls", async (t)
 // leave the reveal it would have had there pending, and the next placement
 // took it up: un-maximizing it held the window hidden until it redrew, under
 // the un-maximize transition. Fails on 3fdd47d.
-test("PR-57c: a window out of sight that maximizes is not hidden when it un-maximizes", async (t) => {
+test("focus mode: a window out of sight that maximizes is not hidden when it un-maximizes", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.setSetting("focus-mode-thumbnail-size", "i", 200);
     s.spawn("14", "100", "1");

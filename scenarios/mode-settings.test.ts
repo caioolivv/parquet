@@ -28,7 +28,7 @@ async function noTilingIs(s: Session, expected: string): Promise<void> {
 const overrides = (s: Session, value: Array<[number, string, string]>): Promise<void> =>
   s.setSetting("layout-mode-overrides", "a(iss)", value);
 
-test("PR-23: a new workspace takes the mode configured for it", async (t) => {
+test("mode settings: a new workspace takes the mode configured for it", async (t) => {
   await withSession(t, {}, async (s) => {
     const count = await s.eval<number>("global.workspace_manager.get_n_workspaces()");
     await overrides(s, [[count, "", "none"]]);
@@ -41,7 +41,7 @@ test("PR-23: a new workspace takes the mode configured for it", async (t) => {
   });
 });
 
-test("PR-23: changing an override switches only the screens it names", async (t) => {
+test("mode settings: changing an override switches only the screens it names", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -70,7 +70,7 @@ test("PR-23: changing an override switches only the screens it names", async (t)
   });
 });
 
-test("PR-23: a screen configured for focus mode enters it once it has two windows", async (t) => {
+test("mode settings: a screen configured for focus mode enters it once it has two windows", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);
@@ -96,7 +96,7 @@ async function focusIs(s: Session, expected: string): Promise<void> {
   });
 }
 
-test("PR-23: a mode changed while locked is applied over the focus mode restored on unlock", async (t) => {
+test("mode settings: a mode changed while locked is applied over the focus mode restored on unlock", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -121,7 +121,7 @@ test("PR-23: a mode changed while locked is applied over the focus mode restored
   });
 });
 
-test("PR-23: a monitor that moves to another index keeps its configured mode", async (t) => {
+test("mode settings: a monitor that moves to another index keeps its configured mode", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     await overrides(s, [[0, "Meta-1", "none"]]);
     await noTilingIs(s, "0:1");
@@ -139,7 +139,7 @@ test("PR-23: a monitor that moves to another index keeps its configured mode", a
   });
 });
 
-test("PR-23: a screen set to focus mode goes back into it when it has two windows again", async (t) => {
+test("mode settings: a screen set to focus mode goes back into it when it has two windows again", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.setSetting("default-layout-mode", "s", "focus");
     s.spawn("2", "100", "1");
@@ -163,7 +163,7 @@ test("PR-23: a screen set to focus mode goes back into it when it has two window
   });
 });
 
-test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on the other", async (t) => {
+test("mode settings: unplugging a monitor keeps the focus mode turned on by shortcut on the other", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -201,7 +201,7 @@ test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on 
 
 // The press on the title bar focuses the window, which enters the wanted
 // focus mode before the drag begins.
-test("PR-73: a title bar drag on a screen waiting for focus mode completes",
+test("mode settings: a title bar drag on a screen waiting for focus mode completes",
   { todo: "known failure, tracked by #83" }, async (t) => {
     await withSession(t, { monitors: 2 }, async (s) => {
       s.spawn("4", "100", "1");
