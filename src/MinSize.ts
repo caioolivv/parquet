@@ -33,7 +33,7 @@ export interface RatioBounds {
 // of the span and the second 1 - r, so the span must be large enough for
 // each child's share to hold its minimum. Merely adding the two minimums
 // would let the child with the smaller share be squeezed below its minimum
-// (w4 in dwindle's w1 | (w2 / (w3 | w4)) when w1 grows).
+// (w4 in w1 | (w2 / (w3 | w4)) when w1 grows).
 //
 // Drag-resize's companion split is the one exception: its ratio *is* changed
 // alongside the outer one, so that its far child keeps a fixed pixel width,

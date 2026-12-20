@@ -12,6 +12,7 @@ import {
   findNearestWindow,
   findWindowInDirection,
   flattenToFrames,
+  insertBesideFocused,
   insertNextTo,
   leafRect,
   makeLeaf,
@@ -110,6 +111,32 @@ describe("LayoutTree", () => {
       root = append(root, makeLeaf(b), "vertical");
       root = append(root, makeLeaf(c), "horizontal");
       assert.equal(shape(root), "V(a, H(b, c))");
+      assertTreeConsistent(root);
+    });
+  });
+
+  describe("insertBesideFocused", () => {
+    it("makes the window the root of an empty tree", () => {
+      const a = fakeWindow("a");
+      assert.equal(shape(insertBesideFocused(null, a, null, WA)), "a");
+    });
+
+    it("splits the focused window's tile along its longer side", () => {
+      const [a, b, c] = windows("a", "b", "c");
+      let root = insertBesideFocused(null, a, null, WA);
+      root = insertBesideFocused(root, b, a, WA);
+      assert.equal(shape(root), "V(a, b)", "a 1920x1080 tile splits left/right");
+      root = insertBesideFocused(root, c, b, WA);
+      assert.equal(shape(root), "V(a, H(b, c))", "b's 960x1080 tile splits top/bottom");
+      assertTreeConsistent(root);
+    });
+
+    it("appends after the deepest-rightmost leaf when the focus is not in the tree", () => {
+      const [a, b, c, other] = windows("a", "b", "c", "other");
+      let root = insertBesideFocused(null, a, null, WA);
+      root = insertBesideFocused(root, b, a, WA);
+      root = insertBesideFocused(root, c, other, WA);
+      assert.equal(shape(root), "V(a, V(b, c))", "split along the work area's longer side");
       assertTreeConsistent(root);
     });
   });

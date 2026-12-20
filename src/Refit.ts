@@ -195,7 +195,7 @@ function depth(node: TreeNode): number {
 //   "overflows": no split position or axis fits every window. The ancestors
 //                moved as far as they could without any window overflowing
 //                by more than it did right after the insert; the axis is
-//                left as the strategy chose it.
+//                left as the insert chose it.
 export type InsertionFit = "fits" | "refit" | "flipped" | "overflows";
 
 // Makes room for a window just inserted next to a tile (PR-35(a)). The
@@ -210,7 +210,7 @@ export type InsertionFit = "fits" | "refit" | "flipped" | "overflows";
 //      (stack instead of side by side, or the reverse) and re-fit the splits
 //      around it. Kept only if every window then fits: a flip that merely
 //      trades one overflow for another is not a better layout, only a
-//      different one from what the strategy picked.
+//      different one from what the insert picked.
 //   3. Otherwise leave it. The caller's relayout keeps an overflowing window
 //      on its own monitor (containFrame).
 export function fitInsertion(

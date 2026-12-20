@@ -135,6 +135,26 @@ export function append(
   return insertNextTo(root, node, newLeaf, axis);
 }
 
+// Inserts a new window beside the focused one, splitting that tile along its
+// longer side ("vertical" is left/right, see Coordinate.ts). With no focused
+// window in the tree, the window goes after the deepest-rightmost leaf.
+export function insertBesideFocused(
+  root: TreeNode | null,
+  window: MetaWindow,
+  focused: MetaWindow | null,
+  workArea: WorkAreaRect,
+): TreeNode {
+  const newLeaf = makeLeaf(window);
+  if (root === null) return newLeaf;
+
+  const longerSide = (rect: WorkAreaRect): SplitAxis => rect.width >= rect.height ? "vertical" : "horizontal";
+  const targetLeaf = focused ? findLeaf(root, focused) : null;
+  if (!targetLeaf) return append(root, newLeaf, longerSide(workArea));
+
+  const rect = leafRect(root, targetLeaf, workArea);
+  return insertNextTo(root, targetLeaf, newLeaf, longerSide(rect ?? workArea));
+}
+
 // Removes window from the tree. Returns new root (null if the tree becomes empty).
 // A window of a stack leaves the stack and the tile stays, with the rest of
 // the stack; if it was the one shown, `next` picks which member is shown
