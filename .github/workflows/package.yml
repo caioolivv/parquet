@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Packs the extension on every push to main, so each merged PR is installable
+# from the run's artifact. When package.json's version has no tag yet (a release
+# PR was merged, so the version has a dated CHANGELOG.md section), it also tags vX.Y.Z and publishes a GitHub Release with the
+# zip and that version's CHANGELOG.md entries. 0.x releases are pre-releases.
+# The zip is uploaded to extensions.gnome.org by hand.
+name: Package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Tools for schemas and translations
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext libglib2.0-bin zip
+
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm run lint
+      - run: npm test
+
+      - name: Pack
+        id: pack
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          zip="$(scripts/pack.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          # A release needs an untagged version with its own CHANGELOG.md
+          # section, written by `release.mjs bump` in a release PR.
+          if ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null &&
+            node scripts/release.mjs notes "$version" >/dev/null 2>&1; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parquet-${{ steps.pack.outputs.version }}-${{ github.sha }}
+          path: ${{ steps.pack.outputs.zip }}
+          retention-days: 30
+
+      - name: Release
+        if: steps.pack.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          ZIP: ${{ steps.pack.outputs.zip }}
+        run: |
+          node scripts/release.mjs notes "$VERSION" > notes.md
+          prerelease=""
+          case "$VERSION" in 0.*) prerelease="--prerelease" ;; esac
+          gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" \
+            --title "Parquet $VERSION" --notes-file notes.md $prerelease
