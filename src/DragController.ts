@@ -336,7 +336,7 @@ export class DragController {
         }
       }
     } else {
-      const fr = window.get_frame_rect?.() ?? window.get_frame?.() ?? null;
+      const fr = window.get_frame_rect?.() ?? null;
       if (fr) sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
     }
 
@@ -914,7 +914,7 @@ export class DragController {
     // ratio FROM the window's frame, the dragged window's tile matches where
     // it already is; the relayout leaves it out while it is dragged, so there
     // is no fight and no jitter. Only the sibling subtree gets repositioned.
-    const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
+    const frame = session.window.get_frame_rect?.();
     if (!frame) return;
     // The tile's edge: a stack's shown window starts below its strip.
     const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;

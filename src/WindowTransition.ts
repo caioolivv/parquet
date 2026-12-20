@@ -226,7 +226,7 @@ export class WindowTransitions {
     };
     if (isIdentity(t)) return null;
     if (!transition && !isIdentity({ ...t, translationX: 0, translationY: 0 })) return null;
-    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    const frame = window.get_frame_rect?.();
     if (!frame) return null;
     const buffer = window.get_buffer_rect?.() ?? frame;
     return drawnFrame(copyRect(frame), copyRect(buffer), t);
@@ -439,7 +439,7 @@ export class WindowTransitions {
     const transition = this.active.get(window);
     if (!transition || transition.animating) return;
     transition.target = copyRect(target);
-    const live = window.get_frame_rect?.() ?? window.get_frame?.();
+    const live = window.get_frame_rect?.();
     if (live && this.geometryLanded(transition, copyRect(live))) {
       this.beginCrossfade(window, "retarget", false);
     }
@@ -485,7 +485,7 @@ export class WindowTransitions {
     actor.remove_all_transitions?.();
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
-    const start = window.get_frame_rect?.() ?? window.get_frame?.();
+    const start = window.get_frame_rect?.();
     const c: FollowedCascade = {
       window,
       actor,
@@ -574,7 +574,7 @@ export class WindowTransitions {
   // Draws the window where the ease has it, against its frame as it is now.
   private followFrame(c: FollowedCascade): void {
     if (this.cascades.get(c.window) !== c) return;
-    const frame = c.window.get_frame_rect?.() ?? c.window.get_frame?.();
+    const frame = c.window.get_frame_rect?.();
     if (!frame || c.actor.is_destroyed?.() === true) {
       this.dropCascade(c.window, true);
       return;
@@ -645,7 +645,7 @@ export class WindowTransitions {
     const c = this.cascades.get(window);
     if (!c) return;
     const drawn = this.cascadeDrawn(c);
-    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    const frame = window.get_frame_rect?.();
     this.dropCascade(window, true);
     if (drawn && frame) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y);
   }
@@ -764,7 +764,7 @@ export class WindowTransitions {
     // Animate to where the window *actually* landed, not to what we asked for.
     // A client that clamped to a minimum size is already at its final geometry
     // and should be animated to that, not to a rect it refused.
-    const live = window.get_frame_rect?.() ?? window.get_frame?.();
+    const live = window.get_frame_rect?.();
     const to = live ? copyRect(live) : null;
     if (!to || to.width <= 0 || to.height <= 0 || !(from.width > 0) || !(from.height > 0)) {
       this.finish(transition, { restoreActor: true });

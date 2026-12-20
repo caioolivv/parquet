@@ -789,7 +789,7 @@ export class Coordinator {
     if (timing !== "first-frame") return;
     if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return;
 
-    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    const frame = window.get_frame_rect?.();
     if (!frame || frame.width <= 0 || frame.height <= 0) return;
 
     const { width, height } = own ?? frame;
@@ -810,7 +810,7 @@ export class Coordinator {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const liveFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      const liveFrame = window.get_frame_rect?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
       // Re-tile where the window *is*, unless it is still sitting exactly
       // where we centred it on float — that position carries no intent (it is
       // just the middle of the screen), so fall back to the tile it came from
@@ -971,7 +971,7 @@ export class Coordinator {
   // prototype getters, so anything that later spreads it gets an empty object.
   // That has already caused two silent bugs on this branch.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    const rect = window.get_frame_rect?.() ?? window.get_frame?.();
+    const rect = window.get_frame_rect?.();
     if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }

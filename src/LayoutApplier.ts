@@ -1463,7 +1463,7 @@ export class LayoutApplier {
   // every helper that does so downstream — silently produces an empty object.
   // Copying here keeps that trap at the boundary instead of at each caller.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    const rect = window.get_frame_rect?.() ?? window.get_frame?.();
+    const rect = window.get_frame_rect?.();
     if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }

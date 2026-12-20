@@ -41,7 +41,6 @@ export type MetaWindow = {
   get_workspace(): unknown;
   get_monitor?(): number;
   get_frame_rect?(): WorkAreaRect;
-  get_frame?(): WorkAreaRect;
   // The rect the window actor is allocated at: the frame plus, for a
   // client-side-decorated window, its shadow margins (see VisualFrame).
   get_buffer_rect?(): WorkAreaRect;

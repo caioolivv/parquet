@@ -89,7 +89,7 @@ export function copyRect(r: WorkAreaRect): WorkAreaRect {
 }
 
 export function frameOf(window: MetaWindow): WorkAreaRect | null {
-  const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+  const frame = window.get_frame_rect?.();
   return frame ? copyRect(frame) : null;
 }
 
