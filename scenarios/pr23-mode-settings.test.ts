@@ -202,7 +202,7 @@ test("PR-23: unplugging a monitor keeps the focus mode turned on by shortcut on 
 // The press on the title bar focuses the window, which enters the wanted
 // focus mode before the drag begins.
 test("PR-73: a title bar drag on a screen waiting for focus mode completes",
-  { todo: "known failure, tracked by PR-73" }, async (t) => {
+  { todo: "known failure, tracked by #83" }, async (t) => {
     await withSession(t, { monitors: 2 }, async (s) => {
       s.spawn("4", "100", "1");
       await s.waitForWindows(4);

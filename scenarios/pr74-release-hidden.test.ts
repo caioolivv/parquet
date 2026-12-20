@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { withSession, type Session } from "./lib/session.js";
 
-const todo = "known failure, tracked by PR-74";
+const todo = "known failure, tracked by #77";
 
 const invisible = (s: Session): Promise<number> =>
   s.eval(`global.get_window_actors().filter(a => !a.visible).length`);
