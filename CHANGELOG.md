@@ -5,7 +5,10 @@ What changed for people using Parquet, newest first. Planning lives on GitHub: t
 [`1.0`](https://github.com/caioolivv/parquet/milestone/7) and
 [`Post-1.0`](https://github.com/caioolivv/parquet/milestone/5) milestones, and the
 [Parquet 1.0 project](https://github.com/users/caioolivv/projects/2), whose order
-is the plan. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
+is the plan. Versions follow semantic versioning and stay in `0.x` until the
+first release on extensions.gnome.org, `1.0.0`; each one is a
+[GitHub Release](https://github.com/caioolivv/parquet/releases) with the packed
+extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 (PR-NN), which git history keeps.
 
 ## Unreleased

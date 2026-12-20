@@ -30,6 +30,31 @@
   `gh` is installed and authenticated.
 - Open the PR with `gh pr create --base main`.
 
+## Versions and releases
+
+- Semantic versioning, `MAJOR.MINOR.PATCH`, from `package.json`'s `version`
+  alone. `scripts/pack.sh` writes it into the packed `metadata.json` as
+  `version-name`, the version users see. The repo's `metadata.json` has no
+  `version`: extensions.gnome.org (EGO) sets that number on every upload. A
+  `version-name` is 1-16 letters, digits, spaces and periods, so no
+  `-beta` suffixes.
+- Until 1.0 the version stays in `0.x`: a release with any feature or
+  behaviour change bumps the minor version (`0.2.0`), one with fixes only
+  the patch (`0.1.1`). The first upload to EGO is `1.0.0`. Pre-releases go
+  out as GitHub Releases only: EGO has no beta channel, and every approved
+  upload reaches everyone on the GNOME versions it lists.
+- PRs do not bump the version: they add `CHANGELOG.md` lines under
+  `## Unreleased`. A release is a PR of its own, `release-X.Y.Z`, made with
+  `node scripts/release.mjs bump X.Y.Z` (sets the version and dates the
+  Unreleased entries).
+- `.github/workflows/package.yml` runs on every push to `main`: type-check,
+  lint, unit tests and `scripts/pack.sh`, with the zip kept as the run's
+  artifact. When the version is untagged and has its own `CHANGELOG.md`
+  section, it tags `vX.Y.Z` and publishes a GitHub Release with the zip
+  (`0.x` as pre-releases). The zip is uploaded to EGO by hand.
+- `shell-version` lists only released GNOME versions the extension was
+  tested on, at most one development release, never a future one.
+
 ## Attribution
 
 End every commit message with:
@@ -57,7 +82,9 @@ End every pull request description with:
   before committing.**
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
   allowed
-- `./scripts/install.sh` — build, compile gschema and translations, install to
+- `./scripts/pack.sh` — build, compile gschema and translations into
+  `build/pack/`, and zip it to `build/parquet-<version>.zip`, the file for EGO
+- `./scripts/install.sh` — pack, then install what was packed to
   `~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io`
 - `./scripts/update-po.sh` — after adding or changing a user-visible string:
   re-extracts `po/*.pot` and merges it into each `po/*.po`. Wrap strings in
