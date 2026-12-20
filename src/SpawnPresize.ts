@@ -47,11 +47,9 @@ interface Constraint {
 }
 type SpawnConstraint = Constraint & Meta.ExternalConstraint;
 
-// Registered on first use: Mutter 50 has no ExternalConstraint to implement.
 let constraintClass: (new () => SpawnConstraint) | null = null;
 
-function newConstraint(): SpawnConstraint | null {
-  if (!Meta.ExternalConstraint) return null;
+function newConstraint(): SpawnConstraint {
   // registerClass's Implements does not show in the class's type.
   constraintClass ??= GObject.registerClass(
     { GTypeName: "ParquetSpawnConstraint", Implements: [Meta.ExternalConstraint] },
@@ -188,7 +186,6 @@ export class SpawnPresize {
       return;
     }
     const constraint = newConstraint();
-    if (!constraint) return;
     constraint.tile = tile;
     window.add_external_constraint(constraint);
     spawn.constraint = constraint;
