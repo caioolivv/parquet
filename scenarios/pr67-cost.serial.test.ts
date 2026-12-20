@@ -48,7 +48,6 @@ function report(t: TestContext, label: string, a: Cost, b: Cost): void {
     processMs: (b.processTicks - a.processTicks) * 10,
     wakeups: b.wakeups - a.wakeups,
     pending: b.report?.pending ?? null,
-    traces: b.report?.traces ?? null,
     work: done,
   };
   t.diagnostic(JSON.stringify(row));
