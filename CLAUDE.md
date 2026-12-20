@@ -69,6 +69,19 @@ End every pull request description with:
 
     🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+## Code style
+
+Read `docs/style.md` before writing or changing code; it is what
+extensions.gnome.org reviewers check. In short:
+
+- Comments explain why, in one to five lines, with no history (`PR-NN`,
+  "used to"): that goes in commits and `CHANGELOG.md`.
+- Call only Mutter and Shell API that exists on every listed
+  `shell-version`: no optional calls or fallbacks on methods that exist.
+- No abstraction, setting, export or key without a second case or a reader;
+  delete what loses its last reader. No investigation tracers committed.
+- Functions stay under about 80 lines, modules under about 800.
+
 ## Build & install
 
 - `npm run build` — TypeScript to `dist/`

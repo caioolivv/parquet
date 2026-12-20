@@ -1,0 +1,80 @@
+# Code style
+
+Parquet is reviewed for extensions.gnome.org, whose reviewers reject
+unnecessary code, inconsistent style, calls to APIs that do not exist and
+comments that read like prompts. Every part of the code must be something its
+developer can explain. These rules keep it that way. New and changed code
+follows them now; the existing code is being brought in line by the
+sub-issues of #87, and each one that makes a rule checkable turns its lint
+check on.
+
+## Comments
+
+- A comment says what the code cannot: why it is done this way, an invariant
+  it keeps, or a trap it avoids. Don't restate what the code does.
+- Keep it to one to five lines. Go longer only to explain an algorithm
+  (rounding in a split, how a refit chooses what to shrink).
+- No history: no "used to", "previously", "since #NN" or `PR-NN`. How the code
+  got here belongs in the commit message and `CHANGELOG.md`.
+- Measured behaviour of Mutter or the shell (what fires when, in what order)
+  goes in `docs/`, and the code links to it in one line.
+- Write to the reader of the code, not to an assistant: no "Note that",
+  "Make sure to" or "Callers must" without the reason that follows from the
+  code.
+- `//` comments only, in American English, as in the UI strings.
+
+## Mutter and Shell API
+
+- Call only what exists, in the GIR, on every GNOME version listed in
+  `metadata.json`'s `shell-version`. Check `/usr/lib/mutter-NN/Meta-NN.gir`
+  (or `gresource extract` for the shell's JS) before using something new.
+- No optional calls (`?.()`), `typeof … === "function"` checks or fallbacks to
+  older names for a method that exists on every listed version. Use `?.` only
+  where a value can really be null, such as a window's title before its first
+  commit, and say why in the comment.
+- A shell private (an `_underscored` member) needs a reason no public API
+  will do, a guard that leaves the extension working if it disappears, and a
+  comment naming the shell file it mirrors.
+
+## No speculative structure
+
+- No interface, registry or option with one implementation or no user. Write
+  the direct call; abstract when a second case arrives.
+- No export, setting, getter or GSettings key without a reader. When the last
+  reader goes, delete it in the same PR instead of keeping it "for later".
+- No leftover prototype code. A function only a test calls is dead unless
+  `src/` needs it.
+
+## Debug and test code
+
+- Don't commit investigation tracers. Debug one in a branch, then remove it
+  before the PR, or turn what it showed into a scenario.
+- Scenario tests read the extension's state only through `debugSnapshot()`,
+  `debugWork()` and `debugAnimations()` on the extension object. A new need
+  extends one of those; it doesn't add a fourth entry point.
+- Log through `Logger` only. `info` is for events a user would recognize
+  (enabled, mode changed); everything per window or per frame is `debug`.
+  `warn` and `error` mean something is wrong: the scenario tests fail on them.
+
+## Shape
+
+- A function over about 80 lines needs a reason a reviewer would accept.
+  Split it into named steps instead.
+- A module over about 800 lines is split along a seam: a group of fields
+  and the methods that alone use them.
+- Logic that needs no Mutter call lives in a module with no `gi://` import,
+  so it can be unit-tested under Node (see Testing in CLAUDE.md).
+- Rectangles are `WorkAreaRect` (`{ x, y, width, height }`). Don't add a
+  second rect type.
+
+## Formatting and names
+
+- Match the surrounding code until the formatter is configured (#138):
+  two-space indent, double quotes, trailing commas, lines up to about 110
+  columns.
+- Imports: `gi://` first, then `resource://`, then local modules, each
+  group sorted; `import type` for types only.
+- American spelling in identifiers and comments (`center`, `color`), as in UI
+  strings. British spelling lives only in `po/en_GB.po`.
+- Names say what a thing is in the user's terms (tile, stack, focus mode,
+  screen), as the UI and the docs do.
