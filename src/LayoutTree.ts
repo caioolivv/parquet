@@ -486,26 +486,6 @@ export function stackLeaves(root: TreeNode | null): LeafNode[] {
   return [...stackLeaves(root.first), ...stackLeaves(root.second)];
 }
 
-// Every stack of the tree with its tile, depth-first left-then-right.
-export function flattenStacks(
-  root: TreeNode | null,
-  workArea: WorkAreaRect,
-): Array<{ leaf: LeafNode; rect: WorkAreaRect }> {
-  if (!root) return [];
-  const stacks: Array<{ leaf: LeafNode; rect: WorkAreaRect }> = [];
-  const visit = (node: TreeNode, rect: Coordinate): void => {
-    if (node.kind === "leaf") {
-      if (node.stack) stacks.push({ leaf: node, rect: rect.toRect() });
-      return;
-    }
-    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
-    visit(node.first, firstRect);
-    visit(node.second, secondRect);
-  };
-  visit(root, Coordinate.fromRect(workArea));
-  return stacks;
-}
-
 // Adds `window`, which must be in no tree, to the tile of `leaf`, making it
 // a stack if it was not one: it joins at the end and is the one shown.
 export function stackInto(leaf: LeafNode, window: MetaWindow): void {
