@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 21:34-0300\n"
+"POT-Creation-Date: 2026-12-20 18:54-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -14,90 +14,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/PanelIndicator.ts:42 src/prefs/ModesPage.ts:20
-msgid "Tiling"
-msgstr "Lado a lado"
+#: src/model/WindowRules.ts:101
+msgid "An entry with a colon but no title."
+msgstr "Uma entrada com dois-pontos mas sem título."
 
-#: src/PanelIndicator.ts:42
-msgid "No Tiling"
-msgstr "Sem lado a lado"
+#: src/model/WindowRules.ts:101
+msgid "An empty entry."
+msgstr "Uma entrada vazia."
 
-#: src/PanelIndicator.ts:42
-msgid "Focus Mode"
-msgstr "Modo foco"
-
-#: src/PanelIndicator.ts:156
-#, javascript-format
-msgid "Workspace %d, Monitor %d"
-msgstr "Área de trabalho %d, Monitor %d"
-
-#: src/PanelIndicator.ts:158
-msgid "Focus Mode (when there are two windows)"
-msgstr "Modo foco (quando houver duas janelas)"
-
-#: src/PanelIndicator.ts:170
-msgid "Pick a Window…"
-msgstr "Escolher uma janela…"
-
-#: src/PanelIndicator.ts:181
-msgid "Preferences"
-msgstr "Preferências"
-
-#: src/PanelIndicator.ts:198
-msgid "Untitled window"
-msgstr "Janela sem título"
-
-#: src/PanelIndicator.ts:201
-msgid "Cancel"
-msgstr "Cancelar"
-
-#: src/PanelIndicator.ts:202
-msgid "Close"
-msgstr "Fechar"
-
-#: src/PanelIndicator.ts:216
-msgid "Dialogs are never tiled: they stay with the window they belong to."
-msgstr ""
-"Diálogos nunca são organizados lado a lado: ficam junto da janela a que "
-"pertencem."
-
-#: src/PanelIndicator.ts:219
-msgid "This window is never tiled: it is on the built-in list."
-msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
-
-#: src/PanelIndicator.ts:223
-#, javascript-format
-msgid "This window is not tiled, because of the rule %s."
-msgid_plural "This window is not tiled, because of the rules %s."
-msgstr[0] "Esta janela não é organizada lado a lado por causa da regra %s."
-msgstr[1] "Esta janela não é organizada lado a lado por causa das regras %s."
-
-#: src/PanelIndicator.ts:225
-msgid "Tile Again"
-msgstr "Organizar novamente"
-
-#: src/PanelIndicator.ts:227
-msgid "This window has nothing a rule could name it by."
-msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
-
-#: src/PanelIndicator.ts:232
-#, javascript-format
-msgid "Stop tiling every %s window, or only windows with this title?"
-msgstr ""
-"Parar de organizar todas as janelas de %s, ou só as janelas com este título?"
-
-#: src/PanelIndicator.ts:233
-msgid "Stop tiling this window?"
-msgstr "Parar de organizar esta janela?"
-
-#: src/PanelIndicator.ts:235
-msgid "This Window"
-msgstr "Esta janela"
-
-#: src/PanelIndicator.ts:236
-#, javascript-format
-msgid "Every %s Window"
-msgstr "Todas as janelas de %s"
+#: src/model/WindowRules.ts:104
+msgid "That rule is already in the list."
+msgstr "Essa regra já está na lista."
 
 #: src/prefs/AppearancePage.ts:11
 msgid "Appearance"
@@ -188,7 +115,7 @@ msgstr "Opacidade da prévia ao soltar"
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr "Quão opaca é a prévia de onde a janela arrastada vai parar"
 
-#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:71
+#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:81
 msgid "Window Rules"
 msgstr "Regras de janelas"
 
@@ -249,7 +176,7 @@ msgstr "Adicionar uma regra"
 msgid "Rule"
 msgstr "Regra"
 
-#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:162
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:163
 msgid "Remove"
 msgstr "Remover"
 
@@ -563,11 +490,15 @@ msgstr "Definir atalho"
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
 
+#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:50
+msgid "Tiling"
+msgstr "Lado a lado"
+
 #: src/prefs/ModesPage.ts:20
 msgid "No tiling"
 msgstr "Sem lado a lado"
 
-#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:63
+#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:73
 msgid "Modes"
 msgstr "Modos"
 
@@ -583,70 +514,70 @@ msgstr ""
 "O modo em que toda tela começa, a menos que definido abaixo. O modo foco "
 "começa quando a tela tem duas janelas."
 
-#: src/prefs/ModesPage.ts:105 src/prefs/ModesPage.ts:205
+#: src/prefs/ModesPage.ts:106 src/prefs/ModesPage.ts:206
 msgid "Every monitor"
 msgstr "Todos os monitores"
 
-#: src/prefs/ModesPage.ts:106
+#: src/prefs/ModesPage.ts:107
 #, javascript-format
 msgid "%s, not connected"
 msgstr "%s, não conectado"
 
-#: src/prefs/ModesPage.ts:137
+#: src/prefs/ModesPage.ts:138
 msgid "Per workspace"
 msgstr "Por área de trabalho"
 
-#: src/prefs/ModesPage.ts:138
+#: src/prefs/ModesPage.ts:139
 msgid "An entry for a monitor wins over one for every monitor."
 msgstr "Uma entrada para um monitor vale mais que uma para todos os monitores."
 
-#: src/prefs/ModesPage.ts:141
+#: src/prefs/ModesPage.ts:142
 msgid "No overrides"
 msgstr "Nenhuma exceção"
 
-#: src/prefs/ModesPage.ts:141
+#: src/prefs/ModesPage.ts:142
 msgid "Every screen starts in the default mode"
 msgstr "Toda tela começa no modo padrão"
 
-#: src/prefs/ModesPage.ts:147
+#: src/prefs/ModesPage.ts:148
 #, javascript-format
 msgid "Workspace %d"
 msgstr "Área de trabalho %d"
 
-#: src/prefs/ModesPage.ts:200
+#: src/prefs/ModesPage.ts:201
 msgid "Add an override"
 msgstr "Adicionar uma exceção"
 
-#: src/prefs/ModesPage.ts:202
+#: src/prefs/ModesPage.ts:203
 msgid "Workspace"
 msgstr "Área de trabalho"
 
-#: src/prefs/ModesPage.ts:208
+#: src/prefs/ModesPage.ts:209
 msgid "Monitor"
 msgstr "Monitor"
 
-#: src/prefs/ModesPage.ts:218
+#: src/prefs/ModesPage.ts:219
 msgid "Mode"
 msgstr "Modo"
 
-#: src/prefs/ModesPage.ts:222
+#: src/prefs/ModesPage.ts:223
 msgid "Add"
 msgstr "Adicionar"
 
-#: src/prefs/ModesPage.ts:232
+#: src/prefs/ModesPage.ts:233
 #, javascript-format
 msgid "Workspace %d, %s: %s"
 msgstr "Área de trabalho %d, %s: %s"
 
-#: src/prefs/Welcome.ts:37
+#: src/prefs/Welcome.ts:47
 msgid "no shortcut"
 msgstr "sem atalho"
 
-#: src/prefs/Welcome.ts:42
+#: src/prefs/Welcome.ts:52
 msgid "Welcome to Parquet"
 msgstr "Boas-vindas ao Parquet"
 
-#: src/prefs/Welcome.ts:43
+#: src/prefs/Welcome.ts:53
 msgid ""
 "Windows share the screen instead of piling up. A new window splits the space "
 "of the focused one, and closing a window gives its space back."
@@ -654,40 +585,40 @@ msgstr ""
 "As janelas dividem a tela em vez de se amontoarem. Uma nova janela divide o "
 "espaço da janela em foco, e fechar uma janela devolve o espaço dela."
 
-#: src/prefs/Welcome.ts:45
+#: src/prefs/Welcome.ts:55
 msgid "The Keyboard"
 msgstr "O teclado"
 
-#: src/prefs/Welcome.ts:47
+#: src/prefs/Welcome.ts:57
 #, javascript-format
 msgid "Focus a neighbor with %s."
 msgstr "Foque uma vizinha com %s."
 
-#: src/prefs/Welcome.ts:48
+#: src/prefs/Welcome.ts:58
 #, javascript-format
 msgid "Swap with it: %s."
 msgstr "Troque com ela: %s."
 
-#: src/prefs/Welcome.ts:49
+#: src/prefs/Welcome.ts:59
 #, javascript-format
 msgid "Move the window: %s."
 msgstr "Mova a janela: %s."
 
-#: src/prefs/Welcome.ts:50
+#: src/prefs/Welcome.ts:60
 #, javascript-format
 msgid "Resize it: %s."
 msgstr "Redimensione-a: %s."
 
-#: src/prefs/Welcome.ts:51
+#: src/prefs/Welcome.ts:61
 #, javascript-format
 msgid "%s turns it around its neighbor."
 msgstr "%s a gira em torno da vizinha."
 
-#: src/prefs/Welcome.ts:53
+#: src/prefs/Welcome.ts:63
 msgid "The Mouse"
 msgstr "O mouse"
 
-#: src/prefs/Welcome.ts:54
+#: src/prefs/Welcome.ts:64
 msgid ""
 "Drag a window onto another to swap them, or near a tile's edge to split that "
 "tile. Drag the border between two windows to resize both."
@@ -696,16 +627,16 @@ msgstr ""
 "espaço para dividi-lo. Arraste a borda entre duas janelas para redimensionar "
 "as duas."
 
-#: src/prefs/Welcome.ts:56
+#: src/prefs/Welcome.ts:66
 msgid "Floating and Stacks"
 msgstr "Flutuantes e pilhas"
 
-#: src/prefs/Welcome.ts:58
+#: src/prefs/Welcome.ts:68
 #, javascript-format
 msgid "%s takes a window out of the layout, and puts it back."
 msgstr "%s tira uma janela do layout, e a coloca de volta."
 
-#: src/prefs/Welcome.ts:59
+#: src/prefs/Welcome.ts:69
 #, javascript-format
 msgid ""
 "%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch "
@@ -714,7 +645,7 @@ msgstr ""
 "%s a empilha sobre uma vizinha, dividindo um espaço com abas; %s e %s "
 "alternam entre elas."
 
-#: src/prefs/Welcome.ts:61
+#: src/prefs/Welcome.ts:71
 msgid ""
 "Holding Ctrl while dropping a dragged window in the middle of a tile stacks "
 "it there too."
@@ -722,7 +653,7 @@ msgstr ""
 "Segurar Ctrl ao soltar uma janela arrastada no meio de um espaço também a "
 "empilha ali."
 
-#: src/prefs/Welcome.ts:65
+#: src/prefs/Welcome.ts:75
 msgid ""
 "Each workspace and monitor is tiled, left alone, or in focus mode: one "
 "window in the middle, the others as thumbnails beside it."
@@ -730,7 +661,7 @@ msgstr ""
 "Cada área de trabalho e monitor fica lado a lado, sem organização, ou no "
 "modo foco: uma janela no meio, as outras como miniaturas ao lado."
 
-#: src/prefs/Welcome.ts:67
+#: src/prefs/Welcome.ts:77
 #, javascript-format
 msgid ""
 "%s turns tiling off and on, %s toggles focus mode, and so does the button in "
@@ -739,11 +670,11 @@ msgstr ""
 "%s desliga e liga a organização, %s alterna o modo foco, e o botão na barra "
 "superior também."
 
-#: src/prefs/Welcome.ts:69
+#: src/prefs/Welcome.ts:79
 msgid "The Modes page sets the mode each one starts in."
 msgstr "A página Modos define o modo em que cada uma começa."
 
-#: src/prefs/Welcome.ts:72
+#: src/prefs/Welcome.ts:82
 msgid ""
 "Some windows are best left alone, or opened floating. List them on the "
 "Window Rules page, or choose Pick a Window… in the top bar's menu and click "
@@ -753,30 +684,99 @@ msgstr ""
 "as na página Regras de janelas, ou escolha Escolher uma janela… no menu da "
 "barra superior e clique em uma."
 
-#: src/prefs/Welcome.ts:97
+#: src/prefs/Welcome.ts:107
 msgid "Back"
 msgstr "Voltar"
 
-#: src/prefs/Welcome.ts:98 src/prefs/Welcome.ts:113
+#: src/prefs/Welcome.ts:108 src/prefs/Welcome.ts:123
 msgid "Next"
 msgstr "Próximo"
 
-#: src/prefs/Welcome.ts:107
+#: src/prefs/Welcome.ts:117
 msgid "Welcome"
 msgstr "Boas-vindas"
 
-#: src/prefs/Welcome.ts:113
+#: src/prefs/Welcome.ts:123
 msgid "Done"
 msgstr "Concluir"
 
-#: src/WindowRules.ts:101
-msgid "An entry with a colon but no title."
-msgstr "Uma entrada com dois-pontos mas sem título."
+#: src/ui/PanelIndicator.ts:50
+msgid "No Tiling"
+msgstr "Sem lado a lado"
 
-#: src/WindowRules.ts:101
-msgid "An empty entry."
-msgstr "Uma entrada vazia."
+#: src/ui/PanelIndicator.ts:50
+msgid "Focus Mode"
+msgstr "Modo foco"
 
-#: src/WindowRules.ts:104
-msgid "That rule is already in the list."
-msgstr "Essa regra já está na lista."
+#: src/ui/PanelIndicator.ts:165
+#, javascript-format
+msgid "Workspace %d, Monitor %d"
+msgstr "Área de trabalho %d, Monitor %d"
+
+#: src/ui/PanelIndicator.ts:167
+msgid "Focus Mode (when there are two windows)"
+msgstr "Modo foco (quando houver duas janelas)"
+
+#: src/ui/PanelIndicator.ts:183
+msgid "Pick a Window…"
+msgstr "Escolher uma janela…"
+
+#: src/ui/PanelIndicator.ts:196
+msgid "Preferences"
+msgstr "Preferências"
+
+#: src/ui/PanelIndicator.ts:213
+msgid "Untitled window"
+msgstr "Janela sem título"
+
+#: src/ui/PanelIndicator.ts:216
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/ui/PanelIndicator.ts:217
+msgid "Close"
+msgstr "Fechar"
+
+#: src/ui/PanelIndicator.ts:231
+msgid "Dialogs are never tiled: they stay with the window they belong to."
+msgstr ""
+"Diálogos nunca são organizados lado a lado: ficam junto da janela a que "
+"pertencem."
+
+#: src/ui/PanelIndicator.ts:234
+msgid "This window is never tiled: it is on the built-in list."
+msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
+
+#: src/ui/PanelIndicator.ts:238
+#, javascript-format
+msgid "This window is not tiled, because of the rule %s."
+msgid_plural "This window is not tiled, because of the rules %s."
+msgstr[0] "Esta janela não é organizada lado a lado por causa da regra %s."
+msgstr[1] "Esta janela não é organizada lado a lado por causa das regras %s."
+
+#: src/ui/PanelIndicator.ts:240
+msgid "Tile Again"
+msgstr "Organizar novamente"
+
+#: src/ui/PanelIndicator.ts:242
+msgid "This window has nothing a rule could name it by."
+msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
+
+#: src/ui/PanelIndicator.ts:247
+#, javascript-format
+msgid "Stop tiling every %s window, or only windows with this title?"
+msgstr ""
+"Parar de organizar todas as janelas de %s, ou só as janelas com este título?"
+
+#: src/ui/PanelIndicator.ts:248
+msgid "Stop tiling this window?"
+msgstr "Parar de organizar esta janela?"
+
+#: src/ui/PanelIndicator.ts:250
+msgid "This Window"
+msgstr "Esta janela"
+
+#: src/ui/PanelIndicator.ts:251
+#, javascript-format
+msgid "Every %s Window"
+msgstr "Todas as janelas de %s"

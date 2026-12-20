@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scatterRects } from "../src/Scatter.js";
+import { scatterRects } from "../src/model/Scatter.js";
 
 const area = { x: 1920, y: 32, width: 1920, height: 1048 };
 const size = { width: 600, height: 400 };

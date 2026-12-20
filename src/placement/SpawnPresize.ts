@@ -5,10 +5,10 @@ import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
-import { AppSizes, isGame, type Size } from "./AppSizes.js";
-import { Logger } from "./Logger.js";
-import type { MetaWindow, MetaWindowActor, MetaWindowConfig, WorkAreaRect } from "./types.js";
-import { identifiersOf } from "./WindowRules.js";
+import { AppSizes, isGame, type Size } from "../model/AppSizes.js";
+import { Logger } from "../model/Logger.js";
+import type { MetaWindow, MetaWindowActor, MetaWindowConfig, WorkAreaRect } from "../model/types.js";
+import { identifiersOf } from "../model/WindowRules.js";
 
 // Where a window will be tiled.
 export interface Place {

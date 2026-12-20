@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { SnapshotNode } from "../src/DebugSnapshot.js";
+import type { SnapshotNode } from "../src/model/DebugSnapshot.js";
 import { rect, treeOn } from "./lib/assert.js";
 import { type Rect, withSession } from "./lib/session.js";
 

@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 
-import type { LeafNode, SplitNode, TreeNode } from "../src/LayoutTree.js";
-import type { MetaWindow, SplitAxis, WindowFrame } from "../src/types.js";
+import type { LeafNode, SplitNode, TreeNode } from "../src/model/LayoutTree.js";
+import type { MetaWindow, SplitAxis, WindowFrame } from "../src/model/types.js";
 
 // The pure modules only compare windows by identity, or call the few
 // accessors a test passes in, so a plain object stands in for a MetaWindow.

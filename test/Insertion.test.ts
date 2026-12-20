@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chooseInsertion, isCentredOn, PERP_TOL } from "../src/Insertion.js";
-import type { WindowFrame, WorkAreaRect } from "../src/types.js";
+import { chooseInsertion, isCentredOn, PERP_TOL } from "../src/model/Insertion.js";
+import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
 import { fakeWindow } from "./helpers.js";
 
 function frame(x: number, y: number, width: number, height: number): WindowFrame {

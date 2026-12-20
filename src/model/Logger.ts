@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import GLib from "gi://GLib";
-
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
 const LEVEL_RANK: Record<LogLevel, number> = {
@@ -13,10 +11,8 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 
 const DEFAULT_LEVEL: LogLevel = "info";
 
-// Level requested via PARQUET_LOG_LEVEL, or null when unset. Read once,
-// at module load.
-function resolveEnvLevel(): LogLevel | null {
-  const env = GLib.getenv("PARQUET_LOG_LEVEL");
+// The level PARQUET_LOG_LEVEL asks for, or null when it is unset.
+function parseEnvLevel(env: string | null): LogLevel | null {
   if (!env) return null;
 
   const normalized = env.toLowerCase() as LogLevel;
@@ -34,13 +30,19 @@ function resolveEnvLevel(): LogLevel | null {
 }
 
 // When set, the env var pins the level for the whole session. It is the
-// debugging escape hatch, so setLogLevel() must not be able to clobber it —
-// Settings calls that from the log-level GSettings key on every enable(),
-// which used to silently reset the level to "info" and made the variable
-// dead on arrival.
-const envLevel = resolveEnvLevel();
+// debugging escape hatch, so setLogLevel(), which Settings calls from the
+// log-level key, must not be able to change it.
+let envLevel: LogLevel | null = null;
 
-let currentLevel: LogLevel = envLevel ?? DEFAULT_LEVEL;
+let currentLevel: LogLevel = DEFAULT_LEVEL;
+
+// Called with PARQUET_LOG_LEVEL's value at enable, before anything logs:
+// reading the environment takes GLib, which this module does without so the
+// unit-tested modules can log.
+export function pinLogLevel(env: string | null): void {
+  envLevel = parseEnvLevel(env);
+  if (envLevel !== null) currentLevel = envLevel;
+}
 
 export function setLogLevel(level: LogLevel): void {
   if (envLevel !== null) return;

@@ -23,8 +23,8 @@ import {
   swapWindowsInTrees,
   type SplitNode,
   type TreeNode,
-} from "../src/LayoutTree.js";
-import type { WindowFrame, WorkAreaRect } from "../src/types.js";
+} from "../src/model/LayoutTree.js";
+import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
 import {
   assertTreeConsistent,
   fakeWindow,

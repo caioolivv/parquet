@@ -19,8 +19,8 @@ import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { Snapshot } from "../../src/DebugSnapshot.js";
-import type { AnimationRecord, WorkReport } from "../../src/Stats.js";
+import type { Snapshot } from "../../src/model/DebugSnapshot.js";
+import type { AnimationRecord, WorkReport } from "../../src/model/Stats.js";
 import { EvalBridge } from "./bridge.js";
 import { findProblems } from "./logProblems.js";
 import { countCall, newTiming, parseScriptTiming, type Timing, writeTiming } from "./timing.js";

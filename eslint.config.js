@@ -4,6 +4,31 @@ import js from '@eslint/js';
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 
+// The layers of docs/architecture.md above the model, each with the folders
+// it may not import from: nothing above it, and placement, UI and input not
+// from each other. The preferences window shares only the model.
+const LAYER_BANS = {
+  shell: ['placement', 'ui', 'input', 'core'],
+  placement: ['ui', 'input', 'core'],
+  ui: ['placement', 'input', 'core'],
+  input: ['placement', 'ui', 'core'],
+  prefs: ['shell', 'placement', 'ui', 'input', 'core'],
+};
+
+const layerRules = Object.entries(LAYER_BANS).map(([layer, banned]) => ({
+  files: [`src/${layer}/**/*.ts`],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          { group: banned.map((b) => `../${b}/*`), message: `${layer}/ does not import from ${banned.map((b) => `${b}/`).join(', ')}.` },
+        ],
+      },
+    ],
+  },
+}));
+
 export default [
   {
     ignores: ['node_modules', 'dist', 'build'],
@@ -43,29 +68,46 @@ export default [
     // The shell's privates are read only in ShellPrivate.ts, so a reviewer
     // finds every one of them there.
     files: ['src/**/*.ts'],
-    ignores: ['src/ShellPrivate.ts', 'src/**/*.d.ts'],
+    ignores: ['src/shell/ShellPrivate.ts', 'src/**/*.d.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: "MemberExpression[property.name=/^_[A-Za-z]/]:not([object.type='ThisExpression'])",
-          message: 'Shell privates go through src/ShellPrivate.ts.',
+          message: 'Shell privates go through src/shell/ShellPrivate.ts.',
         },
         {
           selector:
             "MemberExpression[computed=true][property.value=/^_[A-Za-z]/]:not([object.type='ThisExpression'])",
-          message: 'Shell privates go through src/ShellPrivate.ts.',
+          message: 'Shell privates go through src/shell/ShellPrivate.ts.',
         },
         {
           selector: 'ObjectPattern > Property[key.name=/^_[A-Za-z]/]',
-          message: 'Shell privates go through src/ShellPrivate.ts.',
+          message: 'Shell privates go through src/shell/ShellPrivate.ts.',
         },
       ],
     },
   },
   {
+    // The model is the bottom layer: it runs under Node in the unit tests, so
+    // it reaches neither GNOME nor any other layer.
+    files: ['src/model/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['gi://*', 'resource://*'], message: 'The model has no GNOME imports.' },
+            { group: ['../*'], message: 'The model imports only from src/model/.' },
+          ],
+        },
+      ],
+    },
+  },
+  ...layerRules,
+  {
     // Logger is the one place meant to write to the console.
-    files: ['src/Logger.ts'],
+    files: ['src/model/Logger.ts'],
     rules: {
       'no-console': 'off',
     },

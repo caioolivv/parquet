@@ -5,14 +5,14 @@ import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
-import type { FloatingState } from "./FloatingState.js";
-import { Logger } from "./Logger.js";
-import type { Settings } from "./Settings.js";
-import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "./ShellPrivate.js";
-import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "./types.js";
+import type { FloatingState } from "../model/FloatingState.js";
+import { Logger } from "../model/Logger.js";
+import type { Settings } from "../shell/Settings.js";
+import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "../shell/ShellPrivate.js";
+import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { SpawnHold } from "./SpawnHold.js";
-import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
-import { work } from "./Stats.js";
+import { decideUnmaximizeTakeover, type SizeChangeKind } from "../model/UnmaximizeTakeover.js";
+import { work } from "../model/Stats.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
 // The longest we wait for a client to commit an un-maximize before moving the

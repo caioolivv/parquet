@@ -11,9 +11,9 @@ import {
   ratioBounds,
   subtreeMinSpan,
   type MinFrameSize,
-} from "../src/MinSize.js";
-import type { SplitNode } from "../src/LayoutTree.js";
-import type { MetaWindow } from "../src/types.js";
+} from "../src/model/MinSize.js";
+import type { SplitNode } from "../src/model/LayoutTree.js";
+import type { MetaWindow } from "../src/model/types.js";
 import { fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
 
 // Minimum frame sizes by window name; unlisted windows have none.

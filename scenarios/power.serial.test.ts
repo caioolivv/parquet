@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { test } from "node:test";
 
-import type { AnimationRecord } from "../src/Stats.js";
+import type { AnimationRecord } from "../src/model/Stats.js";
 import { type Session, withSession } from "./lib/session.js";
 
 const SIZE = process.env.POWER_SIZE ?? "1920x1080@60";

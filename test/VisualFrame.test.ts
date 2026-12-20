@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { drawnFrame, IDENTITY, isIdentity, transformOnto } from "../src/VisualFrame.js";
+import { drawnFrame, IDENTITY, isIdentity, transformOnto } from "../src/model/VisualFrame.js";
 
 // A GTK window on Wayland: shadow margins of 14px left and right, 12px on top
 // and 17px below (measured in the sandbox: frame 948x1032+8+40, buffer

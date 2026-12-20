@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type Gio from "gi://Gio";
-import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
-import { parseMode, parseOverrides, type ModeConfig } from "./ModeOverrides.js";
+import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "../model/Logger.js";
+import { parseMode, parseOverrides, type ModeConfig } from "../model/ModeOverrides.js";
 
 // Where the panel button goes in the top bar.
 export interface PanelPlacement {

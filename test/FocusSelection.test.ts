@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { computeFocusLayout, FOCUS_SIDES } from "../src/FocusLayout.js";
-import { alongStrip, awayFromStrip, nearestSlot, step, towardStrip } from "../src/FocusSelection.js";
-import type { WorkAreaRect } from "../src/types.js";
+import { computeFocusLayout, FOCUS_SIDES } from "../src/model/FocusLayout.js";
+import { alongStrip, awayFromStrip, nearestSlot, step, towardStrip } from "../src/model/FocusSelection.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 
 const AREA: WorkAreaRect = { x: 8, y: 40, width: 1904, height: 1032 };
 

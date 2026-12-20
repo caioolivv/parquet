@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeFocusMode, describeTiles, describeTree, type Identify } from "../src/DebugSnapshot.js";
-import { flattenToFrames } from "../src/LayoutTree.js";
+import { describeFocusMode, describeTiles, describeTree, type Identify } from "../src/model/DebugSnapshot.js";
+import { flattenToFrames } from "../src/model/LayoutTree.js";
 import { leaf, nameOf, split, windows } from "./helpers.js";
 
 const [a, b, c] = windows("a", "b", "c");

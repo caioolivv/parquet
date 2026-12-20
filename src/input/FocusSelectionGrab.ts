@@ -2,7 +2,7 @@
 
 import Clutter from "gi://Clutter";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { Logger } from "./Logger.js";
+import { Logger } from "../model/Logger.js";
 
 // What the grab reports while a focus-mode thumbnail is selected from the
 // keyboard (PR-57c). The Coordinator decides what each one does.

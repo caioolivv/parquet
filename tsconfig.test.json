@@ -1,7 +1,7 @@
 {
-  // Unit tests for the gi://-free modules, run under Node (PR-58). Only the
-  // tests are listed: tsc follows their imports into src/, so a test that
-  // pulls in a gi:// module fails at run time with ERR_UNSUPPORTED_ESM_URL_SCHEME
+  // Unit tests for src/model/, run under Node (PR-58). Only the tests are
+  // listed: tsc follows their imports into src/, so a test that pulls in a
+  // gi:// module fails at run time with ERR_UNSUPPORTED_ESM_URL_SCHEME
   // instead of silently compiling the whole extension.
   "extends": "./tsconfig.json",
   "compilerOptions": {

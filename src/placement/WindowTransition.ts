@@ -6,10 +6,10 @@ import St from "gi://St";
 import {
   animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
-import { Logger } from "./Logger.js";
-import { FrameMeter, work } from "./Stats.js";
-import { drawnFrame, isIdentity, transformOnto } from "./VisualFrame.js";
-import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
+import { Logger } from "../model/Logger.js";
+import { FrameMeter, work } from "../model/Stats.js";
+import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 
 // How long to wait for the client to commit the new size before giving up. A
 // client that never commits — it refused the resize, it is already at its

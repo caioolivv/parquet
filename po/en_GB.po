@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 21:34-0300\n"
+"POT-Creation-Date: 2026-12-20 18:54-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -14,86 +14,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/PanelIndicator.ts:42 src/prefs/ModesPage.ts:20
-msgid "Tiling"
+#: src/model/WindowRules.ts:101
+msgid "An entry with a colon but no title."
 msgstr ""
 
-#: src/PanelIndicator.ts:42
-msgid "No Tiling"
+#: src/model/WindowRules.ts:101
+msgid "An empty entry."
 msgstr ""
 
-#: src/PanelIndicator.ts:42
-msgid "Focus Mode"
-msgstr ""
-
-#: src/PanelIndicator.ts:156
-#, javascript-format
-msgid "Workspace %d, Monitor %d"
-msgstr ""
-
-#: src/PanelIndicator.ts:158
-msgid "Focus Mode (when there are two windows)"
-msgstr ""
-
-#: src/PanelIndicator.ts:170
-msgid "Pick a Window…"
-msgstr ""
-
-#: src/PanelIndicator.ts:181
-msgid "Preferences"
-msgstr ""
-
-#: src/PanelIndicator.ts:198
-msgid "Untitled window"
-msgstr ""
-
-#: src/PanelIndicator.ts:201
-msgid "Cancel"
-msgstr ""
-
-#: src/PanelIndicator.ts:202
-msgid "Close"
-msgstr ""
-
-#: src/PanelIndicator.ts:216
-msgid "Dialogs are never tiled: they stay with the window they belong to."
-msgstr ""
-
-#: src/PanelIndicator.ts:219
-msgid "This window is never tiled: it is on the built-in list."
-msgstr ""
-
-#: src/PanelIndicator.ts:223
-#, javascript-format
-msgid "This window is not tiled, because of the rule %s."
-msgid_plural "This window is not tiled, because of the rules %s."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/PanelIndicator.ts:225
-msgid "Tile Again"
-msgstr ""
-
-#: src/PanelIndicator.ts:227
-msgid "This window has nothing a rule could name it by."
-msgstr ""
-
-#: src/PanelIndicator.ts:232
-#, javascript-format
-msgid "Stop tiling every %s window, or only windows with this title?"
-msgstr ""
-
-#: src/PanelIndicator.ts:233
-msgid "Stop tiling this window?"
-msgstr ""
-
-#: src/PanelIndicator.ts:235
-msgid "This Window"
-msgstr ""
-
-#: src/PanelIndicator.ts:236
-#, javascript-format
-msgid "Every %s Window"
+#: src/model/WindowRules.ts:104
+msgid "That rule is already in the list."
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:11
@@ -185,12 +115,16 @@ msgstr ""
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:71
+#: src/prefs/BlacklistPage.ts:14 src/prefs/Welcome.ts:81
 msgid "Window Rules"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:15
-msgid "An app id (org.gnome.Nautilus) or window class, or an app and a window title separated by a colon (firefox:Picture-in-Picture). A rule starting with a colon matches that title in any app. Matching ignores case but is otherwise exact."
+msgid ""
+"An app id (org.gnome.Nautilus) or window class, or an app and a window title "
+"separated by a colon (firefox:Picture-in-Picture). A rule starting with a "
+"colon matches that title in any app. Matching ignores case but is otherwise "
+"exact."
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:18
@@ -206,8 +140,12 @@ msgid "Open floating"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:21
-msgid "These windows open floating at their own size, and the float shortcut still tiles them. A change here applies to windows opened afterward."
-msgstr "These windows open floating at their own size, and the float shortcut still tiles them. A change here applies to windows opened afterwards."
+msgid ""
+"These windows open floating at their own size, and the float shortcut still "
+"tiles them. A change here applies to windows opened afterward."
+msgstr ""
+"These windows open floating at their own size, and the float shortcut still "
+"tiles them. A change here applies to windows opened afterwards."
 
 #: src/prefs/BlacklistPage.ts:25
 msgid "Always left alone"
@@ -229,7 +167,7 @@ msgstr ""
 msgid "Rule"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:162
+#: src/prefs/BlacklistPage.ts:85 src/prefs/ModesPage.ts:163
 msgid "Remove"
 msgstr ""
 
@@ -258,7 +196,9 @@ msgid "Drop zone edges"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:22
-msgid "Share of a tile, on each side, where a dropped window splits it instead of swapping"
+msgid ""
+"Share of a tile, on each side, where a dropped window splits it instead of "
+"swapping"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:26
@@ -346,7 +286,9 @@ msgid "Let Top Bar Organizer place it"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:54
-msgid "Off, the button stays where it is set here even when Top Bar Organizer sorts the top bar"
+msgid ""
+"Off, the button stays where it is set here even when Top Bar Organizer sorts "
+"the top bar"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:78 src/prefs/GeneralPage.ts:86
@@ -366,7 +308,8 @@ msgid "Version, website and license"
 msgstr "Version, website and licence"
 
 #: src/prefs/GeneralPage.ts:98
-msgid "Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgid ""
+"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
 msgstr ""
 
 #. Translators: your names, one per line, shown in the About dialog.
@@ -507,7 +450,12 @@ msgid "Disabled"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:114
-msgid "Press the new shortcut, with Super, Ctrl or Alt.\nEscape cancels, Backspace disables it.\n\nTo capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."
+msgid ""
+"Press the new shortcut, with Super, Ctrl or Alt.\n"
+"Escape cancels, Backspace disables it.\n"
+"\n"
+"To capture a shortcut that is already in use, allow this window to inhibit "
+"shortcuts when asked."
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:120
@@ -519,11 +467,15 @@ msgstr ""
 msgid "%s was removed from “%s”"
 msgstr ""
 
+#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:50
+msgid "Tiling"
+msgstr ""
+
 #: src/prefs/ModesPage.ts:20
 msgid "No tiling"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:63
+#: src/prefs/ModesPage.ts:25 src/prefs/Welcome.ts:73
 msgid "Modes"
 msgstr ""
 
@@ -532,172 +484,257 @@ msgid "Default"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:29
-msgid "The mode every screen starts in, unless set below. Focus mode starts once a screen has two windows."
+msgid ""
+"The mode every screen starts in, unless set below. Focus mode starts once a "
+"screen has two windows."
 msgstr ""
 
-#: src/prefs/ModesPage.ts:105 src/prefs/ModesPage.ts:205
+#: src/prefs/ModesPage.ts:106 src/prefs/ModesPage.ts:206
 msgid "Every monitor"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:106
+#: src/prefs/ModesPage.ts:107
 #, javascript-format
 msgid "%s, not connected"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:137
+#: src/prefs/ModesPage.ts:138
 msgid "Per workspace"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:138
+#: src/prefs/ModesPage.ts:139
 msgid "An entry for a monitor wins over one for every monitor."
 msgstr ""
 
-#: src/prefs/ModesPage.ts:141
+#: src/prefs/ModesPage.ts:142
 msgid "No overrides"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:141
+#: src/prefs/ModesPage.ts:142
 msgid "Every screen starts in the default mode"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:147
+#: src/prefs/ModesPage.ts:148
 #, javascript-format
 msgid "Workspace %d"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:200
+#: src/prefs/ModesPage.ts:201
 msgid "Add an override"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:202
+#: src/prefs/ModesPage.ts:203
 msgid "Workspace"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:208
+#: src/prefs/ModesPage.ts:209
 msgid "Monitor"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:218
+#: src/prefs/ModesPage.ts:219
 msgid "Mode"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:222
+#: src/prefs/ModesPage.ts:223
 msgid "Add"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:232
+#: src/prefs/ModesPage.ts:233
 #, javascript-format
 msgid "Workspace %d, %s: %s"
 msgstr ""
 
-#: src/prefs/Welcome.ts:37
+#: src/prefs/Welcome.ts:47
 msgid "no shortcut"
 msgstr ""
 
-#: src/prefs/Welcome.ts:42
+#: src/prefs/Welcome.ts:52
 msgid "Welcome to Parquet"
 msgstr ""
 
-#: src/prefs/Welcome.ts:43
-msgid "Windows share the screen instead of piling up. A new window splits the space of the focused one, and closing a window gives its space back."
+#: src/prefs/Welcome.ts:53
+msgid ""
+"Windows share the screen instead of piling up. A new window splits the space "
+"of the focused one, and closing a window gives its space back."
 msgstr ""
 
-#: src/prefs/Welcome.ts:45
+#: src/prefs/Welcome.ts:55
 msgid "The Keyboard"
 msgstr ""
 
-#: src/prefs/Welcome.ts:47
+#: src/prefs/Welcome.ts:57
 #, javascript-format
 msgid "Focus a neighbor with %s."
 msgstr "Focus a neighbour with %s."
 
-#: src/prefs/Welcome.ts:48
+#: src/prefs/Welcome.ts:58
 #, javascript-format
 msgid "Swap with it: %s."
 msgstr ""
 
-#: src/prefs/Welcome.ts:49
+#: src/prefs/Welcome.ts:59
 #, javascript-format
 msgid "Move the window: %s."
 msgstr ""
 
-#: src/prefs/Welcome.ts:50
+#: src/prefs/Welcome.ts:60
 #, javascript-format
 msgid "Resize it: %s."
 msgstr ""
 
-#: src/prefs/Welcome.ts:51
+#: src/prefs/Welcome.ts:61
 #, javascript-format
 msgid "%s turns it around its neighbor."
 msgstr "%s turns it around its neighbour."
 
-#: src/prefs/Welcome.ts:53
+#: src/prefs/Welcome.ts:63
 msgid "The Mouse"
 msgstr ""
 
-#: src/prefs/Welcome.ts:54
-msgid "Drag a window onto another to swap them, or near a tile's edge to split that tile. Drag the border between two windows to resize both."
+#: src/prefs/Welcome.ts:64
+msgid ""
+"Drag a window onto another to swap them, or near a tile's edge to split that "
+"tile. Drag the border between two windows to resize both."
 msgstr ""
 
-#: src/prefs/Welcome.ts:56
+#: src/prefs/Welcome.ts:66
 msgid "Floating and Stacks"
 msgstr ""
 
-#: src/prefs/Welcome.ts:58
+#: src/prefs/Welcome.ts:68
 #, javascript-format
 msgid "%s takes a window out of the layout, and puts it back."
 msgstr ""
 
-#: src/prefs/Welcome.ts:59
-#, javascript-format
-msgid "%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch between them."
-msgstr "%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch between them."
-
-#: src/prefs/Welcome.ts:61
-msgid "Holding Ctrl while dropping a dragged window in the middle of a tile stacks it there too."
-msgstr ""
-
-#: src/prefs/Welcome.ts:65
-msgid "Each workspace and monitor is tiled, left alone, or in focus mode: one window in the middle, the others as thumbnails beside it."
-msgstr ""
-
-#: src/prefs/Welcome.ts:67
-#, javascript-format
-msgid "%s turns tiling off and on, %s toggles focus mode, and so does the button in the top bar."
-msgstr ""
-
 #: src/prefs/Welcome.ts:69
+#, javascript-format
+msgid ""
+"%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch "
+"between them."
+msgstr ""
+"%s stacks it onto a neighbour, sharing one tile with tabs; %s and %s switch "
+"between them."
+
+#: src/prefs/Welcome.ts:71
+msgid ""
+"Holding Ctrl while dropping a dragged window in the middle of a tile stacks "
+"it there too."
+msgstr ""
+
+#: src/prefs/Welcome.ts:75
+msgid ""
+"Each workspace and monitor is tiled, left alone, or in focus mode: one "
+"window in the middle, the others as thumbnails beside it."
+msgstr ""
+
+#: src/prefs/Welcome.ts:77
+#, javascript-format
+msgid ""
+"%s turns tiling off and on, %s toggles focus mode, and so does the button in "
+"the top bar."
+msgstr ""
+
+#: src/prefs/Welcome.ts:79
 msgid "The Modes page sets the mode each one starts in."
 msgstr ""
 
-#: src/prefs/Welcome.ts:72
-msgid "Some windows are best left alone, or opened floating. List them on the Window Rules page, or choose Pick a Window… in the top bar's menu and click one."
-msgstr ""
-
-#: src/prefs/Welcome.ts:97
-msgid "Back"
-msgstr ""
-
-#: src/prefs/Welcome.ts:98 src/prefs/Welcome.ts:113
-msgid "Next"
+#: src/prefs/Welcome.ts:82
+msgid ""
+"Some windows are best left alone, or opened floating. List them on the "
+"Window Rules page, or choose Pick a Window… in the top bar's menu and click "
+"one."
 msgstr ""
 
 #: src/prefs/Welcome.ts:107
+msgid "Back"
+msgstr ""
+
+#: src/prefs/Welcome.ts:108 src/prefs/Welcome.ts:123
+msgid "Next"
+msgstr ""
+
+#: src/prefs/Welcome.ts:117
 msgid "Welcome"
 msgstr ""
 
-#: src/prefs/Welcome.ts:113
+#: src/prefs/Welcome.ts:123
 msgid "Done"
 msgstr ""
 
-#: src/WindowRules.ts:101
-msgid "An entry with a colon but no title."
+#: src/ui/PanelIndicator.ts:50
+msgid "No Tiling"
 msgstr ""
 
-#: src/WindowRules.ts:101
-msgid "An empty entry."
+#: src/ui/PanelIndicator.ts:50
+msgid "Focus Mode"
 msgstr ""
 
-#: src/WindowRules.ts:104
-msgid "That rule is already in the list."
+#: src/ui/PanelIndicator.ts:165
+#, javascript-format
+msgid "Workspace %d, Monitor %d"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:167
+msgid "Focus Mode (when there are two windows)"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:183
+msgid "Pick a Window…"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:196
+msgid "Preferences"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:213
+msgid "Untitled window"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:216
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:217
+msgid "Close"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:231
+msgid "Dialogs are never tiled: they stay with the window they belong to."
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:234
+msgid "This window is never tiled: it is on the built-in list."
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:238
+#, javascript-format
+msgid "This window is not tiled, because of the rule %s."
+msgid_plural "This window is not tiled, because of the rules %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/PanelIndicator.ts:240
+msgid "Tile Again"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:242
+msgid "This window has nothing a rule could name it by."
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:247
+#, javascript-format
+msgid "Stop tiling every %s window, or only windows with this title?"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:248
+msgid "Stop tiling this window?"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:250
+msgid "This Window"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:251
+#, javascript-format
+msgid "Every %s Window"
 msgstr ""

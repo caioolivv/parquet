@@ -231,6 +231,11 @@ test("panel: a focused window that is not tiled still names the screen", async (
     await s.waitFor(icon, (name) => name === "tiling-mode-symbolic.svg", { what: "the first screen's icon" });
     await s.focus(b.title);
     await s.waitFor(icon, (name) => name === "tiling-off-symbolic.svg", { what: "the second screen's icon" });
+    // The name alone passes when the path is wrong and St draws nothing.
+    assert.ok(
+      await s.eval<boolean>(`${BUTTON}.get_first_child().gicon.get_file().query_exists(null)`),
+      "the icon's file exists",
+    );
   });
 });
 

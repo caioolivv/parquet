@@ -7,8 +7,8 @@ import {
   computeFloatFrame,
   coversMostOfWorkArea,
   isStillAtPlacement,
-} from "../src/FloatGeometry.js";
-import type { WorkAreaRect } from "../src/types.js";
+} from "../src/model/FloatGeometry.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 
 const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
 

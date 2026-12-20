@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { FloatingState } from "./FloatingState.js";
-import { Logger } from "./Logger.js";
+import type { FloatingState } from "../model/FloatingState.js";
+import { Logger } from "../model/Logger.js";
 import type { Settings } from "./Settings.js";
-import type { MetaWindow, MetaWindowActor } from "./types.js";
+import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 import { shouldTile } from "./WindowFilter.js";
 
 export type WindowAddedContext = {

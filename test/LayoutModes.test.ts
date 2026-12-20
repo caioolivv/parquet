@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LayoutModes, nextMode, renumbering } from "../src/LayoutModes.js";
+import { LayoutModes, nextMode, renumbering } from "../src/model/LayoutModes.js";
 
 test("a mode's shortcut enters it from any mode and leaves it for tiling", () => {
   assert.equal(nextMode("tiling", "none"), "none");

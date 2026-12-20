@@ -3,8 +3,8 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
-import { computeStackLayout, STACK_TAB_GAP, stripSlots, type StripSlotsInputs } from "../src/StripLayout.js";
-import { schemeFor, tabBackground, tabPalette } from "../src/TabStyle.js";
+import { computeStackLayout, STACK_TAB_GAP, stripSlots, type StripSlotsInputs } from "../src/model/StripLayout.js";
+import { schemeFor, tabBackground, tabPalette } from "../src/model/TabStyle.js";
 
 describe("stripSlots", () => {
   // Focus mode's strip along the bottom of a 960px-wide area; its own

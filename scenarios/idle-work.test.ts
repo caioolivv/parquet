@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { WorkReport } from "../src/Stats.js";
+import type { WorkReport } from "../src/model/Stats.js";
 import { type Session, withSession } from "./lib/session.js";
 
 // Long enough for any of our timeouts to have fired, the 10s debug trace of a

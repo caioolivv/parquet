@@ -3,7 +3,7 @@
 import Meta from "gi://Meta";
 import Shell from "gi://Shell";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { Logger } from "./Logger.js";
+import { Logger } from "../model/Logger.js";
 import type { Settings } from "./Settings.js";
 
 type Entry = { schemaKey: string; callback: () => void };

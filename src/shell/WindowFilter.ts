@@ -2,9 +2,9 @@
 
 import Meta from "gi://Meta";
 
-import { Logger } from "./Logger.js";
+import { Logger } from "../model/Logger.js";
 import type { Settings } from "./Settings.js";
-import type { MetaWindow } from "./types.js";
+import type { MetaWindow } from "../model/types.js";
 import {
   BUILTIN_BLACKLIST,
   findMatch,
@@ -12,7 +12,7 @@ import {
   titleCouldMatter,
   titleOf,
   type DiscardReporter,
-} from "./WindowRules.js";
+} from "../model/WindowRules.js";
 
 // Whether windows tile or float, by their type, their parent and the
 // user's rules.

@@ -4,18 +4,18 @@ import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import type { LeafNode } from "./LayoutTree.js";
-import { Logger } from "./Logger.js";
+import type { LeafNode } from "../model/LayoutTree.js";
+import { Logger } from "../model/Logger.js";
 import { StackTab } from "./StackTab.js";
 import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, scrollSteps, showMarks, styleMarks,
   type Marks,
 } from "./StripChrome.js";
-import { clampFirst, revealFirst, type StackLayout } from "./StripLayout.js";
+import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
 import {
   BACKDROP_OPACITY, BAR_RADIUS_PX, schemeFor, TAB_RADIUS_PX, tabPalette, type TabPalette,
-} from "./TabStyle.js";
-import type { MetaWindow, WorkAreaRect } from "./types.js";
+} from "../model/TabStyle.js";
+import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
 // The bar of tabs along the top of a stack's tile (PR-39), drawn as
 // libadwaita's tab bar, light or dark with the desktop's colour scheme: one

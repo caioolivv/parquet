@@ -82,7 +82,7 @@ test("stacking: the stack keys stack a window onto its neighbour, and Super+] an
     const [left, right] = [tabs.find((x) => x.id === w2.id)!.rect, tabs.find((x) => x.id === w1.id)!.rect];
     assert.ok(left.x < right.x, "tabs in the stack's order");
     // The tabs share the strip's whole length, the tile's width less the
-    // bar's padding (BAR_PADDING_PX in src/TabStyle.ts).
+    // bar's padding (BAR_PADDING_PX in src/model/TabStyle.ts).
     const padding = 3;
     assert.equal(left.x, frame.x + padding, "the first tab starts at the tile's left edge");
     assert.equal(right.x + right.width, frame.x + frame.width - padding, "the last tab ends at its right edge");

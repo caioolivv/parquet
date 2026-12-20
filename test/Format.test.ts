@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fmt, N_ } from "../src/Format.js";
+import { fmt, N_ } from "../src/model/Format.js";
 
 test("fmt fills its placeholders in order, and leaves extra ones", () => {
   assert.equal(fmt("Workspace %d, Monitor %d", 1, 2), "Workspace 1, Monitor 2");
