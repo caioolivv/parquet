@@ -416,10 +416,6 @@ export class DragController {
           ctx.requestRelayout();
           return;
         }
-        if (resolved.targetMon !== session.sourceMon) {
-          ctx.markPendingCrossMonitor(session.window);
-          ctx.markPendingCrossMonitor(resolved.target);
-        }
         ctx.requestRelayout();
         return;
       }
@@ -452,9 +448,6 @@ export class DragController {
           resolved.targetMon,
           makeLeaf(session.window),
         );
-        if (resolved.targetMon !== session.sourceMon) {
-          ctx.markPendingCrossMonitor(session.window);
-        }
         ctx.requestRelayout();
         return;
       }
@@ -477,9 +470,6 @@ export class DragController {
         if (session.wasFloating) {
           ctx.floating.restore(session.window);
           ctx.forgetFloatOrigin(session.window);
-        }
-        if (resolved.targetMon !== session.sourceMon) {
-          ctx.markPendingCrossMonitor(session.window);
         }
         ctx.requestRelayout();
         return;

@@ -108,7 +108,6 @@ export interface DragContext {
   floating: FloatingState;
   settings: Settings | undefined;
   requestRelayout: () => void;
-  markPendingCrossMonitor: (w: MetaWindow) => void;
   markDragging: (w: MetaWindow) => void;
   unmarkDragging: (w: MetaWindow) => void;
   // Ends an animation of ours that follows the window's frame (PR-79), which
@@ -207,12 +206,6 @@ export class Coordinator {
   // time the saved rect can describe a tile that no longer exists.
   // Holds a subtree, so it pins every MetaWindow inside it until cleared.
   private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
-  // Windows our own commands (swap, keyboard move, drop) are about to move
-  // across monitors. Diagnostic only: onMoved clears the entry and uses it to
-  // label its log line, but no longer suppresses anything on it. What keeps
-  // those moves from being re-homed is that the model is updated first, so
-  // onMoved finds the window already in its tree (see onMoved).
-  private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
   private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
@@ -328,9 +321,6 @@ export class Coordinator {
       floating: this.floating,
       settings: this.settings,
       requestRelayout: (): void => this.requestRelayout(),
-      markPendingCrossMonitor: (w: MetaWindow): void => {
-        this.pendingCrossMonitorSwap.add(w);
-      },
       markDragging: (w: MetaWindow): void => {
         this.draggingWindows.add(w);
       },
@@ -440,7 +430,6 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
-        this.pendingCrossMonitorSwap.delete(window);
         this.draggingWindows.delete(window);
         this.opening.delete(window);
         this.cancelPendingUnmaximize(window);
@@ -471,14 +460,6 @@ export class Coordinator {
           this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
-        // Marked by our own cross-monitor moves (swap, keyboard move, drop).
-        // It used to suppress this event outright, which was needed while
-        // moves were read one step late. Now the already-home check below
-        // recognises our own moves on its own, so the marker is only cleared
-        // here. Suppressing on it would let a marker whose move never came
-        // (the window was already on that monitor, as after a drag that
-        // crossed monitors mid-grab) swallow the window's next genuine move.
-        const hadPendingMove = this.pendingCrossMonitorSwap.delete(window);
         // Suppress while locked: DPMS/monitor blanking during a long lock can
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
@@ -519,8 +500,7 @@ export class Coordinator {
           const mon = this.workspaceManager.getMonitorIndexForWindow(window);
           if (this.model.contains(window, ws, mon)) {
             this.log.debug(
-              "onMoved %s: already in workspace %d monitor %d%s",
-              title, ws, mon, hadPendingMove ? " (our own cross-monitor move)" : "",
+              "onMoved %s: already in workspace %d monitor %d", title, ws, mon,
             );
             // Still re-apply the layout once it has landed. Mutter constrains
             // a move_resize_frame against the monitor the window is on when
@@ -533,9 +513,6 @@ export class Coordinator {
             // first, then asks for a quick one (PR-80).
             this.requestRelayout({ motion: "either" });
             return;
-          }
-          if (hadPendingMove) {
-            this.log.debug("onMoved %s: pending cross-monitor marker was stale, re-homing", title);
           }
         }
         this.rehome(window);
@@ -757,7 +734,6 @@ export class Coordinator {
     this.naturalSizes.clear();
     this.floatPlacements.clear();
     this.floatOrigins.clear();
-    this.pendingCrossMonitorSwap.clear();
     this.draggingWindows.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
       GLib.source_remove(sourceId);
@@ -1353,18 +1329,6 @@ export class Coordinator {
     if (!target) return;
     if (!this.trySwap(`swap ${direction}`, workspaceId, focused, target)) return;
 
-    // If the swap crosses monitors, each window will emit an onMoved event
-    // (via the monitor-transition path in WindowTracker) after LayoutApplier
-    // moves it. The trees are already swapped, so onMoved finds each window in
-    // the tree for its new monitor and leaves the swap alone; the mark only
-    // labels that event as ours in the log.
-    const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
-    const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
-    if (focusedMon !== targetMon) {
-      this.pendingCrossMonitorSwap.add(focused);
-      this.pendingCrossMonitorSwap.add(target);
-    }
-
     this.requestRelayout();
   }
 
@@ -1471,7 +1435,6 @@ export class Coordinator {
           what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
       }
     });
-    if (this.workspaceManager.getMonitorIndexForWindow(window) !== targetMon) this.pendingCrossMonitorSwap.add(window);
     this.log.info(
       "%s: %s joins %s's stack (%d windows)",
       what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(targetLeaf).length,
@@ -1560,9 +1523,6 @@ export class Coordinator {
       if (emptyMon !== null) {
         this.model.removeWindow(focused);
         this.model.setTree(workspaceId, emptyMon, makeLeaf(focused));
-        if (emptyMon !== sourceMon) {
-          this.pendingCrossMonitorSwap.add(focused);
-        }
         this.requestRelayout();
         return;
       }
@@ -1659,10 +1619,6 @@ export class Coordinator {
     // Refused, with nothing changed, when the window would not fit beside
     // the target on the side the move chose (PR-35).
     if (!this.tryInsertNextTo(`move ${direction}`, workspaceId, focused, targetMon, target, axis, place)) return;
-
-    if (sourceMon !== targetMon) {
-      this.pendingCrossMonitorSwap.add(focused);
-    }
 
     this.requestRelayout();
   }
