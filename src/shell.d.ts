@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// What @girs leaves out or types too narrowly for the calls Parquet makes.
+// Members starting with an underscore are the shell's privates: each use
+// checks it is there, and the shell file it comes from is named here.
+
+import type Clutter from "@girs/clutter-51";
+import type Meta from "@girs/meta-51";
+import type Shell from "@girs/shell-51";
+import type St from "@girs/st-51";
+
+// The property names Parquet eases, as the shell's ease() takes them: it maps
+// each key to a transition name with `_` turned into `-`, so camelCase keys
+// would name no transition (js/ui/environment.js).
+interface Easing {
+  duration?: number;
+  delay?: number;
+  mode?: Clutter.AnimationMode;
+  onComplete?: () => void;
+  onStopped?: (isFinished: boolean) => void;
+  opacity?: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  scale_x?: number;
+  scale_y?: number;
+  translation_x?: number;
+  translation_y?: number;
+}
+
+declare module "@girs/clutter-51/clutter-51" {
+  export namespace Clutter {
+    interface Actor {
+      ease(props: Easing): void;
+    }
+  }
+}
+
+declare module "@girs/gnome-shell/ui/windowManager" {
+  interface WindowManager {
+    // js/ui/windowManager.js: actors whose next effect skipNextEffect() eats.
+    _skippedActors?: Set<Clutter.Actor>;
+    // Actors whose size-change effect is prepared but not started.
+    _resizePending?: Set<Clutter.Actor>;
+    // Ends a size-change effect: destroys its snapshot, thaws the actor and
+    // tells Mutter the effect is complete.
+    _sizeChangeWindowDone?(shellwm: Shell.WM, actor: Meta.WindowActor): void;
+  }
+}
+
+declare module "@girs/gnome-shell/ui/panel" {
+  interface Panel {
+    // js/ui/panel.js: the top bar's three sections.
+    _leftBox: St.BoxLayout;
+    _centerBox: St.BoxLayout;
+    _rightBox: St.BoxLayout;
+  }
+}
+
+declare module "@girs/gnome-shell/ui/popupMenu" {
+  interface PopupImageMenuItem {
+    // js/ui/popupMenu.js: the icon showing the item's ornament.
+    _ornamentIcon?: St.Icon;
+  }
+}
+
+declare module "@girs/gnome-shell/ui/sessionMode" {
+  interface SessionMode {
+    // Set from the current mode's definition (js/ui/sessionMode.js).
+    readonly isLocked: boolean;
+  }
+}
+
+// Signals the shell's JavaScript classes register themselves, which the
+// generated types of GObject's connect() do not list.
+declare module "@girs/gnome-shell/ui/layout" {
+  interface LayoutManager {
+    connect(signal: "monitors-changed" | "system-modal-opened", callback: () => void): number;
+  }
+}
+
+declare module "@girs/gnome-shell/ui/modalDialog" {
+  interface ModalDialog {
+    connect(signal: "closed" | "destroy", callback: () => void): number;
+  }
+}
+
+declare module "@girs/gio-2.0/gio-2.0" {
+  export namespace Gio {
+    interface ListModel {
+      connect(signal: "items-changed", callback: () => void): number;
+    }
+  }
+}

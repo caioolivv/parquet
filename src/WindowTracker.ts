@@ -384,7 +384,7 @@ export class WindowTracker {
   ): void {
     const actor =
       typeof window.get_compositor_private === "function"
-        ? window.get_compositor_private()
+        ? window.get_compositor_private() as MetaWindowActor | null
         : null;
 
     if (!actor) {

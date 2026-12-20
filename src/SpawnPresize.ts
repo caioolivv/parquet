@@ -36,7 +36,7 @@ interface Spawn {
   // Its client has been told its first size, so it will be drawn next.
   configured: boolean;
   given: Presized | null;
-  constraint: Constraint | null;
+  constraint: SpawnConstraint | null;
   configureId: number;
   unmanagedId: number;
   firstFrame: { actor: MetaWindowActor; id: number } | null;
@@ -45,12 +45,14 @@ interface Spawn {
 interface Constraint {
   tile: WorkAreaRect | null;
 }
+type SpawnConstraint = Constraint & Meta.ExternalConstraint;
 
 // Registered on first use: Mutter 50 has no ExternalConstraint to implement.
-let constraintClass: (new () => Constraint) | null = null;
+let constraintClass: (new () => SpawnConstraint) | null = null;
 
-function newConstraint(): Constraint | null {
+function newConstraint(): SpawnConstraint | null {
   if (!Meta.ExternalConstraint) return null;
+  // registerClass's Implements does not show in the class's type.
   constraintClass ??= GObject.registerClass(
     { GTypeName: "ParquetSpawnConstraint", Implements: [Meta.ExternalConstraint] },
     class ParquetSpawnConstraint extends GObject.Object implements Constraint {
@@ -62,7 +64,7 @@ function newConstraint(): Constraint | null {
         return true;
       }
     },
-  );
+  ) as unknown as new () => SpawnConstraint;
   return new constraintClass();
 }
 
@@ -147,7 +149,7 @@ export class SpawnPresize {
 
   private watch(window: MetaWindow): void {
     if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect?.() === true) return;
-    const actor = window.get_compositor_private?.() ?? null;
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor) return;
     const spawn: Spawn = {
       configured: false, given: null, constraint: null, configureId: 0, unmanagedId: 0, firstFrame: null,
@@ -259,7 +261,8 @@ export class SpawnPresize {
   }
 
   private load(): void {
-    Gio.File.new_for_path(this.path()).load_contents_async(null, (file, res) => {
+    const file = Gio.File.new_for_path(this.path());
+    file.load_contents_async(null, (_file, res) => {
       let text = "";
       try {
         text = new TextDecoder().decode(file.load_contents_finish(res)[1]);
@@ -285,9 +288,10 @@ export class SpawnPresize {
     this.dirty = false;
     this.saving = true;
     GLib.mkdir_with_parents(this.dir(), 0o700);
-    Gio.File.new_for_path(this.path()).replace_contents_bytes_async(
+    const file = Gio.File.new_for_path(this.path());
+    file.replace_contents_bytes_async(
       this.bytes(), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null,
-      (file, res) => {
+      (_file, res) => {
         this.saving = false;
         try {
           file.replace_contents_finish(res);

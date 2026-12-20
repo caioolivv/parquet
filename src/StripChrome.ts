@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
-import St, { type StWidget } from "gi://St";
+import St from "gi://St";
 import type { Logger } from "./Logger.js";
 import { APPEAR_SCALE, FADE_MS, isDestroyed } from "./Thumbnail.js";
-import type { WorkAreaRect } from "./types.js";
+import type { MetaWindowActor, WorkAreaRect } from "./types.js";
 
 // What a strip of thumbnails has around them, shared by focus mode (PR-57)
 // and stacks (PR-39): the overflow marks and the scroll area of a strip that
@@ -17,13 +17,13 @@ const MARK_STYLE = "background-color: rgba(30, 30, 30, 0.85); color: white; bord
   "font-size: 9pt; font-weight: bold; padding: 0;";
 
 // The "+N" at either end of an overflowing strip.
-export type Mark = StWidget & { label: string };
+export type Mark = St.Widget & { label: string };
 export interface Marks {
   before: Mark;
   after: Mark;
   // The strip's whole area, under the thumbnails: a scroll between them
   // scrolls it too.
-  area: StWidget;
+  area: St.Widget;
 }
 
 // The marks and scroll area of one strip. `page` scrolls it a page either
@@ -42,7 +42,7 @@ function makeMark(direction: -1 | 1, page: (direction: -1 | 1) => void, scroll: 
   return mark;
 }
 
-function makeScrollArea(scroll: (event: unknown) => boolean): StWidget {
+function makeScrollArea(scroll: (event: unknown) => boolean): St.Widget {
   const area = new St.Widget({ reactive: true, name: "parquet-strip" });
   area.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
   global.window_group.add_child(area);
@@ -134,12 +134,12 @@ export function scrollSteps(holder: { scrollRemainder: number }, event: unknown)
 // Boxes fading out where they are, kept so they can be cut short (disable,
 // lock) rather than outlive their owner.
 export class Fader {
-  private readonly fading = new Set<StWidget>();
+  private readonly fading = new Set<St.Widget>();
 
   // Fades a thumbnail's box (or an overflow mark) out where it is,
   // shrinking a little as a strip's first thumbnails grow in, then destroys
   // it.
-  fadeAway(box: StWidget): void {
+  fadeAway(box: St.Widget): void {
     this.fading.add(box);
     box.reactive = false;
     box.remove_all_transitions();
@@ -171,8 +171,8 @@ export class Fader {
 // drifts to the top: a strip would cover a window over it that maximizes or
 // goes fullscreen, and any dialog or floating window over it, and take their
 // clicks. Just below its window, it is covered by what covers that window.
-export function restackBelow(anchor: unknown, actors: StWidget[], log: Logger): void {
-  if (!anchor || isDestroyed(anchor as { is_destroyed?(): boolean })) return;
+export function restackBelow(anchor: MetaWindowActor | null, actors: St.Widget[], log: Logger): void {
+  if (!anchor || isDestroyed(anchor)) return;
   for (const actor of actors) {
     try {
       global.window_group.set_child_below_sibling(actor, anchor);
@@ -191,7 +191,7 @@ export interface SlideLayer {
   cloneOf(actor: unknown): unknown | null;
   // Adds a copy of `box`, where it is on the stage, below `below` (a clone
   // in the layer), or on top without one.
-  addCopy(box: StWidget, below: unknown | null): void;
+  addCopy(box: St.Widget, below: unknown | null): void;
 }
 
 // The shell's workspace-switch slide (workspaceAnimation.js) draws each

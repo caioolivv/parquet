@@ -5,12 +5,12 @@
 // Its menu is rebuilt each time it opens, from what the Coordinator reports
 // then.
 
-import Clutter, { type ClutterKeyController } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Shell from "gi://Shell";
-import St, { type StWidget } from "gi://St";
+import St from "gi://St";
 import { Extension, gettext as _, ngettext } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
@@ -32,9 +32,9 @@ const EXTENSION_ACTIVE = 1;
 // The modes' icons ship with the extension. Tiling and no tiling are GNOME
 // Icon Library's blocks-symbolic and windows-symbolic, which the icon theme
 // does not have; focus mode is GNOME's new-window icon without its plus.
-const icon = (file: string) => (): unknown =>
+const icon = (file: string) => (): Gio.Icon =>
   Gio.icon_new_for_string(import.meta.url.replace(/[^/]*$/, `icons/${file}`));
-const ICONS: Record<LayoutMode, () => unknown> = {
+const ICONS: Record<LayoutMode, () => Gio.Icon> = {
   tiling: icon("tiling-mode-symbolic.svg"),
   none: icon("tiling-off-symbolic.svg"),
   focus: icon("tiling-focus-mode-symbolic.svg"),
@@ -68,11 +68,11 @@ export interface PanelHost {
 export class PanelIndicator {
   private readonly log = new Logger("Panel");
   private readonly button: PanelMenu.Button;
-  private readonly icon: StWidget & { gicon: unknown };
+  private readonly icon: St.Widget & { gicon: unknown };
   private iconMode: LayoutMode | null = null;
   private readonly picker: WindowPicker;
   private dialog: ModalDialog.ModalDialog | null = null;
-  private readonly boxSignals: Array<[Main.PanelBox, number]> = [];
+  private readonly boxSignals: Array<[St.BoxLayout, number]> = [];
   private placeIdle: number | null = null;
   private pickIdle: number | null = null;
 
@@ -83,7 +83,7 @@ export class PanelIndicator {
     this.icon = new St.Icon({ style_class: "system-status-icon" });
     this.button.add_child(this.icon);
     this.picker = new WindowPicker(() => this.host.thumbnails(), (window) => this.onPicked(window));
-    this.button.menu.connect("open-state-changed", (_menu: unknown, open: unknown) => {
+    this.menu.connect("open-state-changed", (_menu: unknown, open: unknown) => {
       if (open === true) this.rebuild();
     });
     Main.panel.addToStatusArea(PANEL_ROLE, this.button, placement.position, placement.box);
@@ -145,7 +145,7 @@ export class PanelIndicator {
     const container = this.button.container;
     const boxes = { left: Main.panel._leftBox, center: Main.panel._centerBox, right: Main.panel._rightBox };
     const box = boxes[this.placement.box];
-    const parent = container.get_parent() as Main.PanelBox | null;
+    const parent = container.get_parent() as St.BoxLayout | null;
     const others = box.get_children().filter((c) => c !== container);
     const index = Math.min(this.placement.position, others.length);
     if (parent === box && box.get_children().indexOf(container) === index) return;
@@ -154,8 +154,13 @@ export class PanelIndicator {
     this.log.debug("top bar button placed: %s %d", this.placement.box, index);
   }
 
+  // A button made with its menu has a PopupMenu, not the dummy one.
+  private get menu(): PopupMenu.PopupMenu {
+    return this.button.menu as PopupMenu.PopupMenu;
+  }
+
   private rebuild(): void {
-    const menu = this.button.menu;
+    const menu = this.menu;
     menu.removeAll();
     const { workspaceId, monitorIndex } = this.host.currentScreen();
     const mode = this.host.modeOf(workspaceId, monitorIndex);
@@ -210,9 +215,9 @@ export class PanelIndicator {
     const name = [app, title].filter((s) => !!s).join(": ") || _("Untitled window");
     const dialog = new ModalDialog.ModalDialog({});
     dialog.name = "parquet-pick-dialog";
-    const cancel = { label: _("Cancel"), action: (): void => dialog.close(), key: Clutter.KEY_Escape };
-    const close = { label: _("Close"), action: (): void => dialog.close(), key: Clutter.KEY_Escape, default: true };
-    const apply = (label: string, entries: (list: string[]) => string[]): ModalDialog.ButtonInfo => ({
+    const cancel = { label: _("Cancel"), action: (): void => { dialog.close(); }, key: Clutter.KEY_Escape };
+    const close = { label: _("Close"), action: (): void => { dialog.close(); }, key: Clutter.KEY_Escape, default: true };
+    const apply = (label: string, entries: (list: string[]) => string[]): Dialog.ButtonInfo => ({
       label,
       action: (): void => {
         const list = entries(this.host.blacklist());
@@ -222,7 +227,7 @@ export class PanelIndicator {
       },
     });
     let description: string;
-    let buttons: ModalDialog.ButtonInfo[];
+    let buttons: Dialog.ButtonInfo[];
     const state = window.get_transient_for?.() ? null : blacklistState(this.host.blacklist(), identifiersOf(window), title);
     if (state === null) {
       description = _("Dialogs are never tiled: they stay with the window they belong to.");
@@ -268,7 +273,7 @@ class WindowPicker {
   private readonly log = new Logger("Panel");
   private actor: InstanceType<typeof Clutter.Actor> | null = null;
   // An outline over the window a click would pick, following the pointer.
-  private highlight: StWidget | null = null;
+  private highlight: St.Widget | null = null;
   private highlighted: MetaWindow | null = null;
   private grab: unknown = null;
   private systemModalId: number | null = null;
@@ -286,7 +291,7 @@ class WindowPicker {
     const actor = new Clutter.Actor({ reactive: true, name: "parquet-window-picker" });
     actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
     const keys = new Clutter.KeyController();
-    keys.connect("key-press", (controller: ClutterKeyController) => {
+    keys.connect("key-press", (controller: Clutter.KeyController) => {
       if (controller.get_key()[1] === Clutter.KEY_Escape) this.finish(null);
       return Clutter.EVENT_STOP;
     });
@@ -381,7 +386,7 @@ function windowAt(x: number, y: number, thumbnails: ReturnType<PanelHost["thumbn
   const active = global.workspace_manager.get_active_workspace?.();
   const windows = global.get_window_actors().flatMap((actor) => {
     const window = actor.meta_window;
-    if (!actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect?.()) return [];
+    if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect?.()) return [];
     if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for?.()) return [];
     if (window.get_workspace() !== active && window.is_on_all_workspaces?.() !== true) return [];
     const rect = window.get_frame_rect?.();

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import Clutter, { type ClutterClone, type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
-import St, { type StLabel, type StWidget } from "gi://St";
+import St from "gi://St";
 import { readAccentHex } from "./Accent.js";
 import type { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
@@ -117,11 +117,11 @@ export class Thumbnail {
   // the whole thumbnail; a thumbnail never transforms the window actor
   // itself. It is never scaled: in flight it is laid out at the size it is
   // drawn, so the corners, shadow and icon keep their own size.
-  readonly box: StWidget;
+  readonly box: St.Widget;
   // Everything drawn, at the box's size, scaled about its centre on hover:
   // the shadow, the clone, the icon, the caption and the close button.
-  readonly content: StWidget;
-  readonly close: StWidget;
+  readonly content: St.Widget;
+  readonly close: St.Button;
   // The slot it is in, or flying to.
   slot: WorkAreaRect;
   // How far the thumbnail's own look (rounded corners, shadow, icon) has
@@ -132,13 +132,13 @@ export class Thumbnail {
   private readonly style: ThumbnailStyle;
   private readonly hooks: ThumbnailHooks;
   private readonly log: Logger;
-  private readonly shadow: StWidget;
-  private readonly clone: ClutterClone;
+  private readonly shadow: St.Widget;
+  private readonly clone: Clutter.Clone;
   private readonly clip: RoundedClip | null;
-  private readonly icon: StWidget | null;
-  private readonly caption: StLabel;
+  private readonly icon: St.Widget | null;
+  private readonly caption: St.Label;
   // The keyboard selection's border, over the clone's rect.
-  private readonly selectionBorder: StWidget;
+  private readonly selectionBorder: St.Widget;
   // The clone's corner radius, which the selection border follows.
   private radius = 0;
   // How much smaller than its window the clone draws it. The clone is
@@ -150,7 +150,7 @@ export class Thumbnail {
   // The box's size as a multiple of the slot's: 1 in the slot, larger while
   // it flies in from where the window was drawn.
   private zoom = 1;
-  private flight: ClutterTimeline | null = null;
+  private flight: Clutter.Timeline | null = null;
   // The frame and buffer rects the clone was fitted to.
   private frame: WorkAreaRect;
   private buffer: WorkAreaRect;
@@ -260,7 +260,7 @@ export class Thumbnail {
 
   private connectSignals(): void {
     const { box, close, window, actor, caption } = this;
-    const activate = (event: unknown): boolean => {
+    const activate = (event: Clutter.Event): boolean => {
       // St.Button takes its clicks through a gesture, which leaves the press
       // to bubble up here: a press on the close button is the button's.
       const target = global.stage.get_event_actor?.(event) ?? null;
@@ -273,11 +273,11 @@ export class Thumbnail {
     };
     this.signals.push({
       target: box,
-      id: box.connect("button-press-event", (_actor: unknown, event: unknown) => activate(event)),
+      id: box.connect("button-press-event", (_actor: unknown, event: Clutter.Event) => activate(event)),
     });
     this.signals.push({
       target: box,
-      id: box.connect("touch-event", (_actor: unknown, event: unknown) => {
+      id: box.connect("touch-event", (_actor: unknown, event: Clutter.Event) => {
         const type = (event as { type?(): number }).type?.();
         return type === Clutter.EventType.TOUCH_BEGIN ? activate(event) : Clutter.EVENT_PROPAGATE;
       }),
@@ -308,15 +308,15 @@ export class Thumbnail {
     // The actor takes its new size only once the window's new buffer is
     // committed, after size-changed: the rounded clip maps the clone's own
     // pixels, so it is refitted then too.
-    for (const prop of ["notify::width", "notify::height"]) {
+    for (const prop of ["notify::width", "notify::height"] as const) {
       this.signals.push({ target: actor, id: actor.connect(prop, () => this.onSizeChanged()) });
     }
   }
 
-  private makeIcon(): StWidget | null {
+  private makeIcon(): St.Widget | null {
     try {
       const app = Shell.WindowTracker.get_default().get_window_app(this.window);
-      const icon = app?.create_icon_texture(this.style.iconMaxPx) ?? null;
+      const icon = app?.create_icon_texture(this.style.iconMaxPx) as St.Widget | null ?? null;
       icon?.add_style_class_name("icon-dropshadow");
       return icon;
     } catch (e) {
@@ -603,7 +603,7 @@ export class Thumbnail {
   // and goes blank when the window is held.
   freeze(): void {
     const { window, actor, content, clone, frame, buffer } = this;
-    let image: unknown = null;
+    let image: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
       image = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);

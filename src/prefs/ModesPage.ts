@@ -5,10 +5,10 @@
 // appears and whenever its entry here changes; the shortcuts still switch it
 // in between.
 
-import Adw, { type AdwActionRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
-import Gdk, { type GdkMonitor } from "gi://Gdk";
+import Adw from "gi://Adw";
+import Gdk from "gi://Gdk";
 import GLib from "gi://GLib";
-import Gtk, { type GtkDropDown, type GtkStringList, type GtkWidget } from "gi://Gtk";
+import Gtk from "gi://Gtk";
 import type { LayoutMode } from "../LayoutModes.js";
 import { LAYOUT_MODES, parseOverrides, serializeOverrides, type ModeOverride } from "../ModeOverrides.js";
 import { _, fmt, N_ } from "./i18n.js";
@@ -21,7 +21,7 @@ const LABELS: Record<LayoutMode, string> = { tiling: N_("Tiling"), none: N_("No 
 
 const label = (mode: LayoutMode): string => _(LABELS[mode]);
 
-export function modesPage(ctx: PrefsContext): AdwPreferencesPage {
+export function modesPage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Modes"), icon_name: "view-grid-symbolic" });
 
   const defaults = new Adw.PreferencesGroup({
@@ -37,9 +37,9 @@ export function modesPage(ctx: PrefsContext): AdwPreferencesPage {
 }
 
 // The default mode as three cards, each a drawing of the mode.
-function modeCards(ctx: PrefsContext): GtkWidget {
+function modeCards(ctx: PrefsContext): Gtk.Widget {
   const box = new Gtk.Box({ spacing: 12, homogeneous: true });
-  let first: GtkWidget | null = null;
+  let first: Gtk.ToggleButton | undefined;
   const buttons = LAYOUT_MODES.map((mode) => {
     const content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
     const picture = Gtk.Picture.new_for_filename(ctx.illustration(`mode-${mode}`));
@@ -91,7 +91,7 @@ function monitors(): Array<{ connector: string; label: string }> {
   const list = Gdk.Display.get_default()?.get_monitors();
   const out: Array<{ connector: string; label: string }> = [];
   for (let i = 0; list && i < list.get_n_items(); i += 1) {
-    const monitor = list.get_item(i);
+    const monitor = list.get_item(i) as Gdk.Monitor | null;
     const connector = monitor?.get_connector();
     if (!monitor || !connector) continue;
     const name = monitor.get_description?.() ?? monitor.get_model();
@@ -112,12 +112,12 @@ function monitorLabel(connector: string): string {
 function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
   const list = Gdk.Display.get_default()?.get_monitors();
   if (!list) return;
-  const watched = new Map<GdkMonitor, number[]>();
+  const watched = new Map<Gdk.Monitor, number[]>();
   const watch = (): void => {
     for (let i = 0; i < list.get_n_items(); i += 1) {
-      const monitor = list.get_item(i);
+      const monitor = list.get_item(i) as Gdk.Monitor | null;
       if (!monitor || watched.has(monitor)) continue;
-      watched.set(monitor, ["notify::connector", "notify::description"].map((signal) => monitor.connect(signal, cb)));
+      watched.set(monitor, (["notify::connector", "notify::description"] as const).map((signal) => monitor.connect(signal, cb)));
     }
   };
   watch();
@@ -132,12 +132,12 @@ function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
   });
 }
 
-function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
+function overridesGroup(ctx: PrefsContext): Adw.PreferencesGroup {
   const group = new Adw.PreferencesGroup({
     title: _("Per workspace"),
     description: _("An entry for a monitor wins over one for every monitor."),
   });
-  const items: Array<{ key: string; row: AdwActionRow; mode: GtkDropDown }> = [];
+  const items: Array<{ key: string; row: Adw.ActionRow; mode: Gtk.DropDown }> = [];
   const empty = new Adw.ActionRow({ title: _("No overrides"), subtitle: _("Every screen starts in the default mode") });
   group.add(empty);
 
@@ -196,7 +196,7 @@ function overridesGroup(ctx: PrefsContext): AdwPreferencesGroup {
   return group;
 }
 
-function addGroup(ctx: PrefsContext): AdwPreferencesGroup {
+function addGroup(ctx: PrefsContext): Adw.PreferencesGroup {
   const group = new Adw.PreferencesGroup({ title: _("Add an override") });
   const workspace = Adw.SpinRow.new_with_range(1, 36, 1);
   workspace.title = _("Workspace");
@@ -204,7 +204,7 @@ function addGroup(ctx: PrefsContext): AdwPreferencesGroup {
 
   const allChoices = (): Array<{ connector: string; label: string }> => [{ connector: "", label: _("Every monitor") }, ...monitors()];
   let choices = allChoices();
-  const names = (): GtkStringList => Gtk.StringList.new(choices.map((c) => c.label));
+  const names = (): Gtk.StringList => Gtk.StringList.new(choices.map((c) => c.label));
   const monitor = new Adw.ComboRow({ title: _("Monitor"), model: names() });
   group.add(monitor);
   onMonitorsChanged(ctx, () => {

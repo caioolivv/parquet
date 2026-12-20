@@ -3,7 +3,7 @@
 import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
-import St, { type StLabel, type StWidget } from "gi://St";
+import St from "gi://St";
 import type { Logger } from "./Logger.js";
 import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "./TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
@@ -35,9 +35,9 @@ type Signal = { target: { disconnect(id: number): void }; id: number };
 
 export class StackTab {
   readonly window: MetaWindow;
-  readonly box: StWidget;
-  private readonly label: StLabel;
-  private readonly close: StWidget;
+  readonly box: St.Widget;
+  private readonly label: St.Label;
+  private readonly close: St.Widget;
   private readonly hooks: StackTabHooks;
   private signals: Signal[] = [];
   // The opacity the tab is at or fading to.
@@ -194,10 +194,10 @@ export class StackTab {
   }
 }
 
-function makeIcon(window: MetaWindow, log: Logger): StWidget | null {
+function makeIcon(window: MetaWindow, log: Logger): St.Widget | null {
   try {
     const app = Shell.WindowTracker.get_default().get_window_app(window);
-    return app?.create_icon_texture(ICON_PX) ?? null;
+    return app?.create_icon_texture(ICON_PX) as St.Widget | null ?? null;
   } catch (e) {
     log.debug("no icon for %s: %s", window.get_title?.() ?? "unknown", String(e));
     return null;

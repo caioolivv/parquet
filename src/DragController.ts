@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
@@ -20,7 +20,7 @@ import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeM
 import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
-import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
+import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
 type Rect = WorkAreaRect;
 type Zone = "center" | "left" | "right" | "top" | "bottom";
@@ -205,7 +205,7 @@ export class DragController {
   private grabEndId: number | null = null;
   // A centred focus-mode window under a move grab, put back at grab end.
   private pinnedMove: MetaWindow | null = null;
-  private timeline: ClutterTimeline | null = null;
+  private timeline: Clutter.Timeline | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
   private resizeSession: ResizeSession | null = null;
@@ -497,7 +497,7 @@ export class DragController {
   private startTick(window: MetaWindow): void {
     if (this.timeline !== null) return;
     // The fallback is defensive only: a managed window has an actor.
-    const actor = window.get_compositor_private?.() ?? Main.uiGroup;
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null ?? Main.uiGroup;
     this.timeline = new Clutter.Timeline({ actor, duration: TICK_TIMELINE_MS, repeat_count: -1 });
     this.timeline.connect("new-frame", () => this.tick());
     this.timeline.start();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterActor, type ClutterKeyController } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Logger } from "./Logger.js";
 
@@ -33,7 +33,7 @@ export class FocusSelectionGrab {
   private readonly log = new Logger("FocusSelection");
   private readonly nameOfAction: (action: number) => string | null;
   private readonly handlers: SelectionGrabHandlers;
-  private actor: ClutterActor | null = null;
+  private actor: Clutter.Actor | null = null;
   private grab: unknown = null;
   private systemModalId: number | null = null;
 
@@ -111,7 +111,7 @@ export class FocusSelectionGrab {
     if (grab !== null) this.log.debug("keyboard released");
   }
 
-  private onKey(controller: ClutterKeyController): boolean {
+  private onKey(controller: Clutter.KeyController): boolean {
     if (this.grab === null) return Clutter.EVENT_PROPAGATE;
     const [, symbol, keycode] = controller.get_key();
     if (symbol === Clutter.KEY_Escape) {

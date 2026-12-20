@@ -131,7 +131,9 @@ describe("titleOf", () => {
   });
 
   it("is null before the client sets one (Wayland at window-created)", () => {
-    assert.equal(titleOf(fakeWindow("w", { get_title: () => null })), null);
+    // Mutter returns null here, though its GIR says the title is never null.
+    const untitled = (): string => null as unknown as string;
+    assert.equal(titleOf(fakeWindow("w", { get_title: untitled })), null);
     assert.equal(titleOf(fakeWindow("w", { get_title: () => "   " })), null);
     assert.equal(titleOf(fakeWindow("w")), null);
   });

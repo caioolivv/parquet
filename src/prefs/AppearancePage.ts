@@ -3,11 +3,11 @@
 // Appearance preferences (PR-25): gaps, stack tabs, focus mode and the drop
 // preview. The M5 overrides add their rows here as they land.
 
-import Adw, { type AdwPreferencesPage } from "gi://Adw";
+import Adw from "gi://Adw";
 import { _ } from "./i18n.js";
 import { choiceRow, spinRow, type PrefsContext } from "./rows.js";
 
-export function appearancePage(ctx: PrefsContext): AdwPreferencesPage {
+export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Appearance"), icon_name: "applications-graphics-symbolic" });
 
   const gaps = new Adw.PreferencesGroup({ title: _("Gaps") });

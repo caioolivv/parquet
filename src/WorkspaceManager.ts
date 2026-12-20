@@ -31,7 +31,7 @@ export class WorkspaceManager {
 
   // The signals after which a workspace may have a new index.
   onWorkspacesRenumbered(callback: VoidCallback): () => void {
-    const ids = ["workspace-added", "workspace-removed", "workspaces-reordered"].map(
+    const ids = (["workspace-added", "workspace-removed", "workspaces-reordered"] as const).map(
       (signal) => global.workspace_manager.connect(signal, () => callback()),
     );
     this.workspaceManagerSignalIds.push(...ids);

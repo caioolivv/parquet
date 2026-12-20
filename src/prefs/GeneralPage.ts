@@ -3,7 +3,7 @@
 // General preferences (PR-21): how resizing, floating and dragging behave,
 // the top bar's button, logging, and the welcome slides and About.
 
-import Adw, { type AdwPreferencesPage } from "gi://Adw";
+import Adw from "gi://Adw";
 import Gio from "gi://Gio";
 import Gtk from "gi://Gtk";
 import { _ } from "./i18n.js";
@@ -12,7 +12,7 @@ import { showWelcome } from "./Welcome.js";
 
 const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
 
-export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>): AdwPreferencesPage {
+export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
 
   const behaviour = new Adw.PreferencesGroup({ title: _("Behavior") });

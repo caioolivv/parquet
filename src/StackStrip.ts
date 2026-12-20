@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
-import Gio, { type GioSettings } from "gi://Gio";
-import St, { type StWidget } from "gi://St";
+import Gio from "gi://Gio";
+import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import type { LeafNode } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
@@ -55,10 +55,10 @@ interface Strip {
   leaf: LeafNode;
   workspaceId: number;
   monitorIndex: number;
-  bar: StWidget;
+  bar: St.Widget;
   tabs: Map<MetaWindow, StackTab>;
   // One between each two tabs in sight, first to last.
-  separators: StWidget[];
+  separators: St.Widget[];
   // Index in the stack of the first tab in sight.
   first: number;
   capacity: number;
@@ -77,7 +77,7 @@ export class StackStrips {
   private restackedId: number | null = null;
   private uiGroupChildAddedId: number | null = null;
   private focusId: number | null = null;
-  private desktop: GioSettings | null = null;
+  private desktop: Gio.Settings | null = null;
   private schemeId: number | null = null;
   private palette: TabPalette = tabPalette("light");
 
@@ -113,7 +113,7 @@ export class StackStrips {
     }
   }
 
-  private makeBar(): StWidget {
+  private makeBar(): St.Widget {
     const bar = new St.Widget({ reactive: true, name: "parquet-stack-bar" });
     global.window_group.add_child(bar);
     return bar;

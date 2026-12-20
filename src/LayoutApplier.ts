@@ -8,7 +8,7 @@ import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
-import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
+import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
 import { work } from "./Stats.js";
@@ -70,14 +70,6 @@ export interface ApplyOptions {
   motion?: MotionKind;
 }
 
-interface ShellWM {
-  connect(signal: string, cb: (...args: unknown[]) => void): number;
-  disconnect(id: number): void;
-}
-
-const shellWM = (): ShellWM | undefined =>
-  (global as unknown as { window_manager?: ShellWM }).window_manager;
-
 // What a ShellWM size-change effect is for.
 function sizeChangeKind(which: unknown): SizeChangeKind {
   switch (which) {
@@ -130,7 +122,7 @@ interface Settle {
   still: boolean;
   // The actor we asked the shell not to animate, until that request is either
   // consumed or withdrawn.
-  skippedActor: unknown;
+  skippedActor: MetaWindowActor | null;
   sizeChangedId: number;
   positionChangedId: number;
   capId: number;
@@ -652,7 +644,7 @@ export class LayoutApplier {
     x: number,
     y: number,
   ): void {
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor) return;
 
     work.cascades += 1;
@@ -714,11 +706,10 @@ export class LayoutApplier {
   // connected its own handler when it started, so ours runs right after it:
   // once the shell has prepared its stretch, and before the client commits.
   start(): void {
-    const wm = shellWM();
-    if (!wm || this.shellSizeChangeId !== 0) return;
-    this.shellSizeChangeId = wm.connect(
+    if (this.shellSizeChangeId !== 0) return;
+    this.shellSizeChangeId = global.window_manager.connect(
       "size-change",
-      (_wm: unknown, actor: unknown, which: unknown, oldFrame: unknown) =>
+      (_wm: unknown, actor: MetaWindowActor, which: unknown, oldFrame: unknown) =>
         this.onShellSizeChange(actor, which, oldFrame),
     );
   }
@@ -726,7 +717,7 @@ export class LayoutApplier {
   // Call on extension disable so no settle fires after teardown.
   destroy(): void {
     if (this.shellSizeChangeId !== 0) {
-      shellWM()?.disconnect(this.shellSizeChangeId);
+      global.window_manager.disconnect(this.shellSizeChangeId);
       this.shellSizeChangeId = 0;
     }
     for (const window of [...this.settles.keys()]) {
@@ -945,7 +936,7 @@ export class LayoutApplier {
   // once the client commits), so nothing of it has been drawn. The settle
   // opened here makes the relayout's move wait for that commit, and the
   // relayout supplies the transition's target (see place()).
-  private onShellSizeChange(actor: unknown, which: unknown, oldFrame: unknown): void {
+  private onShellSizeChange(actor: MetaWindowActor, which: unknown, oldFrame: unknown): void {
     const window = (actor as { meta_window?: MetaWindow } | null)?.meta_window;
     if (!window) return;
     // A maximized window is left out of relayouts, so nothing else would end
@@ -984,7 +975,7 @@ export class LayoutApplier {
       this.transitions.cancel(window);
       this.endSettle(window);
       const abandon = commitPending && pending instanceof Set && pending.has(actor);
-      if (abandon) wm._sizeChangeWindowDone?.(shellWM(), actor);
+      if (abandon) wm._sizeChangeWindowDone?.(global.window_manager, actor);
       this.log.debug(
         "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
         title, abandon ? "abandoned (un-maximize commit still pending)" : "kept",
@@ -1001,7 +992,7 @@ export class LayoutApplier {
     // The frame the shell's snapshot was taken from: still the maximized one,
     // since the client has not committed yet.
     const from = rectFrom(oldFrame) ?? this.readFrame(window);
-    wm._sizeChangeWindowDone?.(shellWM(), actor);
+    wm._sizeChangeWindowDone?.(global.window_manager, actor);
     const settle = this.newSettle(window, null, false, false);
     this.settles.set(window, settle);
     this.armSettle(settle);
@@ -1147,7 +1138,7 @@ export class LayoutApplier {
   // releaseSkip), and would eat this window's next close or minimize
   // animation instead.
   private skipShellEffect(settle: Settle): boolean {
-    const actor = settle.window.get_compositor_private?.();
+    const actor = settle.window.get_compositor_private?.() as MetaWindowActor | null;
     if (
       !actor ||
       typeof Main.wm.skipNextEffect !== "function" ||

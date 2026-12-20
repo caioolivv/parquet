@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
-import type { StWidget } from "gi://St";
 import {
   animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
@@ -83,7 +82,7 @@ export interface TransitionOptions {
 interface Transition {
   window: MetaWindow;
   actor: MetaWindowActor;
-  clone: StWidget;
+  clone: St.Widget;
   from: WorkAreaRect;
   // What we asked for. A client that refuses the resize never produces a size
   // delta, so "the frame matches what we requested" is the other way to know
@@ -138,7 +137,7 @@ interface FollowedCascade {
   sizes: Array<{ width: number; height: number }>;
   // Null once the ease has run its course and the window, drawn at `target`,
   // waits for its frame to get there.
-  timeline: ClutterTimeline | null;
+  timeline: Clutter.Timeline | null;
   sizeChangedId: number;
   positionChangedId: number;
   actorDestroyId: number;
@@ -173,7 +172,7 @@ export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
   private readonly active = new Map<MetaWindow, Transition>();
   // Snapshots of superseded transitions, fading out (see retire).
-  private readonly retiring = new Set<StWidget>();
+  private readonly retiring = new Set<St.Widget>();
   // Cascades following their window's frame (see FollowedCascade).
   private readonly cascades = new Map<MetaWindow, FollowedCascade>();
 
@@ -216,7 +215,7 @@ export class WindowTransitions {
   drawnFrame(window: MetaWindow): WorkAreaRect | null {
     const transition = this.active.get(window);
     if (transition && !transition.animating) return copyRect(transition.from);
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed?.() === true) return null;
     const t = {
       translationX: actor.translation_x ?? 0,
@@ -316,7 +315,7 @@ export class WindowTransitions {
   // in that window must still be able to cancel and restart.
   isMapping(window: MetaWindow): boolean {
     if (this.active.has(window)) return false;
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor) return false;
     return actor.get_transition?.("opacity") != null || actor.opacity === 0;
   }
@@ -336,7 +335,7 @@ export class WindowTransitions {
       return false;
     }
 
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor || typeof actor.paint_to_content !== "function") return false;
 
     // The opacity we would restore is the shell's, mid-animation. LayoutApplier
@@ -477,7 +476,7 @@ export class WindowTransitions {
   // just asked of Mutter, drawing it on that path whatever its frame does
   // meanwhile. False, doing nothing, when there is no actor to move.
   followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed?.() === true) return false;
     this.dropCascade(window, false);
     // The translation a cascade in flight had reached is what draws the window
@@ -684,11 +683,11 @@ export class WindowTransitions {
   // movement stops: carried on, a reversal would send it the wrong way while
   // the window heads the right one. Only its opacity eases, from wherever the
   // crossfade had it. Torn down by destroy() if the extension goes first.
-  private retire(clone: StWidget): void {
+  private retire(clone: St.Widget): void {
     clone.remove_all_transitions();
     // Renamed so a frame trace does not take it for the window's current
     // snapshot, which carries the same name while both are on screen.
-    clone.name = clone.name.replace(/^parquet-clone:/, "parquet-clone-retiring:");
+    clone.name = (clone.name ?? "").replace(/^parquet-clone:/, "parquet-clone-retiring:");
     this.retiring.add(clone);
     // Its parent can go first (a workspace's window group, say), taking it.
     clone.connect("destroy", () => this.retiring.delete(clone));
@@ -710,8 +709,8 @@ export class WindowTransitions {
     window: MetaWindow,
     actor: MetaWindowActor,
     from: WorkAreaRect,
-  ): { clone: StWidget; us: number } | null {
-    let content: unknown;
+  ): { clone: St.Widget; us: number } | null {
+    let content: Clutter.Content | null;
     const startedUs = GLib.get_monotonic_time();
     try {
       // get_frame_rect() already returns the Mtk.Rectangle this wants, so the

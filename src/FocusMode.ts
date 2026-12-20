@@ -3,7 +3,7 @@
 import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
-import St, { type StWidget } from "gi://St";
+import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
@@ -15,7 +15,7 @@ import {
   bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, isDestroyed, Thumbnail, type Actor,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
-import type { MetaWindow, WorkAreaRect } from "./types.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
 
 // Focus mode (PR-57): on one (workspace, monitor), one window is centred and
@@ -148,7 +148,7 @@ export class FocusMode {
   // Boxes of a mode that ended, fading out (see retire).
   private readonly fader = new Fader();
   // Snapshots of windows going to the strip, fading out where they were.
-  private readonly ghosts = new Set<StWidget>();
+  private readonly ghosts = new Set<St.Widget>();
   // display `restacked`, connected while any thumbnail may exist.
   private restackedId: number | null = null;
   // Main.uiGroup `child-added`, connected with `restacked`: where the
@@ -920,7 +920,7 @@ export class FocusMode {
   // the centred window grows over it. Without a snapshot (the shell cannot
   // paint the window) it just goes.
   private ghost(window: MetaWindow, actor: Actor, drawn: WorkAreaRect, below: MetaWindow): void {
-    let content: unknown = null;
+    let content: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
       content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
@@ -959,10 +959,10 @@ export class FocusMode {
   }
 
   // Stacks a ghost just below `below`'s actor and fades it out.
-  private fadeGhost(ghost: StWidget, actor: Actor, below: MetaWindow): void {
+  private fadeGhost(ghost: St.Widget, actor: Actor, below: MetaWindow): void {
     const parent = actor.get_parent?.() ?? global.window_group;
     parent.add_child(ghost);
-    const anchor = below.get_compositor_private?.();
+    const anchor = below.get_compositor_private?.() as MetaWindowActor | null;
     try {
       if (anchor && anchor !== actor) parent.set_child_below_sibling(ghost, anchor);
       else parent.set_child_above_sibling(ghost, actor);
