@@ -12,7 +12,7 @@ import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
 } from "./StripChrome.js";
 import {
-  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail, type Actor,
+  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
@@ -51,7 +51,7 @@ type Thumb = Thumbnail;
 // so it keeps its tile's until it is scrolled into view or the mode ends).
 interface Parked {
   window: MetaWindow;
-  actor: Actor;
+  actor: MetaWindowActor;
 }
 
 interface State {
@@ -130,7 +130,7 @@ export function iconOverhang(size: number): number {
 // one is not placed, so no placement would take up an animation hint or a
 // reveal, and a reveal left set would hide its next placement.
 function keepsFrame(window: MetaWindow): boolean {
-  return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen() === true;
+  return window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen();
 }
 
 export class FocusMode {
@@ -490,7 +490,7 @@ export class FocusMode {
   // centred window, as the mode starts), it fades out where it is drawn,
   // under that one.
   private park(window: MetaWindow, ghostBelow: MetaWindow | null): Parked | null {
-    const actor = window.get_compositor_private() as Actor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed()) return null;
     if (ghostBelow && actor.visible) this.cloneGhost(window, actor, ghostBelow);
     const p: Parked = { window, actor };
@@ -885,7 +885,7 @@ export class FocusMode {
     appearBelow: MetaWindow | null = null,
     inSlot = false,
   ): Thumb | null {
-    const actor = window.get_compositor_private() as Actor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     const frame = frameOf(window);
     if (!actor || actor.is_destroyed()) return null;
     // Where the window is drawn, its own animation included.
@@ -919,7 +919,7 @@ export class FocusMode {
   // centred one. Stacked just below `below`'s actor, as thumbnails are, so
   // the centred window grows over it. Without a snapshot (the shell cannot
   // paint the window) it just goes.
-  private ghost(window: MetaWindow, actor: Actor, drawn: WorkAreaRect, below: MetaWindow): void {
+  private ghost(window: MetaWindow, actor: MetaWindowActor, drawn: WorkAreaRect, below: MetaWindow): void {
     let content: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
@@ -940,7 +940,7 @@ export class FocusMode {
   // live clone instead of a still: it keeps its frame (it gets no square
   // one), so the clone shows it as it was, and costs no copy of the window
   // (PR-57c: the stills were most of the mode's start with many windows).
-  private cloneGhost(window: MetaWindow, actor: Actor, below: MetaWindow): void {
+  private cloneGhost(window: MetaWindow, actor: MetaWindowActor, below: MetaWindow): void {
     const frame = frameOf(window);
     if (frame.width <= 0 || frame.height <= 0) return;
     const buffer = bufferOf(window);
@@ -959,7 +959,7 @@ export class FocusMode {
   }
 
   // Stacks a ghost just below `below`'s actor and fades it out.
-  private fadeGhost(ghost: St.Widget, actor: Actor, below: MetaWindow): void {
+  private fadeGhost(ghost: St.Widget, actor: MetaWindowActor, below: MetaWindow): void {
     const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(ghost);
     const anchor = below.get_compositor_private() as MetaWindowActor | null;

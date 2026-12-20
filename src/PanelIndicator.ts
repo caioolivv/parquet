@@ -389,7 +389,7 @@ function windowAt(x: number, y: number, thumbnails: ReturnType<PanelHost["thumbn
     const window = actor.meta_window;
     if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect()) return [];
     if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for()) return [];
-    if (window.get_workspace() !== active && window.is_on_all_workspaces() !== true) return [];
+    if (window.get_workspace() !== active && !window.is_on_all_workspaces()) return [];
     return [{ window, actor: actor as unknown, rect: window.get_frame_rect() }];
   });
   // A thumbnail is not a window actor: take the stacking order from the group

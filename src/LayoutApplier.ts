@@ -934,7 +934,7 @@ export class LayoutApplier {
   // opened here makes the relayout's move wait for that commit, and the
   // relayout supplies the transition's target (see place()).
   private onShellSizeChange(actor: MetaWindowActor, which: unknown, oldFrame: unknown): void {
-    const window = (actor as { meta_window?: MetaWindow } | null)?.meta_window;
+    const window = actor.get_meta_window();
     if (!window) return;
     // A maximized window is left out of relayouts, so nothing else would end
     // a cascade following its frame (PR-79), which would go on drawing it

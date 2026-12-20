@@ -22,14 +22,6 @@ import { drawnFrame } from "./VisualFrame.js";
 // The thumbnails are inspired by MosaicWM's miniatures
 // (https://github.com/CleoMenezesJr/MosaicWM); no code is taken from it.
 
-export type Actor = MetaWindowActor & {
-  visible: boolean;
-  width: number;
-  height: number;
-  show(): void;
-  hide(): void;
-};
-
 // How a strip's thumbnails look, which depends on how large they are.
 export interface ThumbnailStyle {
   // The icon's side, as a share of the slot's shorter side, within bounds.
@@ -93,7 +85,7 @@ export function bufferOf(window: MetaWindow): WorkAreaRect {
 }
 
 // Where the window is drawn now, its own animation included.
-export function drawnNow(actor: Actor, frame: WorkAreaRect, buffer: WorkAreaRect): WorkAreaRect {
+export function drawnNow(actor: MetaWindowActor, frame: WorkAreaRect, buffer: WorkAreaRect): WorkAreaRect {
   return drawnFrame(frame, buffer, {
     translationX: actor.translation_x,
     translationY: actor.translation_y,
@@ -104,7 +96,7 @@ export function drawnNow(actor: Actor, frame: WorkAreaRect, buffer: WorkAreaRect
 
 export class Thumbnail {
   readonly window: MetaWindow;
-  readonly actor: Actor;
+  readonly actor: MetaWindowActor;
   // The slot's size times `zoom`, which takes the pointer. Moving it moves
   // the whole thumbnail; a thumbnail never transforms the window actor
   // itself. It is never scaled: in flight it is laid out at the size it is
@@ -158,7 +150,7 @@ export class Thumbnail {
     hooks: ThumbnailHooks,
     log: Logger,
   ): Thumbnail | null {
-    const actor = window.get_compositor_private() as Actor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     const frame = frameOf(window);
     if (!actor || actor.is_destroyed()) return null;
     return new Thumbnail(window, actor, frame, slot, style, hooks, log);
@@ -166,7 +158,7 @@ export class Thumbnail {
 
   private constructor(
     window: MetaWindow,
-    actor: Actor,
+    actor: MetaWindowActor,
     frame: WorkAreaRect,
     slot: WorkAreaRect,
     style: ThumbnailStyle,

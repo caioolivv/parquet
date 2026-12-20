@@ -1163,12 +1163,12 @@ export class Coordinator {
   // holds.
   private ancestorWhere(window: MetaWindow, test: (w: MetaWindow) => boolean): MetaWindow | null {
     const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for() ?? null;
+    let current = window.get_transient_for();
     for (let depth = 0; current && depth < 8; depth++) {
       if (test(current)) return current;
       if (seen.has(current)) return null;
       seen.add(current);
-      current = current.get_transient_for() ?? null;
+      current = current.get_transient_for();
     }
     return null;
   }
@@ -1185,12 +1185,12 @@ export class Coordinator {
   // client-supplied parentage cannot hang the shell.
   private isDescendantOf(window: MetaWindow, ancestor: MetaWindow): boolean {
     const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for() ?? null;
+    let current = window.get_transient_for();
     for (let depth = 0; current && depth < 8; depth++) {
       if (current === ancestor) return true;
       if (seen.has(current)) return false;
       seen.add(current);
-      current = current.get_transient_for() ?? null;
+      current = current.get_transient_for();
     }
     return false;
   }
@@ -2001,7 +2001,7 @@ export class Coordinator {
       natural: own ? { x: 0, y: 0, ...own } : null,
       fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
     });
-    const parent = window.get_transient_for() ?? null;
+    const parent = window.get_transient_for();
     const at = parent ? centredOver(this.readFrame(parent), rect, workArea) : rect;
     window.move_resize_frame(false, at.x, at.y, at.width, at.height);
   }
@@ -2358,7 +2358,7 @@ export class Coordinator {
           // A fullscreen window is left where it is: forced back to the
           // centred frame, it would leave fullscreen in all but name.
           allFrames.push(...focusFrames.filter(
-            (f) => !this.isExcludedFromRelayout(f.window) && f.window.is_fullscreen() !== true,
+            (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
           ));
           continue;
         }
@@ -2443,7 +2443,7 @@ export class Coordinator {
       if (!tree) continue;
       frames.push(...this.tileFrames(tree, workspaceId, monitorIndex).filter((f) =>
         this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window) &&
-        f.window.is_on_all_workspaces() !== true &&
+        !f.window.is_on_all_workspaces() &&
         this.workspaceManager.getWorkspaceIdForWindowStrict(f.window) === workspaceId));
     }
     return frames;
@@ -2854,7 +2854,7 @@ export class Coordinator {
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
-      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && w.is_fullscreen() !== true));
+      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && !w.is_fullscreen()));
     const focused = this.tracker.getFocused();
     if (focused && windows.includes(focused)) {
       windows.splice(windows.indexOf(focused), 1);
@@ -2914,7 +2914,7 @@ export class Coordinator {
     // A fullscreen window stays over the whole monitor, out of the
     // relayout's reach, and would cover the thumbnails: the mode would be on,
     // with nothing of it on screen and the tiling shortcuts blocked.
-    if (window.is_fullscreen() === true) {
+    if (window.is_fullscreen()) {
       return `${window.get_title() ?? "unknown"} is fullscreen`;
     }
     // Counted as focusFrames counts them, so the mode is not entered only to

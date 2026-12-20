@@ -25,14 +25,8 @@ import type { MetaWindow, MetaWindowActor } from "./types.js";
 
 export type HideOwner = "focus" | "stack";
 
-type Actor = MetaWindowActor & {
-  visible: boolean;
-  show(): void;
-  hide(): void;
-};
-
 interface Hidden {
-  actor: Actor;
+  actor: MetaWindowActor;
   holds: Map<object, HideOwner>;
   visibleId: number;
 }
@@ -54,14 +48,14 @@ export class WindowHider {
   // Hides `window`, held by `hold` for `owner`. Returns its actor, or null
   // when it has none (not yet mapped, or already destroyed). Hiding stops
   // any transition on the actor, which would otherwise draw it on the way.
-  hide(window: MetaWindow, hold: object, owner: HideOwner): Actor | null {
+  hide(window: MetaWindow, hold: object, owner: HideOwner): MetaWindowActor | null {
     const entry = this.hidden.get(window);
     if (entry && !entry.actor.is_destroyed()) {
       entry.holds.set(hold, owner);
       return entry.actor;
     }
     if (entry) this.drop(window, entry);
-    const actor = window.get_compositor_private() as Actor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed()) return null;
     const visibleId = actor.connect("notify::visible", () => {
       if (actor.visible) actor.hide();

@@ -67,8 +67,7 @@ function newConstraint(): SpawnConstraint {
 }
 
 function isExpanded(window: MetaWindow): boolean {
-  return window.maximized_horizontally === true || window.maximized_vertically === true ||
-    window.is_fullscreen() === true;
+  return window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen();
 }
 
 // Few windows accept a tile smaller than this. What a window accepts is not
@@ -146,7 +145,7 @@ export class SpawnPresize {
   }
 
   private watch(window: MetaWindow): void {
-    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect() === true) return;
+    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect()) return;
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
     const spawn: Spawn = {
@@ -198,7 +197,7 @@ export class SpawnPresize {
   private refusal(window: MetaWindow, config: MetaWindowConfig): string | null {
     const ids = identifiersOf(window);
     if (isGame(ids)) return "a game";
-    if (isExpanded(window) || config.get_is_fullscreen() === true) return "it opens maximized or full screen";
+    if (isExpanded(window) || config.get_is_fullscreen()) return "it opens maximized or full screen";
     if (ids[0] !== undefined && this.sizes.opensLateDialogs(ids[0]) && this.hooks.hasSibling(window)) {
       return "it could be a dialog of its app";
     }
