@@ -36,7 +36,7 @@ import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from 
 import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { type Place, type Presized, SpawnPresize } from "./SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
-import { WindowFilter } from "./WindowFilter.js";
+import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "./WindowFilter.js";
 import { identifiersOf } from "./WindowRules.js";
 import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
@@ -103,7 +103,6 @@ type MinFrame = { width: number; height: number };
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
-  private readonly filter: WindowFilter;
   private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
   private readonly applier: LayoutApplier;
@@ -205,8 +204,7 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
-    this.filter = new WindowFilter(settings);
-    this.tracker = new WindowTracker(this.filter, this.floating);
+    this.tracker = new WindowTracker(settings, this.floating);
     this.applier = new LayoutApplier(
       this.floating,
       settings,
@@ -340,7 +338,7 @@ export class Coordinator {
           this.applier.noteArriving(window);
           this.opening.add(window);
         }
-        if (this.filter.shouldFloatByDefault(window)) {
+        if (shouldFloatByDefault(window, this.settings)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
           // The float shortcut still works on it and inserts it into the layout.
@@ -563,7 +561,7 @@ export class Coordinator {
       this.unsubscribers.push(
         this.settings.onChanged("blacklist-wm-classes", () => {
           for (const window of this.tracker.getManagedWindows()) {
-            if (!this.filter.shouldTile(window)) {
+            if (!shouldTile(window, this.settings)) {
               this.tracker.release(window);
             }
           }
@@ -571,7 +569,7 @@ export class Coordinator {
           // again, as if it had just opened. Floating windows never stopped
           // being managed, and the filter refuses a dialog while it has a parent.
           for (const window of this.workspaceManager.listAllWindows()) {
-            if (this.tracker.isManaged(window) || !this.filter.shouldTile(window)) continue;
+            if (this.tracker.isManaged(window) || !shouldTile(window, this.settings)) continue;
             this.tracker.adopt(window, this.tracker.getFocused());
           }
         }),
@@ -1853,8 +1851,8 @@ export class Coordinator {
   // Whether a window that is still opening will be tiled, as far as can be
   // told: its title, which a rule may look at, can still change.
   private willTile(window: MetaWindow): boolean {
-    return this.filter.shouldTile(window) && !this.filter.shouldFloatByDefault(window) &&
-      !this.filter.dependsOnTitle(window);
+    return shouldTile(window, this.settings) && !shouldFloatByDefault(window, this.settings) &&
+      !dependsOnTitle(window, this.settings);
   }
 
   // The monitor a window will open on. Mutter reports monitor 0 for one it

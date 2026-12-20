@@ -2,8 +2,9 @@
 
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
+import type { Settings } from "./Settings.js";
 import type { MetaWindow, MetaWindowActor } from "./types.js";
-import { WindowFilter } from "./WindowFilter.js";
+import { shouldTile } from "./WindowFilter.js";
 
 export type WindowAddedContext = {
   focusAtCreation: MetaWindow | null;
@@ -31,7 +32,7 @@ type WindowSignals = {
 
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
-  private readonly filter: WindowFilter;
+  private readonly settings: Settings | undefined;
   private readonly floating: FloatingState | undefined;
   private readonly tracked = new Set<MetaWindow>();
   // Windows that have completed their add (passed first-frame and entered the
@@ -41,11 +42,8 @@ export class WindowTracker {
   // handler and getFocused() only ever see added windows (PR-45).
   private readonly addedWindows = new Set<MetaWindow>();
 
-  constructor(filter?: WindowFilter, floating?: FloatingState) {
-    // WindowFilter is the single authority on whether a window may ever tile.
-    // Default-construct one so tileability checks never silently no-op when a
-    // caller omits the filter.
-    this.filter = filter ?? new WindowFilter();
+  constructor(settings: Settings | undefined, floating?: FloatingState) {
+    this.settings = settings;
     this.floating = floating;
   }
   private readonly displaySignalIds: number[] = [];
@@ -639,7 +637,7 @@ export class WindowTracker {
   // only at window-created: transient dialogs and pickers often establish their
   // transient_for link / final window type a beat after creation.
   private isTileable(window: MetaWindow): boolean {
-    return this.filter.shouldTile(window);
+    return shouldTile(window, this.settings);
   }
 
   private safeDisconnectWindow(window: MetaWindow, signalId: number): void {
