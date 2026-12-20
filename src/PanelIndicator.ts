@@ -21,6 +21,7 @@ import { readAccentHex } from "./Accent.js";
 import { fmt, N_ } from "./Format.js";
 import type { LayoutMode } from "./LayoutModes.js";
 import { Logger } from "./Logger.js";
+import type { PanelPlacement } from "./Settings.js";
 import type { MetaWindow } from "./types.js";
 import { pickWindowAt, type PickCandidate } from "./WindowPick.js";
 import { blacklistState, identifiersOf, titleOf } from "./WindowRules.js";
@@ -42,14 +43,6 @@ const ICONS: Record<LayoutMode, () => Gio.Icon> = {
 
 // Marked here, translated where shown: gettext needs the extension loaded.
 const LABELS: Record<LayoutMode, string> = { tiling: N_("Tiling"), none: N_("No Tiling"), focus: N_("Focus Mode") };
-
-// Where the button goes in the top bar.
-export interface PanelPlacement {
-  box: "left" | "center" | "right";
-  position: number;
-  // Leave it where Top Bar Organizer puts it, when that extension is on.
-  organizer: boolean;
-}
 
 // What the button asks of the Coordinator.
 export interface PanelHost {
