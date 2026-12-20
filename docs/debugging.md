@@ -33,7 +33,7 @@ check them before concluding the code isn't logging:
 - **Grep for `\[parquet\]`.** `Logger` prefixes every line with
   `[parquet][Subsystem]` (`src/Logger.ts`).
 - **The env var wins over the GSettings key, by design.** `Logger` reads
-  `PARQUET_LOG_LEVEL` once at module load and pins the level for the
+  `PARQUET_LOG_LEVEL` at each `enable()` and pins the level for the
   session, so `Settings` cannot reset it to the key's value on `enable()`.
   If you set the key and nothing changes, check whether the variable is
   exported — `Settings` logs a `warn` line saying the key was ignored (warn,

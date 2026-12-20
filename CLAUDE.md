@@ -115,7 +115,7 @@ adding a class or module or moving state between them. In short:
 float geometry, blacklist rule parsing). It compiles `test/**/*.ts` with
 `tsconfig.test.json`, which follows the tests' imports into `src/`, into
 `build/test/` and runs the result with `node --test`. A test must import only
-modules with no `gi://` import, directly or through `Logger`. Otherwise the run
+modules with no `gi://` import, directly or through another module. Otherwise the run
 fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME`. When a module mixes pure logic with
 Mutter calls, move the logic into a pure module (as `WindowRules.ts` was split
 out of `WindowFilter.ts`) rather than mocking Mutter.
