@@ -5,6 +5,5 @@
   "shell-version": ["50", "51"],
   "session-modes": ["user", "unlock-dialog"],
   "settings-schema": "org.gnome.shell.extensions.parquet",
-  "url": "https://github.com/caioolivv/parquet",
-  "version": 1
+  "url": "https://github.com/caioolivv/parquet"
 }
