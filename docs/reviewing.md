@@ -34,6 +34,10 @@
   prompts, optional calls on Mutter methods that exist, code or settings with
   no reader, functions past about 80 lines. These are non-blocking unless the
   PR adds them on purpose; name them so the author can fix them before merge.
+- **Architecture**, against `docs/architecture.md`: a class with no state of
+  its own, state written by something other than its owner, an import that
+  points up a layer, a component handed its owner instead of a hooks
+  interface, a teardown that leaves something connected.
 
 ### Writing and posting the review
 

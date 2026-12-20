@@ -72,7 +72,8 @@ End every pull request description with:
 ## Code style
 
 Read `docs/style.md` before writing or changing code; it is what
-extensions.gnome.org reviewers check. In short:
+extensions.gnome.org reviewers check. Read `docs/architecture.md` before
+adding a class or module or moving state between them. In short:
 
 - Comments explain why, in one to five lines, with no history (`PR-NN`,
   "used to"): that goes in commits and `CHANGELOG.md`.
@@ -81,6 +82,8 @@ extensions.gnome.org reviewers check. In short:
 - No abstraction, setting, export or key without a second case or a reader;
   delete what loses its last reader. No investigation tracers committed.
 - Functions stay under about 80 lines, modules under about 800.
+- A class owns state or resources and is named after what it stands for;
+  computation is a function module. Each piece of state has one owner.
 
 ## Build & install
 
