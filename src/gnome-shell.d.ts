@@ -29,11 +29,6 @@ declare module "gi://Meta" {
     KeyBindingFlags: {
       NONE: number;
     };
-    // The pointer's shape, for the top bar's window picker (PR-70).
-    Cursor: {
-      DEFAULT: number;
-      CROSSHAIR: number;
-    };
     GrabOp: {
       MOVING: number;
       MOVING_UNCONSTRAINED: number;
@@ -522,7 +517,6 @@ declare const global: {
     get_primary_monitor?: () => number;
     // The monitor the pointer is on.
     get_current_monitor?: () => number;
-    set_cursor?: (cursor: number) => void;
     get_n_monitors?: () => number;
     get_monitor_geometry?: (index: number) => { x: number; y: number; width: number; height: number };
     focus_window?: unknown;

@@ -316,7 +316,6 @@ class WindowPicker {
       return;
     }
     this.systemModalId = Main.layoutManager.connect("system-modal-opened", () => this.finish(null));
-    global.display.set_cursor?.(Meta.Cursor.CROSSHAIR);
     const [x, y] = global.get_pointer();
     this.track(x, y);
     this.log.debug("picking a window");
@@ -338,7 +337,6 @@ class WindowPicker {
       } catch (e) {
         this.log.warn("popModal failed: %s", String(e));
       }
-      global.display.set_cursor?.(Meta.Cursor.DEFAULT);
     }
     actor?.destroy();
     this.highlight?.destroy();
