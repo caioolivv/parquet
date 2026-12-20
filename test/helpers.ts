@@ -6,7 +6,8 @@ import type { LeafNode, SplitNode, TreeNode } from "../src/LayoutTree.js";
 import type { MetaWindow, SplitAxis, WindowFrame } from "../src/types.js";
 
 // The pure modules only compare windows by identity, or call the few
-// accessors a test passes in, so a plain object stands in for a MetaWindow. `name` is there only so assertion failures are readable.
+// accessors a test passes in, so a plain object stands in for a MetaWindow.
+// `name` is there only so assertion failures are readable.
 export type FakeWindow = MetaWindow & { name: string };
 
 export function fakeWindow(name: string, accessors: Partial<MetaWindow> = {}): FakeWindow {
