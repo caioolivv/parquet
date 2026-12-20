@@ -8,6 +8,7 @@ import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "
 import type { FloatingState } from "./FloatingState.js";
 import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
+import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "./ShellPrivate.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
@@ -940,8 +941,6 @@ export class LayoutApplier {
     // a cascade following its frame (PR-79), which would go on drawing it
     // toward its old tile over the shell's own animation.
     this.transitions.handOverCascade(window);
-    const wm = Main.wm;
-    const pending = wm._resizePending;
     const decision = decideUnmaximizeTakeover({
       change: sizeChangeKind(which),
       tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window) &&
@@ -951,8 +950,7 @@ export class LayoutApplier {
       ours: this.settles.has(window),
       inFlight: this.settles.has(window) || this.transitions.isActive(window),
       mapping: this.transitions.isMapping(window),
-      shellPending: pending instanceof Set && pending.has(actor) &&
-        typeof wm._sizeChangeWindowDone === "function",
+      shellPending: sizeChangePending(actor),
       animationsOn: animationsEnabled(),
     });
     const title = window.get_title() ?? "unknown";
@@ -971,8 +969,8 @@ export class LayoutApplier {
       const commitPending = this.settles.get(window)?.committed === false;
       this.transitions.cancel(window);
       this.endSettle(window);
-      const abandon = commitPending && pending instanceof Set && pending.has(actor);
-      if (abandon) wm._sizeChangeWindowDone?.(global.window_manager, actor);
+      const abandon = commitPending && sizeChangePending(actor);
+      if (abandon) endSizeChange(actor);
       this.log.debug(
         "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
         title, abandon ? "abandoned (un-maximize commit still pending)" : "kept",
@@ -989,7 +987,7 @@ export class LayoutApplier {
     // The frame the shell's snapshot was taken from: still the maximized one,
     // since the client has not committed yet.
     const from = rectFrom(oldFrame) ?? this.readFrame(window);
-    wm._sizeChangeWindowDone?.(global.window_manager, actor);
+    endSizeChange(actor);
     const settle = this.newSettle(window, null, false, false);
     this.settles.set(window, settle);
     this.armSettle(settle);
@@ -1136,7 +1134,7 @@ export class LayoutApplier {
   // animation instead.
   private skipShellEffect(settle: Settle): boolean {
     const actor = settle.window.get_compositor_private() as MetaWindowActor | null;
-    if (!actor || !(Main.wm._skippedActors instanceof Set)) return false;
+    if (!actor || !canWithdrawSkip()) return false;
     Main.wm.skipNextEffect(actor);
     settle.skippedActor = actor;
     return true;
@@ -1372,7 +1370,7 @@ export class LayoutApplier {
   // eat the window's close or minimize animation later.
   private releaseSkip(settle: Settle): void {
     if (settle.skippedActor === null) return;
-    Main.wm._skippedActors?.delete(settle.skippedActor);
+    withdrawSkip(settle.skippedActor);
     settle.skippedActor = null;
   }
 

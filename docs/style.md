@@ -32,7 +32,8 @@ follows them, and where a rule can be checked by lint, it is.
   commit, and say why in the comment.
 - A shell private (an `_underscored` member) needs a reason no public API
   will do, a guard that leaves the extension working if it disappears, and a
-  comment naming the shell file it mirrors.
+  comment naming the shell file it mirrors. It is read only in
+  `src/ShellPrivate.ts`, a function per use; lint refuses one anywhere else.
 - The types come from `@girs`. What it leaves out or types wrongly (a shell
   private, a signal the shell's JavaScript registers, a result the GIR
   forgets is nullable) is declared once, in `src/shell.d.ts`.

@@ -40,6 +40,30 @@ export default [
     },
   },
   {
+    // The shell's privates are read only in ShellPrivate.ts, so a reviewer
+    // finds every one of them there.
+    files: ['src/**/*.ts'],
+    ignores: ['src/ShellPrivate.ts', 'src/**/*.d.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name=/^_[A-Za-z]/]:not([object.type='ThisExpression'])",
+          message: 'Shell privates go through src/ShellPrivate.ts.',
+        },
+        {
+          selector:
+            "MemberExpression[computed=true][property.value=/^_[A-Za-z]/]:not([object.type='ThisExpression'])",
+          message: 'Shell privates go through src/ShellPrivate.ts.',
+        },
+        {
+          selector: 'ObjectPattern > Property[key.name=/^_[A-Za-z]/]',
+          message: 'Shell privates go through src/ShellPrivate.ts.',
+        },
+      ],
+    },
+  },
+  {
     // Logger is the one place meant to write to the console.
     files: ['src/Logger.ts'],
     rules: {
