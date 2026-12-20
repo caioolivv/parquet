@@ -56,8 +56,11 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   allowed.
 - **Skips.** A scenario that needs something absent (the Spotify Flatpak) is
   skipped with the reason, never silently.
-- **Writing one.** Name a new file after its issue
-  (`105-stack-bar.serial.test.ts`), so `SCENARIO_FILES=105` picks it. Use `withSession` and the `Session` helpers in
+- **Writing one.** Name a new file after the behaviour it tests
+  (`stack-bar.serial.test.ts`) and each test `area: what happens`
+  (`stacking: a new tab bar height applies to a stack at once`), so a failure
+  says what broke. The issue it covers, if any, goes in its header comment.
+  Use `withSession` and the `Session` helpers in
   `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared
   checks and multi-step drivers, `invariants.ts` what must hold after any
   action (`checkInvariants`), `trace.ts` the frame-trace parser and its
@@ -66,7 +69,8 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   costs a few milliseconds; reads are spaced further apart while a trace
   runs. `waitForWindows` returns as soon as the windows exist: read frames and
   stacking order from `settled()`, not from its result, and remember that two
-  `spawn` calls reuse the same titles. Wait on conditions (`waitFor`, `settled`,
+  `spawn` calls reuse the same titles unless the second passes
+  `--first-index`. Wait on conditions (`waitFor`, `settled`,
   `waitForWindows`, `waitForLog`), never on sleeps: `keys` returns once the
   chord is sent, so wait for the *effect* next. Assert on Mutter's state
   first (frames, opacity, monitor, maximized). Use the model snapshot
@@ -75,7 +79,7 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   run against commits older than PR-59. Before adding a bug's scenario,
   install the fix's parent and check that the scenario **fails** there; a
   scenario that passes on both proves nothing. If it cannot fail there, say
-  so in its header (as `pr43-maximized-spawn` and `spawn-flash` do).
+  so in its header (as `maximized.serial` and `spawn-flash` do).
   A parent older than GNOME 51 support refuses to load: add `"51"` to its
   `metadata.json` `shell-version` in a worktree before installing it, and
   make sure the scenario fails on the bug itself, not on a log line or helper

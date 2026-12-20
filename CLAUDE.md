@@ -130,8 +130,8 @@ anything the shell executes.
 ```bash
 ./scripts/install.sh                     # scenarios test the installed build
 npm run test:scenarios                   # all of them, about four minutes
-SCENARIO='PR-55' npm run test:scenarios  # those whose name matches a regex
-SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains one
+SCENARIO='refit' npm run test:scenarios  # those whose name matches a regex
+SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name contains one
 ```
 
 - **Serial group:** a scenario that traces frames, samples every paint or
@@ -142,30 +142,31 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
 
   | Changed | `SCENARIO_FILES=` |
   |---|---|
-  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `pr57` |
-  | `Stacks`, `StackStrip`, `StackTab` | `pr39,random` |
-  | `DragController` | `pr35,pr36,pr39,pr55,pr57-,pr65,pr66` |
-  | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `pr35,pr36,pr55,pr56,gaps,close,random` |
+  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode` |
+  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random` |
+  | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
+  | `LayoutTree`, `LayoutEngine`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
-  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,pr45,pr51,spawn-flash,pr81` |
-  | `SpawnPresize`, `AppSizes` | `pr81,spawn-flash,pr43,pr45,float` |
-  | `LayoutModes`, `Scatter`, `ModeOverrides` | `pr15,pr23,pr57` |
-  | `PanelIndicator`, `WindowPick` | `pr70,rules` |
-  | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,focus,pr35,random` |
-  | `MonitorMerge`, `WorkspaceManager` | `pr52,pr61,workspaces,monitor-sizes` |
-  | `Settings`, `Stats`, anything arming a timer or idle | `pr67-work,pr67-animations` |
-  | `LockGuard`, `extension.ts` | `pr41,enable-disable,smoke` |
+  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize` |
+  | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
+  | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
+  | `PanelIndicator`, `WindowPick` | `panel,rules` |
+  | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
+  | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
+  | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
+  | `LockGuard`, `extension.ts` | `lock-unlock,enable-disable,smoke` |
 
   `Coordinator` touches everything: run the full suite.
 - **More in `docs/scenarios.md`:** read it before writing a scenario or
-  using the environment variables (filters, timing, fuzzing, the PR-67 and
-  PR-68 measurements). In short: every scenario also fails on any warning or
+  using the environment variables (filters, timing, fuzzing, the cost and
+  power measurements). In short: every scenario also fails on any warning or
   error the extension logs; a failure keeps its directory (`session.log`,
   `failure.png`, the trace) and prints its path; and a bug's new scenario
   must **fail** on the fix's parent, or say in its header why it cannot.
-  Name a new file after its issue (`105-stack-bar.serial.test.ts`).
+  Name a new file after the behaviour it tests (`stack-bar.serial.test.ts`)
+  and each test `area: what happens`; the issue, if any, goes in its header.
 - **Known failures stay in the suite.** A scenario that reproduces an open
-  bug is kept, named after its issue and marked with `node:test`'s
+  bug is kept, named after the behaviour it shows and marked with `node:test`'s
   `todo` option (`{ todo: "known failure, tracked by #NN" }`): it runs and
   reports `⚠` / `# TODO` with its result, without failing the run. The PR
   that fixes the bug removes the `todo`, which turns the scenario into its
