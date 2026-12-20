@@ -263,34 +263,9 @@ export class DragController {
   start(): void {
     if (this.grabBeginId !== null) return;
     this.grabBeginId = global.display.connect(
-      "grab-op-begin",
-      (...args: unknown[]) => {
-        // Mutter's signal arity has shifted between versions:
-        // (display, window, op) on newer; (display, screen, window, op) on older.
-        // Pick the last MetaWindow-like arg as `window` and the last numeric as `op`.
-        let window: MetaWindow | null = null;
-        let op = -1;
-        for (const a of args) {
-          if (typeof a === "number") op = a;
-          else if (a && typeof (a as MetaWindow).get_workspace === "function") {
-            window = a as MetaWindow;
-          }
-        }
-        if (window) this.onGrabBegin(window, op);
-      },
+      "grab-op-begin", (_display, window: MetaWindow, op: Meta.GrabOp) => this.onGrabBegin(window, op),
     );
-    this.grabEndId = global.display.connect(
-      "grab-op-end",
-      (...args: unknown[]) => {
-        let window: MetaWindow | null = null;
-        for (const a of args) {
-          if (a && typeof (a as MetaWindow).get_workspace === "function") {
-            window = a as MetaWindow;
-          }
-        }
-        if (window) this.onGrabEnd(window);
-      },
-    );
+    this.grabEndId = global.display.connect("grab-op-end", (_display, window: MetaWindow) => this.onGrabEnd(window));
   }
 
   destroy(): void {
@@ -328,7 +303,7 @@ export class DragController {
     return this.resizeSession?.kind === "locked";
   }
 
-  private onGrabBegin(window: MetaWindow, op: number): void {
+  private onGrabBegin(window: MetaWindow, op: Meta.GrabOp): void {
     const {
       MOVING, MOVING_UNCONSTRAINED,
       RESIZING_N, RESIZING_S, RESIZING_E, RESIZING_W,
