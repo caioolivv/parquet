@@ -3,8 +3,7 @@
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { LeafNode, TreeNode } from "./LayoutTree.js";
-import { extractWindows, findLeaf, removeWindow } from "./LayoutTree.js";
-import type { LayoutStrategy } from "./strategies/LayoutStrategy.js";
+import { extractWindows, findLeaf, insertBesideFocused, removeWindow } from "./LayoutTree.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
@@ -26,7 +25,6 @@ export class LayoutModel {
     monitorIndex: number,
     window: MetaWindow,
     focused: MetaWindow | null,
-    strategy: LayoutStrategy,
     workArea: WorkAreaRect,
   ): void {
     // One leaf per window. A second insert used to add a second leaf, which
@@ -42,7 +40,7 @@ export class LayoutModel {
     }
     const key = this.key(workspaceId, monitorIndex);
     const root = this.trees.get(key) ?? null;
-    const newRoot = strategy.insert(root, window, focused, workArea);
+    const newRoot = insertBesideFocused(root, window, focused, workArea);
     this.trees.set(key, newRoot);
   }
 

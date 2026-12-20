@@ -58,12 +58,6 @@ export class KeybindingRegistry {
     return this.actions.get(action) ?? null;
   }
 
-  updateAccelerator(name: string, accelerator: string): void {
-    const entry = this.entries.get(name);
-    if (!entry || !this.settings) return;
-    this.settings.setStrv(entry.schemaKey, [accelerator]);
-  }
-
   private bind(name: string, entry: Entry): void {
     if (!this.settings) return;
     const action = Main.wm.addKeybinding(

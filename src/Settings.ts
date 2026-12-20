@@ -22,11 +22,6 @@ export class Settings {
     return this.gsettings;
   }
 
-  setStrv(key: string, value: string[]): void {
-    this.gsettings.set_strv(key, value);
-  }
-
-  // Getters
   get gapInner(): number {
     return this.gsettings.get_int("gap-inner");
   }
@@ -35,40 +30,17 @@ export class Settings {
     return this.gsettings.get_int("gap-outer");
   }
 
-  get borderWidth(): number {
-    return this.gsettings.get_int("border-width");
-  }
-
-  get borderColorFocused(): string {
-    return this.gsettings.get_string("border-color-focused");
-  }
-
-  get borderColorUnfocused(): string {
-    return this.gsettings.get_string("border-color-unfocused");
-  }
-
-  get defaultLayoutStrategy(): string {
-    return this.gsettings.get_string("default-layout-strategy");
-  }
-
   get blacklist(): string[] {
     return this.gsettings.get_strv("blacklist-wm-classes");
   }
 
+  // Written by the panel's "never tile this window" pick.
+  set blacklist(value: string[]) {
+    this.gsettings.set_strv("blacklist-wm-classes", value);
+  }
+
   get floatList(): string[] {
     return this.gsettings.get_strv("float-list-wm-classes");
-  }
-
-  get keybindingToggleFloat(): string[] {
-    return this.gsettings.get_strv("keybinding-toggle-float");
-  }
-
-  get keybindingCycleLayout(): string[] {
-    return this.gsettings.get_strv("keybinding-cycle-layout");
-  }
-
-  get keybindingSwapFocusMaster(): string[] {
-    return this.gsettings.get_strv("keybinding-swap-focus-master");
   }
 
   get resizeStep(): number {
@@ -130,87 +102,6 @@ export class Settings {
 
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
-  }
-
-  get perWorkspaceLayouts(): Record<number, string> {
-    try {
-      return JSON.parse(this.gsettings.get_string("per-workspace-layouts"));
-    } catch {
-      return {};
-    }
-  }
-
-  // Setters
-  set gapInner(value: number) {
-    this.gsettings.set_int("gap-inner", value);
-  }
-
-  set gapOuter(value: number) {
-    this.gsettings.set_int("gap-outer", value);
-  }
-
-  set borderWidth(value: number) {
-    this.gsettings.set_int("border-width", value);
-  }
-
-  set borderColorFocused(value: string) {
-    this.gsettings.set_string("border-color-focused", value);
-  }
-
-  set borderColorUnfocused(value: string) {
-    this.gsettings.set_string("border-color-unfocused", value);
-  }
-
-  set defaultLayoutStrategy(value: string) {
-    this.gsettings.set_string("default-layout-strategy", value);
-  }
-
-  set blacklist(value: string[]) {
-    this.gsettings.set_strv("blacklist-wm-classes", value);
-  }
-
-  set floatList(value: string[]) {
-    this.gsettings.set_strv("float-list-wm-classes", value);
-  }
-
-  set keybindingToggleFloat(value: string[]) {
-    this.gsettings.set_strv("keybinding-toggle-float", value);
-  }
-
-  set keybindingCycleLayout(value: string[]) {
-    this.gsettings.set_strv("keybinding-cycle-layout", value);
-  }
-
-  set keybindingSwapFocusMaster(value: string[]) {
-    this.gsettings.set_strv("keybinding-swap-focus-master", value);
-  }
-
-  set floatCenterEnabled(value: boolean) {
-    this.gsettings.set_boolean("float-center-enabled", value);
-  }
-
-  set floatDefaultFraction(value: number) {
-    this.gsettings.set_double("float-default-fraction", value);
-  }
-
-  set focusModeFraction(value: number) {
-    this.gsettings.set_double("focus-mode-fraction", value);
-  }
-
-  set focusModeSide(value: string) {
-    this.gsettings.set_string("focus-mode-side", value);
-  }
-
-  set focusModeThumbnailSize(value: number) {
-    this.gsettings.set_int("focus-mode-thumbnail-size", value);
-  }
-
-  set logLevel(value: LogLevel) {
-    this.gsettings.set_string("log-level", value);
-  }
-
-  set perWorkspaceLayouts(value: Record<number, string>) {
-    this.gsettings.set_string("per-workspace-layouts", JSON.stringify(value));
   }
 
   // Generic change subscription

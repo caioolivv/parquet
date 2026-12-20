@@ -25,9 +25,9 @@ import { chooseInsertion, isCentredOn } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { applyGaps } from "./LayoutEngine.js";
+import { applyGaps } from "./Gaps.js";
 import { LockGuard } from "./LockGuard.js";
-import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
+import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import type { SplitAxis } from "./types.js";
 import { Logger } from "./Logger.js";
@@ -35,7 +35,6 @@ import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from "./MinSize.js";
 import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { type Place, type Presized, SpawnPresize } from "./SpawnPresize.js";
-import { StrategyRegistry } from "./StrategyRegistry.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { WindowFilter } from "./WindowFilter.js";
 import { identifiersOf } from "./WindowRules.js";
@@ -150,7 +149,6 @@ export class Coordinator {
   private readonly filter: WindowFilter;
   private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
-  private readonly registry = new StrategyRegistry();
   private readonly applier: LayoutApplier;
   private readonly workspaceManager = new WorkspaceManager();
   // Gives new windows their tile before they are first drawn (PR-81).
@@ -393,8 +391,7 @@ export class Coordinator {
       const key = `${workspaceId}:${monitorIndex}`;
       const prev = prevByKey.get(key) ?? null;
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const strategy = this.registry.getFor(workspaceId, monitorIndex);
-      this.model.insertWindow(workspaceId, monitorIndex, window, prev, strategy, workArea);
+      this.model.insertWindow(workspaceId, monitorIndex, window, prev, workArea);
       this.fitInserted("seed", workspaceId, monitorIndex, window);
       prevByKey.set(key, window);
     }
@@ -419,8 +416,7 @@ export class Coordinator {
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
         const monitorIndex = this.monitorToTileOn(window, presized);
         const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-        const strategy = this.registry.getFor(workspaceId, monitorIndex);
-        this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, strategy, workArea);
+        this.model.insertWindow(workspaceId, monitorIndex, window, ctx.focusAtCreation, workArea);
         this.fitInserted("open", workspaceId, monitorIndex, window);
         // With tiling off it stays where Mutter put it, on screen already as
         // far as the layout is concerned: tiling it later is an ordinary move.
@@ -814,7 +810,6 @@ export class Coordinator {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const strategy = this.registry.getFor(workspaceId, monitorIndex);
       const liveFrame = window.get_frame_rect?.() ?? window.get_frame?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
       // Re-tile where the window *is*, unless it is still sitting exactly
       // where we centred it on float — that position carries no intent (it is
@@ -850,7 +845,7 @@ export class Coordinator {
         && this.restoreToFloatOrigin(workspaceId, monitorIndex, window);
       this.floatOrigins.delete(window);
       if (!restored) {
-        this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea, strategy);
+        this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea);
         this.fitInserted("un-float", workspaceId, monitorIndex, window);
       }
       this.log.info(
@@ -986,8 +981,8 @@ export class Coordinator {
   // sits on.
   //
   // model.insertWindow() cannot do this: it only takes an *anchor window* and
-  // lets the strategy pick the side, so an un-float always landed on whatever
-  // half dwindle happened to hand out — a window dragged to the top-right
+  // splits that tile along its longer side, so an un-float always landed on
+  // whichever half that gave — a window dragged to the top-right
   // corner re-tiled into the bottom-right one. This mirrors DragController's
   // "split-insert" drop, which already resolves the same question from a
   // pointer position.
@@ -997,15 +992,14 @@ export class Coordinator {
     window: MetaWindow,
     frame: WorkAreaRect,
     workArea: WorkAreaRect,
-    strategy: ReturnType<StrategyRegistry["getFor"]>,
   ): void {
     const tree = this.model.treeFor(workspaceId, monitorIndex);
     const nearest = tree ? findNearestFrame(tree, frame, workArea) : null;
     const targetLeaf = tree && nearest ? findLeaf(tree, nearest.window) : null;
     if (!tree || !nearest || !targetLeaf) {
-      // Empty monitor, or the tile vanished under us: let the strategy place it.
+      // Empty monitor, or the tile vanished under us: beside the nearest window.
       const anchor = tree ? findNearestWindow(tree, frame, workArea) : null;
-      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
+      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);
       return;
     }
 
@@ -1938,14 +1932,13 @@ export class Coordinator {
     if (workspaceId !== this.workspaceManager.getActiveWorkspaceId()) return null;
     if (this.isSuspended(workspaceId, monitorIndex)) return null;
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const strategy = this.registry.getFor(workspaceId, monitorIndex);
     const current = this.model.treeFor(workspaceId, monitorIndex);
     let tree = current ? copyTree(current) : null;
     const before = ahead.filter((w) =>
       this.willTile(w) && this.openingMonitor(w) === monitorIndex &&
       this.workspaceManager.getWorkspaceIdForWindow(w) === workspaceId);
     for (const next of [...before, window]) {
-      tree = strategy.insert(tree, next, this.tracker.focusAtCreationOf(next), workArea);
+      tree = insertBesideFocused(tree, next, this.tracker.focusAtCreationOf(next), workArea);
       this.fitInsertedInto("predict", tree, workspaceId, monitorIndex, next);
     }
     const frame = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
@@ -2189,15 +2182,11 @@ export class Coordinator {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const strategy = this.registry.getFor(workspaceId, monitorIndex);
       const focused = this.tracker.getFocused();
       // Something other than our layout moved it (GNOME's move-to-monitor
       // keybinding, the app restoring its own position, a drop that
       // resolved to nothing): place it beside the tile nearest to where
-      // it landed, on the side it landed on (PR-35(b)). The strategy's
-      // focus anchor used to decide instead, and the focus is usually
-      // the moved window itself, which is in no tree here: dwindle then
-      // split the deepest-rightmost tile, wherever the window was.
+      // it landed, on the side it landed on (PR-35(b)).
       const landed = this.readFrame(window);
       this.log.debug(
         "onMoved %s: re-homing into workspace %d monitor %d at %s (added=%s)",
@@ -2205,16 +2194,16 @@ export class Coordinator {
       );
       // A window that lands in the middle of a tile (Mutter centres one
       // it moves back to its preferred monitor after a configuration
-      // change) gives no side: that tile is split the strategy's way.
+      // change) gives no side: that tile is split along its longer side.
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const nearest = tree && landed.width > 0 && landed.height > 0
         ? findNearestFrame(tree, landed, workArea)
         : null;
       if (nearest && !isCentredOn(landed, nearest)) {
-        this.insertAtFrame(workspaceId, monitorIndex, window, landed, workArea, strategy);
+        this.insertAtFrame(workspaceId, monitorIndex, window, landed, workArea);
       } else {
         const anchor = nearest?.window ?? focused;
-        this.model.insertWindow(workspaceId, monitorIndex, window, anchor, strategy, workArea);
+        this.model.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);
       }
       this.fitInserted("re-home", workspaceId, monitorIndex, window);
       // Joining a key in focus mode (PR-57b): centred if it has focus, a
@@ -2500,7 +2489,7 @@ export class Coordinator {
   // sizes have their say.
   private gappedFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const frames = this.registry.getFor(workspaceId, monitorIndex).flatten(tree, workArea);
+    const frames = flattenToFrames(tree, workArea);
     return this.settings ? applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter) : frames;
   }
 

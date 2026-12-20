@@ -92,8 +92,8 @@ export function chooseInsertion(
 // Whether `frame`'s centre lies in the middle of `tile`: within its middle
 // fifth on both axes (`edge` of the span in from each side). A window that
 // arrives there says nothing about which side of the tile it wants, so the
-// caller should let the layout strategy split the tile as it would for a new
-// window, rather than read a side out of a few pixels' offset (PR-35(b)).
+// caller should split the tile as it would for a new window (along its longer
+// side), rather than read a side out of a few pixels' offset (PR-35(b)).
 // Narrower than a drag drop's centre zone on purpose: a half-width window
 // that Mutter moves across monitors keeps its relative position, so its
 // centre lands a quarter of the way in, and that is a side.

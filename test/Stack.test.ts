@@ -11,7 +11,6 @@ import {
   extractWindows,
   findLeaf,
   findWindowInDirection,
-  flattenStacks,
   flattenToFrames,
   hiddenMembersOf,
   membersOf,
@@ -60,10 +59,6 @@ describe("stacks in the layout tree", () => {
     const frames = flattenToFrames(root, AREA);
     assert.deepEqual(names(frames.map((f) => f.window)), ["a", "c"]);
     assert.equal(nameOf(findWindowInDirection(frames, a, "right")), "c");
-    const stacks = flattenStacks(root, AREA);
-    assert.equal(stacks.length, 1);
-    assert.equal(stacks[0].leaf, right);
-    assert.deepEqual(stacks[0].rect, { x: 500, y: 0, width: 500, height: 800 });
   });
 
   it("cycles through the members in their order, wrapping at both ends", () => {
