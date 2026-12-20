@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { applyGaps } from "./LayoutEngine.js";
+import { applyGaps } from "./Gaps.js";
 import { extractWindows, flattenToFrames, membersOf, splitNodeRect, stackLeaves, type SplitNode, type TreeNode } from "./LayoutTree.js";
 import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";

@@ -25,7 +25,7 @@ import { chooseInsertion, isCentredOn } from "./Insertion.js";
 import { KeybindingRegistry } from "./Keybindings.js";
 import { LayoutApplier } from "./LayoutApplier.js";
 import { LayoutModel } from "./LayoutModel.js";
-import { applyGaps } from "./LayoutEngine.js";
+import { applyGaps } from "./Gaps.js";
 import { LockGuard } from "./LockGuard.js";
 import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "./LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";

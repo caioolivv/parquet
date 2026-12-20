@@ -7,7 +7,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { readAccentHex } from "./Accent.js";
 import { Coordinate } from "./Coordinate.js";
 import type { Coordinator } from "./Coordinator.js";
-import { applyGaps } from "./LayoutEngine.js";
+import { applyGaps } from "./Gaps.js";
 import {
   findLeaf,
   flattenToFrames,

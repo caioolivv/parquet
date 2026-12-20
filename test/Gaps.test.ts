@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { applyGaps, LayoutEngine } from "../src/LayoutEngine.js";
+import { applyGaps } from "../src/Gaps.js";
 import { flattenToFrames } from "../src/LayoutTree.js";
 import type { WorkAreaRect } from "../src/types.js";
 import { framesByName, leaf, split, windows } from "./helpers.js";
@@ -60,32 +60,5 @@ describe("applyGaps", () => {
     const [out] = applyGaps(frames, WA, 20, 0);
     assert.equal(out.width, 0);
     assert.equal(out.height, 0);
-  });
-});
-
-describe("LayoutEngine.calculateFrames", () => {
-  it("returns nothing for no windows", () => {
-    assert.deepEqual(new LayoutEngine().calculateFrames([], WA), []);
-  });
-
-  it("gives a single window the whole work area", () => {
-    const [a] = windows("a");
-    assert.deepEqual(framesByName(new LayoutEngine().calculateFrames([a], WA)).a, [0, 0, 1920, 1080]);
-  });
-
-  it("splits 50/50 in pixels and alternates the axis with depth", () => {
-    const ws = windows("a", "b", "c");
-    const frames = framesByName(new LayoutEngine().calculateFrames(ws, WA));
-    assert.deepEqual(frames, {
-      a: [0, 0, 960, 1080],
-      b: [960, 0, 960, 540],
-      c: [960, 540, 960, 540],
-    });
-  });
-
-  it("starts with a horizontal split on a portrait work area", () => {
-    const [a, b] = windows("a", "b");
-    const frames = framesByName(new LayoutEngine().calculateFrames([a, b], { x: 0, y: 0, width: 1080, height: 1920 }));
-    assert.deepEqual(frames, { a: [0, 0, 1080, 960], b: [0, 960, 1080, 960] });
   });
 });
