@@ -307,7 +307,7 @@ test("un-maximize: a window maximized again mid un-maximize is never drawn past 
     const { win } = await maximizedBesideAnother(s);
     const [{ workArea }] = await s.monitors();
     const wideAll: string[] = [];
-    for (const gapMs of (process.env.PR65_GAPS ?? "2,5").split(",").map(Number)) {
+    for (const gapMs of (process.env.UNMAXIMIZE_GAPS ?? "2,5").split(",").map(Number)) {
       await s.traceStart();
       await s.eval(`const G = imports.gi.GLib;
         const w = global.get_window_actors().map(a => a.meta_window).find(w => Number(w.get_id()) === ${win.id});

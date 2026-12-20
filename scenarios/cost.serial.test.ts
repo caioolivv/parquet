@@ -5,11 +5,11 @@
 // cost, which depends on the machine and its power profile; the counts that
 // must hold are in idle-work.test.ts. Minutes long, so it only runs when asked:
 //
-//   PR67_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=cost.serial \
-//     PR67_OUT=/tmp/cost.jsonl npm run test:scenarios
+//   COST_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=cost.serial \
+//     COST_OUT=/tmp/cost.jsonl npm run test:scenarios
 //
-// PR67_IDLE_S (default 60) is the idle window, PR67_SIZE and PR67_SCALE the
-// monitor (e.g. 3840x2160 and 2), PR67_ANIMATIONS=off GNOME's animations
+// COST_IDLE_S (default 60) is the idle window, COST_SIZE and COST_SCALE the
+// monitor (e.g. 3840x2160 and 2), COST_ANIMATIONS=off GNOME's animations
 // off. Record the power profile with the numbers.
 
 import { appendFileSync } from "node:fs";
@@ -17,12 +17,12 @@ import { test, type TestContext } from "node:test";
 
 import { type Cost, type Session, UUID, withSession } from "./lib/session.js";
 
-const IDLE_S = Number(process.env.PR67_IDLE_S) || 60;
-const SIZE = process.env.PR67_SIZE ?? "1920x1080";
-const SCALE = Number(process.env.PR67_SCALE) || 1;
+const IDLE_S = Number(process.env.COST_IDLE_S) || 60;
+const SIZE = process.env.COST_SIZE ?? "1920x1080";
+const SCALE = Number(process.env.COST_SCALE) || 1;
 const flags = [`size=${SIZE}`];
 
-const measure = { ok: (): boolean => process.env.PR67_MEASURE === "1", reason: "a measurement: set PR67_MEASURE=1" };
+const measure = { ok: (): boolean => process.env.COST_MEASURE === "1", reason: "a measurement: set COST_MEASURE=1" };
 
 // Sleeps are the measurement here: polling for a condition would be part of
 // the cost measured.
@@ -42,7 +42,7 @@ function report(t: TestContext, label: string, a: Cost, b: Cost): void {
     size: SIZE,
     scale: SCALE,
     log: process.env.TEST_LOG_LEVEL ?? "debug",
-    animations: process.env.PR67_ANIMATIONS ?? "on",
+    animations: process.env.COST_ANIMATIONS ?? "on",
     seconds: Number(seconds.toFixed(2)),
     mainMs: Number(((b.mainNs - a.mainNs) / 1e6).toFixed(1)),
     processMs: (b.processTicks - a.processTicks) * 10,
@@ -51,7 +51,7 @@ function report(t: TestContext, label: string, a: Cost, b: Cost): void {
     work: done,
   };
   t.diagnostic(JSON.stringify(row));
-  if (process.env.PR67_OUT) appendFileSync(process.env.PR67_OUT, JSON.stringify(row) + "\n");
+  if (process.env.COST_OUT) appendFileSync(process.env.COST_OUT, JSON.stringify(row) + "\n");
 }
 
 async function measured(t: TestContext, s: Session, label: string, run: () => Promise<unknown>, restMs: number): Promise<void> {
@@ -62,7 +62,7 @@ async function measured(t: TestContext, s: Session, label: string, run: () => Pr
 }
 
 async function scaled(s: Session): Promise<void> {
-  if (process.env.PR67_ANIMATIONS === "off") {
+  if (process.env.COST_ANIMATIONS === "off") {
     await s.setAnimations(false);
   }
   if (SCALE === 1) return;

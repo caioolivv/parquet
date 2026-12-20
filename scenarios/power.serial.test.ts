@@ -4,12 +4,12 @@
 // whatever power profile the machine is in. Nothing here asserts a figure,
 // which depends on the machine. Switch the profile on the host:
 //
-//   powerprofilesctl launch -p power-saver env PR68_MEASURE=1 \
-//     PR68_OUT=/tmp/power.jsonl TEST_LOG_LEVEL=info \
+//   powerprofilesctl launch -p power-saver env POWER_MEASURE=1 \
+//     POWER_OUT=/tmp/power.jsonl TEST_LOG_LEVEL=info \
 //     SCENARIO_FILES=power.serial npm run test:scenarios
 //
-// PR68_SIZE (default 1920x1080@60) and PR68_SCALE pick the monitor,
-// PR68_REPEAT (default 10) the repetitions. Each repetition is one JSON line:
+// POWER_SIZE (default 1920x1080@60) and POWER_SCALE pick the monitor,
+// POWER_REPEAT (default 10) the repetitions. Each repetition is one JSON line:
 // the animations the extension finished (debugAnimations) and the main
 // thread's time.
 
@@ -20,11 +20,11 @@ import { test } from "node:test";
 import type { AnimationRecord } from "../src/Stats.js";
 import { type Session, withSession } from "./lib/session.js";
 
-const SIZE = process.env.PR68_SIZE ?? "1920x1080@60";
-const SCALE = Number(process.env.PR68_SCALE) || 1;
-const REPEAT = Number(process.env.PR68_REPEAT) || 10;
+const SIZE = process.env.POWER_SIZE ?? "1920x1080@60";
+const SCALE = Number(process.env.POWER_SCALE) || 1;
+const REPEAT = Number(process.env.POWER_REPEAT) || 10;
 
-const measure = { ok: (): boolean => process.env.PR68_MEASURE === "1", reason: "a measurement: set PR68_MEASURE=1" };
+const measure = { ok: (): boolean => process.env.POWER_MEASURE === "1", reason: "a measurement: set POWER_MEASURE=1" };
 
 // Sleeps, not polls: reading while an animation runs delays its frames.
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +66,7 @@ async function measured(
     mainMs: Number(((after.mainNs - before.mainNs) / 1e6).toFixed(1)),
     records,
   };
-  if (process.env.PR68_OUT) appendFileSync(process.env.PR68_OUT, JSON.stringify(row) + "\n");
+  if (process.env.POWER_OUT) appendFileSync(process.env.POWER_OUT, JSON.stringify(row) + "\n");
 }
 
 async function setUp(s: Session, open: () => Promise<unknown>): Promise<void> {

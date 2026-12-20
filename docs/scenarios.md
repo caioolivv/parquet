@@ -30,21 +30,21 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   click), which come from a second generator, so a seed's other steps are
   the same either way. `FUZZ_STACK=0` likewise drops the stack actions
   (stack onto a neighbour, cycle, tab click), from a third generator.
-  `PR67_MEASURE=1` runs PR-67's cost measurements (`pr67-cost`, minutes
-  long, skipped otherwise): `PR67_IDLE_S` (default 60) is the idle window,
-  `PR67_SIZE` and `PR67_SCALE` the monitor, `PR67_ANIMATIONS=off` turns
-  GNOME's animations off, `PR67_OUT` appends one JSON line per measurement.
+  `COST_MEASURE=1` runs the cost measurements (`cost.serial`, minutes
+  long, skipped otherwise): `COST_IDLE_S` (default 60) is the idle window,
+  `COST_SIZE` and `COST_SCALE` the monitor, `COST_ANIMATIONS=off` turns
+  GNOME's animations off, `COST_OUT` appends one JSON line per measurement.
   `Session.cost()` reads the shell's CPU time and wakeups with the
   extension's `debugWork()` (work counters, armed timers).
-  `PR68_MEASURE=1` runs PR-68's per-animation measurements (`pr68-power`,
+  `POWER_MEASURE=1` runs the per-animation measurements (`power.serial`,
   skipped otherwise) under whatever power profile the host is in:
-  `PR68_SIZE` (default `1920x1080@60`) and `PR68_SCALE` the monitor,
-  `PR68_REPEAT` (default 10), `PR68_OUT` appends one JSON line per action.
+  `POWER_SIZE` (default `1920x1080@60`) and `POWER_SCALE` the monitor,
+  `POWER_REPEAT` (default 10), `POWER_OUT` appends one JSON line per action.
   `Session.animations()` reads them from `debugAnimations()`; at the `debug`
   level the extension also logs one `anim ...` line per animation.
-  `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
-  un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
-  `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
+  `UNMAXIMIZE_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
+  un-maximize and the maximize in the "maximized again" un-maximize scenario, e.g.
+  `UNMAXIMIZE_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
 - **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
   the trace if one was running, `spawn-N.log` per client) and prints its path
   with the last `[parquet]` log lines. Every scenario also fails on any
