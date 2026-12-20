@@ -80,6 +80,8 @@ export function iconOverhangFor(style: ThumbnailStyle, size: number): number {
   return Math.ceil(iconSize(style, size) / 2);
 }
 
+// Only a window actor can tell: St widgets and other Clutter actors have no
+// is_destroyed.
 export function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
   return actor.is_destroyed?.() === true;
 }
@@ -295,7 +297,6 @@ export class Thumbnail {
     this.signals.push({
       target: window,
       id: window.connect("notify::title", () => {
-        if (isDestroyed(caption)) return;
         caption.text = window.get_title?.() ?? "";
         this.layout();
       }),
@@ -327,7 +328,6 @@ export class Thumbnail {
   // Fades in at its slot, growing a little; it takes the pointer once there.
   appear(): void {
     const { box } = this;
-    if (isDestroyed(box)) return;
     box.reactive = false;
     box.set_pivot_point(0.5, 0.5);
     box.opacity = 0;
@@ -346,7 +346,6 @@ export class Thumbnail {
   // the clone to it again. The box, and so the thumbnail's place and motion,
   // is unaffected.
   private onSizeChanged(): void {
-    if (isDestroyed(this.box)) return;
     const frame = frameOf(this.window);
     if (!frame) return;
     this.frame = frame;
@@ -446,7 +445,6 @@ export class Thumbnail {
   // neither holds.
   setHighlight(): void {
     const { box, content, caption, close, selectionBorder } = this;
-    if (isDestroyed(box)) return;
     const hover = box.hover;
     const { selected, pointed } = this.hooks.selection(this);
     const highlighted = hover || selected;
@@ -530,7 +528,6 @@ export class Thumbnail {
   // crosses on the way.
   moveTo(slot: WorkAreaRect, animate: boolean): void {
     const { box } = this;
-    if (isDestroyed(box)) return;
     this.stopFlight();
     this.slot = copyRect(slot);
     if (slot.width !== this.slotW || slot.height !== this.slotH) {
@@ -556,7 +553,6 @@ export class Thumbnail {
     const flight = new Clutter.Timeline({ duration: ANIMATION_MS, actor: box });
     flight.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
     const step = (): void => {
-      if (isDestroyed(box)) return;
       const p = flight.get_progress();
       this.zoom = from.zoom + (1 - from.zoom) * p;
       this.decor = from.decor + (1 - from.decor) * p;
@@ -591,7 +587,6 @@ export class Thumbnail {
   // would leave a thumbnail that moved away highlighted.
   land(): void {
     const { box } = this;
-    if (isDestroyed(box)) return;
     box.reactive = true;
     const [x, y] = global.get_pointer();
     const picked = global.stage.get_actor_at_pos?.(Clutter.PickMode.REACTIVE, x, y);
@@ -650,6 +645,6 @@ export class Thumbnail {
       }
     }
     this.signals = [];
-    if (!keepBox && !isDestroyed(this.box)) this.box.destroy();
+    if (!keepBox) this.box.destroy();
   }
 }

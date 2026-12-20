@@ -6,7 +6,6 @@ import Shell from "gi://Shell";
 import St, { type StLabel, type StWidget } from "gi://St";
 import type { Logger } from "./Logger.js";
 import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "./TabStyle.js";
-import { isDestroyed } from "./Thumbnail.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // One tab of a stack's bar (PR-39), drawn as libadwaita's tabs are: its
@@ -115,20 +114,19 @@ export class StackTab {
     this.signals.push({
       target: window,
       id: window.connect("notify::title", () => {
-        if (!isDestroyed(label)) label.text = window.get_title?.() ?? "";
+        label.text = window.get_title?.() ?? "";
       }),
     });
     this.setHighlight();
   }
 
   get hover(): boolean {
-    return !isDestroyed(this.box) && this.box.hover;
+    return this.box.hover;
   }
 
   // Moves the tab to `slot`, gliding there when `animate`.
   moveTo(slot: WorkAreaRect, animate: boolean): void {
     const { box } = this;
-    if (isDestroyed(box)) return;
     box.remove_all_transitions();
     if (!animate) {
       this.place(slot);
@@ -144,7 +142,6 @@ export class StackTab {
   // Fades in where it is, to `opacity`.
   appear(opacity: number): void {
     const { box } = this;
-    if (isDestroyed(box)) return;
     this.opacity = opacity;
     box.opacity = 0;
     box.ease({ opacity, duration: MOVE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
@@ -153,7 +150,7 @@ export class StackTab {
   // Dimmed while its stack's window does not have the focus.
   setOpacity(opacity: number): void {
     const { box } = this;
-    if (isDestroyed(box) || opacity === this.opacity) return;
+    if (opacity === this.opacity) return;
     this.opacity = opacity;
     box.ease({ opacity, duration: MOVE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
   }
@@ -162,7 +159,6 @@ export class StackTab {
   // the window shown or under the pointer.
   setHighlight(): void {
     const { box, close } = this;
-    if (isDestroyed(box)) return;
     const palette = this.hooks.palette();
     const shown = this.hooks.isShown();
     box.set_style(
@@ -189,7 +185,7 @@ export class StackTab {
       }
     }
     this.signals = [];
-    if (!keepBox && !isDestroyed(this.box)) this.box.destroy();
+    if (!keepBox) this.box.destroy();
   }
 
   private place(slot: WorkAreaRect): void {

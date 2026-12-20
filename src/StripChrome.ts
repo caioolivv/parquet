@@ -68,7 +68,6 @@ export function placeMarks(
 // Puts an overflow mark in the middle of its place, showing `count`, or
 // hides it when nothing is out of sight that way.
 function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boolean): void {
-  if (isDestroyed(mark)) return;
   const label = count > 0 ? `+${count}` : "";
   mark.label = label;
   const width = Math.min(rect.width, MARK_WIDTH_PX);
@@ -82,23 +81,22 @@ function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boole
 // (PR-39); focus mode's keep the dark pills they are made with.
 export function styleMarks(marks: Marks, style: string): void {
   for (const mark of [marks.before, marks.after]) {
-    if (!isDestroyed(mark)) mark.set_style(style);
+    mark.set_style(style);
   }
 }
 
 // Shows or hides a strip's marks with its workspace.
 export function showMarks(marks: Marks, visible: boolean): void {
   for (const mark of [marks.before, marks.after]) {
-    if (!isDestroyed(mark)) mark.visible = visible && mark.label !== "";
+    mark.visible = visible && mark.label !== "";
   }
-  if (!isDestroyed(marks.area)) marks.area.visible = visible;
+  marks.area.visible = visible;
 }
 
 // Destroys a strip's marks, fading the visible ones out with `fader`.
 export function dropMarks(marks: Marks, fader: Fader | null): void {
-  if (!isDestroyed(marks.area)) marks.area.destroy();
+  marks.area.destroy();
   for (const mark of [marks.before, marks.after]) {
-    if (isDestroyed(mark)) continue;
     if (fader && mark.visible) fader.fadeAway(mark);
     else mark.destroy();
   }
@@ -153,7 +151,7 @@ export class Fader {
       duration: FADE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
-        if (this.fading.delete(box) && !isDestroyed(box)) box.destroy();
+        if (this.fading.delete(box)) box.destroy();
       },
     });
   }
@@ -162,7 +160,7 @@ export class Fader {
   cutShort(): void {
     for (const box of [...this.fading]) {
       this.fading.delete(box);
-      if (!isDestroyed(box)) box.destroy();
+      box.destroy();
     }
   }
 }
@@ -176,7 +174,6 @@ export class Fader {
 export function restackBelow(anchor: unknown, actors: StWidget[], log: Logger): void {
   if (!anchor || isDestroyed(anchor as { is_destroyed?(): boolean })) return;
   for (const actor of actors) {
-    if (isDestroyed(actor)) continue;
     try {
       global.window_group.set_child_below_sibling(actor, anchor);
     } catch (e) {

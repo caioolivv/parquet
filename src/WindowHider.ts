@@ -37,6 +37,8 @@ interface Hidden {
   visibleId: number;
 }
 
+// Only a window actor can tell: St widgets and other Clutter actors have no
+// is_destroyed.
 function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
   return actor.is_destroyed?.() === true;
 }

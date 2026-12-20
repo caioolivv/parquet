@@ -284,7 +284,7 @@ export class FocusMode {
   thumbnailAt(x: number, y: number, only?: State): MetaWindow | null {
     for (const state of only ? [only] : this.states.values()) {
       for (const thumb of state.thumbs.values()) {
-        if (isDestroyed(thumb.box) || !thumb.box.visible) continue;
+        if (!thumb.box.visible) continue;
         if (hits(thumb.box, x, y)) return thumb.window;
       }
     }
@@ -295,7 +295,7 @@ export class FocusMode {
   // from the top bar's button (PR-70).
   shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
     return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
-      if (isDestroyed(thumb.box) || !thumb.box.visible) return [];
+      if (!thumb.box.visible) return [];
       const box = thumb.box as unknown as {
         get_transformed_position(): [number, number];
         get_transformed_size(): [number, number];
@@ -329,7 +329,7 @@ export class FocusMode {
   // the selected thumbnail.
   closeButtonAt(x: number, y: number): MetaWindow | null {
     const thumb = this.selectedThumb();
-    if (!thumb || isDestroyed(thumb.close) || !thumb.close.visible) return null;
+    if (!thumb || !thumb.close.visible) return null;
     return hits(thumb.close, x, y) ? thumb.window : null;
   }
 
@@ -464,7 +464,7 @@ export class FocusMode {
   // every window at once, more than one frame can carry.
   private retire(thumb: Thumb): void {
     const { box, window } = thumb;
-    if (!this.hooks.animationsEnabled() || isDestroyed(box) || !box.visible || !belongsOnScreen(window)) {
+    if (!this.hooks.animationsEnabled() || !box.visible || !belongsOnScreen(window)) {
       this.release(thumb, true);
       return;
     }
@@ -478,7 +478,7 @@ export class FocusMode {
   // A thumbnail scrolled out of sight fades out in its slot. Its window
   // stays hidden, at its square frame, parked by the caller.
   private scrollOut(thumb: Thumb, animate: boolean): void {
-    if (!animate || isDestroyed(thumb.box) || !thumb.box.visible) {
+    if (!animate || !thumb.box.visible) {
       this.release(thumb, false);
       return;
     }
@@ -612,7 +612,7 @@ export class FocusMode {
   // from behind the centred window. The relayout that places it must follow
   // in the same turn (it does: every caller runs inside one).
   private releaseFromThumbnail(thumb: Thumb): void {
-    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? thumb.drawnRect() : null;
+    const from = this.hooks.animationsEnabled() ? thumb.drawnRect() : null;
     this.release(thumb, true);
     if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
@@ -865,7 +865,7 @@ export class FocusMode {
       if (!state) return;
       const anchor = layer.cloneOf(state.centred.get_compositor_private?.());
       for (const thumb of state.thumbs.values()) {
-        if (!isDestroyed(thumb.box)) layer.addCopy(thumb.box, anchor);
+        layer.addCopy(thumb.box, anchor);
       }
       this.log.debug(
         "workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, layer.workspaceId, layer.monitor.index,
@@ -989,12 +989,12 @@ export class FocusMode {
     const [x, y] = global.get_pointer();
     const sel = this.selection;
     if (sel?.state === state) {
-      const under = [...state.thumbs.values()].find((t) => !isDestroyed(t.box) && within(t.slot, x, y));
+      const under = [...state.thumbs.values()].find((t) => within(t.slot, x, y));
       if (under && under.window !== sel.window) this.select(state.workspaceId, state.monitorIndex, under.window, true);
       return;
     }
     for (const thumb of state.thumbs.values()) {
-      if (isDestroyed(thumb.box) || !thumb.box.visible) continue;
+      if (!thumb.box.visible) continue;
       const over = within(thumb.slot, x, y);
       if (thumb.box.hover !== over) thumb.box.hover = over;
     }

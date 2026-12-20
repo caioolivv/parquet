@@ -15,7 +15,6 @@ import { clampFirst, revealFirst, type StackLayout } from "./StripLayout.js";
 import {
   BACKDROP_OPACITY, BAR_RADIUS_PX, schemeFor, TAB_RADIUS_PX, tabPalette, type TabPalette,
 } from "./TabStyle.js";
-import { isDestroyed } from "./Thumbnail.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // The bar of tabs along the top of a stack's tile (PR-39), drawn as
@@ -133,11 +132,9 @@ export class StackStrips {
     }
 
     const { bar } = strip;
-    if (!isDestroyed(bar)) {
-      bar.set_position(layout.strip.x, layout.strip.y);
-      bar.set_size(layout.strip.width, layout.strip.height);
-      bar.visible = visible;
-    }
+    bar.set_position(layout.strip.x, layout.strip.y);
+    bar.set_size(layout.strip.width, layout.strip.height);
+    bar.visible = visible;
 
     const inSight = new Set(members.slice(strip.first, strip.first + strip.capacity));
     for (const [window, tab] of [...strip.tabs]) {
@@ -206,12 +203,10 @@ export class StackStrips {
     const p = this.palette;
     const focused = this.isFocused(strip);
     const opacity = this.contentOpacity(strip);
-    if (!isDestroyed(strip.bar)) {
-      strip.bar.set_style(
-        `background-color: ${focused ? p.bar : p.backdropBar}; border-radius: ${BAR_RADIUS_PX}px; ` +
-        `box-shadow: inset 0 -1px ${p.shade};`,
-      );
-    }
+    strip.bar.set_style(
+      `background-color: ${focused ? p.bar : p.backdropBar}; border-radius: ${BAR_RADIUS_PX}px; ` +
+      `box-shadow: inset 0 -1px ${p.shade};`,
+    );
     for (const tab of strip.tabs.values()) {
       tab.setHighlight();
       tab.setOpacity(opacity);
@@ -223,7 +218,7 @@ export class StackStrips {
         "font-size: 9pt; font-weight: bold; padding: 0;",
       );
       for (const mark of [strip.marks.before, strip.marks.after]) {
-        if (!isDestroyed(mark)) mark.opacity = opacity;
+        mark.opacity = opacity;
       }
     }
     this.styleSeparators(strip);
@@ -235,7 +230,6 @@ export class StackStrips {
     const tabs = this.tabsInOrder(strip);
     const opacity = this.contentOpacity(strip);
     strip.separators.forEach((separator, i) => {
-      if (isDestroyed(separator)) return;
       const quiet = [tabs[i], tabs[i + 1]].some((t) => t !== undefined && (t.window === strip.leaf.window || t.hover));
       separator.set_style(`background-color: ${this.palette.separator};`);
       separator.opacity = quiet ? 0 : opacity;
@@ -280,7 +274,7 @@ export class StackStrips {
     for (const strip of this.strips.values()) {
       const visible = strip.workspaceId === active;
       for (const actor of [strip.bar, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box)]) {
-        if (!isDestroyed(actor)) actor.visible = visible;
+        actor.visible = visible;
       }
       if (strip.marks) showMarks(strip.marks, visible);
     }
@@ -298,20 +292,18 @@ export class StackStrips {
     for (const tab of strip.tabs.values()) this.release(tab, animate && tab.box.visible);
     strip.tabs.clear();
     for (const separator of strip.separators) {
-      if (!isDestroyed(separator)) separator.destroy();
+      separator.destroy();
     }
     strip.separators = [];
-    if (!isDestroyed(strip.bar)) {
-      if (animate && strip.bar.visible) this.fader.fadeAway(strip.bar);
-      else strip.bar.destroy();
-    }
+    if (animate && strip.bar.visible) this.fader.fadeAway(strip.bar);
+    else strip.bar.destroy();
     if (strip.marks) dropMarks(strip.marks, animate ? this.fader : null);
     strip.marks = null;
     if (this.strips.size === 0) this.disconnect();
   }
 
   private release(tab: StackTab, fade: boolean): void {
-    if (!fade || isDestroyed(tab.box)) {
+    if (!fade) {
       tab.release();
       return;
     }
@@ -383,7 +375,7 @@ export class StackStrips {
         const anchor = layer.cloneOf(strip.leaf.window.get_compositor_private?.());
         const actors = [strip.bar, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box)];
         for (const actor of actors) {
-          if (!isDestroyed(actor)) layer.addCopy(actor, anchor);
+          layer.addCopy(actor, anchor);
         }
       }
     });
