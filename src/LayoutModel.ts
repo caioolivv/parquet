@@ -34,7 +34,7 @@ export class LayoutModel {
     if (this.findKey(window) !== null) {
       this.log.warn(
         "insert of %s, which already has a leaf: moving it instead",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
       );
       this.removeWindow(window);
     }

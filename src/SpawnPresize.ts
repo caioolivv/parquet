@@ -70,7 +70,7 @@ function newConstraint(): SpawnConstraint | null {
 
 function isExpanded(window: MetaWindow): boolean {
   return window.maximized_horizontally === true || window.maximized_vertically === true ||
-    window.is_fullscreen?.() === true;
+    window.is_fullscreen() === true;
 }
 
 // Few windows accept a tile smaller than this. What a window accepts is not
@@ -148,8 +148,8 @@ export class SpawnPresize {
   }
 
   private watch(window: MetaWindow): void {
-    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect?.() === true) return;
-    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
+    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect() === true) return;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
     const spawn: Spawn = {
       configured: false, given: null, constraint: null, configureId: 0, unmanagedId: 0, firstFrame: null,
@@ -190,7 +190,7 @@ export class SpawnPresize {
     const constraint = newConstraint();
     if (!constraint) return;
     constraint.tile = tile;
-    window.add_external_constraint?.(constraint);
+    window.add_external_constraint(constraint);
     spawn.constraint = constraint;
     spawn.given = { ...place, own };
     config.set_position(tile.x, tile.y);
@@ -201,7 +201,7 @@ export class SpawnPresize {
   private refusal(window: MetaWindow, config: MetaWindowConfig): string | null {
     const ids = identifiersOf(window);
     if (isGame(ids)) return "a game";
-    if (isExpanded(window) || config.get_is_fullscreen?.() === true) return "it opens maximized or full screen";
+    if (isExpanded(window) || config.get_is_fullscreen() === true) return "it opens maximized or full screen";
     if (ids[0] !== undefined && this.sizes.opensLateDialogs(ids[0]) && this.hooks.hasSibling(window)) {
       return "it could be a dialog of its app";
     }
@@ -210,8 +210,8 @@ export class SpawnPresize {
 
   // The size the window would open at by itself, if known.
   private ownSize(window: MetaWindow): Size | null {
-    if (window.get_client_type?.() === Meta.WindowClientType.X11) {
-      const frame = window.get_frame_rect?.();
+    if (window.get_client_type() === Meta.WindowClientType.X11) {
+      const frame = window.get_frame_rect();
       return frame && frame.width > 0 && frame.height > 0 ? { width: frame.width, height: frame.height } : null;
     }
     const app = identifiersOf(window)[0];
@@ -223,7 +223,7 @@ export class SpawnPresize {
   private firstFrame(window: MetaWindow): void {
     const given = this.settle(window);
     if (!given) return;
-    const dialog = window.get_transient_for?.() != null;
+    const dialog = window.get_transient_for() != null;
     const app = identifiersOf(window)[0];
     this.log.debug("%s was pre-sized but is not tiled%s", app ?? "a window", dialog ? ", it is a dialog" : "");
     if (dialog && app !== undefined && this.sizes.noteLateDialog(app)) this.save();
@@ -239,7 +239,7 @@ export class SpawnPresize {
     try {
       window.disconnect(spawn.configureId);
       window.disconnect(spawn.unmanagedId);
-      if (spawn.constraint) window.remove_external_constraint?.(spawn.constraint);
+      if (spawn.constraint) window.remove_external_constraint(spawn.constraint);
     } catch {
       // The window may already be gone.
     }

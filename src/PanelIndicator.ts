@@ -202,7 +202,7 @@ export class PanelIndicator {
 
   private onPicked(window: MetaWindow | null): void {
     if (!window) return;
-    this.log.debug("picked %s", window.get_title?.() ?? "unknown");
+    this.log.debug("picked %s", window.get_title() ?? "unknown");
     this.openDialog(window);
   }
 
@@ -228,7 +228,7 @@ export class PanelIndicator {
     });
     let description: string;
     let buttons: Dialog.ButtonInfo[];
-    const state = window.get_transient_for?.() ? null : blacklistState(this.host.blacklist(), identifiersOf(window), title);
+    const state = window.get_transient_for() ? null : blacklistState(this.host.blacklist(), identifiersOf(window), title);
     if (state === null) {
       description = _("Dialogs are never tiled: they stay with the window they belong to.");
       buttons = [close];
@@ -304,7 +304,7 @@ class WindowPicker {
     actor.connect("button-press-event", (_actor: unknown, event: unknown) => {
       const [x, y] = (event as { get_coords(): [number, number] }).get_coords();
       const window = windowAt(x, y, this.thumbnails())?.window ?? null;
-      this.log.debug("pick at %d,%d: %s", x, y, window?.get_title?.() ?? "no window");
+      this.log.debug("pick at %d,%d: %s", x, y, window?.get_title() ?? "no window");
       this.finish(window);
       return Clutter.EVENT_STOP;
     });
@@ -383,13 +383,13 @@ function highlightStyle(accentHex: string): string {
 // The window drawn at a stage point on the active workspace, as itself or as
 // a thumbnail, with where it is drawn; or null.
 function windowAt(x: number, y: number, thumbnails: ReturnType<PanelHost["thumbnails"]>): PickCandidate<MetaWindow> | null {
-  const active = global.workspace_manager.get_active_workspace?.();
+  const active = global.workspace_manager.get_active_workspace();
   const windows = global.get_window_actors().flatMap((actor) => {
     const window = actor.meta_window;
-    if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect?.()) return [];
-    if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for?.()) return [];
-    if (window.get_workspace() !== active && window.is_on_all_workspaces?.() !== true) return [];
-    const rect = window.get_frame_rect?.();
+    if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect()) return [];
+    if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for()) return [];
+    if (window.get_workspace() !== active && window.is_on_all_workspaces() !== true) return [];
+    const rect = window.get_frame_rect();
     return rect ? [{ window, actor: actor as unknown, rect }] : [];
   });
   // A thumbnail is not a window actor: take the stacking order from the group

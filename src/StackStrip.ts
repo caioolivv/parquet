@@ -321,7 +321,7 @@ export class StackStrips {
     const marks = strip.marks ? [strip.marks.before, strip.marks.after] : [];
     const area = strip.marks ? [strip.marks.area] : [];
     restackBelow(
-      strip.leaf.window.get_compositor_private?.(),
+      strip.leaf.window.get_compositor_private(),
       [strip.bar, ...area, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box), ...marks],
       this.log,
     );
@@ -372,7 +372,7 @@ export class StackStrips {
     forEachSlideLayer(child, (layer) => {
       for (const strip of this.strips.values()) {
         if (strip.workspaceId !== layer.workspaceId || strip.monitorIndex !== layer.monitor.index) continue;
-        const anchor = layer.cloneOf(strip.leaf.window.get_compositor_private?.());
+        const anchor = layer.cloneOf(strip.leaf.window.get_compositor_private());
         const actors = [strip.bar, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box)];
         for (const actor of actors) {
           layer.addCopy(actor, anchor);

@@ -91,12 +91,12 @@ export function copyRect(r: WorkAreaRect): WorkAreaRect {
 }
 
 export function frameOf(window: MetaWindow): WorkAreaRect | null {
-  const frame = window.get_frame_rect?.();
+  const frame = window.get_frame_rect();
   return frame ? copyRect(frame) : null;
 }
 
 export function bufferOf(window: MetaWindow, frame: WorkAreaRect): WorkAreaRect {
-  const buffer = window.get_buffer_rect?.();
+  const buffer = window.get_buffer_rect();
   return buffer ? copyRect(buffer) : frame;
 }
 
@@ -166,7 +166,7 @@ export class Thumbnail {
     hooks: ThumbnailHooks,
     log: Logger,
   ): Thumbnail | null {
-    const actor = window.get_compositor_private?.() as Actor | null;
+    const actor = window.get_compositor_private() as Actor | null;
     const frame = frameOf(window);
     if (!actor || isDestroyed(actor) || !frame) return null;
     return new Thumbnail(window, actor, frame, slot, style, hooks, log);
@@ -191,7 +191,7 @@ export class Thumbnail {
     this.slot = copyRect(slot);
     this.slotW = Math.max(1, slot.width);
     this.slotH = Math.max(1, slot.height);
-    const id = Number(window.get_id?.() ?? -1);
+    const id = Number(window.get_id() ?? -1);
 
     const box = new St.Widget({ reactive: true, track_hover: true, name: `${style.namePrefix}${id}` });
     box.set_size(this.slotW, this.slotH);
@@ -221,7 +221,7 @@ export class Thumbnail {
     content.add_child(selection);
     const icon = this.makeIcon();
     if (icon) content.add_child(icon);
-    const caption = new St.Label({ style_class: "window-caption", text: window.get_title?.() ?? "" });
+    const caption = new St.Label({ style_class: "window-caption", text: window.get_title() ?? "" });
     caption.clutter_text.single_line_mode = true;
     caption.clutter_text.ellipsize = Pango.EllipsizeMode.END;
     caption.visible = false;
@@ -263,12 +263,12 @@ export class Thumbnail {
     const activate = (event: Clutter.Event): boolean => {
       // St.Button takes its clicks through a gesture, which leaves the press
       // to bubble up here: a press on the close button is the button's.
-      const target = global.stage.get_event_actor?.(event) ?? null;
+      const target = global.stage.get_event_actor(event) ?? null;
       if (target !== null ? close.contains(target) : close.hover) return Clutter.EVENT_PROPAGATE;
       // Focus is the one way a thumbnail is chosen: clicking only focuses
       // its window, and the Coordinator's focus handler does the rest, as it
       // does for Alt+Tab, the dock, or an app activating itself.
-      window.activate?.(global.get_current_time());
+      window.activate(global.get_current_time());
       return Clutter.EVENT_STOP;
     };
     this.signals.push({
@@ -285,8 +285,8 @@ export class Thumbnail {
     this.signals.push({
       target: close,
       id: close.connect("clicked", () => {
-        this.log.debug("close %s from its thumbnail", window.get_title?.() ?? "unknown");
-        window.delete?.(global.get_current_time());
+        this.log.debug("close %s from its thumbnail", window.get_title() ?? "unknown");
+        window.delete(global.get_current_time());
       }),
     });
     this.signals.push({ target: box, id: box.connect("notify::hover", () => this.setHighlight()) });
@@ -297,7 +297,7 @@ export class Thumbnail {
     this.signals.push({
       target: window,
       id: window.connect("notify::title", () => {
-        caption.text = window.get_title?.() ?? "";
+        caption.text = window.get_title() ?? "";
         this.layout();
       }),
     });
@@ -320,7 +320,7 @@ export class Thumbnail {
       icon?.add_style_class_name("icon-dropshadow");
       return icon;
     } catch (e) {
-      this.log.debug("no icon for %s: %s", this.window.get_title?.() ?? "unknown", String(e));
+      this.log.debug("no icon for %s: %s", this.window.get_title() ?? "unknown", String(e));
       return null;
     }
   }
@@ -589,7 +589,7 @@ export class Thumbnail {
     const { box } = this;
     box.reactive = true;
     const [x, y] = global.get_pointer();
-    const picked = global.stage.get_actor_at_pos?.(Clutter.PickMode.REACTIVE, x, y);
+    const picked = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
     if (picked === undefined) {
       box.sync_hover();
       return;
@@ -606,9 +606,9 @@ export class Thumbnail {
     let image: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      image = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
+      image = actor.paint_to_content(window.get_frame_rect() ?? null);
     } catch (e) {
-      this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
+      this.log.debug("no snapshot of %s: %s", window.get_title() ?? "unknown", String(e));
     }
     if (!image) return;
     work.snapshots += 1;

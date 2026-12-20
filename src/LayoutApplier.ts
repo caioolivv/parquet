@@ -335,7 +335,7 @@ export class LayoutApplier {
         if (retargeted) {
           this.log.debug(
             "settle for %s retargeted -> %dx%d+%d+%d (client has not committed yet)",
-            window.get_title?.() ?? "unknown",
+            window.get_title() ?? "unknown",
             target.width, target.height, target.x, target.y,
           );
         }
@@ -468,7 +468,7 @@ export class LayoutApplier {
       // reached from here, since this check runs first.
       this.log.debug(
         "placing %s without animation: shell map animation in flight",
-        frame.window.get_title?.() ?? "unknown",
+        frame.window.get_title() ?? "unknown",
       );
     }
     const animatable = animate && !isFirstPlacement && !mapping;
@@ -542,8 +542,8 @@ export class LayoutApplier {
     const r = (rect: WorkAreaRect): string => `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
     this.log.debug(
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
-      window.get_title?.() ?? "unknown",
-      window.get_monitor?.() ?? -1,
+      window.get_title() ?? "unknown",
+      window.get_monitor() ?? -1,
       r(current), r(target), r(reachable), path,
     );
   }
@@ -573,7 +573,7 @@ export class LayoutApplier {
   // towards it. Only the spawn hold reads it: elsewhere Mutter's own clamp is
   // left to show up as a commit (no max-limited client was seen fighting it).
   private clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
-    const limits = window.get_max_size?.();
+    const limits = window.get_max_size();
     if (!limits || limits[0] !== true) return target;
     const [, maxWidth, maxHeight] = limits;
     if (maxWidth <= 0 && maxHeight <= 0) return target;
@@ -594,7 +594,7 @@ export class LayoutApplier {
   // an axis without a declared minimum. See clampToMinSize for the conversion.
   // Also read by the resize paths, which bound split ratios by it (PR-36).
   minFrameSize(window: MetaWindow): { width: number; height: number } {
-    const limits = window.get_min_size?.();
+    const limits = window.get_min_size();
     if (!limits || limits[0] !== true) return { width: 0, height: 0 };
     let [, minWidth, minHeight] = limits;
     if (window.client_rect_to_frame_rect && (minWidth > 0 || minHeight > 0)) {
@@ -644,7 +644,7 @@ export class LayoutApplier {
     x: number,
     y: number,
   ): void {
-    const actor = window.get_compositor_private?.() as MetaWindowActor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
 
     work.cascades += 1;
@@ -825,7 +825,7 @@ export class LayoutApplier {
       guard.issued.splice(late, 1);
       this.log.debug(
         "spawn guard for %s: committed an earlier target %dx%d+%d+%d late; waiting for %dx%d+%d+%d",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
         current.width, current.height, current.x, current.y,
         target.width, target.height, target.x, target.y,
       );
@@ -833,7 +833,7 @@ export class LayoutApplier {
       return;
     }
 
-    const title = window.get_title?.() ?? "unknown";
+    const title = window.get_title() ?? "unknown";
     if (guard.reapplies >= SPAWN_GUARD_MAX_REAPPLIES) {
       this.log.debug(
         "spawn guard for %s: client keeps overriding its tile (%dx%d+%d+%d, tile %dx%d+%d+%d); giving up",
@@ -906,7 +906,7 @@ export class LayoutApplier {
     this.armSettle(settle);
     this.log.debug(
       "settle for %s opened: un-maximized elsewhere, waiting for the client's commit",
-      window.get_title?.() ?? "unknown",
+      window.get_title() ?? "unknown",
     );
   }
 
@@ -958,7 +958,7 @@ export class LayoutApplier {
         typeof wm._sizeChangeWindowDone === "function",
       animationsOn: animationsEnabled(),
     });
-    const title = window.get_title?.() ?? "unknown";
+    const title = window.get_title() ?? "unknown";
     if (decision.action === "cancel") {
       // Maximized (or made fullscreen) again while our un-maximize is still
       // in flight. Nothing else would stop our transition: the relayout that
@@ -1047,9 +1047,9 @@ export class LayoutApplier {
     this.armSettle(settle);
 
     const unmaximize = (): void => {
-      window.unmaximize?.();
+      window.unmaximize();
     };
-    const title = window.get_title?.() ?? "unknown";
+    const title = window.get_title() ?? "unknown";
     const animationsOn = animationsEnabled();
     let fallback = "animations off";
     if (animationsOn) {
@@ -1113,7 +1113,7 @@ export class LayoutApplier {
     const target = this.truncRect(frame);
     this.log.debug(
       "deferred resize for %s -> %dx%d+%d+%d (was maximized)",
-      window.get_title?.() ?? "unknown",
+      window.get_title() ?? "unknown",
       target.width, target.height, target.x, target.y,
     );
 
@@ -1123,7 +1123,7 @@ export class LayoutApplier {
     this.armSettle(settle);
 
     const unmaximize = (): void => {
-      window.unmaximize?.();
+      window.unmaximize();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
     // A first placement, or animations off: no animation of the shell's
@@ -1138,7 +1138,7 @@ export class LayoutApplier {
   // releaseSkip), and would eat this window's next close or minimize
   // animation instead.
   private skipShellEffect(settle: Settle): boolean {
-    const actor = settle.window.get_compositor_private?.() as MetaWindowActor | null;
+    const actor = settle.window.get_compositor_private() as MetaWindowActor | null;
     if (
       !actor ||
       typeof Main.wm.skipNextEffect !== "function" ||
@@ -1259,7 +1259,7 @@ export class LayoutApplier {
       return;
     }
 
-    const title = window.get_title?.() ?? "unknown";
+    const title = window.get_title() ?? "unknown";
     const current = this.readFrame(window);
     if (this.hasLanded(settle, current, target)) {
       if (!settle.moved) {
@@ -1454,7 +1454,7 @@ export class LayoutApplier {
   // every helper that does so downstream — silently produces an empty object.
   // Copying here keeps that trap at the boundary instead of at each caller.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    const rect = window.get_frame_rect?.();
+    const rect = window.get_frame_rect();
     if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }

@@ -29,9 +29,9 @@ export type DiscardReporter = (reason: string, entry: string) => void;
 // get_wm_class: XWayland / X11 apps
 export function identifiersOf(window: MetaWindow): string[] {
   return [
-    window.get_sandboxed_app_id?.(),
-    window.get_gtk_application_id?.(),
-    window.get_wm_class?.(),
+    window.get_sandboxed_app_id(),
+    window.get_gtk_application_id(),
+    window.get_wm_class(),
   ].filter((id): id is string => id !== null && id !== undefined && id !== "");
 }
 
@@ -44,7 +44,7 @@ export function identifiersOf(window: MetaWindow): string[] {
 // padded title into a silent non-match, which is the failure this syntax is
 // least able to explain to the user.
 export function titleOf(window: MetaWindow): string | null {
-  const title = window.get_title?.();
+  const title = window.get_title();
   if (title === undefined || title === null) return null;
   const trimmed = title.trim();
   return trimmed === "" ? null : trimmed;

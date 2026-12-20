@@ -123,7 +123,7 @@ export class FocusSelectionGrab {
       return Clutter.EVENT_STOP;
     }
     const [, pressed, latched, locked] = controller.get_state();
-    const action = global.display.get_keybinding_action?.(keycode, pressed | latched | locked) ?? 0;
+    const action = global.display.get_keybinding_action(keycode, pressed | latched | locked) ?? 0;
     const name = action ? this.nameOfAction(action) : null;
     if (name) this.handlers.keybinding(name);
     // Everything else is swallowed: the selection holds the keyboard.

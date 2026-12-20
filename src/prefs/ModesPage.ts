@@ -94,7 +94,7 @@ function monitors(): Array<{ connector: string; label: string }> {
     const monitor = list.get_item(i) as Gdk.Monitor | null;
     const connector = monitor?.get_connector();
     if (!monitor || !connector) continue;
-    const name = monitor.get_description?.() ?? monitor.get_model();
+    const name = monitor.get_description() ?? monitor.get_model();
     // The connector first: a long name is cut off in the Add form.
     out.push({ connector, label: name ? `${connector}: ${name}` : connector });
   }

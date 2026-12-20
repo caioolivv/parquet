@@ -130,7 +130,7 @@ export function iconOverhang(size: number): number {
 // one is not placed, so no placement would take up an animation hint or a
 // reveal, and a reveal left set would hide its next placement.
 function keepsFrame(window: MetaWindow): boolean {
-  return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen?.() === true;
+  return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen() === true;
 }
 
 export class FocusMode {
@@ -259,7 +259,7 @@ export class FocusMode {
     if (previous && previous !== thumb) previous.setHighlight();
     if (thumb) thumb.setHighlight();
     else this.scrollTo(state, this.strip(workspaceId, monitorIndex).indexOf(window));
-    this.log.debug("selected %s", window.get_title?.() ?? "unknown");
+    this.log.debug("selected %s", window.get_title() ?? "unknown");
     return true;
   }
 
@@ -411,7 +411,7 @@ export class FocusMode {
     }
     this.log.info(
       "on: workspace %d monitor %d, centred %s",
-      workspaceId, monitorIndex, centred.get_title?.() ?? "unknown",
+      workspaceId, monitorIndex, centred.get_title() ?? "unknown",
     );
   }
 
@@ -490,7 +490,7 @@ export class FocusMode {
   // centred window, as the mode starts), it fades out where it is drawn,
   // under that one.
   private park(window: MetaWindow, ghostBelow: MetaWindow | null): Parked | null {
-    const actor = window.get_compositor_private?.() as Actor | null;
+    const actor = window.get_compositor_private() as Actor | null;
     if (!actor || isDestroyed(actor)) return null;
     if (ghostBelow && actor.visible) this.cloneGhost(window, actor, ghostBelow);
     const p: Parked = { window, actor };
@@ -623,7 +623,7 @@ export class FocusMode {
   promote(window: MetaWindow): boolean {
     for (const state of this.states.values()) {
       if (inStrip(state, window) && state.centred !== window) {
-        this.log.debug("promote %s", window.get_title?.() ?? "unknown");
+        this.log.debug("promote %s", window.get_title() ?? "unknown");
         state.centred = window;
         return true;
       }
@@ -827,7 +827,7 @@ export class FocusMode {
     const workspace = windows[0].get_workspace();
     let tabList: MetaWindow[] = [];
     try {
-      tabList = global.display.get_tab_list?.(Meta.TabList.NORMAL, workspace) ?? [];
+      tabList = global.display.get_tab_list(Meta.TabList.NORMAL, workspace) ?? [];
     } catch (e) {
       this.log.debug("get_tab_list failed: %s", String(e));
     }
@@ -863,7 +863,7 @@ export class FocusMode {
     forEachSlideLayer(child, (layer) => {
       const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
       if (!state) return;
-      const anchor = layer.cloneOf(state.centred.get_compositor_private?.());
+      const anchor = layer.cloneOf(state.centred.get_compositor_private());
       for (const thumb of state.thumbs.values()) {
         layer.addCopy(thumb.box, anchor);
       }
@@ -885,7 +885,7 @@ export class FocusMode {
     appearBelow: MetaWindow | null = null,
     inSlot = false,
   ): Thumb | null {
-    const actor = window.get_compositor_private?.() as Actor | null;
+    const actor = window.get_compositor_private() as Actor | null;
     const frame = frameOf(window);
     if (!actor || isDestroyed(actor) || !frame) return null;
     // Where the window is drawn, its own animation included.
@@ -910,7 +910,7 @@ export class FocusMode {
       thumb.flyInFromWindow();
     }
     this.hider.hide(window, thumb, "focus");
-    this.log.debug("thumbnail for %s", window.get_title?.() ?? "unknown");
+    this.log.debug("thumbnail for %s", window.get_title() ?? "unknown");
     return thumb;
   }
 
@@ -923,14 +923,14 @@ export class FocusMode {
     let content: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
+      content = actor.paint_to_content(window.get_frame_rect() ?? null);
     } catch (e) {
-      this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
+      this.log.debug("no snapshot of %s: %s", window.get_title() ?? "unknown", String(e));
     }
     if (!content) return;
     work.snapshots += 1;
     work.snapshotUs += GLib.get_monotonic_time() - startedUs;
-    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id() ?? 0}` });
     ghost.set_position(Math.round(drawn.x), Math.round(drawn.y));
     ghost.set_size(Math.round(drawn.width), Math.round(drawn.height));
     this.fadeGhost(ghost, actor, below);
@@ -947,7 +947,7 @@ export class FocusMode {
     const drawn = drawnNow(actor, frame, buffer);
     const kx = drawn.width / frame.width;
     const ky = drawn.height / frame.height;
-    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id() ?? 0}` });
     const clone = new Clutter.Clone({ source: actor });
     ghost.add_child(clone);
     const width = Math.round((actor.width || buffer.width) * kx);
@@ -960,9 +960,9 @@ export class FocusMode {
 
   // Stacks a ghost just below `below`'s actor and fades it out.
   private fadeGhost(ghost: St.Widget, actor: Actor, below: MetaWindow): void {
-    const parent = actor.get_parent?.() ?? global.window_group;
+    const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(ghost);
-    const anchor = below.get_compositor_private?.() as MetaWindowActor | null;
+    const anchor = below.get_compositor_private() as MetaWindowActor | null;
     try {
       if (anchor && anchor !== actor) parent.set_child_below_sibling(ghost, anchor);
       else parent.set_child_above_sibling(ghost, actor);
@@ -1017,7 +1017,7 @@ export class FocusMode {
     const marks = state.marks ? [state.marks.before, state.marks.after] : [];
     const area = state.marks ? [state.marks.area] : [];
     restackBelow(
-      state.centred.get_compositor_private?.(),
+      state.centred.get_compositor_private(),
       [...area, ...[...state.thumbs.values()].map((t) => t.box), ...marks],
       this.log,
     );

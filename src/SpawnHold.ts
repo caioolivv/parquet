@@ -73,15 +73,15 @@ export class SpawnHold {
   // Returns whether the window is held (an X11 window never is).
   hold(window: MetaWindow, fade: boolean): boolean {
     if (this.holds.has(window)) return true;
-    if (window.get_client_type?.() !== Meta.WindowClientType.WAYLAND) return false;
-    const actor = window.get_compositor_private?.() as
+    if (window.get_client_type() !== Meta.WindowClientType.WAYLAND) return false;
+    const actor = window.get_compositor_private() as
       | { get_first_child?: () => SurfaceContainer | null }
       | null
       | undefined;
     const container = actor?.get_first_child?.() ?? null;
     if (!container) return false;
 
-    const frame = window.get_frame_rect?.();
+    const frame = window.get_frame_rect();
     const heldSize = frame ? `${frame.width}x${frame.height}` : "";
     container.remove_transition("opacity");
     container.opacity = 0;
@@ -100,7 +100,7 @@ export class SpawnHold {
     this.armCap(window, hold);
     this.log.debug(
       "holding %s hidden until it redraws at its tile (its first buffer is %s)",
-      window.get_title?.() ?? "unknown", heldSize,
+      window.get_title() ?? "unknown", heldSize,
     );
     return true;
   }
@@ -109,7 +109,7 @@ export class SpawnHold {
   // does: a focus-mode window shown again at its tile (PR-57c).
   fadeIn(window: MetaWindow): void {
     if (this.holds.has(window)) return;
-    const actor = window.get_compositor_private?.() as
+    const actor = window.get_compositor_private() as
       | { get_first_child?: () => SurfaceContainer | null }
       | null
       | undefined;
@@ -180,7 +180,7 @@ export class SpawnHold {
     } catch {
       // The actor may already be destroyed.
     }
-    this.log.debug("released %s (%s)", window.get_title?.() ?? "unknown", why);
+    this.log.debug("released %s (%s)", window.get_title() ?? "unknown", why);
     if (meteringAnimations()) {
       const waitMs = Math.round((GLib.get_monotonic_time() - hold.startedUs) / 100) / 10;
       finishAnimation(window, { kind: "hold", waitMs, trigger: why, snapshotUs: null }, null);

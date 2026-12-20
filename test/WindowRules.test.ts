@@ -117,9 +117,10 @@ describe("identifiersOf", () => {
     assert.deepEqual(identifiersOf(w), ["org.mozilla.firefox", "firefox"]);
   });
 
-  it("tolerates missing accessors and null values", () => {
-    assert.deepEqual(identifiersOf(fakeWindow("w", { get_wm_class: () => null })), []);
-    assert.deepEqual(identifiersOf(fakeWindow("w")), []);
+  it("is empty while the client has set none", () => {
+    const none = (): null => null;
+    const unset = { get_sandboxed_app_id: none, get_gtk_application_id: none, get_wm_class: none };
+    assert.deepEqual(identifiersOf(fakeWindow("w", unset)), []);
   });
 });
 
@@ -135,7 +136,6 @@ describe("titleOf", () => {
     const untitled = (): string => null as unknown as string;
     assert.equal(titleOf(fakeWindow("w", { get_title: untitled })), null);
     assert.equal(titleOf(fakeWindow("w", { get_title: () => "   " })), null);
-    assert.equal(titleOf(fakeWindow("w")), null);
   });
 });
 

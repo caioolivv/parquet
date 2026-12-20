@@ -50,7 +50,7 @@ function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
 export function belongsOnScreen(window: MetaWindow): boolean {
   if (window.minimized) return false;
   const active = global.workspace_manager.get_active_workspace();
-  return window.is_on_all_workspaces?.() === true || window.get_workspace() === active;
+  return window.is_on_all_workspaces() === true || window.get_workspace() === active;
 }
 
 export class WindowHider {
@@ -67,13 +67,13 @@ export class WindowHider {
       return entry.actor;
     }
     if (entry) this.drop(window, entry);
-    const actor = window.get_compositor_private?.() as Actor | null;
+    const actor = window.get_compositor_private() as Actor | null;
     if (!actor || isDestroyed(actor)) return null;
     const visibleId = actor.connect("notify::visible", () => {
       if (actor.visible) actor.hide();
     });
     this.hidden.set(window, { actor, holds: new Map([[hold, owner]]), visibleId });
-    actor.remove_all_transitions?.();
+    actor.remove_all_transitions();
     actor.hide();
     return actor;
   }
@@ -86,7 +86,7 @@ export class WindowHider {
     if (!entry) return true;
     entry.holds.delete(hold);
     if (entry.holds.size > 0) {
-      this.log.debug("%s still hidden by %s", window.get_title?.() ?? "unknown", [...new Set(entry.holds.values())].join(","));
+      this.log.debug("%s still hidden by %s", window.get_title() ?? "unknown", [...new Set(entry.holds.values())].join(","));
       return false;
     }
     this.drop(window, entry);

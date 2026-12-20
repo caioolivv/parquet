@@ -46,7 +46,7 @@ export class StackTab {
   constructor(window: MetaWindow, slot: WorkAreaRect, hooks: StackTabHooks, log: Logger) {
     this.window = window;
     this.hooks = hooks;
-    const id = String(window.get_id?.() ?? "");
+    const id = String(window.get_id() ?? "");
     const box = new St.BoxLayout({ reactive: true, track_hover: true, name: `${TAB_NAME_PREFIX}${id}` });
     this.box = box;
 
@@ -64,7 +64,7 @@ export class StackTab {
       icon.y_align = Clutter.ActorAlign.CENTER;
       centre.add_child(icon);
     }
-    const label = new St.Label({ text: window.get_title?.() ?? "", y_align: Clutter.ActorAlign.CENTER });
+    const label = new St.Label({ text: window.get_title() ?? "", y_align: Clutter.ActorAlign.CENTER });
     label.clutter_text.single_line_mode = true;
     label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
     centre.add_child(label);
@@ -84,11 +84,11 @@ export class StackTab {
     const press = (event: unknown): boolean => {
       const button = (event as { get_button?(): number }).get_button?.() ?? Clutter.BUTTON_PRIMARY;
       if (button === Clutter.BUTTON_MIDDLE) {
-        window.delete?.(global.get_current_time());
+        window.delete(global.get_current_time());
         return Clutter.EVENT_STOP;
       }
       if (button !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
-      window.activate?.(global.get_current_time());
+      window.activate(global.get_current_time());
       return Clutter.EVENT_STOP;
     };
     this.signals.push({ target: box, id: box.connect("button-press-event", (_a: unknown, e: unknown) => press(e)) });
@@ -97,11 +97,11 @@ export class StackTab {
       id: box.connect("touch-event", (_a: unknown, event: unknown) => {
         const type = (event as { type?(): number }).type?.();
         if (type !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
-        window.activate?.(global.get_current_time());
+        window.activate(global.get_current_time());
         return Clutter.EVENT_STOP;
       }),
     });
-    this.signals.push({ target: close, id: close.connect("clicked", () => window.delete?.(global.get_current_time())) });
+    this.signals.push({ target: close, id: close.connect("clicked", () => window.delete(global.get_current_time())) });
     this.signals.push({ target: close, id: close.connect("notify::hover", () => this.setHighlight()) });
     this.signals.push({ target: box, id: box.connect("scroll-event", (_a: unknown, e: unknown) => hooks.scroll(e)) });
     this.signals.push({
@@ -114,7 +114,7 @@ export class StackTab {
     this.signals.push({
       target: window,
       id: window.connect("notify::title", () => {
-        label.text = window.get_title?.() ?? "";
+        label.text = window.get_title() ?? "";
       }),
     });
     this.setHighlight();
@@ -199,7 +199,7 @@ function makeIcon(window: MetaWindow, log: Logger): St.Widget | null {
     const app = Shell.WindowTracker.get_default().get_window_app(window);
     return app?.create_icon_texture(ICON_PX) as St.Widget | null ?? null;
   } catch (e) {
-    log.debug("no icon for %s: %s", window.get_title?.() ?? "unknown", String(e));
+    log.debug("no icon for %s: %s", window.get_title() ?? "unknown", String(e));
     return null;
   }
 }

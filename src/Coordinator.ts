@@ -410,7 +410,7 @@ export class Coordinator {
           // The float shortcut still works on it and inserts it into the layout.
           this.floating.save(window, this.readFrame(window));
           this.placeOnFloat(window, { rememberPlacement: false });
-          this.log.info("floating by default: %s", window.get_title?.() ?? "unknown");
+          this.log.info("floating by default: %s", window.get_title() ?? "unknown");
           return;
         }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -464,7 +464,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
-        const title = window.get_title?.() ?? "unknown";
+        const title = window.get_title() ?? "unknown";
         // Suppress mid-drag monitor-transition events; DragController owns
         // the model mutation and will request a relayout on grab-op-end.
         if (this.draggingWindows.has(window)) {
@@ -572,13 +572,13 @@ export class Coordinator {
         if (ancestor && this.focusMode.promote(ancestor)) {
           this.log.debug(
             "focus mode: %s's dialog %s took focus, promoting it",
-            ancestor.get_title?.() ?? "unknown", window.get_title?.() ?? "unknown",
+            ancestor.get_title() ?? "unknown", window.get_title() ?? "unknown",
           );
           this.requestRelayout();
         }
         // Likewise a dialog of a window hidden in a stack shows that window.
         const hiddenAncestor = this.ancestorWhere(window, (w) => this.stacks.isHidden(w));
-        if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title?.() ?? "unknown"} took focus`)) {
+        if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)) {
           this.requestRelayout();
         }
         this.panel?.refresh();
@@ -611,7 +611,7 @@ export class Coordinator {
         // would stay there, visible, until some other relayout. Re-placed as
         // an un-maximize is, waiting for the client's commit first.
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-        const g = global.display.get_monitor_geometry?.(monitorIndex);
+        const g = global.display.get_monitor_geometry(monitorIndex);
         if (g) this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
         this.requestRelayout();
       }),
@@ -787,9 +787,9 @@ export class Coordinator {
   // have picked, known from an earlier window (PR-81).
   private captureNaturalSize(window: MetaWindow, timing: AddedTiming, own: Size | null): void {
     if (timing !== "first-frame") return;
-    if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return;
+    if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return;
 
-    const frame = window.get_frame_rect?.();
+    const frame = window.get_frame_rect();
     if (!frame || frame.width <= 0 || frame.height <= 0) return;
 
     const { width, height } = own ?? frame;
@@ -797,7 +797,7 @@ export class Coordinator {
     if (!own) this.presize.learn(window, { width, height });
     this.log.debug(
       "float-geometry: captured natural size for %s: %dx%d%s",
-      window.get_title?.() ?? "unknown", width, height, own ? " (its app's)" : "",
+      window.get_title() ?? "unknown", width, height, own ? " (its app's)" : "",
     );
   }
 
@@ -810,7 +810,7 @@ export class Coordinator {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const liveFrame = window.get_frame_rect?.() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      const liveFrame = window.get_frame_rect() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
       // Re-tile where the window *is*, unless it is still sitting exactly
       // where we centred it on float — that position carries no intent (it is
       // just the middle of the screen), so fall back to the tile it came from
@@ -828,7 +828,7 @@ export class Coordinator {
       this.floatPlacements.delete(window);
       this.log.debug(
         "float-geometry: un-float %s — placed=%s live=%s saved=%s untouched=%s savedUsable=%s -> %s",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
         placed ? rectToString(placed) : "none",
         rectToString(liveFrame),
         saved ? rectToString(saved) : "none",
@@ -850,7 +850,7 @@ export class Coordinator {
       }
       this.log.info(
         "re-tiled: %s (%s)",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
         restored
           ? "restored to its original tree position"
           : `anchored on ${usePreFloat ? "pre-float" : "live"} frame`,
@@ -865,7 +865,7 @@ export class Coordinator {
       this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
       this.rememberFloatOrigin(window);
       this.model.removeWindow(window);
-      this.log.info("floating: %s", window.get_title?.() ?? "unknown");
+      this.log.info("floating: %s", window.get_title() ?? "unknown");
       this.placeOnFloat(window);
     }
 
@@ -935,7 +935,7 @@ export class Coordinator {
       if (!tree || !containsNode(tree, origin.leaf)) return false;
       this.log.debug(
         "float-geometry: restore %s into its stack at %d (%s)",
-        window.get_title?.() ?? "unknown", origin.index, origin.shown ? "shown" : "hidden",
+        window.get_title() ?? "unknown", origin.index, origin.shown ? "shown" : "hidden",
       );
       restackAt(origin.leaf, window, origin.index, origin.shown);
       return true;
@@ -943,7 +943,7 @@ export class Coordinator {
     if (!tree || !containsNode(tree, origin.sibling)) return false;
     this.log.debug(
       "float-geometry: restore %s beside its original sibling -> split %s/%s at %s",
-      window.get_title?.() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
+      window.get_title() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
     );
     // insertNextTo returns a new root when the sibling *was* the root, so the
     // result has to go back through setTree rather than being discarded.
@@ -971,7 +971,7 @@ export class Coordinator {
   // prototype getters, so anything that later spreads it gets an empty object.
   // That has already caused two silent bugs on this branch.
   private readFrame(window: MetaWindow): WorkAreaRect {
-    const rect = window.get_frame_rect?.();
+    const rect = window.get_frame_rect();
     if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
@@ -1006,8 +1006,8 @@ export class Coordinator {
     const { axis, place } = chooseSideOfTile(frame, nearest);
     this.log.debug(
       "insert %s at %s — nearest tile %s (%s) -> split %s/%s",
-      window.get_title?.() ?? "unknown", rectToString(frame),
-      rectToString(nearest), nearest.window.get_title?.() ?? "unknown",
+      window.get_title() ?? "unknown", rectToString(frame),
+      rectToString(nearest), nearest.window.get_title() ?? "unknown",
       axis, place,
     );
     this.model.setTree(
@@ -1049,7 +1049,7 @@ export class Coordinator {
 
     this.log.debug(
       "float-geometry: %s -> %dx%d+%d+%d (%s)",
-      window.get_title?.() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
+      window.get_title() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
     );
 
     // Remembering the placement is what lets un-float tell "still where we put
@@ -1109,7 +1109,7 @@ export class Coordinator {
     if (this.isDescendantOf(newFocus, km)) {
       this.log.debug(
         "maximize-policy: kept %s — focus on its own child %s",
-        km.get_title?.() ?? "unknown", newFocus.get_title?.() ?? "unknown",
+        km.get_title() ?? "unknown", newFocus.get_title() ?? "unknown",
       );
       return false;
     }
@@ -1122,33 +1122,33 @@ export class Coordinator {
     if (kmWorkspace === null || newFocusWorkspace === null || kmMonitor === null || newFocusMonitor === null) {
       this.log.debug(
         "maximize-policy: kept %s — indeterminate workspace/monitor",
-        km.get_title?.() ?? "unknown",
+        km.get_title() ?? "unknown",
       );
       return false;
     }
     if (kmWorkspace !== newFocusWorkspace) {
       this.log.debug(
         "maximize-policy: kept %s (ws=%d mon=%d) — focus on ws=%d mon=%d (workspace mismatch)",
-        km.get_title?.() ?? "unknown", kmWorkspace, kmMonitor, newFocusWorkspace, newFocusMonitor,
+        km.get_title() ?? "unknown", kmWorkspace, kmMonitor, newFocusWorkspace, newFocusMonitor,
       );
       return false;
     }
     if (kmMonitor !== newFocusMonitor) {
       this.log.debug(
         "maximize-policy: kept %s — monitor mismatch (mon=%d vs mon=%d)",
-        km.get_title?.() ?? "unknown", kmMonitor, newFocusMonitor,
+        km.get_title() ?? "unknown", kmMonitor, newFocusMonitor,
       );
       return false;
     }
     // With tiling off nothing needs the room: a maximized window stays so.
     if (this.isNoTiling(kmWorkspace, kmMonitor)) {
-      this.log.debug("maximize-policy: kept %s — tiling off", km.get_title?.() ?? "unknown");
+      this.log.debug("maximize-policy: kept %s — tiling off", km.get_title() ?? "unknown");
       return false;
     }
     // In focus mode, focus moving to another window is a promotion, by
     // design: the maximized window becomes a thumbnail, still maximized.
     if (this.focusMode.isActive(kmWorkspace, kmMonitor)) {
-      this.log.debug("maximize-policy: kept %s — focus mode", km.get_title?.() ?? "unknown");
+      this.log.debug("maximize-policy: kept %s — focus mode", km.get_title() ?? "unknown");
       return false;
     }
     return true;
@@ -1164,12 +1164,12 @@ export class Coordinator {
   // holds.
   private ancestorWhere(window: MetaWindow, test: (w: MetaWindow) => boolean): MetaWindow | null {
     const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for?.() ?? null;
+    let current = window.get_transient_for() ?? null;
     for (let depth = 0; current && depth < 8; depth++) {
       if (test(current)) return current;
       if (seen.has(current)) return null;
       seen.add(current);
-      current = current.get_transient_for?.() ?? null;
+      current = current.get_transient_for() ?? null;
     }
     return null;
   }
@@ -1186,12 +1186,12 @@ export class Coordinator {
   // client-supplied parentage cannot hang the shell.
   private isDescendantOf(window: MetaWindow, ancestor: MetaWindow): boolean {
     const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for?.() ?? null;
+    let current = window.get_transient_for() ?? null;
     for (let depth = 0; current && depth < 8; depth++) {
       if (current === ancestor) return true;
       if (seen.has(current)) return false;
       seen.add(current);
-      current = current.get_transient_for?.() ?? null;
+      current = current.get_transient_for() ?? null;
     }
     return false;
   }
@@ -1254,7 +1254,7 @@ export class Coordinator {
 
       this.log.debug(
         "maximize-policy: un-maximizing %s — focus moved to %s",
-        km.get_title?.() ?? "unknown", focused.get_title?.() ?? "unknown",
+        km.get_title() ?? "unknown", focused.get_title() ?? "unknown",
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.
@@ -1329,7 +1329,7 @@ export class Coordinator {
       );
     } else {
       this.deferredRaise.cancel();
-      target.raise?.();
+      target.raise();
     }
     target.focus(global.get_current_time());
   }
@@ -1377,7 +1377,7 @@ export class Coordinator {
   private showInStack(window: MetaWindow, why: string): boolean {
     const leaf = this.model.leafOf(window);
     if (!leaf || !showMember(leaf, window)) return false;
-    this.log.debug("stack: shows %s (%s)", window.get_title?.() ?? "unknown", why);
+    this.log.debug("stack: shows %s (%s)", window.get_title() ?? "unknown", why);
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     if (this.focusMode.isActive(workspaceId, monitorIndex)) this.focusMode.setCentred(workspaceId, monitorIndex, window);
@@ -1448,7 +1448,7 @@ export class Coordinator {
     const splits = ancestorSplits(targetLeaf);
     const carried = splits.map((split) => split.ratio);
     if (!refit(after.map((t) => ({ ...t, splits })), env, before)) {
-      const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title?.() ?? "?");
+      const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
       targetLeaf.window = oldTarget.shown;
       if (oldTarget.stack) targetLeaf.stack = oldTarget.stack;
       else delete targetLeaf.stack;
@@ -1462,7 +1462,7 @@ export class Coordinator {
       }
       this.log.debug(
         "refused %s: no room for %s in %s's stack (would overflow: %s)",
-        what, window.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown", names.join(", "),
+        what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", names.join(", "),
       );
       return false;
     }
@@ -1475,7 +1475,7 @@ export class Coordinator {
     if (this.workspaceManager.getMonitorIndexForWindow(window) !== targetMon) this.pendingCrossMonitorSwap.add(window);
     this.log.info(
       "%s: %s joins %s's stack (%d windows)",
-      what, window.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown", membersOf(targetLeaf).length,
+      what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(targetLeaf).length,
     );
     this.requestRelayout();
     return true;
@@ -1493,7 +1493,7 @@ export class Coordinator {
     if (!leaf?.stack) return;
     const next = cycleStack(leaf, steps);
     if (!next || next === focused) return;
-    this.log.debug("stack: %s -> %s", focused.get_title?.() ?? "unknown", next.get_title?.() ?? "unknown");
+    this.log.debug("stack: %s -> %s", focused.get_title() ?? "unknown", next.get_title() ?? "unknown");
     // In focus mode the stack's window is the centred one, so the new one
     // takes its place there before the relayout: left to the relayout, the
     // old one, no longer shown, would hand the centre to another window
@@ -1651,7 +1651,7 @@ export class Coordinator {
       : chooseInsertion(direction, srcFrame, tgtFrame);
     this.log.debug(
       "move %s %s: insert next to %s, %s (monitor %d) -> %s (monitor %d)%s: %s split, %s",
-      direction, focused.get_title?.() ?? "unknown", target.get_title?.() ?? "unknown",
+      direction, focused.get_title() ?? "unknown", target.get_title() ?? "unknown",
       rectToString(srcFrame), sourceMon, rectToString(tgtFrame), targetMon,
       crossMonitor ? `, relative to work areas ${rectToString(srcArea)} / ${rectToString(tgtArea)}` : "",
       axis, place,
@@ -1832,7 +1832,7 @@ export class Coordinator {
     const isFirst = parent.first === focusedLeaf;
     this.log.debug(
       "rotate %s: now %s its neighbor",
-      focused.get_title?.() ?? "unknown",
+      focused.get_title() ?? "unknown",
       parent.axis === "vertical" ? (isFirst ? "left of" : "right of") : (isFirst ? "above" : "below"),
     );
     this.requestRelayout();
@@ -1914,7 +1914,7 @@ export class Coordinator {
     }[result];
     this.log.debug(
       "%s %s (monitor %d): %s%s",
-      what, window.get_title?.() ?? "unknown", monitorIndex, outcome,
+      what, window.get_title() ?? "unknown", monitorIndex, outcome,
       parent ? `, its split now ${parent.axis} at ${parent.ratio.toFixed(3)}` : "",
     );
   }
@@ -1966,11 +1966,11 @@ export class Coordinator {
       const x = frame.x + frame.width / 2;
       const y = frame.y + frame.height / 2;
       for (let m = 0; m < this.workspaceManager.getMonitorCount(); m += 1) {
-        const g = global.display.get_monitor_geometry?.(m);
+        const g = global.display.get_monitor_geometry(m);
         if (g && x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height) return m;
       }
     }
-    return global.display.get_current_monitor?.() ?? this.workspaceManager.getMonitorIndexForWindow(window);
+    return global.display.get_current_monitor() ?? this.workspaceManager.getMonitorIndexForWindow(window);
   }
 
   // The monitor a window that has just opened is tiled on. One given a tile
@@ -1979,7 +1979,7 @@ export class Coordinator {
   // is not at its tile, so it is wherever it is.
   private monitorToTileOn(window: MetaWindow, presized: Presized | null): number {
     const live = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (!presized || window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen?.()) return live;
+    if (!presized || window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return live;
     return presized.monitorIndex < this.workspaceManager.getMonitorCount() ? presized.monitorIndex : live;
   }
 
@@ -2002,7 +2002,7 @@ export class Coordinator {
       natural: own ? { x: 0, y: 0, ...own } : null,
       fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
     });
-    const parent = window.get_transient_for?.() ?? null;
+    const parent = window.get_transient_for() ?? null;
     const at = parent ? centredOver(this.readFrame(parent), rect, workArea) : rect;
     window.move_resize_frame(false, at.x, at.y, at.width, at.height);
   }
@@ -2095,12 +2095,12 @@ export class Coordinator {
       });
       return true;
     }
-    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title?.() ?? "?");
+    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
     this.model.removeWindow(window);
     undoRemove();
     this.log.debug(
       "refused %s: no room for %s %s %s (would overflow: %s)",
-      what, window.get_title?.() ?? "unknown", place, target.get_title?.() ?? "unknown", names.join(", "),
+      what, window.get_title() ?? "unknown", place, target.get_title() ?? "unknown", names.join(", "),
     );
     return false;
   }
@@ -2143,7 +2143,7 @@ export class Coordinator {
     }
     // refit() has put the ratios back but the change itself is still in
     // place: name the windows it would have pushed over before undoing it.
-    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title?.() ?? "?");
+    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
     revert();
     this.log.debug(
       "refused %s: no split position fits every window's minimum size (would overflow: %s)",
@@ -2170,13 +2170,13 @@ export class Coordinator {
     this.tracker.clearMaximized(window);
     this.floating.save(window, this.readFrame(window));
     this.model.removeWindow(window);
-    this.log.info("floating: %s, dragged off a monitor with tiling off", window.get_title?.() ?? "unknown");
+    this.log.info("floating: %s, dragged off a monitor with tiling off", window.get_title() ?? "unknown");
   }
 
   // Moves a window's leaf to the tree of where the window now is, after
   // something other than the layout moved it there.
   private rehome(window: MetaWindow): void {
-    const title = window.get_title?.() ?? "unknown";
+    const title = window.get_title() ?? "unknown";
     this.model.removeWindow(window);
     if (!this.floating.isFloating(window)) {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -2268,7 +2268,7 @@ export class Coordinator {
   // The relayout for a window that opened at its tile (PR-81). Any other that
   // runs first does its work, and takes its motion in through pendingMotion.
   private relayoutBeforeNextPaint(): void {
-    const laters = global.compositor?.get_laters?.();
+    const laters = global.compositor?.get_laters();
     if (!laters) {
       this.requestRelayout({ immediate: true, motion: "quick" });
       return;
@@ -2284,7 +2284,7 @@ export class Coordinator {
 
   private cancelOpeningRelayout(): void {
     if (this.openingLaterId === 0) return;
-    global.compositor?.get_laters?.()?.remove(this.openingLaterId);
+    global.compositor?.get_laters()?.remove(this.openingLaterId);
     this.openingLaterId = 0;
   }
 
@@ -2363,7 +2363,7 @@ export class Coordinator {
           // A fullscreen window is left where it is: forced back to the
           // centred frame, it would leave fullscreen in all but name.
           allFrames.push(...focusFrames.filter(
-            (f) => !this.isExcludedFromRelayout(f.window) && f.window.is_fullscreen?.() !== true,
+            (f) => !this.isExcludedFromRelayout(f.window) && f.window.is_fullscreen() !== true,
           ));
           continue;
         }
@@ -2410,7 +2410,7 @@ export class Coordinator {
     try {
       this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0, motion });
       // The one in the middle of a scatter is drawn over the others.
-      for (const window of scattered) window.raise?.();
+      for (const window of scattered) window.raise();
       if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
     } finally {
       this.applying = false;
@@ -2448,7 +2448,7 @@ export class Coordinator {
       if (!tree) continue;
       frames.push(...this.tileFrames(tree, workspaceId, monitorIndex).filter((f) =>
         this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window) &&
-        f.window.is_on_all_workspaces?.() !== true &&
+        f.window.is_on_all_workspaces() !== true &&
         this.workspaceManager.getWorkspaceIdForWindowStrict(f.window) === workspaceId));
     }
     return frames;
@@ -2477,7 +2477,7 @@ export class Coordinator {
       if (logContained && contained !== frame) {
         this.log.debug(
           "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
-          frame.window.get_title?.() ?? "unknown", monitorIndex,
+          frame.window.get_title() ?? "unknown", monitorIndex,
           rectToString(frame), rectToString(contained),
         );
       }
@@ -2642,7 +2642,7 @@ export class Coordinator {
     // of sight gets none: it keeps its frame until it is scrolled into view
     // (PR-57c), which is what the debug snapshot reports for it.
     const current = (window: MetaWindow): WindowFrame[] => {
-      const frame = sync ? null : window.get_frame_rect?.();
+      const frame = sync ? null : window.get_frame_rect();
       return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
     };
     return [
@@ -2805,7 +2805,7 @@ export class Coordinator {
         monitorIndex: this.workspaceManager.getMonitorIndexForWindow(focused),
       };
     }
-    const monitorIndex = global.display.get_current_monitor?.() ?? 0;
+    const monitorIndex = global.display.get_current_monitor() ?? 0;
     return {
       workspaceId: this.workspaceManager.getActiveWorkspaceId(),
       monitorIndex: Math.min(Math.max(0, monitorIndex), this.workspaceManager.getMonitorCount() - 1),
@@ -2859,7 +2859,7 @@ export class Coordinator {
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
-      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && w.is_fullscreen?.() !== true));
+      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && w.is_fullscreen() !== true));
     const focused = this.tracker.getFocused();
     if (focused && windows.includes(focused)) {
       windows.splice(windows.indexOf(focused), 1);
@@ -2914,13 +2914,13 @@ export class Coordinator {
   private focusRefusal(workspaceId: number, monitorIndex: number, window: MetaWindow): string | null {
     const tree = this.model.treeFor(workspaceId, monitorIndex);
     if (!tree || !findLeaf(tree, window)) {
-      return `${window.get_title?.() ?? "unknown"} is not tiled`;
+      return `${window.get_title() ?? "unknown"} is not tiled`;
     }
     // A fullscreen window stays over the whole monitor, out of the
     // relayout's reach, and would cover the thumbnails: the mode would be on,
     // with nothing of it on screen and the tiling shortcuts blocked.
-    if (window.is_fullscreen?.() === true) {
-      return `${window.get_title?.() ?? "unknown"} is fullscreen`;
+    if (window.is_fullscreen() === true) {
+      return `${window.get_title() ?? "unknown"} is fullscreen`;
     }
     // Counted as focusFrames counts them, so the mode is not entered only to
     // end again in its first relayout.
@@ -2937,7 +2937,7 @@ export class Coordinator {
     // the retile transition opened here takes the frame the relayout gives
     // it as its target. Never from inside apply().
     if (focused.maximized_horizontally || focused.maximized_vertically) {
-      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title?.() ?? "unknown");
+      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title() ?? "unknown");
       this.cancelPendingUnmaximize(focused);
       this.applier.unmaximizeForRetile(focused);
     }
@@ -2958,8 +2958,8 @@ export class Coordinator {
       if (!this.started || !this.tracker.isManaged(window) || !hidden()) {
         return GLib.SOURCE_REMOVE;
       }
-      this.log.debug("%s maximized while hidden, activating it", window.get_title?.() ?? "unknown");
-      window.activate?.(global.get_current_time());
+      this.log.debug("%s maximized while hidden, activating it", window.get_title() ?? "unknown");
+      window.activate(global.get_current_time());
       return GLib.SOURCE_REMOVE;
     });
     this.pendingThumbnailActivations.set(window, sourceId);
@@ -2982,7 +2982,7 @@ export class Coordinator {
     if (focused) this.focusMode.setCentred(workspaceId, monitorIndex, window);
     this.log.debug(
       "focus mode: %s %s on monitor %d, %s",
-      window.get_title?.() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
+      window.get_title() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
     );
   }
 
@@ -3053,7 +3053,7 @@ export class Coordinator {
     const sel = this.focusMode.selected();
     this.focusMode.clearSelection("promoted");
     this.selectionGrab.end();
-    sel?.window.activate?.(global.get_current_time());
+    sel?.window.activate(global.get_current_time());
   }
 
   // A click while a thumbnail is selected ends the selection; on a
@@ -3064,11 +3064,11 @@ export class Coordinator {
     this.focusMode.clearSelection("click");
     this.selectionGrab.end();
     if (closing) {
-      closing.delete?.(global.get_current_time());
+      closing.delete(global.get_current_time());
       return;
     }
     const window = this.focusMode.thumbnailAt(x, y);
-    window?.activate?.(global.get_current_time());
+    window?.activate(global.get_current_time());
   }
 
   // Layout commands do nothing on a key in focus mode: its tree is
@@ -3124,8 +3124,8 @@ export class Coordinator {
   // through Shell Eval. Read-only, and cheap enough to poll.
   debugSnapshot(): Snapshot {
     const identify = (w: MetaWindow): WindowRef => ({
-      id: Number(w.get_id?.() ?? -1),
-      title: w.get_title?.() ?? "",
+      id: Number(w.get_id() ?? -1),
+      title: w.get_title() ?? "",
     });
     const trees: SnapshotTree[] = [];
     const tiles: SnapshotTile[] = [];
@@ -3162,13 +3162,13 @@ export class Coordinator {
     for (const { window, keys } of duplicates) {
       this.log.warn(
         "model invariant: %s has %d leaves (trees %s)",
-        window.get_title?.() ?? "unknown", keys.length, keys.join(", "),
+        window.get_title() ?? "unknown", keys.length, keys.join(", "),
       );
     }
     for (const { window, key } of orphans) {
       this.log.warn(
         "model invariant: orphan leaf for unmanaged %s in tree %s",
-        window.get_title?.() ?? "unknown", key,
+        window.get_title() ?? "unknown", key,
       );
     }
   }
