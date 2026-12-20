@@ -29,8 +29,7 @@ export class WindowFilter {
   shouldTile(window: MetaWindow): boolean {
     // Window-type and parentage checks come first: they are cheaper than
     // identifier string matching and reject the majority of child windows
-    // (dialogs, pickers, menus, tooltips, notifications). Optional chaining +
-    // fallbacks guard against Mutter builds that lack a given accessor.
+    // (dialogs, pickers, menus, tooltips, notifications).
     if (window.get_transient_for() != null) {
       this.log.debug("reject: transient (has parent)");
       return false;

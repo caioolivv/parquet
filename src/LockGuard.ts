@@ -34,8 +34,6 @@ export class LockGuard {
   }
 
   // True while the session is in a locked mode (e.g. "unlock-dialog").
-  // Missing state reads as unlocked -- a shell quirk here must never leave
-  // the extension permanently frozen.
   isLocked(): boolean {
     return Main.sessionMode.isLocked;
   }

@@ -16,9 +16,6 @@ const HOLD_CAP_MS = 400;
 // The fade that shows a held window once released.
 const REVEAL_MS = 100;
 
-// The window actor's only child: the surface container, which holds
-// everything the client draws, client-side shadow included.
-
 export interface SpawnHoldHooks {
   // Whether the window is at the tile it was last given, or as close as its
   // client's minimum and maximum sizes let it get.
