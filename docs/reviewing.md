@@ -30,6 +30,10 @@
 - **Strong `MetaWindow` refs** in `Set`/`Map` members — confirm a
   corresponding removal on `onRemoved` / `destroy`, or it's a leak.
 - **`CHANGELOG.md` and `Closes #NN`** match the code, per the Git workflow in CLAUDE.md.
+- **Style**, against `docs/style.md`: comments that tell history or read like
+  prompts, optional calls on Mutter methods that exist, code or settings with
+  no reader, functions past about 80 lines. These are non-blocking unless the
+  PR adds them on purpose; name them so the author can fix them before merge.
 
 ### Writing and posting the review
 
