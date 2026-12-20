@@ -31,11 +31,15 @@ export const PANEL_ROLE = "parquet";
 const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
 const EXTENSION_ACTIVE = 1;
 
-// The modes' icons ship with the extension. Tiling and no tiling are GNOME
-// Icon Library's blocks-symbolic and windows-symbolic, which the icon theme
-// does not have; focus mode is GNOME's new-window icon without its plus.
-const icon = (file: string) => (): Gio.Icon =>
-  Gio.icon_new_for_string(import.meta.url.replace(/[^/]*$/, `icons/${file}`));
+// The modes' icons ship with the extension, in its icons/ folder. Tiling and
+// no tiling are GNOME Icon Library's blocks-symbolic and windows-symbolic,
+// which the icon theme does not have; focus mode is GNOME's new-window icon
+// without its plus. Looked up from the extension's folder, which holds every
+// module, so the result does not depend on where this one sits in it.
+const icon = (file: string) => (): Gio.Icon => {
+  const dir = Extension.lookupByURL(import.meta.url)!.dir;
+  return new Gio.FileIcon({ file: dir.resolve_relative_path(`icons/${file}`) });
+};
 const ICONS: Record<LayoutMode, () => Gio.Icon> = {
   tiling: icon("tiling-mode-symbolic.svg"),
   none: icon("tiling-off-symbolic.svg"),

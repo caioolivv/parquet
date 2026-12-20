@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 18:41-0300\n"
+"POT-Creation-Date: 2026-12-20 18:54-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -490,7 +490,7 @@ msgstr "Definir atalho"
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
 
-#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:46
+#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:50
 msgid "Tiling"
 msgstr "Lado a lado"
 
@@ -700,83 +700,83 @@ msgstr "Boas-vindas"
 msgid "Done"
 msgstr "Concluir"
 
-#: src/ui/PanelIndicator.ts:46
+#: src/ui/PanelIndicator.ts:50
 msgid "No Tiling"
 msgstr "Sem lado a lado"
 
-#: src/ui/PanelIndicator.ts:46
+#: src/ui/PanelIndicator.ts:50
 msgid "Focus Mode"
 msgstr "Modo foco"
 
-#: src/ui/PanelIndicator.ts:161
+#: src/ui/PanelIndicator.ts:165
 #, javascript-format
 msgid "Workspace %d, Monitor %d"
 msgstr "Área de trabalho %d, Monitor %d"
 
-#: src/ui/PanelIndicator.ts:163
+#: src/ui/PanelIndicator.ts:167
 msgid "Focus Mode (when there are two windows)"
 msgstr "Modo foco (quando houver duas janelas)"
 
-#: src/ui/PanelIndicator.ts:179
+#: src/ui/PanelIndicator.ts:183
 msgid "Pick a Window…"
 msgstr "Escolher uma janela…"
 
-#: src/ui/PanelIndicator.ts:192
+#: src/ui/PanelIndicator.ts:196
 msgid "Preferences"
 msgstr "Preferências"
 
-#: src/ui/PanelIndicator.ts:209
+#: src/ui/PanelIndicator.ts:213
 msgid "Untitled window"
 msgstr "Janela sem título"
 
-#: src/ui/PanelIndicator.ts:212
+#: src/ui/PanelIndicator.ts:216
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: src/ui/PanelIndicator.ts:213
+#: src/ui/PanelIndicator.ts:217
 msgid "Close"
 msgstr "Fechar"
 
-#: src/ui/PanelIndicator.ts:227
+#: src/ui/PanelIndicator.ts:231
 msgid "Dialogs are never tiled: they stay with the window they belong to."
 msgstr ""
 "Diálogos nunca são organizados lado a lado: ficam junto da janela a que "
 "pertencem."
 
-#: src/ui/PanelIndicator.ts:230
+#: src/ui/PanelIndicator.ts:234
 msgid "This window is never tiled: it is on the built-in list."
 msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
 
-#: src/ui/PanelIndicator.ts:234
+#: src/ui/PanelIndicator.ts:238
 #, javascript-format
 msgid "This window is not tiled, because of the rule %s."
 msgid_plural "This window is not tiled, because of the rules %s."
 msgstr[0] "Esta janela não é organizada lado a lado por causa da regra %s."
 msgstr[1] "Esta janela não é organizada lado a lado por causa das regras %s."
 
-#: src/ui/PanelIndicator.ts:236
+#: src/ui/PanelIndicator.ts:240
 msgid "Tile Again"
 msgstr "Organizar novamente"
 
-#: src/ui/PanelIndicator.ts:238
+#: src/ui/PanelIndicator.ts:242
 msgid "This window has nothing a rule could name it by."
 msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
 
-#: src/ui/PanelIndicator.ts:243
+#: src/ui/PanelIndicator.ts:247
 #, javascript-format
 msgid "Stop tiling every %s window, or only windows with this title?"
 msgstr ""
 "Parar de organizar todas as janelas de %s, ou só as janelas com este título?"
 
-#: src/ui/PanelIndicator.ts:244
+#: src/ui/PanelIndicator.ts:248
 msgid "Stop tiling this window?"
 msgstr "Parar de organizar esta janela?"
 
-#: src/ui/PanelIndicator.ts:246
+#: src/ui/PanelIndicator.ts:250
 msgid "This Window"
 msgstr "Esta janela"
 
-#: src/ui/PanelIndicator.ts:247
+#: src/ui/PanelIndicator.ts:251
 #, javascript-format
 msgid "Every %s Window"
 msgstr "Todas as janelas de %s"

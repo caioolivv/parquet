@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 18:41-0300\n"
+"POT-Creation-Date: 2026-12-20 18:54-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -467,7 +467,7 @@ msgstr ""
 msgid "%s was removed from “%s”"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:46
+#: src/prefs/ModesPage.ts:20 src/ui/PanelIndicator.ts:50
 msgid "Tiling"
 msgstr ""
 
@@ -661,80 +661,80 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:46
+#: src/ui/PanelIndicator.ts:50
 msgid "No Tiling"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:46
+#: src/ui/PanelIndicator.ts:50
 msgid "Focus Mode"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:161
+#: src/ui/PanelIndicator.ts:165
 #, javascript-format
 msgid "Workspace %d, Monitor %d"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:163
+#: src/ui/PanelIndicator.ts:167
 msgid "Focus Mode (when there are two windows)"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:179
+#: src/ui/PanelIndicator.ts:183
 msgid "Pick a Window…"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:192
+#: src/ui/PanelIndicator.ts:196
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:209
+#: src/ui/PanelIndicator.ts:213
 msgid "Untitled window"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:212
+#: src/ui/PanelIndicator.ts:216
 msgid "Cancel"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:213
+#: src/ui/PanelIndicator.ts:217
 msgid "Close"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:227
+#: src/ui/PanelIndicator.ts:231
 msgid "Dialogs are never tiled: they stay with the window they belong to."
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:230
+#: src/ui/PanelIndicator.ts:234
 msgid "This window is never tiled: it is on the built-in list."
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:234
+#: src/ui/PanelIndicator.ts:238
 #, javascript-format
 msgid "This window is not tiled, because of the rule %s."
 msgid_plural "This window is not tiled, because of the rules %s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/PanelIndicator.ts:236
+#: src/ui/PanelIndicator.ts:240
 msgid "Tile Again"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:238
+#: src/ui/PanelIndicator.ts:242
 msgid "This window has nothing a rule could name it by."
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:243
+#: src/ui/PanelIndicator.ts:247
 #, javascript-format
 msgid "Stop tiling every %s window, or only windows with this title?"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:244
+#: src/ui/PanelIndicator.ts:248
 msgid "Stop tiling this window?"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:246
+#: src/ui/PanelIndicator.ts:250
 msgid "This Window"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:247
+#: src/ui/PanelIndicator.ts:251
 #, javascript-format
 msgid "Every %s Window"
 msgstr ""
