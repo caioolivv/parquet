@@ -6,7 +6,6 @@ import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { readAccentHex } from "./Accent.js";
 import { Coordinate } from "./Coordinate.js";
-import type { Coordinator } from "./Coordinator.js";
 import { applyGaps } from "./Gaps.js";
 import {
   findLeaf,
@@ -18,9 +17,54 @@ import {
 import type { SplitNode, TreeNode } from "./LayoutTree.js";
 import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "./MinSize.js";
 import type { RatioBounds } from "./MinSize.js";
+import type { FloatingState } from "./FloatingState.js";
+import type { LayoutModel } from "./LayoutModel.js";
 import { Logger } from "./Logger.js";
+import type { Settings } from "./Settings.js";
 import { work } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
+import type { WindowTracker } from "./WindowTracker.js";
+import type { WorkspaceManager } from "./WorkspaceManager.js";
+
+// What a drag asks of its owner.
+export interface DragHooks {
+  model: LayoutModel;
+  tracker: WindowTracker;
+  workspaceManager: WorkspaceManager;
+  floating: FloatingState;
+  settings: Settings | undefined;
+  requestRelayout: () => void;
+  // Ends an animation of ours that follows the window's frame (PR-79), which
+  // would otherwise go on drawing it toward a tile while the grab moves it.
+  endFollowingAnimation: (w: MetaWindow) => void;
+  forgetFloatOrigin: (w: MetaWindow) => void;
+  minFrameSize: (w: MetaWindow) => { width: number; height: number };
+  trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
+  // Moves a window beside a target tile, or refuses with nothing changed
+  // when it would not fit there (PR-35).
+  tryInsertNextTo: (
+    workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
+    axis: SplitAxis, place: "before" | "after",
+  ) => boolean;
+  // Puts a window in a stack with a tiled window (PR-39), or refuses with
+  // nothing changed.
+  stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
+  // How far a stack's shown window sits below the top of its tile, its
+  // strip and a gap (PR-39); 0 for a window in no stack.
+  stackInset: (window: MetaWindow) => number;
+  // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
+  // suspended, so drags neither start from it nor drop onto it.
+  isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
+  // Whether tiling is off on a (workspace, monitor) (PR-15): drags there are
+  // Mutter's own, and a drop there stays where it lands.
+  isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
+  // Moves a window's leaf to the tree of where the window now is, if it is
+  // not there already.
+  rehome: (window: MetaWindow) => void;
+  // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
+  // tiled monitor the window floats where it was dropped.
+  dropFree: (window: MetaWindow) => void;
+}
 
 type Rect = WorkAreaRect;
 type Zone = "center" | "left" | "right" | "top" | "bottom";
@@ -199,7 +243,9 @@ function overlayStyle(accentHex: string, stacking = false): string {
 
 export class DragController {
   private readonly log = new Logger("DragController");
-  private readonly coordinator: Coordinator;
+  private readonly hooks: DragHooks;
+  // Windows under a grab of ours, left out of relayouts until it ends.
+  private readonly dragging = new Set<MetaWindow>();
 
   private grabBeginId: number | null = null;
   private grabEndId: number | null = null;
@@ -210,8 +256,8 @@ export class DragController {
   private session: DragSession | null = null;
   private resizeSession: ResizeSession | null = null;
 
-  constructor(coordinator: Coordinator) {
-    this.coordinator = coordinator;
+  constructor(hooks: DragHooks) {
+    this.hooks = hooks;
   }
 
   start(): void {
@@ -261,6 +307,19 @@ export class DragController {
     this.session = null;
     this.resizeSession = null;
     this.pinnedMove = null;
+    this.dragging.clear();
+  }
+
+  isDragging(window: MetaWindow): boolean {
+    return this.dragging.has(window);
+  }
+
+  anyDragging(): boolean {
+    return this.dragging.size > 0;
+  }
+
+  forget(window: MetaWindow): void {
+    this.dragging.delete(window);
   }
 
   // A drag-resize holding a split: the one grab that relayouts as the pointer
@@ -283,7 +342,7 @@ export class DragController {
     // A cascade following the window's frame would hold the window at its
     // tile while the grab moves the frame (PR-79). Any grab: a resize drag is
     // also caught by the cascade's own size check, but only once it resizes.
-    if (isMove || isCardinal || isCorner) this.coordinator.dragContext().endFollowingAnimation(window);
+    if (isMove || isCardinal || isCorner) this.hooks.endFollowingAnimation(window);
 
     if (isCardinal || isCorner) {
       this.onResizeGrabBegin(window, op, isCorner);
@@ -297,18 +356,16 @@ export class DragController {
     if (!isMove) {
       return;
     }
+    if (!this.hooks.tracker.isManaged(window)) return;
 
-    const ctx = this.coordinator.dragContext();
-    if (!ctx.tracker.isManaged(window)) return;
-
-    const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
-    const sourceMon = ctx.workspaceManager.getMonitorIndexForWindow(window);
-    const wasFloating = ctx.floating.isFloating(window);
+    const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
+    const sourceMon = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
+    const wasFloating = this.hooks.floating.isFloating(window);
     // Focus mode (PR-57): the centred window is held like a tile, but has no
     // tiles to be dropped on. Mutter moves it for the grab, and the relayout
     // at its end puts it back.
-    if (!wasFloating && ctx.isFocusMode(workspaceId, sourceMon)) {
-      ctx.markDragging(window);
+    if (!wasFloating && this.hooks.isFocusMode(workspaceId, sourceMon)) {
+      this.dragging.add(window);
       this.pinnedMove = window;
       this.log.debug("drag begin in focus mode: %s snaps back", window.get_title() ?? "?");
       return;
@@ -317,20 +374,20 @@ export class DragController {
     // Dragged off a monitor with tiling off (PR-15), a window is handled as a
     // floating one: tiled only with Ctrl, floating where it is dropped
     // otherwise.
-    const fromNoTiling = !wasFloating && ctx.isNoTiling(workspaceId, sourceMon);
+    const fromNoTiling = !wasFloating && this.hooks.isNoTiling(workspaceId, sourceMon);
     const floats = wasFloating || fromNoTiling;
 
     let sourceFrame: Rect | null = null;
     if (!floats) {
-      const tree = ctx.model.treeFor(workspaceId, sourceMon);
+      const tree = this.hooks.model.treeFor(workspaceId, sourceMon);
       const leaf = tree ? findLeaf(tree, window) : null;
       if (tree && leaf) {
-        const workArea = ctx.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
+        const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
         const r = leafRect(tree, leaf, workArea);
         if (r) {
           const rr = r.toRect();
-          const gapInner = ctx.settings?.gapInner ?? 0;
-          const gapOuter = ctx.settings?.gapOuter ?? 0;
+          const gapInner = this.hooks.settings?.gapInner ?? 0;
+          const gapOuter = this.hooks.settings?.gapOuter ?? 0;
           const [gapped] = applyGaps([{ window, ...rr }], workArea, gapInner, gapOuter);
           sourceFrame = { x: gapped.x, y: gapped.y, width: gapped.width, height: gapped.height };
         }
@@ -362,7 +419,7 @@ export class DragController {
     // Mutter grab even during a sub-threshold hold, and a relayout landing
     // there would fight it. A never-engaged grab ends as "none", whose
     // requestRelayout() hits LayoutApplier's isEqual short-circuit.
-    ctx.markDragging(window);
+    this.dragging.add(window);
     // The overlay is built lazily on first engagement (see tick), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.
     this.startTick(window);
@@ -376,9 +433,8 @@ export class DragController {
     }
     if (this.pinnedMove === window) {
       this.pinnedMove = null;
-      const ctx = this.coordinator.dragContext();
-      ctx.unmarkDragging(window);
-      ctx.requestRelayout();
+      this.dragging.delete(window);
+      this.hooks.requestRelayout();
       this.log.debug("drag end in focus mode: %s", window.get_title() ?? "?");
       return;
     }
@@ -389,22 +445,20 @@ export class DragController {
     this.stopTick();
     this.tearDownOverlay();
     this.session = null;
-
-    const ctx = this.coordinator.dragContext();
-    ctx.unmarkDragging(window);
+    this.dragging.delete(window);
     const resolved = session.resolved;
     this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
 
     switch (resolved.kind) {
       case "release":
-        ctx.rehome(window);
-        ctx.requestRelayout();
+        this.hooks.rehome(window);
+        this.hooks.requestRelayout();
         return;
 
       case "none":
       case "snap-back":
-        if (session.fromNoTiling) ctx.dropFree(window);
-        ctx.requestRelayout();
+        if (session.fromNoTiling) this.hooks.dropFree(window);
+        this.hooks.requestRelayout();
         return;
 
       case "swap": {
@@ -412,43 +466,43 @@ export class DragController {
         // incoming windows must fit their new tiles once the splits make
         // what room they can (PR-55). Otherwise nothing changes and the
         // relayout snaps the dragged window back to its own tile.
-        if (!ctx.trySwap(session.workspaceId, session.window, resolved.target)) {
-          ctx.requestRelayout();
+        if (!this.hooks.trySwap(session.workspaceId, session.window, resolved.target)) {
+          this.hooks.requestRelayout();
           return;
         }
-        ctx.requestRelayout();
+        this.hooks.requestRelayout();
         return;
       }
 
       case "stack": {
         // Into the target's stack, shown there. A floating window is
         // un-floated only once it is in.
-        if (!ctx.stackOnto(session.window, resolved.target)) {
-          if (session.fromNoTiling) ctx.dropFree(window);
-          ctx.requestRelayout();
+        if (!this.hooks.stackOnto(session.window, resolved.target)) {
+          if (session.fromNoTiling) this.hooks.dropFree(window);
+          this.hooks.requestRelayout();
           return;
         }
         if (session.wasFloating) {
-          ctx.floating.restore(session.window);
-          ctx.forgetFloatOrigin(session.window);
+          this.hooks.floating.restore(session.window);
+          this.hooks.forgetFloatOrigin(session.window);
         }
         return;
       }
 
       case "empty-monitor": {
         if (session.wasFloating) {
-          ctx.floating.restore(session.window);
-          ctx.forgetFloatOrigin(session.window);
+          this.hooks.floating.restore(session.window);
+          this.hooks.forgetFloatOrigin(session.window);
         }
         // Also for one dragged as floating from a tree (PR-15); a floating
         // window has no leaf to remove.
-        ctx.model.removeWindow(session.window);
-        ctx.model.setTree(
+        this.hooks.model.removeWindow(session.window);
+        this.hooks.model.setTree(
           session.workspaceId,
           resolved.targetMon,
           makeLeaf(session.window),
         );
-        ctx.requestRelayout();
+        this.hooks.requestRelayout();
         return;
       }
 
@@ -459,19 +513,19 @@ export class DragController {
         // model is left exactly as it was, and the relayout snaps a tiled
         // window back to its tile. A floating one stays floating where it
         // was dropped, and is un-floated only once the insert is accepted.
-        if (!ctx.tryInsertNextTo(
+        if (!this.hooks.tryInsertNextTo(
           session.workspaceId, session.window, resolved.targetMon, resolved.target,
           resolved.axis, resolved.place,
         )) {
-          if (session.fromNoTiling) ctx.dropFree(window);
-          ctx.requestRelayout();
+          if (session.fromNoTiling) this.hooks.dropFree(window);
+          this.hooks.requestRelayout();
           return;
         }
         if (session.wasFloating) {
-          ctx.floating.restore(session.window);
-          ctx.forgetFloatOrigin(session.window);
+          this.hooks.floating.restore(session.window);
+          this.hooks.forgetFloatOrigin(session.window);
         }
-        ctx.requestRelayout();
+        this.hooks.requestRelayout();
         return;
       }
     }
@@ -513,7 +567,6 @@ export class DragController {
 
     const session = this.session;
     if (!session) return;
-    const ctx = this.coordinator.dragContext();
 
     const [px, py, mods] = global.get_pointer();
     if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
@@ -531,7 +584,7 @@ export class DragController {
       session.engaged = true;
       const accent = readAccentHex();
       this.overlay ??= makeOverlay(
-        ctx.settings?.dragPreviewOpacity ?? 0.4,
+        this.hooks.settings?.dragPreviewOpacity ?? 0.4,
         (stacking) => overlayStyle(accent, stacking),
       );
       this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
@@ -547,11 +600,11 @@ export class DragController {
     }
 
     // Find which monitor the cursor is over (work-area hit test).
-    const monitorCount = ctx.workspaceManager.getMonitorCount();
+    const monitorCount = this.hooks.workspaceManager.getMonitorCount();
     let cursorMon = -1;
     let workArea: WorkAreaRect | null = null;
     for (let m = 0; m < monitorCount; m += 1) {
-      const wa = ctx.workspaceManager.getWorkAreaForMonitor(session.workspaceId, m);
+      const wa = this.hooks.workspaceManager.getWorkAreaForMonitor(session.workspaceId, m);
       if (px >= wa.x && px < wa.x + wa.width && py >= wa.y && py < wa.y + wa.height) {
         cursorMon = m;
         workArea = wa;
@@ -565,24 +618,24 @@ export class DragController {
       return;
     }
 
-    const gapInner = ctx.settings?.gapInner ?? 0;
-    const gapOuter = ctx.settings?.gapOuter ?? 0;
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
+    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
 
     // A monitor in focus mode takes no drops: its tiles are not on screen.
-    if (ctx.isFocusMode(session.workspaceId, cursorMon)) {
+    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) {
       session.resolved = { kind: "none" };
       this.hideOverlay();
       return;
     }
 
     // A tiled window dropped where tiling is off stays where it is dropped.
-    if (ctx.isNoTiling(session.workspaceId, cursorMon)) {
+    if (this.hooks.isNoTiling(session.workspaceId, cursorMon)) {
       session.resolved = session.wasFloating ? { kind: "none" } : { kind: "release" };
       this.hideOverlay();
       return;
     }
 
-    const tree = ctx.model.treeFor(session.workspaceId, cursorMon);
+    const tree = this.hooks.model.treeFor(session.workspaceId, cursorMon);
     if (!tree) {
       // Empty monitor: dragged window becomes the root tile. Preview matches
       // the actual post-relayout position (single tile → all sides flush → gapOuter).
@@ -627,7 +680,7 @@ export class DragController {
       return;
     }
 
-    const f = ctx.settings?.dragZoneEdgeFraction ?? 0.25;
+    const f = this.hooks.settings?.dragZoneEdgeFraction ?? 0.25;
     const dx = (px - hit.x) / hit.width;
     const dy = (py - hit.y) / hit.height;
 
@@ -716,17 +769,16 @@ export class DragController {
   }
 
   private onResizeGrabBegin(window: MetaWindow, op: number, isCorner: boolean): void {
-    const ctx = this.coordinator.dragContext();
-    if (!ctx.tracker.isManaged(window)) return;
-    if (ctx.floating.isFloating(window)) return; // pass through to native Mutter resize
+    if (!this.hooks.tracker.isManaged(window)) return;
+    if (this.hooks.floating.isFloating(window)) return; // pass through to native Mutter resize
 
-    const workspaceId = ctx.workspaceManager.getWorkspaceIdForWindow(window);
-    const monitorIndex = ctx.workspaceManager.getMonitorIndexForWindow(window);
+    const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
     // Tiling off (PR-15): no splits to resize, and nothing to snap back to.
-    if (ctx.isNoTiling(workspaceId, monitorIndex)) return;
+    if (this.hooks.isNoTiling(workspaceId, monitorIndex)) return;
     let session: ResizeSession;
     let needsTick = true;
-    if (ctx.isFocusMode(workspaceId, monitorIndex)) {
+    if (this.hooks.isFocusMode(workspaceId, monitorIndex)) {
       // Focus mode (PR-57): no splits to resize. The centred window is held
       // like a tile: Mutter resizes it for the grab, and the relayout at its
       // end puts it back.
@@ -748,7 +800,7 @@ export class DragController {
     } else {
       const edge = edgeForOp(op);
       if (!edge) return;
-      const locked = this.buildLockedSession(ctx, window, workspaceId, monitorIndex, edge);
+      const locked = this.buildLockedSession(window, workspaceId, monitorIndex, edge);
       if (locked) {
         session = locked;
       } else {
@@ -759,20 +811,19 @@ export class DragController {
       }
     }
 
-    ctx.markDragging(window);
+    this.dragging.add(window);
     this.resizeSession = session;
     if (needsTick) this.startTick(window);
     this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title() ?? "?");
   }
 
   private buildLockedSession(
-    ctx: ReturnType<Coordinator["dragContext"]>,
     window: MetaWindow,
     workspaceId: number,
     monitorIndex: number,
     edge: Edge,
   ): ResizeLocked | null {
-    const tree = ctx.model.treeFor(workspaceId, monitorIndex);
+    const tree = this.hooks.model.treeFor(workspaceId, monitorIndex);
     if (!tree) return null;
 
     const focusedLeaf = findLeaf(tree, window);
@@ -799,7 +850,7 @@ export class DragController {
     }
     if (!split) return null; // no ancestor where this edge is a split line — no-op
 
-    const workArea = ctx.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const splitRect = splitNodeRect(tree, split, workArea);
     if (!splitRect) return null;
 
@@ -834,9 +885,9 @@ export class DragController {
       }
     }
 
-    const gapInner = ctx.settings?.gapInner ?? 0;
-    const gapOuter = ctx.settings?.gapOuter ?? 0;
-    const bounds = ratioBounds(split, splitLineTotal, ctx.minFrameSize, gapInner, gapOuter);
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
+    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
+    const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
     // ratioBounds treats the companion's side as a split that keeps its ratio,
     // but tickResize changes the companion's ratio on every tick so that its
     // far child keeps a fixed pixel width. What bounds that side is the near
@@ -847,7 +898,7 @@ export class DragController {
       // The companion's child next to the dragged edge.
       const near = wantsFirst ? companionSplit.second : companionSplit.first;
       const sideMin =
-        subtreeMinSpan(near, wantedAxis, ctx.minFrameSize, leafGapFor(gapInner, gapOuter)) +
+        subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
         companionFarWidth;
       // The companion is the side the dragged edge belongs to: split.first
       // when the edge is e/s, split.second when it is w/n.
@@ -865,7 +916,7 @@ export class DragController {
       splitLineTotal,
       edge,
       // The strip is along the top: only the top edge is inset.
-      edgeInset: edge === "n" ? ctx.stackInset(window) : 0,
+      edgeInset: edge === "n" ? this.hooks.stackInset(window) : 0,
       companionSplit,
       companionFarWidth,
       bounds,
@@ -876,7 +927,6 @@ export class DragController {
     const session = this.resizeSession;
     if (!session) return;
     if (session.kind === "snap-back") return; // no work until grab-op-end
-    const ctx = this.coordinator.dragContext();
 
     if (session.kind === "pending-corner") {
       const [px, py] = global.get_pointer();
@@ -886,7 +936,7 @@ export class DragController {
       if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
       const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
       const lockedEdge = edgeForCorner(session.corner, wantedAxis);
-      const locked = this.buildLockedSession(ctx, session.window, session.workspaceId, session.monitorIndex, lockedEdge);
+      const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
       if (!locked) {
         // Locked axis has no matching ancestor — keep dragging marked so
         // Mutter's free resize doesn't trigger relayout fights, and snap back
@@ -910,7 +960,7 @@ export class DragController {
     // The gapped window edge sits inside the un-gapped split line by the same
     // amount applyGaps applied: ceilHalf for right/bottom (E/S) sides,
     // floorHalf for left/top (N/W) sides. Add it back to recover the split line.
-    const gapInner = ctx.settings?.gapInner ?? 0;
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
     const floorHalf = Math.floor(gapInner / 2);
     const ceilHalf = gapInner - floorHalf;
     const wantsFirst = session.edge === "e" || session.edge === "s";
@@ -946,7 +996,7 @@ export class DragController {
       }
     }
 
-    ctx.requestRelayout();
+    this.hooks.requestRelayout();
   }
 
   private finalizeResize(): void {
@@ -954,12 +1004,11 @@ export class DragController {
     if (!session) return;
     this.resizeSession = null;
     this.stopTick();
-    const ctx = this.coordinator.dragContext();
     // Order matters: unmark before relayout so the dragged window is included
     // in the final frames and snapped back to its tile rect (the relayout
     // filter in performRelayout otherwise excludes it).
-    ctx.unmarkDragging(session.window);
-    ctx.requestRelayout();
+    this.dragging.delete(session.window);
+    this.hooks.requestRelayout();
     this.log.debug("resize end (%s): %s", session.kind, session.window.get_title() ?? "?");
   }
 

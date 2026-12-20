@@ -100,48 +100,6 @@ function directionAxis(direction: Direction): SplitAxis {
 
 type MinFrame = { width: number; height: number };
 
-// What DragController may reach on the Coordinator (see dragContext).
-export interface DragContext {
-  model: LayoutModel;
-  tracker: WindowTracker;
-  workspaceManager: WorkspaceManager;
-  floating: FloatingState;
-  settings: Settings | undefined;
-  requestRelayout: () => void;
-  markDragging: (w: MetaWindow) => void;
-  unmarkDragging: (w: MetaWindow) => void;
-  // Ends an animation of ours that follows the window's frame (PR-79), which
-  // would otherwise go on drawing it toward a tile while the grab moves it.
-  endFollowingAnimation: (w: MetaWindow) => void;
-  forgetFloatOrigin: (w: MetaWindow) => void;
-  minFrameSize: (w: MetaWindow) => MinFrame;
-  trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
-  // Moves a window beside a target tile, or refuses with nothing changed
-  // when it would not fit there (PR-35).
-  tryInsertNextTo: (
-    workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
-    axis: SplitAxis, place: "before" | "after",
-  ) => boolean;
-  // Puts a window in a stack with a tiled window (PR-39), or refuses with
-  // nothing changed.
-  stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
-  // How far a stack's shown window sits below the top of its tile, its
-  // strip and a gap (PR-39); 0 for a window in no stack.
-  stackInset: (window: MetaWindow) => number;
-  // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
-  // suspended, so drags neither start from it nor drop onto it.
-  isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
-  // Whether tiling is off on a (workspace, monitor) (PR-15): drags there are
-  // Mutter's own, and a drop there stays where it lands.
-  isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
-  // Moves a window's leaf to the tree of where the window now is, if it is
-  // not there already.
-  rehome: (window: MetaWindow) => void;
-  // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
-  // tiled monitor the window floats where it was dropped.
-  dropFree: (window: MetaWindow) => void;
-}
-
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
@@ -206,7 +164,6 @@ export class Coordinator {
   // time the saved rect can describe a tile that no longer exists.
   // Holds a subtree, so it pins every MetaWindow inside it until cleared.
   private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
-  private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
@@ -256,7 +213,7 @@ export class Coordinator {
       (window) => this.tracker.isManaged(window),
       {
         requestRelayout: (): void => this.requestRelayout(),
-        isDragging: (window): boolean => this.draggingWindows.has(window),
+        isDragging: (window): boolean => this.dragController.isDragging(window),
         isLaidOut: (window): boolean => !this.isOnNoTilingKey(window),
       },
     );
@@ -309,24 +266,13 @@ export class Coordinator {
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
     this.keybindings.register("resize-up",    "keybinding-resize-up",    () => this.resizeInDirection("up"));
     this.keybindings.register("resize-down",  "keybinding-resize-down",  () => this.resizeInDirection("down"));
-    this.dragController = new DragController(this);
-  }
-
-  /** Narrow context exposed to DragController; do not depend on this elsewhere. */
-  dragContext(): DragContext {
-    return {
+    this.dragController = new DragController({
       model: this.model,
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
       floating: this.floating,
       settings: this.settings,
       requestRelayout: (): void => this.requestRelayout(),
-      markDragging: (w: MetaWindow): void => {
-        this.draggingWindows.add(w);
-      },
-      unmarkDragging: (w: MetaWindow): void => {
-        this.draggingWindows.delete(w);
-      },
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       // A drag that drops a floating window back into the layout un-floats it
       // without going through toggleFloat, so it has to drop the record too —
@@ -350,7 +296,7 @@ export class Coordinator {
         this.isNoTiling(workspaceId, monitorIndex),
       rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
       dropFree: (w: MetaWindow): void => this.dropFree(w),
-    };
+    });
   }
 
   start(): void {
@@ -430,7 +376,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
-        this.draggingWindows.delete(window);
+        this.dragController.forget(window);
         this.opening.delete(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
@@ -456,7 +402,7 @@ export class Coordinator {
         const title = window.get_title() ?? "unknown";
         // Suppress mid-drag monitor-transition events; DragController owns
         // the model mutation and will request a relayout on grab-op-end.
-        if (this.draggingWindows.has(window)) {
+        if (this.dragController.isDragging(window)) {
           this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
@@ -734,7 +680,6 @@ export class Coordinator {
     this.naturalSizes.clear();
     this.floatPlacements.clear();
     this.floatOrigins.clear();
-    this.draggingWindows.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
       GLib.source_remove(sourceId);
     }
@@ -2269,7 +2214,7 @@ export class Coordinator {
     // point that catches them all. Skipped mid-drag — DragController unmarks
     // the dragged window before its final relayout, so the drop still
     // reconciles without churning the layout on every drag tick.
-    if (this.draggingWindows.size === 0) {
+    if (!this.dragController.anyDragging()) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
     this.cancelOpeningRelayout();
@@ -2355,11 +2300,11 @@ export class Coordinator {
     // Every other workspace, placed without animation (PR-68): GNOME does not
     // draw them, so an animation there would not advance, and would play when
     // the user came back. Skipped mid-drag, which only changes this one.
-    const hiddenFrames = this.draggingWindows.size > 0 ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
+    const hiddenFrames = this.dragController.anyDragging() ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
 
     this.applying = true;
     try {
-      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0, motion });
+      this.applier.apply(allFrames, { skipAnimation: this.dragController.anyDragging(), motion });
       // The one in the middle of a scatter is drawn over the others.
       for (const window of scattered) window.raise();
       if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
@@ -2810,7 +2755,7 @@ export class Coordinator {
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
-      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && !w.is_fullscreen()));
+      this.tracker.isManaged(w) && !this.dragController.isDragging(w) && !w.is_fullscreen()));
     const focused = this.tracker.getFocused();
     if (focused && windows.includes(focused)) {
       windows.splice(windows.indexOf(focused), 1);
@@ -3045,7 +2990,7 @@ export class Coordinator {
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {
     return (
-      this.draggingWindows.has(window) ||
+      this.dragController.isDragging(window) ||
       (this.tracker.isKeptMaximized(window) && this.isMaximizedNonFloating(window))
     );
   }
