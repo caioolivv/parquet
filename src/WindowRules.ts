@@ -32,7 +32,7 @@ export function identifiersOf(window: MetaWindow): string[] {
     window.get_sandboxed_app_id(),
     window.get_gtk_application_id(),
     window.get_wm_class(),
-  ].filter((id): id is string => id !== null && id !== undefined && id !== "");
+  ].filter((id): id is string => id !== null && id !== "");
 }
 
 // Null when the client has not set a title yet. On Wayland that is the case at
@@ -45,7 +45,7 @@ export function identifiersOf(window: MetaWindow): string[] {
 // least able to explain to the user.
 export function titleOf(window: MetaWindow): string | null {
   const title = window.get_title();
-  if (title === undefined || title === null) return null;
+  if (title === null) return null;
   const trimmed = title.trim();
   return trimmed === "" ? null : trimmed;
 }

@@ -73,11 +73,7 @@ export class WorkspaceManager {
   }
 
   getActiveWorkspaceId(): number {
-    const workspace = this.getActiveWorkspace();
-    if (workspace && typeof workspace.index === "function") {
-      return workspace.index();
-    }
-    return 0;
+    return this.getActiveWorkspace()?.index() ?? 0;
   }
 
   // Strict variants: null when the window's workspace/monitor can't be
@@ -88,18 +84,12 @@ export class WorkspaceManager {
   // so an indeterminate read would silently compare equal.
   getWorkspaceIdForWindowStrict(window: MetaWindow): number | null {
     const workspace = window.get_workspace() as MetaWorkspace | null;
-    if (workspace && typeof workspace.index === "function") {
-      return workspace.index();
-    }
-    return null;
+    return workspace?.index() ?? null;
   }
 
   getMonitorIndexForWindowStrict(window: MetaWindow): number | null {
-    if (typeof window.get_monitor === "function") {
-      const idx = window.get_monitor();
-      return typeof idx === "number" && idx >= 0 ? idx : null;
-    }
-    return null;
+    const idx = window.get_monitor();
+    return idx >= 0 ? idx : null;
   }
 
   getWorkspaceIdForWindow(window: MetaWindow): number {
@@ -111,27 +101,16 @@ export class WorkspaceManager {
   }
 
   getMonitorCount(): number {
-    if (typeof global.display.get_n_monitors === "function") {
-      const n = global.display.get_n_monitors();
-      return typeof n === "number" && n > 0 ? n : 1;
-    }
-    return 1;
+    const n = global.display.get_n_monitors();
+    return n > 0 ? n : 1;
   }
 
   getWorkAreaForMonitor(workspaceId: number, monitorIndex: number): WorkAreaRect {
     const workspace = global.workspace_manager.get_workspace_by_index(
       workspaceId,
     ) as MetaWorkspace | null;
-    if (workspace) {
-      if (typeof workspace.get_work_area_for_monitor === "function") {
-        return Coordinate.fromRect(workspace.get_work_area_for_monitor(monitorIndex)).toRect();
-      }
-      if (typeof workspace.get_work_area_all_monitors === "function") {
-        return Coordinate.fromRect(workspace.get_work_area_all_monitors()).toRect();
-      }
-    }
-
-    return { x: 0, y: 0, width: 1, height: 1 };
+    if (!workspace) return { x: 0, y: 0, width: 1, height: 1 };
+    return Coordinate.fromRect(workspace.get_work_area_for_monitor(monitorIndex)).toRect();
   }
 
   listAllWindows(): MetaWindow[] {
@@ -142,9 +121,7 @@ export class WorkspaceManager {
       const workspace = global.workspace_manager.get_workspace_by_index(
         index,
       ) as MetaWorkspace | null;
-      if (!workspace || typeof workspace.list_windows !== "function") {
-        continue;
-      }
+      if (!workspace) continue;
 
       for (const window of workspace.list_windows()) {
         windows.push(window);

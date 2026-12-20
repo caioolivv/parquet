@@ -93,3 +93,13 @@ declare module "@girs/gio-2.0/gio-2.0" {
     }
   }
 }
+
+declare module "@girs/meta-51/meta-51" {
+  export namespace Meta {
+    interface Window {
+      // Null until the client sets a title, which on Wayland comes after
+      // window-created; the GIR does not mark it nullable.
+      get_title(): string | null;
+    }
+  }
+}

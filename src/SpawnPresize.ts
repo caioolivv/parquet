@@ -212,7 +212,7 @@ export class SpawnPresize {
   private ownSize(window: MetaWindow): Size | null {
     if (window.get_client_type() === Meta.WindowClientType.X11) {
       const frame = window.get_frame_rect();
-      return frame && frame.width > 0 && frame.height > 0 ? { width: frame.width, height: frame.height } : null;
+      return frame.width > 0 && frame.height > 0 ? { width: frame.width, height: frame.height } : null;
     }
     const app = identifiersOf(window)[0];
     return app === undefined ? null : this.sizes.sizeOf(app);

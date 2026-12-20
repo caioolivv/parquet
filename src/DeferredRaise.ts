@@ -131,7 +131,7 @@ export class DeferredRaise {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
-    if (pending.completedId !== 0 && pending.actor.is_destroyed() !== true) {
+    if (pending.completedId !== 0 && !pending.actor.is_destroyed()) {
       pending.actor.disconnect(pending.completedId);
     }
     if (pending.sizeChangedId !== 0) {

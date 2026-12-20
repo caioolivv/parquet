@@ -543,7 +543,7 @@ export class LayoutApplier {
     this.log.debug(
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
       window.get_title() ?? "unknown",
-      window.get_monitor() ?? -1,
+      window.get_monitor(),
       r(current), r(target), r(reachable), path,
     );
   }
@@ -573,15 +573,12 @@ export class LayoutApplier {
   // towards it. Only the spawn hold reads it: elsewhere Mutter's own clamp is
   // left to show up as a commit (no max-limited client was seen fighting it).
   private clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
-    const limits = window.get_max_size();
-    if (!limits || limits[0] !== true) return target;
-    const [, maxWidth, maxHeight] = limits;
+    const [known, maxWidth, maxHeight] = window.get_max_size();
+    if (!known) return target;
     if (maxWidth <= 0 && maxHeight <= 0) return target;
-    const max = window.client_rect_to_frame_rect
-      ? window.client_rect_to_frame_rect(
-        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
-      )
-      : { width: maxWidth, height: maxHeight };
+    const max = window.client_rect_to_frame_rect(
+      new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
+    );
     return {
       x: target.x,
       y: target.y,
@@ -594,10 +591,10 @@ export class LayoutApplier {
   // an axis without a declared minimum. See clampToMinSize for the conversion.
   // Also read by the resize paths, which bound split ratios by it (PR-36).
   minFrameSize(window: MetaWindow): { width: number; height: number } {
-    const limits = window.get_min_size();
-    if (!limits || limits[0] !== true) return { width: 0, height: 0 };
-    let [, minWidth, minHeight] = limits;
-    if (window.client_rect_to_frame_rect && (minWidth > 0 || minHeight > 0)) {
+    const [known, ...min] = window.get_min_size();
+    if (!known) return { width: 0, height: 0 };
+    let [minWidth, minHeight] = min;
+    if (minWidth > 0 || minHeight > 0) {
       // An axis without a minimum (0) stays 0 rather than picking up the
       // decoration size.
       const frame = window.client_rect_to_frame_rect(
@@ -1139,13 +1136,7 @@ export class LayoutApplier {
   // animation instead.
   private skipShellEffect(settle: Settle): boolean {
     const actor = settle.window.get_compositor_private() as MetaWindowActor | null;
-    if (
-      !actor ||
-      typeof Main.wm.skipNextEffect !== "function" ||
-      !(Main.wm._skippedActors instanceof Set)
-    ) {
-      return false;
-    }
+    if (!actor || !(Main.wm._skippedActors instanceof Set)) return false;
     Main.wm.skipNextEffect(actor);
     settle.skippedActor = actor;
     return true;
@@ -1455,7 +1446,6 @@ export class LayoutApplier {
   // Copying here keeps that trap at the boundary instead of at each caller.
   private readFrame(window: MetaWindow): WorkAreaRect {
     const rect = window.get_frame_rect();
-    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 

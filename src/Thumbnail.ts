@@ -80,33 +80,25 @@ export function iconOverhangFor(style: ThumbnailStyle, size: number): number {
   return Math.ceil(iconSize(style, size) / 2);
 }
 
-// Only a window actor can tell: St widgets and other Clutter actors have no
-// is_destroyed.
-export function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
-  return actor.is_destroyed?.() === true;
-}
-
 export function copyRect(r: WorkAreaRect): WorkAreaRect {
   return { x: r.x, y: r.y, width: r.width, height: r.height };
 }
 
-export function frameOf(window: MetaWindow): WorkAreaRect | null {
-  const frame = window.get_frame_rect();
-  return frame ? copyRect(frame) : null;
+export function frameOf(window: MetaWindow): WorkAreaRect {
+  return copyRect(window.get_frame_rect());
 }
 
-export function bufferOf(window: MetaWindow, frame: WorkAreaRect): WorkAreaRect {
-  const buffer = window.get_buffer_rect();
-  return buffer ? copyRect(buffer) : frame;
+export function bufferOf(window: MetaWindow): WorkAreaRect {
+  return copyRect(window.get_buffer_rect());
 }
 
 // Where the window is drawn now, its own animation included.
 export function drawnNow(actor: Actor, frame: WorkAreaRect, buffer: WorkAreaRect): WorkAreaRect {
   return drawnFrame(frame, buffer, {
-    translationX: actor.translation_x ?? 0,
-    translationY: actor.translation_y ?? 0,
-    scaleX: actor.scale_x ?? 1,
-    scaleY: actor.scale_y ?? 1,
+    translationX: actor.translation_x,
+    translationY: actor.translation_y,
+    scaleX: actor.scale_x,
+    scaleY: actor.scale_y,
   });
 }
 
@@ -168,7 +160,7 @@ export class Thumbnail {
   ): Thumbnail | null {
     const actor = window.get_compositor_private() as Actor | null;
     const frame = frameOf(window);
-    if (!actor || isDestroyed(actor) || !frame) return null;
+    if (!actor || actor.is_destroyed()) return null;
     return new Thumbnail(window, actor, frame, slot, style, hooks, log);
   }
 
@@ -184,14 +176,14 @@ export class Thumbnail {
     this.window = window;
     this.actor = actor;
     this.frame = frame;
-    this.buffer = bufferOf(window, frame);
+    this.buffer = bufferOf(window);
     this.style = style;
     this.hooks = hooks;
     this.log = log;
     this.slot = copyRect(slot);
     this.slotW = Math.max(1, slot.width);
     this.slotH = Math.max(1, slot.height);
-    const id = Number(window.get_id() ?? -1);
+    const id = Number(window.get_id());
 
     const box = new St.Widget({ reactive: true, track_hover: true, name: `${style.namePrefix}${id}` });
     box.set_size(this.slotW, this.slotH);
@@ -278,7 +270,7 @@ export class Thumbnail {
     this.signals.push({
       target: box,
       id: box.connect("touch-event", (_actor: unknown, event: Clutter.Event) => {
-        const type = (event as { type?(): number }).type?.();
+        const type = event.type();
         return type === Clutter.EventType.TOUCH_BEGIN ? activate(event) : Clutter.EVENT_PROPAGATE;
       }),
     });
@@ -347,9 +339,8 @@ export class Thumbnail {
   // is unaffected.
   private onSizeChanged(): void {
     const frame = frameOf(this.window);
-    if (!frame) return;
     this.frame = frame;
-    this.buffer = bufferOf(this.window, frame);
+    this.buffer = bufferOf(this.window);
     this.layout();
   }
 
@@ -590,10 +581,6 @@ export class Thumbnail {
     box.reactive = true;
     const [x, y] = global.get_pointer();
     const picked = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
-    if (picked === undefined) {
-      box.sync_hover();
-      return;
-    }
     const over = picked !== null && box.contains(picked);
     if (box.hover !== over) box.hover = over;
   }
@@ -606,7 +593,7 @@ export class Thumbnail {
     let image: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      image = actor.paint_to_content(window.get_frame_rect() ?? null);
+      image = actor.paint_to_content(window.get_frame_rect());
     } catch (e) {
       this.log.debug("no snapshot of %s: %s", window.get_title() ?? "unknown", String(e));
     }

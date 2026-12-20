@@ -12,7 +12,7 @@ import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
 } from "./StripChrome.js";
 import {
-  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, isDestroyed, Thumbnail, type Actor,
+  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail, type Actor,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
@@ -448,7 +448,7 @@ export class FocusMode {
     // Never shown at a square frame, they fade in at their tiles as the
     // thumbnails' windows do, without a still of their own to fade out.
     for (const p of parked) {
-      const reveal = this.hooks.animationsEnabled() && belongsOnScreen(p.window) && !isDestroyed(p.actor);
+      const reveal = this.hooks.animationsEnabled() && belongsOnScreen(p.window) && !p.actor.is_destroyed();
       if (reveal) this.hooks.revealOnNextPlacement(p.window);
       this.unpark(p, true);
     }
@@ -491,7 +491,7 @@ export class FocusMode {
   // under that one.
   private park(window: MetaWindow, ghostBelow: MetaWindow | null): Parked | null {
     const actor = window.get_compositor_private() as Actor | null;
-    if (!actor || isDestroyed(actor)) return null;
+    if (!actor || actor.is_destroyed()) return null;
     if (ghostBelow && actor.visible) this.cloneGhost(window, actor, ghostBelow);
     const p: Parked = { window, actor };
     this.hider.hide(window, p, "focus");
@@ -827,7 +827,7 @@ export class FocusMode {
     const workspace = windows[0].get_workspace();
     let tabList: MetaWindow[] = [];
     try {
-      tabList = global.display.get_tab_list(Meta.TabList.NORMAL, workspace) ?? [];
+      tabList = global.display.get_tab_list(Meta.TabList.NORMAL, workspace);
     } catch (e) {
       this.log.debug("get_tab_list failed: %s", String(e));
     }
@@ -887,9 +887,9 @@ export class FocusMode {
   ): Thumb | null {
     const actor = window.get_compositor_private() as Actor | null;
     const frame = frameOf(window);
-    if (!actor || isDestroyed(actor) || !frame) return null;
+    if (!actor || actor.is_destroyed()) return null;
     // Where the window is drawn, its own animation included.
-    const drawn = drawnNow(actor, frame, bufferOf(window, frame));
+    const drawn = drawnNow(actor, frame, bufferOf(window));
     const thumb = Thumbnail.create(window, slot, FOCUS_STYLE, {
       animationsEnabled: () => this.hooks.animationsEnabled(),
       selection: (t) => ({
@@ -923,14 +923,14 @@ export class FocusMode {
     let content: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      content = actor.paint_to_content(window.get_frame_rect() ?? null);
+      content = actor.paint_to_content(window.get_frame_rect());
     } catch (e) {
       this.log.debug("no snapshot of %s: %s", window.get_title() ?? "unknown", String(e));
     }
     if (!content) return;
     work.snapshots += 1;
     work.snapshotUs += GLib.get_monotonic_time() - startedUs;
-    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id()}` });
     ghost.set_position(Math.round(drawn.x), Math.round(drawn.y));
     ghost.set_size(Math.round(drawn.width), Math.round(drawn.height));
     this.fadeGhost(ghost, actor, below);
@@ -942,12 +942,12 @@ export class FocusMode {
   // (PR-57c: the stills were most of the mode's start with many windows).
   private cloneGhost(window: MetaWindow, actor: Actor, below: MetaWindow): void {
     const frame = frameOf(window);
-    if (!frame || frame.width <= 0 || frame.height <= 0) return;
-    const buffer = bufferOf(window, frame);
+    if (frame.width <= 0 || frame.height <= 0) return;
+    const buffer = bufferOf(window);
     const drawn = drawnNow(actor, frame, buffer);
     const kx = drawn.width / frame.width;
     const ky = drawn.height / frame.height;
-    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id()}` });
     const clone = new Clutter.Clone({ source: actor });
     ghost.add_child(clone);
     const width = Math.round((actor.width || buffer.width) * kx);

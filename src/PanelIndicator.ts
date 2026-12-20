@@ -275,7 +275,7 @@ class WindowPicker {
   // An outline over the window a click would pick, following the pointer.
   private highlight: St.Widget | null = null;
   private highlighted: MetaWindow | null = null;
-  private grab: unknown = null;
+  private grab: Clutter.Grab | null = null;
   private systemModalId: number | null = null;
 
   constructor(
@@ -314,8 +314,9 @@ class WindowPicker {
     this.highlight = highlight;
     Main.uiGroup.add_child(actor);
     this.actor = actor;
-    this.grab = Main.pushModal(actor);
-    if ((this.grab as { is_revoked?(): boolean }).is_revoked?.() === true) {
+    const grab: Clutter.Grab = Main.pushModal(actor);
+    this.grab = grab;
+    if (grab.is_revoked()) {
       this.log.warn("the window picker's grab was revoked at once");
       this.finish(null);
       return;
@@ -389,8 +390,7 @@ function windowAt(x: number, y: number, thumbnails: ReturnType<PanelHost["thumbn
     if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect()) return [];
     if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for()) return [];
     if (window.get_workspace() !== active && window.is_on_all_workspaces() !== true) return [];
-    const rect = window.get_frame_rect();
-    return rect ? [{ window, actor: actor as unknown, rect }] : [];
+    return [{ window, actor: actor as unknown, rect: window.get_frame_rect() }];
   });
   // A thumbnail is not a window actor: take the stacking order from the group
   // both are in.

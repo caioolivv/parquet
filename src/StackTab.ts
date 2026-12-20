@@ -46,7 +46,7 @@ export class StackTab {
   constructor(window: MetaWindow, slot: WorkAreaRect, hooks: StackTabHooks, log: Logger) {
     this.window = window;
     this.hooks = hooks;
-    const id = String(window.get_id() ?? "");
+    const id = String(window.get_id());
     const box = new St.BoxLayout({ reactive: true, track_hover: true, name: `${TAB_NAME_PREFIX}${id}` });
     this.box = box;
 
@@ -81,8 +81,8 @@ export class StackTab {
     global.window_group.add_child(box);
     this.place(slot);
 
-    const press = (event: unknown): boolean => {
-      const button = (event as { get_button?(): number }).get_button?.() ?? Clutter.BUTTON_PRIMARY;
+    const press = (event: Clutter.Event): boolean => {
+      const button = event.get_button();
       if (button === Clutter.BUTTON_MIDDLE) {
         window.delete(global.get_current_time());
         return Clutter.EVENT_STOP;
@@ -91,11 +91,11 @@ export class StackTab {
       window.activate(global.get_current_time());
       return Clutter.EVENT_STOP;
     };
-    this.signals.push({ target: box, id: box.connect("button-press-event", (_a: unknown, e: unknown) => press(e)) });
+    this.signals.push({ target: box, id: box.connect("button-press-event", (_a: unknown, e: Clutter.Event) => press(e)) });
     this.signals.push({
       target: box,
-      id: box.connect("touch-event", (_a: unknown, event: unknown) => {
-        const type = (event as { type?(): number }).type?.();
+      id: box.connect("touch-event", (_a: unknown, event: Clutter.Event) => {
+        const type = event.type();
         if (type !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
         window.activate(global.get_current_time());
         return Clutter.EVENT_STOP;

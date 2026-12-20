@@ -3,7 +3,7 @@
 import Clutter from "gi://Clutter";
 import St from "gi://St";
 import type { Logger } from "./Logger.js";
-import { APPEAR_SCALE, FADE_MS, isDestroyed } from "./Thumbnail.js";
+import { APPEAR_SCALE, FADE_MS } from "./Thumbnail.js";
 import type { MetaWindowActor, WorkAreaRect } from "./types.js";
 
 // What a strip of thumbnails has around them, shared by focus mode (PR-57)
@@ -106,13 +106,9 @@ export function dropMarks(marks: Marks, fader: Fader | null): void {
 // touchpad's travel as far, summed in `holder` across events. Events the
 // shell emulates from smooth ones are skipped, as its own sliders do.
 export function scrollSteps(holder: { scrollRemainder: number }, event: unknown): number {
-  const e = event as {
-    get_scroll_direction?(): number;
-    get_scroll_delta?(): [number, number];
-    is_pointer_emulated?(): boolean;
-  };
-  if (e.is_pointer_emulated?.() === true) return 0;
-  switch (e.get_scroll_direction?.()) {
+  const e = event as Clutter.Event;
+  if (e.is_pointer_emulated()) return 0;
+  switch (e.get_scroll_direction()) {
     case Clutter.ScrollDirection.UP:
     case Clutter.ScrollDirection.LEFT:
       return -1;
@@ -120,7 +116,7 @@ export function scrollSteps(holder: { scrollRemainder: number }, event: unknown)
     case Clutter.ScrollDirection.RIGHT:
       return 1;
     case Clutter.ScrollDirection.SMOOTH: {
-      const [dx, dy] = e.get_scroll_delta?.() ?? [0, 0];
+      const [dx, dy] = e.get_scroll_delta();
       holder.scrollRemainder += Math.abs(dy) >= Math.abs(dx) ? dy : dx;
       const steps = Math.trunc(holder.scrollRemainder);
       holder.scrollRemainder -= steps;
@@ -172,7 +168,7 @@ export class Fader {
 // goes fullscreen, and any dialog or floating window over it, and take their
 // clicks. Just below its window, it is covered by what covers that window.
 export function restackBelow(anchor: MetaWindowActor | null, actors: St.Widget[], log: Logger): void {
-  if (!anchor || isDestroyed(anchor)) return;
+  if (!anchor || anchor.is_destroyed()) return;
   for (const actor of actors) {
     try {
       global.window_group.set_child_below_sibling(actor, anchor);

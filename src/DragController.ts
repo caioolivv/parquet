@@ -336,8 +336,8 @@ export class DragController {
         }
       }
     } else {
-      const fr = window.get_frame_rect() ?? null;
-      if (fr) sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
+      const fr = window.get_frame_rect();
+      sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
     }
 
     const [startX, startY] = global.get_pointer();
@@ -915,7 +915,6 @@ export class DragController {
     // it already is; the relayout leaves it out while it is dragged, so there
     // is no fight and no jitter. Only the sibling subtree gets repositioned.
     const frame = session.window.get_frame_rect();
-    if (!frame) return;
     // The tile's edge: a stack's shown window starts below its strip.
     const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
     // The gapped window edge sits inside the un-gapped split line by the same

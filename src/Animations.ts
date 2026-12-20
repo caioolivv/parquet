@@ -87,7 +87,7 @@ export function finishAnimation(
   const r = recordAnimation({
     ...context,
     window: window.get_title() ?? "unknown",
-    monitor: window.get_monitor() ?? -1,
+    monitor: window.get_monitor(),
     frames,
   });
   if (!log.debugEnabled) return;

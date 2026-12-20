@@ -42,7 +42,7 @@ export class WindowFilter {
     }
 
     const windowType = window.get_window_type();
-    if (windowType !== undefined && windowType !== Meta.WindowType.NORMAL) {
+    if (windowType !== Meta.WindowType.NORMAL) {
       this.log.debug("reject: non-normal window type %d", windowType);
       return false;
     }

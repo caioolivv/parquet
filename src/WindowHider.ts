@@ -37,12 +37,6 @@ interface Hidden {
   visibleId: number;
 }
 
-// Only a window actor can tell: St widgets and other Clutter actors have no
-// is_destroyed.
-function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
-  return actor.is_destroyed?.() === true;
-}
-
 // Whether Mutter would have this window's actor shown: on the active
 // workspace and not minimized. Mutter shows and hides window actors itself as
 // workspaces change, so a window released while it is elsewhere is left
@@ -62,13 +56,13 @@ export class WindowHider {
   // any transition on the actor, which would otherwise draw it on the way.
   hide(window: MetaWindow, hold: object, owner: HideOwner): Actor | null {
     const entry = this.hidden.get(window);
-    if (entry && !isDestroyed(entry.actor)) {
+    if (entry && !entry.actor.is_destroyed()) {
       entry.holds.set(hold, owner);
       return entry.actor;
     }
     if (entry) this.drop(window, entry);
     const actor = window.get_compositor_private() as Actor | null;
-    if (!actor || isDestroyed(actor)) return null;
+    if (!actor || actor.is_destroyed()) return null;
     const visibleId = actor.connect("notify::visible", () => {
       if (actor.visible) actor.hide();
     });
@@ -90,7 +84,7 @@ export class WindowHider {
       return false;
     }
     this.drop(window, entry);
-    if (show && !isDestroyed(entry.actor) && belongsOnScreen(window)) entry.actor.show();
+    if (show && !entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();
     return true;
   }
 
@@ -112,7 +106,7 @@ export class WindowHider {
   releaseAll(): void {
     for (const [window, entry] of [...this.hidden]) {
       this.drop(window, entry);
-      if (!isDestroyed(entry.actor) && belongsOnScreen(window)) entry.actor.show();
+      if (!entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();
     }
   }
 

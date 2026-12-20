@@ -6,7 +6,7 @@ import Meta from "gi://Meta";
 import { finishAnimation, meteringAnimations } from "./Animations.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
-import type { MetaWindow } from "./types.js";
+import type { MetaWindow, MetaWindowActor } from "./types.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
 // its tile, however often it is given a new tile meanwhile. It was 200ms until
@@ -18,11 +18,6 @@ const REVEAL_MS = 100;
 
 // The window actor's only child: the surface container, which holds
 // everything the client draws, client-side shadow included.
-interface SurfaceContainer {
-  opacity: number;
-  ease(params: Record<string, unknown>): void;
-  remove_transition(name: string): void;
-}
 
 export interface SpawnHoldHooks {
   // Whether the window is at the tile it was last given, or as close as its
@@ -31,7 +26,7 @@ export interface SpawnHoldHooks {
 }
 
 interface Hold {
-  container: SurfaceContainer;
+  container: Clutter.Actor;
   fade: boolean;
   // GLib monotonic time the hold began, in microseconds.
   startedUs: number;
@@ -74,15 +69,12 @@ export class SpawnHold {
   hold(window: MetaWindow, fade: boolean): boolean {
     if (this.holds.has(window)) return true;
     if (window.get_client_type() !== Meta.WindowClientType.WAYLAND) return false;
-    const actor = window.get_compositor_private() as
-      | { get_first_child?: () => SurfaceContainer | null }
-      | null
-      | undefined;
-    const container = actor?.get_first_child?.() ?? null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    const container = actor?.get_first_child() ?? null;
     if (!container) return false;
 
     const frame = window.get_frame_rect();
-    const heldSize = frame ? `${frame.width}x${frame.height}` : "";
+    const heldSize = `${frame.width}x${frame.height}`;
     container.remove_transition("opacity");
     container.opacity = 0;
     const hold: Hold = {
@@ -109,11 +101,8 @@ export class SpawnHold {
   // does: a focus-mode window shown again at its tile (PR-57c).
   fadeIn(window: MetaWindow): void {
     if (this.holds.has(window)) return;
-    const actor = window.get_compositor_private() as
-      | { get_first_child?: () => SurfaceContainer | null }
-      | null
-      | undefined;
-    const container = actor?.get_first_child?.() ?? null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    const container = actor?.get_first_child() ?? null;
     if (!container) return;
     container.remove_transition("opacity");
     container.opacity = 0;

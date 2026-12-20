@@ -382,10 +382,7 @@ export class WindowTracker {
     window: MetaWindow,
     signals: WindowSignals,
   ): void {
-    const actor =
-      typeof window.get_compositor_private === "function"
-        ? window.get_compositor_private() as MetaWindowActor | null
-        : null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
 
     if (!actor) {
       this.emitAddedIfStillTileable(window);
@@ -467,18 +464,15 @@ export class WindowTracker {
     this.log.debug(
       "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
       window.get_title() ?? "unknown", String(previous), current, source,
-      r ? `${r.width}x${r.height}+${r.x}+${r.y}` : "unknown",
+      `${r.width}x${r.height}+${r.x}+${r.y}`,
       this.addedWindows.has(window),
     );
     this.emitMoved(window);
   }
 
   private readMonitor(window: MetaWindow): number {
-    if (typeof window.get_monitor === "function") {
-      const idx = window.get_monitor();
-      return typeof idx === "number" && idx >= 0 ? idx : 0;
-    }
-    return 0;
+    const idx = window.get_monitor();
+    return idx >= 0 ? idx : 0;
   }
 
   // Re-evaluate tileability at the moment the window is about to be tiled

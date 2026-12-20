@@ -37,7 +37,7 @@ export class LockGuard {
   // Missing state reads as unlocked -- a shell quirk here must never leave
   // the extension permanently frozen.
   isLocked(): boolean {
-    return Main.sessionMode?.isLocked === true;
+    return Main.sessionMode.isLocked;
   }
 
   // Fires once per locked -> unlocked transition, after the edge has already

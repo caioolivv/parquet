@@ -612,7 +612,7 @@ export class Coordinator {
         // an un-maximize is, waiting for the client's commit first.
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const g = global.display.get_monitor_geometry(monitorIndex);
-        if (g) this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
+        this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
         this.requestRelayout();
       }),
     );
@@ -790,7 +790,7 @@ export class Coordinator {
     if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return;
 
     const frame = window.get_frame_rect();
-    if (!frame || frame.width <= 0 || frame.height <= 0) return;
+    if (frame.width <= 0 || frame.height <= 0) return;
 
     const { width, height } = own ?? frame;
     this.naturalSizes.set(window, { x: frame.x, y: frame.y, width, height });
@@ -810,7 +810,7 @@ export class Coordinator {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const liveFrame = window.get_frame_rect() ?? saved ?? { x: 0, y: 0, width: 0, height: 0 };
+      const liveFrame = window.get_frame_rect();
       // Re-tile where the window *is*, unless it is still sitting exactly
       // where we centred it on float — that position carries no intent (it is
       // just the middle of the screen), so fall back to the tile it came from
@@ -972,7 +972,6 @@ export class Coordinator {
   // That has already caused two silent bugs on this branch.
   private readFrame(window: MetaWindow): WorkAreaRect {
     const rect = window.get_frame_rect();
-    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
@@ -1967,10 +1966,10 @@ export class Coordinator {
       const y = frame.y + frame.height / 2;
       for (let m = 0; m < this.workspaceManager.getMonitorCount(); m += 1) {
         const g = global.display.get_monitor_geometry(m);
-        if (g && x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height) return m;
+        if (x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height) return m;
       }
     }
-    return global.display.get_current_monitor() ?? this.workspaceManager.getMonitorIndexForWindow(window);
+    return global.display.get_current_monitor();
   }
 
   // The monitor a window that has just opened is tiled on. One given a tile
@@ -2268,11 +2267,7 @@ export class Coordinator {
   // The relayout for a window that opened at its tile (PR-81). Any other that
   // runs first does its work, and takes its motion in through pendingMotion.
   private relayoutBeforeNextPaint(): void {
-    const laters = global.compositor?.get_laters();
-    if (!laters) {
-      this.requestRelayout({ immediate: true, motion: "quick" });
-      return;
-    }
+    const laters = global.compositor.get_laters();
     this.pendingMotion = gatherMotion(this.pendingMotion, "quick");
     if (this.openingLaterId !== 0) return;
     this.openingLaterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
@@ -2284,7 +2279,7 @@ export class Coordinator {
 
   private cancelOpeningRelayout(): void {
     if (this.openingLaterId === 0) return;
-    global.compositor?.get_laters()?.remove(this.openingLaterId);
+    global.compositor.get_laters().remove(this.openingLaterId);
     this.openingLaterId = 0;
   }
 
@@ -2805,7 +2800,7 @@ export class Coordinator {
         monitorIndex: this.workspaceManager.getMonitorIndexForWindow(focused),
       };
     }
-    const monitorIndex = global.display.get_current_monitor() ?? 0;
+    const monitorIndex = global.display.get_current_monitor();
     return {
       workspaceId: this.workspaceManager.getActiveWorkspaceId(),
       monitorIndex: Math.min(Math.max(0, monitorIndex), this.workspaceManager.getMonitorCount() - 1),
@@ -2845,10 +2840,10 @@ export class Coordinator {
   // Each monitor's connectors, by index: one, or several when mirrored.
   private monitorConnectors(): string[][] {
     const connectors: string[][] = Array.from({ length: this.workspaceManager.getMonitorCount() }, () => []);
-    for (const logical of global.backend?.get_monitor_manager().get_logical_monitors() ?? []) {
+    for (const logical of global.backend.get_monitor_manager().get_logical_monitors() ?? []) {
       const index = logical.get_number();
       if (index >= 0 && index < connectors.length) {
-        connectors[index] = logical.get_monitors().flatMap((m) => m.get_connector() ?? []);
+        connectors[index] = logical.get_monitors().map((m) => m.get_connector());
       }
     }
     return connectors;
@@ -3124,7 +3119,7 @@ export class Coordinator {
   // through Shell Eval. Read-only, and cheap enough to poll.
   debugSnapshot(): Snapshot {
     const identify = (w: MetaWindow): WindowRef => ({
-      id: Number(w.get_id() ?? -1),
+      id: Number(w.get_id()),
       title: w.get_title() ?? "",
     });
     const trees: SnapshotTree[] = [];
