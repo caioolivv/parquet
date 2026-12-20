@@ -71,8 +71,8 @@ async function scaled(s: Session): Promise<void> {
 }
 
 async function idle(t: TestContext, s: Session, label: string): Promise<void> {
-  // Past the debug traces a spawn starts (10s), which are not idle work.
-  await sleep(11000);
+  // Past the spawn guard each new window starts (1.5s), which is not idle work.
+  await sleep(2000);
   await measured(t, s, "read cost", () => Promise.resolve(), 0);
   await measured(t, s, `idle, ${label}`, () => sleep(IDLE_S * 1000), 0);
 }
