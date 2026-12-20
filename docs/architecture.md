@@ -9,7 +9,8 @@ Mutter's events to the model and back out to the screen.
 
 Every module belongs to one layer, and lives in its folder under `src/`.
 Imports point down the list, never up. Only the core imports from every
-layer.
+layer. Lint refuses an import that points up, or across between placement,
+UI and input.
 
 1. **Model** (`model/`): layout state and the computation over it. No
    `gi://` or `resource://` import and nothing from another layer, so it is

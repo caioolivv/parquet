@@ -4,6 +4,31 @@ import js from '@eslint/js';
 import tsParser from '@typescript-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 
+// The layers of docs/architecture.md above the model, each with the folders
+// it may not import from: nothing above it, and placement, UI and input not
+// from each other. The preferences window shares only the model.
+const LAYER_BANS = {
+  shell: ['placement', 'ui', 'input', 'core'],
+  placement: ['ui', 'input', 'core'],
+  ui: ['placement', 'input', 'core'],
+  input: ['placement', 'ui', 'core'],
+  prefs: ['shell', 'placement', 'ui', 'input', 'core'],
+};
+
+const layerRules = Object.entries(LAYER_BANS).map(([layer, banned]) => ({
+  files: [`src/${layer}/**/*.ts`],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          { group: banned.map((b) => `../${b}/*`), message: `${layer}/ does not import from ${banned.map((b) => `${b}/`).join(', ')}.` },
+        ],
+      },
+    ],
+  },
+}));
+
 export default [
   {
     ignores: ['node_modules', 'dist', 'build'],
@@ -79,6 +104,7 @@ export default [
       ],
     },
   },
+  ...layerRules,
   {
     // Logger is the one place meant to write to the console.
     files: ['src/model/Logger.ts'],
