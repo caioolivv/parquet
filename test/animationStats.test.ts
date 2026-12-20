@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { animationsSince, FrameMeter, recordAnimation } from "../src/Stats.js";
+import { animationsSince, FrameMeter, recordAnimation } from "../src/model/Stats.js";
 
 test("FrameMeter: first frame, count, longest gap and length", () => {
   const meter = new FrameMeter(1_000_000);

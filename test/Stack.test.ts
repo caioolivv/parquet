@@ -21,10 +21,10 @@ import {
   unstackMember,
   type LeafNode,
   type SplitNode,
-} from "../src/LayoutTree.js";
-import { subtreeMinSpan, type MinFrameSize } from "../src/MinSize.js";
-import { mergeOrphansIntoTree } from "../src/MonitorMerge.js";
-import type { WorkAreaRect } from "../src/types.js";
+} from "../src/model/LayoutTree.js";
+import { subtreeMinSpan, type MinFrameSize } from "../src/model/MinSize.js";
+import { mergeOrphansIntoTree } from "../src/model/MonitorMerge.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 import { assertTreeConsistent, leaf, nameOf, shape, split, windows } from "./helpers.js";
 
 // Stacks (PR-39): several windows sharing one tile, one shown at a time.

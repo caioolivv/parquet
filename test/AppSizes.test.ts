@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AppSizes, isGame, MAX_APPS } from "../src/AppSizes.js";
+import { AppSizes, isGame, MAX_APPS } from "../src/model/AppSizes.js";
 
 test("an app's size is the last one learned", () => {
   const sizes = new AppSizes();

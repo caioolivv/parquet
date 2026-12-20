@@ -12,7 +12,7 @@ import {
   blacklistState,
   titleCouldMatter,
   titleOf,
-} from "../src/WindowRules.js";
+} from "../src/model/WindowRules.js";
 import { fakeWindow } from "./helpers.js";
 
 function discards(): { reasons: string[]; report: (reason: string, entry: string) => void } {

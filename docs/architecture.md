@@ -7,21 +7,26 @@ Mutter's events to the model and back out to the screen.
 
 ## Layers
 
-Every module belongs to one layer. Imports point down the list, never up.
-Only the core imports from every layer.
+Every module belongs to one layer, and lives in its folder under `src/`.
+Imports point down the list, never up. Only the core imports from every
+layer.
 
-1. **Model:** layout state and the computation over it. No `gi://` or
-   `resource://` import, so it is unit-tested under Node. The layout tree,
-   insertion, refit and float geometry live here.
-2. **Shell services:** each wraps a Mutter or Shell object and reports
-   what happens to it, such as windows being managed, workspaces, the lock
-   screen, settings and keybindings.
-3. **Placement, UI and input:** moving windows on screen with their
-   animations, the actors Parquet draws (stack bars, thumbnails, the panel
-   button), and pointer and keyboard grabs. These three sit side by side and
-   don't import each other.
-4. **Core:** the coordinator, which builds the rest and routes events between
-   them. `extension.ts` builds it in `enable()` and destroys it in `disable()`.
+1. **Model** (`model/`): layout state and the computation over it. No
+   `gi://` or `resource://` import and nothing from another layer, so it is
+   unit-tested under Node; lint enforces both. The layout tree, insertion,
+   refit and float geometry live here. So do the gi-free utilities every
+   layer uses: logging, the work counters and string formatting.
+2. **Shell services** (`shell/`): each wraps a Mutter or Shell object and
+   reports what happens to it, such as windows being managed, workspaces,
+   the lock screen, settings and keybindings.
+3. **Placement, UI and input** (`placement/`, `ui/`, `input/`): moving
+   windows on screen with their animations, the actors Parquet draws (stack
+   bars, thumbnails, the panel button), and pointer and keyboard grabs. These
+   three sit side by side and don't import each other.
+4. **Core** (`core/`): the coordinator, which builds the rest and routes
+   events between them. `extension.ts` builds it in `enable()` and destroys
+   it in `disable()`; it and `prefs.ts`, the entry points, sit at the root
+   of `src/`.
 
 The preferences window is a separate process. It shares only the model and
 the GSettings schema with the extension.

@@ -111,14 +111,14 @@ adding a class or module or moving state between them. In short:
 
 ## Testing
 
-`npm test` covers the modules with no `gi://` imports (tree, ratio, gap and
-float geometry, blacklist rule parsing). It compiles `test/**/*.ts` with
+`npm test` covers `src/model/` (tree, ratio, gap and float geometry,
+blacklist rule parsing). It compiles `test/**/*.ts` with
 `tsconfig.test.json`, which follows the tests' imports into `src/`, into
-`build/test/` and runs the result with `node --test`. A test must import only
-modules with no `gi://` import, directly or through another module. Otherwise the run
-fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME`. When a module mixes pure logic with
-Mutter calls, move the logic into a pure module (as `WindowRules.ts` was split
-out of `WindowFilter.ts`) rather than mocking Mutter.
+`build/test/` and runs the result with `node --test`. A test imports only
+from `src/model/`, which lint keeps free of `gi://` and of the other layers;
+anything else fails with `ERR_UNSUPPORTED_ESM_URL_SCHEME`. When a module mixes
+pure logic with Mutter calls, move the logic into the model (as `WindowRules`
+was split out of `WindowFilter`) rather than mocking Mutter.
 
 ### Scenario tests (`npm run test:scenarios`)
 

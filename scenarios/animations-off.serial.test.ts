@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Work } from "../src/Stats.js";
+import type { Work } from "../src/model/Stats.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, type WindowState, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";

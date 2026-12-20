@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Logger } from "./Logger.js";
-import type { MetaWindow, MetaWindowActor } from "./types.js";
+import { Logger } from "../model/Logger.js";
+import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
 // Hides window actors for whoever needs them out of sight while they keep
 // their place in the layout: focus mode's thumbnails and parked windows

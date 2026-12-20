@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { wholeRect } from "./Rect.js";
-import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "./types.js";
+import { wholeRect } from "../model/Rect.js";
+import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "../model/types.js";
 
 type VoidCallback = () => void;
 

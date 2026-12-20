@@ -5,12 +5,12 @@ import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St from "gi://St";
-import { readAccentHex } from "./Accent.js";
-import type { Logger } from "./Logger.js";
-import { work } from "./Stats.js";
+import { readAccentHex } from "../shell/Accent.js";
+import type { Logger } from "../model/Logger.js";
+import { work } from "../model/Stats.js";
 import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
-import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
-import { drawnFrame } from "./VisualFrame.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { drawnFrame } from "../model/VisualFrame.js";
 
 // One live thumbnail of a window: a Clutter.Clone of its actor, with rounded
 // corners, a drop shadow and its app's icon on the bottom edge, growing a

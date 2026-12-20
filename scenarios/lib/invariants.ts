@@ -2,7 +2,7 @@
 
 // What must hold after any sequence of actions, once the session is at rest.
 
-import type { Snapshot } from "../../src/DebugSnapshot.js";
+import type { Snapshot } from "../../src/model/DebugSnapshot.js";
 import { leafCounts, overlap, rect, stackHidden } from "./assert.js";
 import type { Rect, Session, WindowState } from "./session.js";
 

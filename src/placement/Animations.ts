@@ -3,9 +3,9 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
-import { Logger } from "./Logger.js";
-import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "./Stats.js";
-import type { MetaWindow, MetaWindowActor } from "./types.js";
+import { Logger } from "../model/Logger.js";
+import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "../model/Stats.js";
+import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
 // How long a window takes to move or resize to a new tile, and the curve it
 // follows (PR-80). Two kinds:

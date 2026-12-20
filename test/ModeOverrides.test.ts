@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import {
   ConfiguredModes, configuredMode, parseOverrides, serializeOverrides, type ModeConfig, type Screen,
-} from "../src/ModeOverrides.js";
+} from "../src/model/ModeOverrides.js";
 
 test("overrides parse from the key's triples, dropping malformed entries", () => {
   assert.deepEqual(parseOverrides([

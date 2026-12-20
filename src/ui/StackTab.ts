@@ -4,9 +4,9 @@ import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St from "gi://St";
-import type { Logger } from "./Logger.js";
-import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "./TabStyle.js";
-import type { MetaWindow, WorkAreaRect } from "./types.js";
+import type { Logger } from "../model/Logger.js";
+import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "../model/TabStyle.js";
+import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
 // One tab of a stack's bar (PR-39), drawn as libadwaita's tabs are: its
 // window's app icon and title centred, a close button at its end while it

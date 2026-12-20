@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 
-import type { Snapshot } from "../../src/DebugSnapshot.js";
+import type { Snapshot } from "../../src/model/DebugSnapshot.js";
 import { checkInvariants } from "./invariants.js";
 import type { Rect, Session, WindowState } from "./session.js";
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { splitRect, wholeRect } from "../src/Rect.js";
+import { splitRect, wholeRect } from "../src/model/Rect.js";
 
 describe("Rect", () => {
   it("truncates fractional input and clamps negative sizes to 0", () => {

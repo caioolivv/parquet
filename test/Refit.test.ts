@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { stackInto, swapWindowsInTrees, type SplitNode } from "../src/LayoutTree.js";
-import type { MinFrameSize } from "../src/MinSize.js";
+import { stackInto, swapWindowsInTrees, type SplitNode } from "../src/model/LayoutTree.js";
+import type { MinFrameSize } from "../src/model/MinSize.js";
 import {
   ancestorSplits,
   fitInsertion,
@@ -13,8 +13,8 @@ import {
   splitsAround,
   worsened,
   type FitEnv,
-} from "../src/Refit.js";
-import type { MetaWindow, WorkAreaRect } from "../src/types.js";
+} from "../src/model/Refit.js";
+import type { MetaWindow, WorkAreaRect } from "../src/model/types.js";
 import { assertTreeConsistent, fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
 
 const AREA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };

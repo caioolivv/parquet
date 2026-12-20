@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { AnimationRecord } from "../src/Stats.js";
+import type { AnimationRecord } from "../src/model/Stats.js";
 import { withSession } from "./lib/session.js";
 
 const RIGHT = ["Super_L", "Alt_L", "l"];

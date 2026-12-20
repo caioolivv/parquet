@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pickWindowAt } from "../src/WindowPick.js";
+import { pickWindowAt } from "../src/model/WindowPick.js";
 
 test("a pick takes the topmost window under the point (PR-70)", () => {
   const candidates = [

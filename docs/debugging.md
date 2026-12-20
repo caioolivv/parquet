@@ -31,7 +31,7 @@ Each of these silently produces **no output at all** rather than an error, so
 check them before concluding the code isn't logging:
 
 - **Grep for `\[parquet\]`.** `Logger` prefixes every line with
-  `[parquet][Subsystem]` (`src/Logger.ts`).
+  `[parquet][Subsystem]` (`src/model/Logger.ts`).
 - **The env var wins over the GSettings key, by design.** `Logger` reads
   `PARQUET_LOG_LEVEL` at each `enable()` and pins the level for the
   session, so `Settings` cannot reset it to the key's value on `enable()`.

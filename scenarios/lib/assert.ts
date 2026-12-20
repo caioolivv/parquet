@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import type { Snapshot, SnapshotNode, SnapshotTile } from "../../src/DebugSnapshot.js";
+import type { Snapshot, SnapshotNode, SnapshotTile } from "../../src/model/DebugSnapshot.js";
 import type { Rect, WindowState } from "./session.js";
 
 export function rect(r: Rect): string {

@@ -11,8 +11,8 @@ import {
   parseFocusSide,
   revealFirst,
   type FocusLayoutInputs,
-} from "../src/FocusLayout.js";
-import type { WorkAreaRect } from "../src/types.js";
+} from "../src/model/FocusLayout.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 
 // A 1920x1080 monitor's work area under the top bar, inset by an 8px outer gap.
 const AREA: WorkAreaRect = { x: 8, y: 40, width: 1904, height: 1032 };

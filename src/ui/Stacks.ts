@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Logger } from "./Logger.js";
-import type { MetaWindow } from "./types.js";
-import type { WindowHider } from "./WindowHider.js";
+import { Logger } from "../model/Logger.js";
+import type { MetaWindow } from "../model/types.js";
+import type { WindowHider } from "../shell/WindowHider.js";
 
 // Keeps the hidden members of every stack (PR-39) hidden. A stack's windows
 // all sit at the same frame, the shown one drawn and the rest hidden

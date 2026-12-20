@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { applyGaps } from "../src/Gaps.js";
-import { flattenToFrames } from "../src/LayoutTree.js";
-import type { WorkAreaRect } from "../src/types.js";
+import { applyGaps } from "../src/model/Gaps.js";
+import { flattenToFrames } from "../src/model/LayoutTree.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 import { framesByName, leaf, split, windows } from "./helpers.js";
 
 const WA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };

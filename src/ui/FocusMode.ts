@@ -5,9 +5,9 @@ import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
-import { Logger } from "./Logger.js";
-import { work } from "./Stats.js";
+import { clampFirst, revealFirst, type FocusLayout } from "../model/FocusLayout.js";
+import { Logger } from "../model/Logger.js";
+import { work } from "../model/Stats.js";
 import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
 } from "./StripChrome.js";
@@ -15,8 +15,8 @@ import {
   bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
-import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
-import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { belongsOnScreen, type WindowHider } from "../shell/WindowHider.js";
 
 // Focus mode (PR-57): on one (workspace, monitor), one window is centred and
 // every other tiled window there is shown as a small square, live thumbnail
