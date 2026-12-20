@@ -135,6 +135,10 @@ export function append(
   return insertNextTo(root, node, newLeaf, axis);
 }
 
+function longerSide(rect: WorkAreaRect): SplitAxis {
+  return rect.width >= rect.height ? "vertical" : "horizontal";
+}
+
 // Inserts a new window beside the focused one, splitting that tile along its
 // longer side ("vertical" is left/right, see Coordinate.ts). With no focused
 // window in the tree, the window goes after the deepest-rightmost leaf.
@@ -147,7 +151,6 @@ export function insertBesideFocused(
   const newLeaf = makeLeaf(window);
   if (root === null) return newLeaf;
 
-  const longerSide = (rect: WorkAreaRect): SplitAxis => rect.width >= rect.height ? "vertical" : "horizontal";
   const targetLeaf = focused ? findLeaf(root, focused) : null;
   if (!targetLeaf) return append(root, newLeaf, longerSide(workArea));
 
