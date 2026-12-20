@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Isolated, headless GNOME Shell for testing the extension without touching the
-# user's desktop. See CLAUDE.md, "Running and viewing a session yourself".
+# user's desktop. See docs/sandbox.md, and the safety rules in CLAUDE.md.
 #
 #   test-session.sh start <dir> [n] [flatpak] [screencast] [size=WxH[@R],...]
 #                                        run the session with n monitors (default
