@@ -33,9 +33,9 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
   a.x >= b.x - tol && a.y >= b.y - tol &&
   a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
 
-// `todo` names the open ROADMAP item tracking a known failure: the scenario
-// still runs and reports its failure, without failing the suite. Drop it when
-// that item lands.
+// `todo` names the open issue tracking a known failure: the scenario still
+// runs and reports its failure, without failing the suite. Drop it when that
+// issue is fixed.
 // `ownSize` also requires every visible paint to show the window at the size
 // it settles at (Mutter's frame, which follows the buffer on screen): drawn
 // inside its tile but at a size it chose itself is still a flash, the window
@@ -84,7 +84,7 @@ const cases: Array<{
   {
     label: "PR-54: a second window maximized at creation",
     args: ["2", "300", "1", "--maximized"],
-    todo: "known failure, tracked by the backlog item \"A second window maximized at creation still flashes for a frame\"",
+    todo: "known failure, tracked by #98",
   },
 ];
 

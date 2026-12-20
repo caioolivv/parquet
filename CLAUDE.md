@@ -2,10 +2,18 @@
 
 ## Git workflow
 
-- Never commit directly to `main`. Branch first: `pr-NN-short-slug`
-  (e.g. `pr-33-spawn-placement-fix`).
-- One PR per ROADMAP item. Commit only when the user has explicitly approved
-  the work after testing.
+- Planning lives on GitHub, not in the repo: each piece of work is an issue,
+  filed under the `1.0` or `Post-1.0` milestone with `area:*` labels and
+  `bug` or `enhancement`, and placed on the
+  [Parquet 1.0 project](https://github.com/users/caioolivv/projects/2), whose
+  order and `Next` status are the plan. Keep issue titles and bodies to the
+  idea; how it was built goes in the PR and its commits.
+- Never commit directly to `main`. Branch first, named after the issue:
+  `NN-short-slug` (e.g. `105-stack-bar-follows-window`).
+- One PR per issue; its description says `Closes #NN`. Work with no issue
+  yet (tooling, docs) gets one first, or a descriptive branch name when it is
+  too small to plan. Commit only when the user has explicitly approved the
+  work after testing.
 - Break each PR into logically separated commits — one per distinct defect or
   concern, each type-checking on its own so the history stays bisectable. When
   a PR fixes several bugs found across testing rounds, each bug gets its own
@@ -14,12 +22,38 @@
   drive-by fixes) in separate commits rather than folding it into a feature
   commit: a reviewer should be able to read the commit list and see the shape
   of the change.
-- Tick the ROADMAP checkbox and add a Changelog entry in the same PR as the
-  feature, either in the feature commit or in a commit of their own. A
-  separate commit is often clearer when the fix spans several commits.
+- Add a `CHANGELOG.md` entry under `## Unreleased` in the same PR as a
+  user-visible change, either in the feature commit or in a commit of its
+  own (often clearer when the fix spans several commits). One line, what
+  changed for the user, naming the issue: `- **YYYY-MM-DD — #NN Title.** ...`.
 - Use the `gh` CLI for all GitHub operations — never `curl` against the API.
   `gh` is installed and authenticated.
 - Open the PR with `gh pr create --base main`.
+
+## Versions and releases
+
+- Semantic versioning, `MAJOR.MINOR.PATCH`, from `package.json`'s `version`
+  alone. `scripts/pack.sh` writes it into the packed `metadata.json` as
+  `version-name`, the version users see. The repo's `metadata.json` has no
+  `version`: extensions.gnome.org (EGO) sets that number on every upload. A
+  `version-name` is 1-16 letters, digits, spaces and periods, so no
+  `-beta` suffixes.
+- Until 1.0 the version stays in `0.x`: a release with any feature or
+  behaviour change bumps the minor version (`0.2.0`), one with fixes only
+  the patch (`0.1.1`). The first upload to EGO is `1.0.0`. Pre-releases go
+  out as GitHub Releases only: EGO has no beta channel, and every approved
+  upload reaches everyone on the GNOME versions it lists.
+- PRs do not bump the version: they add `CHANGELOG.md` lines under
+  `## Unreleased`. A release is a PR of its own, `release-X.Y.Z`, made with
+  `node scripts/release.mjs bump X.Y.Z` (sets the version and dates the
+  Unreleased entries).
+- `.github/workflows/package.yml` runs on every push to `main`: type-check,
+  lint, unit tests and `scripts/pack.sh`, with the zip kept as the run's
+  artifact. When the version is untagged and has its own `CHANGELOG.md`
+  section, it tags `vX.Y.Z` and publishes a GitHub Release with the zip
+  (`0.x` as pre-releases). The zip is uploaded to EGO by hand.
+- `shell-version` lists only released GNOME versions the extension was
+  tested on, at most one development release, never a future one.
 
 ## Attribution
 
@@ -48,7 +82,9 @@ End every pull request description with:
   before committing.**
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
   allowed
-- `./scripts/install.sh` — build, compile gschema and translations, install to
+- `./scripts/pack.sh` — build, compile gschema and translations into
+  `build/pack/`, and zip it to `build/parquet-<version>.zip`, the file for EGO
+- `./scripts/install.sh` — pack, then install what was packed to
   `~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io`
 - `./scripts/update-po.sh` — after adding or changing a user-visible string:
   re-extracts `po/*.pot` and merges it into each `po/*.po`. Wrap strings in
@@ -160,7 +196,8 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   allowed.
 - **Skips.** A scenario that needs something absent (the Spotify Flatpak) is
   skipped with the reason, never silently.
-- **Writing one.** Use `withSession` and the `Session` helpers in
+- **Writing one.** Name a new file after its issue
+  (`105-stack-bar.serial.test.ts`), so `SCENARIO_FILES=105` picks it. Use `withSession` and the `Session` helpers in
   `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared
   checks and multi-step drivers, `invariants.ts` what must hold after any
   action (`checkInvariants`), `trace.ts` the frame-trace parser and its
@@ -195,8 +232,8 @@ SCENARIO_FILES=pr57,focus npm run test:scenarios  # files whose name contains on
   in the sandbox (schema default): `spawn --size 1800x1000` opens a window
   over 80% of the work area, which Mutter maximizes before its first frame.
 - **Known failures stay in the suite.** A scenario that reproduces an open
-  ROADMAP bug is kept, named after that item and marked with `node:test`'s
-  `todo` option (`{ todo: "known failure, tracked by PR-NN" }`): it runs and
+  bug is kept, named after its issue and marked with `node:test`'s
+  `todo` option (`{ todo: "known failure, tracked by #NN" }`): it runs and
   reports `⚠` / `# TODO` with its result, without failing the run. The PR
   that fixes the bug removes the `todo`, which turns the scenario into its
   regression test.
@@ -494,7 +531,7 @@ check them before concluding the code isn't logging:
   the first.
 - **Strong `MetaWindow` refs** in `Set`/`Map` members — confirm a
   corresponding removal on `onRemoved` / `destroy`, or it's a leak.
-- **ROADMAP and Changelog** match the code, per the Git workflow above.
+- **`CHANGELOG.md` and `Closes #NN`** match the code, per the Git workflow above.
 
 ### Writing and posting the review
 

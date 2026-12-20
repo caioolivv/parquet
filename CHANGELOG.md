@@ -1,0 +1,64 @@
+# Changelog
+
+What changed for people using Parquet, newest first. Planning lives on GitHub: the
+[issues](https://github.com/caioolivv/parquet/issues), the
+[`1.0`](https://github.com/caioolivv/parquet/milestone/7) and
+[`Post-1.0`](https://github.com/caioolivv/parquet/milestone/5) milestones, and the
+[Parquet 1.0 project](https://github.com/users/caioolivv/projects/2), whose order
+is the plan. Versions follow semantic versioning and stay in `0.x` until the
+first release on extensions.gnome.org, `1.0.0`; each one is a
+[GitHub Release](https://github.com/caioolivv/parquet/releases) with the packed
+extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
+(PR-NN), which git history keeps.
+
+## Unreleased
+
+- **2026-12-19 — PR-81 New windows open at their tile.** They play GNOME's open animation there at once, without waiting for their app to redraw; a maximized window also makes room for a new one at the quicker pace, and neighbours of a window that opens or closes ease more gently in the same 150ms.
+- **2026-12-18 — PR-80 Quicker neighbours, smoother moves.** The layout makes room for a new window, or closes a gap, in 150ms with GNOME's open curve; moves, swaps and focus mode ease over 220ms on a smoother curve.
+- **2026-12-17 — PR-79 Windows no longer flash during a keyboard move.** A moved window eases to its tile at once, without waiting for its app to answer.
+- **2026-12-14 — PR-21 Welcome slides and About.** The basics, shown the first time Preferences opens and again from the General page, which also opens an About dialog.
+- **2026-12-14 — PR-70 A button in the top bar.** It sets the screen's mode, picks a window to stop or start tiling, and opens Preferences.
+- **2026-12-14 — PR-23 Each workspace and monitor can start in its own mode.** A default mode, picked from drawings of each, and overrides per workspace and monitor.
+- **2026-12-14 — PR-25 An Appearance page.** Gaps, the stack tab bar, focus mode's sizes and side, and the drop preview's opacity.
+- **2026-12-14 — PR-24 Window rules are edited in Preferences.** Never-tile and open-floating lists, with rules checked as they are typed.
+- **2026-12-14 — PR-22 Shortcuts are set from the keyboard.** Press the new chord on its row; Backspace disables it, and a reset button restores the default.
+- **2026-12-14 — PR-21 A Preferences window.** Its General page sets resizing, dropping, floating and logging; it speaks Brazilian Portuguese and British English.
+- **2026-12-14 — PR-23 Screens can start in a layout mode.** A default, and overrides per workspace and monitor, set through the settings keys.
+- **2026-12-14 — PR-72 New defaults.** `Super+Backspace` to float, Zoom and Steam's dialogs floating, and a larger focus-mode window with smaller thumbnails.
+- **2026-12-14 — PR-71 The extension is now called Parquet.** New UUID, settings schema and log prefix; settings under the old name are not read.
+- **2026-12-14 — PR-15 Tiling can be turned off.** `Shift+Super+T` scatters a screen's windows around the centre and leaves them there; pressing it again restores the layout.
+- **2026-12-14 — PR-38 `Super+E` rotates the focused window** clockwise around its neighbour.
+- **2026-12-14 — PR-63 Removing a blacklist rule tiles its windows again.** No need to reopen them.
+- **2026-12-13 — PR-68 Animations in power-saver.** A new window slow to draw now stays hidden until it has drawn at its tile, up to 400ms. The workspace a window is sent away from closes its gap at once.
+- **2026-12-13 — PR-67 Turning animations off turns them off.** The extension follows GNOME's animation setting alone; its own `animations-enabled` key is gone.
+- **2026-12-13 — PR-69 Faster tests.** The scenario suite runs several sandboxed shells at once, about four minutes instead of eleven.
+- **2026-12-12 — PR-66 Smoother dragging on fast displays.** The drop preview and drag-resizing update once per display frame.
+- **2026-12-12 — PR-62 Windows left 1px off their tile** are put back.
+- **2026-12-10 — PR-39 Window stacking.** Several windows can share one tile, with a bar of tabs. `Super+Shift+Alt+H/J/K/L` or a Ctrl-drop stacks a window; `Super+]` / `Super+[` or a tab click switches.
+- **2026-12-10 — PR-57c Picking a thumbnail from the keyboard.** In focus mode, the focus shortcuts select thumbnails and `Enter` swaps one into the centre. A strip with too many thumbnails scrolls.
+- **2026-12-09 — PR-57b Focus mode keeps going.** New windows, moved windows, maximizing, dialogs, workspace switches, unplugged monitors and unlocking no longer end focus mode.
+- **2026-12-09 — PR-57a Focus mode with live thumbnails.** `Shift+Super+F` centres the focused window and shows the others as live thumbnails in a strip; clicking one swaps it in.
+- **2026-12-09 — PR-65 Un-maximizing by hand animates straight to the tile.**
+- **2026-12-09 — PR-54 New windows no longer flash at their own size before tiling.**
+- **2026-12-08 — PR-48 No more flicker when windows are swapped, flipped or moved again mid-animation.**
+- **2026-12-08 — PR-64 Scenario tests for drags, lock/unlock and auto-maximize.**
+- **2026-12-08 — PR-35 Windows that need more room than their tile stay on their monitor, and windows moved by GNOME land where they were put.**
+- **2026-12-08 — PR-59 Scenario tests on the sandboxed shell.**
+- **2026-12-08 — PR-61 Moving a window back from another monitor puts it beside its neighbour again.**
+- **2026-12-08 — PR-56 Moving a window past its neighbour keeps both sizes.**
+- **2026-12-08 — PR-55 Windows no longer overlap after an orientation toggle or a swap.**
+- **2026-12-08 — PR-58 Unit tests and lint.**
+- **2026-12-07 — PR-36 Resizing stops at a neighbour's minimum size.**
+- **2026-12-06 — PR-50 Windows that resize themselves are put back on their tile.**
+- **2026-12-06 — PR-43 Un-maximized windows reach their tile as soon as the app answers.**
+- **2026-12-06 — PR-45 A child window no longer un-maximizes its parent.**
+- **2026-12-06 — PR-52, PR-53 Multi-monitor phantom tile, runaway loop and monitor flip-flop.**
+- **2026-12-06 — PR-51 Window left translucent after a rapid spawn.** The extension now supports GNOME Shell 51.
+- **2026-09-14 — PR-49 Window title rules** for the blacklist and float list.
+- **2026-09-13 — PR-47 Shell-style window geometry transitions.**
+- **2026-09-11 — PR-46 Float-by-default app list.** Listed apps (Calculator by default) now open floating.
+- **2026-09-11 — PR-44 Centre and size windows on float.**
+- **2026-09-11 — PR-37 Drag & focus interaction polish.**
+- **2026-09-11 — PR-41 Layout survives screen lock/unlock.**
+- **2026-09-10 — PR-42 Kept-maximized state per workspace and monitor.**
+- **2026-09-10 — PR-33 Spawn placement & flash fix.**
