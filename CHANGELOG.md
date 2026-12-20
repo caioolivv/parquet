@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+## 0.1.0 — 2026-12-19
+
 - **2026-12-19 — PR-81 New windows open at their tile.** They play GNOME's open animation there at once, without waiting for their app to redraw; a maximized window also makes room for a new one at the quicker pace, and neighbours of a window that opens or closes ease more gently in the same 150ms.
 - **2026-12-18 — PR-80 Quicker neighbours, smoother moves.** The layout makes room for a new window, or closes a gap, in 150ms with GNOME's open curve; moves, swaps and focus mode ease over 220ms on a smoother curve.
 - **2026-12-17 — PR-79 Windows no longer flash during a keyboard move.** A moved window eases to its tile at once, without waiting for its app to answer.
