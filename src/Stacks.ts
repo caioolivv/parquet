@@ -41,9 +41,9 @@ export class Stacks {
       if (this.hidden.has(window)) continue;
       if (this.hider.hide(window, STACK_HOLD, "stack") === null) continue;
       this.hidden.add(window);
-      this.log.debug("hid %s", window.get_title?.() ?? "unknown");
+      this.log.debug("hid %s", window.get_title() ?? "unknown");
     }
-    for (const window of shown) this.log.debug("showed %s", window.get_title?.() ?? "unknown");
+    for (const window of shown) this.log.debug("showed %s", window.get_title() ?? "unknown");
     return shown;
   }
 

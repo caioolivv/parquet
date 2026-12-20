@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { GioSettings } from "gi://Gio";
+import type Gio from "gi://Gio";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 import { parseMode, parseOverrides, type ModeConfig } from "./ModeOverrides.js";
 import type { PanelPlacement } from "./PanelIndicator.js";
 
 export class Settings {
-  private readonly gsettings: GioSettings;
+  private readonly gsettings: Gio.Settings;
   private readonly log = new Logger("Settings");
   private readonly handlerIds: number[] = [];
 
-  constructor(gsettings: GioSettings) {
+  constructor(gsettings: Gio.Settings) {
     this.gsettings = gsettings;
     this.applyLogLevel();
     this.handlerIds.push(
@@ -18,7 +18,7 @@ export class Settings {
     );
   }
 
-  get raw(): GioSettings {
+  get raw(): Gio.Settings {
     return this.gsettings;
   }
 

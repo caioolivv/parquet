@@ -291,13 +291,13 @@ export class WindowTracker {
     focusAtCreation: MetaWindow | null = null,
   ): void {
     if (!this.isTileable(window) || this.tracked.has(window)) {
-      this.log.debug("skipped (not tileable or already tracked): %s", window.get_title?.() ?? "unknown");
+      this.log.debug("skipped (not tileable or already tracked): %s", window.get_title() ?? "unknown");
       this.pendingFocusAtCreation.delete(window);
       return;
     }
 
     this.tracked.add(window);
-    this.log.debug("tracking: %s (%s)", window.get_title?.() ?? "unknown", addedTiming);
+    this.log.debug("tracking: %s (%s)", window.get_title() ?? "unknown", addedTiming);
 
     const unmanagedId = window.connect("unmanaged", () => {
       this.untrackWindow(window, true);
@@ -307,7 +307,7 @@ export class WindowTracker {
       if (this.tracked.has(window)) {
         this.log.debug(
           "moved: %s workspace changed (added=%s)",
-          window.get_title?.() ?? "unknown", this.addedWindows.has(window),
+          window.get_title() ?? "unknown", this.addedWindows.has(window),
         );
         this.emitMoved(window);
       }
@@ -353,7 +353,7 @@ export class WindowTracker {
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
     const fullscreenId = window.connect("notify::fullscreen", () => {
       if (!this.addedWindows.has(window)) return;
-      if (window.is_fullscreen?.() === true) this.emitMaximized(window);
+      if (window.is_fullscreen() === true) this.emitMaximized(window);
       else this.emitFullscreenCleared(window);
     });
 
@@ -382,10 +382,7 @@ export class WindowTracker {
     window: MetaWindow,
     signals: WindowSignals,
   ): void {
-    const actor =
-      typeof window.get_compositor_private === "function"
-        ? window.get_compositor_private()
-        : null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
 
     if (!actor) {
       this.emitAddedIfStillTileable(window);
@@ -411,7 +408,7 @@ export class WindowTracker {
       return;
     }
 
-    this.log.debug("untracking: %s", window.get_title?.() ?? "unknown");
+    this.log.debug("untracking: %s", window.get_title() ?? "unknown");
     this.tracked.delete(window);
     this.addedWindows.delete(window);
     this.maximizedState.delete(window);
@@ -463,22 +460,19 @@ export class WindowTracker {
     // The frame is what says *why* the monitor changed: a frame straddling a
     // monitor edge (a client refusing a tile narrower than its minimum size)
     // reads very differently from one sitting wholly on the new monitor.
-    const r = window.get_frame_rect?.();
+    const r = window.get_frame_rect();
     this.log.debug(
       "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
-      window.get_title?.() ?? "unknown", String(previous), current, source,
-      r ? `${r.width}x${r.height}+${r.x}+${r.y}` : "unknown",
+      window.get_title() ?? "unknown", String(previous), current, source,
+      `${r.width}x${r.height}+${r.x}+${r.y}`,
       this.addedWindows.has(window),
     );
     this.emitMoved(window);
   }
 
   private readMonitor(window: MetaWindow): number {
-    if (typeof window.get_monitor === "function") {
-      const idx = window.get_monitor();
-      return typeof idx === "number" && idx >= 0 ? idx : 0;
-    }
-    return 0;
+    const idx = window.get_monitor();
+    return idx >= 0 ? idx : 0;
   }
 
   // Re-evaluate tileability at the moment the window is about to be tiled
@@ -489,7 +483,7 @@ export class WindowTracker {
     if (!this.isTileable(window)) {
       this.log.debug(
         "no longer tileable at first-frame, dropping: %s",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
       );
       this.untrackWindow(window, false);
       return;
@@ -514,11 +508,11 @@ export class WindowTracker {
     this.log.debug(
       'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
       timing,
-      window.get_title?.() ?? "(null)",
-      window.get_sandboxed_app_id?.() ?? "(null)",
-      window.get_gtk_application_id?.() ?? "(null)",
-      window.get_wm_class?.() ?? "(null)",
-      window.get_client_type?.() === 1 ? "x11" : "wayland",
+      window.get_title() ?? "(null)",
+      window.get_sandboxed_app_id() ?? "(null)",
+      window.get_gtk_application_id() ?? "(null)",
+      window.get_wm_class() ?? "(null)",
+      window.get_client_type() === 1 ? "x11" : "wayland",
       window.minimized === true,
       this.readMonitor(window),
     );

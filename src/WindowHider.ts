@@ -25,20 +25,10 @@ import type { MetaWindow, MetaWindowActor } from "./types.js";
 
 export type HideOwner = "focus" | "stack";
 
-type Actor = MetaWindowActor & {
-  visible: boolean;
-  show(): void;
-  hide(): void;
-};
-
 interface Hidden {
-  actor: Actor;
+  actor: MetaWindowActor;
   holds: Map<object, HideOwner>;
   visibleId: number;
-}
-
-function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
-  return actor.is_destroyed?.() === true;
 }
 
 // Whether Mutter would have this window's actor shown: on the active
@@ -48,7 +38,7 @@ function isDestroyed(actor: { is_destroyed?(): boolean }): boolean {
 export function belongsOnScreen(window: MetaWindow): boolean {
   if (window.minimized) return false;
   const active = global.workspace_manager.get_active_workspace();
-  return window.is_on_all_workspaces?.() === true || window.get_workspace() === active;
+  return window.is_on_all_workspaces() === true || window.get_workspace() === active;
 }
 
 export class WindowHider {
@@ -58,20 +48,20 @@ export class WindowHider {
   // Hides `window`, held by `hold` for `owner`. Returns its actor, or null
   // when it has none (not yet mapped, or already destroyed). Hiding stops
   // any transition on the actor, which would otherwise draw it on the way.
-  hide(window: MetaWindow, hold: object, owner: HideOwner): Actor | null {
+  hide(window: MetaWindow, hold: object, owner: HideOwner): MetaWindowActor | null {
     const entry = this.hidden.get(window);
-    if (entry && !isDestroyed(entry.actor)) {
+    if (entry && !entry.actor.is_destroyed()) {
       entry.holds.set(hold, owner);
       return entry.actor;
     }
     if (entry) this.drop(window, entry);
-    const actor = window.get_compositor_private?.() as Actor | null;
-    if (!actor || isDestroyed(actor)) return null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    if (!actor || actor.is_destroyed()) return null;
     const visibleId = actor.connect("notify::visible", () => {
       if (actor.visible) actor.hide();
     });
     this.hidden.set(window, { actor, holds: new Map([[hold, owner]]), visibleId });
-    actor.remove_all_transitions?.();
+    actor.remove_all_transitions();
     actor.hide();
     return actor;
   }
@@ -84,11 +74,11 @@ export class WindowHider {
     if (!entry) return true;
     entry.holds.delete(hold);
     if (entry.holds.size > 0) {
-      this.log.debug("%s still hidden by %s", window.get_title?.() ?? "unknown", [...new Set(entry.holds.values())].join(","));
+      this.log.debug("%s still hidden by %s", window.get_title() ?? "unknown", [...new Set(entry.holds.values())].join(","));
       return false;
     }
     this.drop(window, entry);
-    if (show && !isDestroyed(entry.actor) && belongsOnScreen(window)) entry.actor.show();
+    if (show && !entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();
     return true;
   }
 
@@ -110,7 +100,7 @@ export class WindowHider {
   releaseAll(): void {
     for (const [window, entry] of [...this.hidden]) {
       this.drop(window, entry);
-      if (!isDestroyed(entry.actor) && belongsOnScreen(window)) entry.actor.show();
+      if (!entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();
     }
   }
 

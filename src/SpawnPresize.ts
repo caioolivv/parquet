@@ -36,7 +36,7 @@ interface Spawn {
   // Its client has been told its first size, so it will be drawn next.
   configured: boolean;
   given: Presized | null;
-  constraint: Constraint | null;
+  constraint: SpawnConstraint | null;
   configureId: number;
   unmanagedId: number;
   firstFrame: { actor: MetaWindowActor; id: number } | null;
@@ -45,12 +45,12 @@ interface Spawn {
 interface Constraint {
   tile: WorkAreaRect | null;
 }
+type SpawnConstraint = Constraint & Meta.ExternalConstraint;
 
-// Registered on first use: Mutter 50 has no ExternalConstraint to implement.
-let constraintClass: (new () => Constraint) | null = null;
+let constraintClass: (new () => SpawnConstraint) | null = null;
 
-function newConstraint(): Constraint | null {
-  if (!Meta.ExternalConstraint) return null;
+function newConstraint(): SpawnConstraint {
+  // registerClass's Implements does not show in the class's type.
   constraintClass ??= GObject.registerClass(
     { GTypeName: "ParquetSpawnConstraint", Implements: [Meta.ExternalConstraint] },
     class ParquetSpawnConstraint extends GObject.Object implements Constraint {
@@ -62,13 +62,12 @@ function newConstraint(): Constraint | null {
         return true;
       }
     },
-  );
+  ) as unknown as new () => SpawnConstraint;
   return new constraintClass();
 }
 
 function isExpanded(window: MetaWindow): boolean {
-  return window.maximized_horizontally === true || window.maximized_vertically === true ||
-    window.is_fullscreen?.() === true;
+  return window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen();
 }
 
 // Few windows accept a tile smaller than this. What a window accepts is not
@@ -146,8 +145,8 @@ export class SpawnPresize {
   }
 
   private watch(window: MetaWindow): void {
-    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect?.() === true) return;
-    const actor = window.get_compositor_private?.() ?? null;
+    if (window.get_window_type() !== Meta.WindowType.NORMAL || window.is_override_redirect()) return;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
     const spawn: Spawn = {
       configured: false, given: null, constraint: null, configureId: 0, unmanagedId: 0, firstFrame: null,
@@ -186,9 +185,8 @@ export class SpawnPresize {
       return;
     }
     const constraint = newConstraint();
-    if (!constraint) return;
     constraint.tile = tile;
-    window.add_external_constraint?.(constraint);
+    window.add_external_constraint(constraint);
     spawn.constraint = constraint;
     spawn.given = { ...place, own };
     config.set_position(tile.x, tile.y);
@@ -199,7 +197,7 @@ export class SpawnPresize {
   private refusal(window: MetaWindow, config: MetaWindowConfig): string | null {
     const ids = identifiersOf(window);
     if (isGame(ids)) return "a game";
-    if (isExpanded(window) || config.get_is_fullscreen?.() === true) return "it opens maximized or full screen";
+    if (isExpanded(window) || config.get_is_fullscreen()) return "it opens maximized or full screen";
     if (ids[0] !== undefined && this.sizes.opensLateDialogs(ids[0]) && this.hooks.hasSibling(window)) {
       return "it could be a dialog of its app";
     }
@@ -208,9 +206,9 @@ export class SpawnPresize {
 
   // The size the window would open at by itself, if known.
   private ownSize(window: MetaWindow): Size | null {
-    if (window.get_client_type?.() === Meta.WindowClientType.X11) {
-      const frame = window.get_frame_rect?.();
-      return frame && frame.width > 0 && frame.height > 0 ? { width: frame.width, height: frame.height } : null;
+    if (window.get_client_type() === Meta.WindowClientType.X11) {
+      const frame = window.get_frame_rect();
+      return frame.width > 0 && frame.height > 0 ? { width: frame.width, height: frame.height } : null;
     }
     const app = identifiersOf(window)[0];
     return app === undefined ? null : this.sizes.sizeOf(app);
@@ -221,7 +219,7 @@ export class SpawnPresize {
   private firstFrame(window: MetaWindow): void {
     const given = this.settle(window);
     if (!given) return;
-    const dialog = window.get_transient_for?.() != null;
+    const dialog = window.get_transient_for() != null;
     const app = identifiersOf(window)[0];
     this.log.debug("%s was pre-sized but is not tiled%s", app ?? "a window", dialog ? ", it is a dialog" : "");
     if (dialog && app !== undefined && this.sizes.noteLateDialog(app)) this.save();
@@ -237,7 +235,7 @@ export class SpawnPresize {
     try {
       window.disconnect(spawn.configureId);
       window.disconnect(spawn.unmanagedId);
-      if (spawn.constraint) window.remove_external_constraint?.(spawn.constraint);
+      if (spawn.constraint) window.remove_external_constraint(spawn.constraint);
     } catch {
       // The window may already be gone.
     }
@@ -259,7 +257,8 @@ export class SpawnPresize {
   }
 
   private load(): void {
-    Gio.File.new_for_path(this.path()).load_contents_async(null, (file, res) => {
+    const file = Gio.File.new_for_path(this.path());
+    file.load_contents_async(null, (_file, res) => {
       let text = "";
       try {
         text = new TextDecoder().decode(file.load_contents_finish(res)[1]);
@@ -285,9 +284,10 @@ export class SpawnPresize {
     this.dirty = false;
     this.saving = true;
     GLib.mkdir_with_parents(this.dir(), 0o700);
-    Gio.File.new_for_path(this.path()).replace_contents_bytes_async(
+    const file = Gio.File.new_for_path(this.path());
+    file.replace_contents_bytes_async(
       this.bytes(), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null,
-      (file, res) => {
+      (_file, res) => {
         this.saving = false;
         try {
           file.replace_contents_finish(res);

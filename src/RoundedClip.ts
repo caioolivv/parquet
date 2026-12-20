@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterPaintContext, type ClutterPaintNode, type CoglFramebuffer, type Effect, type GrapheneMatrix } from "gi://Clutter";
-import Cogl, { type CoglOffscreen, type CoglPipeline } from "gi://Cogl";
+import Clutter from "gi://Clutter";
+import Cogl from "gi://Cogl";
 import GObject from "gi://GObject";
 import Graphene from "gi://Graphene";
 
@@ -49,7 +49,7 @@ const CODE = `
 // How close to a whole pixel a projected coordinate counts as one.
 const EPSILON = 1e-3;
 
-type EffectActor = NonNullable<ReturnType<Effect["get_actor"]>>;
+type EffectActor = NonNullable<ReturnType<Clutter.Effect["get_actor"]>>;
 
 // Where the buffer is drawn, and at what density.
 interface Place {
@@ -72,8 +72,8 @@ function samePlace(a: Place | null, b: Place): boolean {
 }
 
 // One snippet for every thumbnail, so Cogl builds one program.
-let sharedSnippet: unknown = null;
-function snippet(): unknown {
+let sharedSnippet: Cogl.Snippet | null = null;
+function snippet(): Cogl.Snippet {
   sharedSnippet ??= Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, DECLARATIONS, CODE);
   return sharedSnippet;
 }
@@ -81,16 +81,16 @@ function snippet(): unknown {
 const SharpRoundedClipEffect = GObject.registerClass(
   { GTypeName: "ParquetSharpRoundedClipEffect" },
   class SharpRoundedClipEffect extends Clutter.Effect {
-    private pipeline: CoglPipeline | null = null;
+    private pipeline: Cogl.Pipeline | null = null;
     private readonly locations = new Map<string, number>();
     private readonly uniforms = new Map<string, number[]>([["rect", [0, 0, 0, 0]], ["radius", [0]]]);
-    private offscreen: CoglOffscreen | null = null;
+    private offscreen: Cogl.Offscreen | null = null;
     // The buffer's allocated size, at least the place's.
     private size: [number, number] = [0, 0];
     private place: Place | null = null;
     private stale = true;
     // The transform the last place was read from, to skip reading it again.
-    private last: { framebuffer: CoglFramebuffer; modelview: GrapheneMatrix; place: Place } | null = null;
+    private last: { framebuffer: Cogl.Framebuffer; modelview: Graphene.Matrix; place: Place } | null = null;
     private readonly box = new Clutter.ActorBox();
     private readonly color = new Cogl.Color();
     private readonly point = new Graphene.Vec4();
@@ -101,7 +101,7 @@ const SharpRoundedClipEffect = GObject.registerClass(
       this.queue_repaint();
     }
 
-    vfunc_set_actor(actor: unknown): void {
+    vfunc_set_actor(actor: Clutter.Actor | null): void {
       this.pipeline = null;
       this.locations.clear();
       this.offscreen = null;
@@ -112,7 +112,7 @@ const SharpRoundedClipEffect = GObject.registerClass(
       super.vfunc_set_actor(actor);
     }
 
-    vfunc_paint(node: ClutterPaintNode, context: ClutterPaintContext, flags: number): void {
+    vfunc_paint(node: Clutter.PaintNode, context: Clutter.PaintContext, flags: number): void {
       const actor = this.get_actor();
       if (!actor) return;
       const dirty = (flags & Clutter.EffectPaintFlags.ACTOR_DIRTY) !== 0;
@@ -143,7 +143,7 @@ const SharpRoundedClipEffect = GObject.registerClass(
     // Where the actor lands in the framebuffer, read from the transform it
     // is painted through. A clean paint through the same transform keeps
     // the last place.
-    private placement(framebuffer: CoglFramebuffer, actor: EffectActor, dirty: boolean): Place {
+    private placement(framebuffer: Cogl.Framebuffer, actor: EffectActor, dirty: boolean): Place {
       const modelview = framebuffer.get_modelview_matrix();
       const last = this.last;
       if (!dirty && last && last.framebuffer === framebuffer && last.modelview.equal_fast(modelview)) return last.place;
@@ -174,13 +174,13 @@ const SharpRoundedClipEffect = GObject.registerClass(
     }
 
     // An actor-local point in framebuffer pixels.
-    private project(transform: GrapheneMatrix, [vx, vy, vw, vh]: [number, number, number, number], x: number, y: number): [number, number] {
+    private project(transform: Graphene.Matrix, [vx, vy, vw, vh]: number[], x: number, y: number): [number, number] {
       const p = transform.transform_vec4(this.point.init(x, y, 0, 1));
       const w = p.get_w();
       return [(p.get_x() / w / 2 + 0.5) * vw + vx, (0.5 - p.get_y() / w / 2) * vh + vy];
     }
 
-    private ensurePipeline(actor: EffectActor): CoglPipeline {
+    private ensurePipeline(actor: EffectActor): Cogl.Pipeline {
       if (this.pipeline) return this.pipeline;
       const pipeline = Cogl.Pipeline.new(actor.get_context().get_backend().get_cogl_context());
       pipeline.add_snippet(snippet());
@@ -194,7 +194,7 @@ const SharpRoundedClipEffect = GObject.registerClass(
     // Sizes the buffer for `place`, reallocating only when it no longer fits
     // or is far too big (a hover resizes the clone every frame), and points
     // the rendering into it and the drawing out of it there.
-    private fit(actor: EffectActor, pipeline: CoglPipeline, place: Place): void {
+    private fit(actor: EffectActor, pipeline: Cogl.Pipeline, place: Place): void {
       this.place = place;
       const [w, h] = this.size;
       const fits = w >= place.width && h >= place.height && w <= place.width * 2 && h <= place.height * 2;
@@ -238,7 +238,7 @@ export interface RoundedClip {
   update(rect: [number, number, number, number], radius: number): void;
 }
 
-export function makeRoundedClip(): { effect: unknown; clip: RoundedClip } {
+export function makeRoundedClip(): { effect: Clutter.Effect; clip: RoundedClip } {
   const effect = new SharpRoundedClipEffect();
   return { effect, clip: { update: (rect, radius): void => effect.update(rect, radius) } };
 }

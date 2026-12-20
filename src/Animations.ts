@@ -86,8 +86,8 @@ export function finishAnimation(
 ): void {
   const r = recordAnimation({
     ...context,
-    window: window.get_title?.() ?? "unknown",
-    monitor: window.get_monitor?.() ?? -1,
+    window: window.get_title() ?? "unknown",
+    monitor: window.get_monitor(),
     frames,
   });
   if (!log.debugEnabled) return;
@@ -114,7 +114,7 @@ export function meterEase(
   if (!meteringAnimations()) return null;
   let timeline: Timeline | null = null;
   for (const name of ["translation-x", "translation-y", "scale-x", "scale-y"]) {
-    timeline = (actor.get_transition?.(name) ?? null) as Timeline | null;
+    timeline = (actor.get_transition(name) ?? null) as Timeline | null;
     if (timeline) break;
   }
   if (!timeline) return null;
@@ -149,7 +149,7 @@ export function animateCascade(
   const dy = fromY - toY;
   if (dx === 0 && dy === 0) return;
 
-  actor.remove_all_transitions?.();
+  actor.remove_all_transitions();
   actor.scale_x = 1.0;
   actor.scale_y = 1.0;
   actor.translation_x = dx;

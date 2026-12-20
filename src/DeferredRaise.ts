@@ -60,9 +60,9 @@ export class DeferredRaise {
   ): void {
     this.cancel();
 
-    const actor = unmaximizing.get_compositor_private?.() as ShellActor | null | undefined;
+    const actor = unmaximizing.get_compositor_private() as ShellActor | null | undefined;
     if (!actor) {
-      target.raise?.();
+      target.raise();
       return;
     }
 
@@ -81,11 +81,11 @@ export class DeferredRaise {
       if (!stillWanted(target)) return;
       this.log.debug(
         "raising %s after %s un-maximized (%s)",
-        target.get_title?.() ?? "unknown",
-        unmaximizing.get_title?.() ?? "unknown",
+        target.get_title() ?? "unknown",
+        unmaximizing.get_title() ?? "unknown",
         reason,
       );
-      target.raise?.();
+      target.raise();
     };
 
     const animating = (): boolean =>
@@ -131,7 +131,7 @@ export class DeferredRaise {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
-    if (pending.completedId !== 0 && pending.actor.is_destroyed?.() !== true) {
+    if (pending.completedId !== 0 && !pending.actor.is_destroyed()) {
       pending.actor.disconnect(pending.completedId);
     }
     if (pending.sizeChangedId !== 0) {

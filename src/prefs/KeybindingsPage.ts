@@ -4,7 +4,7 @@
 // captures a new one. Mutter re-reads a bound key when it changes, so a new
 // shortcut works at once.
 
-import Adw, { type AdwPreferencesPage } from "gi://Adw";
+import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import Gtk from "gi://Gtk";
 import { _, fmt, N_ } from "./i18n.js";
@@ -57,7 +57,7 @@ const ALL: readonly Binding[] = GROUPS.flatMap(([, bindings]) => bindings);
 
 const schemaKey = (key: string): string => `keybinding-${key}`;
 
-export function keybindingsPage(ctx: PrefsContext): AdwPreferencesPage {
+export function keybindingsPage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Shortcuts"), icon_name: "preferences-desktop-keyboard-shortcuts-symbolic" });
   for (const [title, bindings] of GROUPS) {
     const group = new Adw.PreferencesGroup({ title: _(title) });
@@ -147,7 +147,7 @@ function capture(ctx: PrefsContext, key: string, title: string): void {
   dialog.present(ctx.window);
   // Mutter acts on a bound chord before the window sees it, so ask for the
   // desktop's shortcuts while the dialog is open. GNOME asks the user once.
-  const surface = ctx.window.get_surface();
+  const surface = ctx.window.get_surface() as Gdk.Toplevel | null;
   surface?.inhibit_system_shortcuts(null);
   dialog.connect("closed", () => surface?.restore_system_shortcuts());
 }
@@ -163,7 +163,7 @@ function takeChords(ctx: PrefsContext, key: string, chords: readonly string[]): 
     const taken = list.find((a) => !kept.includes(a)) as string;
     const [, keyval, mods] = Gtk.accelerator_parse(taken);
     ctx.settings.set_strv(schemaKey(other), kept);
-    ctx.toast(fmt(_("%s was removed from “%s”"), Gtk.accelerator_get_label(keyval, mods), _(title)));
+    ctx.toast(fmt(_("%s was removed from “%s”"), Gtk.accelerator_get_label(keyval, mods ?? 0), _(title)));
   }
 }
 

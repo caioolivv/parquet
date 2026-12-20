@@ -117,9 +117,10 @@ describe("identifiersOf", () => {
     assert.deepEqual(identifiersOf(w), ["org.mozilla.firefox", "firefox"]);
   });
 
-  it("tolerates missing accessors and null values", () => {
-    assert.deepEqual(identifiersOf(fakeWindow("w", { get_wm_class: () => null })), []);
-    assert.deepEqual(identifiersOf(fakeWindow("w")), []);
+  it("is empty while the client has set none", () => {
+    const none = (): null => null;
+    const unset = { get_sandboxed_app_id: none, get_gtk_application_id: none, get_wm_class: none };
+    assert.deepEqual(identifiersOf(fakeWindow("w", unset)), []);
   });
 });
 
@@ -131,9 +132,12 @@ describe("titleOf", () => {
   });
 
   it("is null before the client sets one (Wayland at window-created)", () => {
-    assert.equal(titleOf(fakeWindow("w", { get_title: () => null })), null);
+    // Mutter returns null here, though its GIR says the title is never null.
+    // src/shell.d.ts corrects that for the extension, but is not part of the
+    // unit-test build, hence the cast.
+    const untitled = (): string => null as unknown as string;
+    assert.equal(titleOf(fakeWindow("w", { get_title: untitled })), null);
     assert.equal(titleOf(fakeWindow("w", { get_title: () => "   " })), null);
-    assert.equal(titleOf(fakeWindow("w")), null);
   });
 });
 

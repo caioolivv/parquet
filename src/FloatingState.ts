@@ -13,20 +13,20 @@ export class FloatingState {
 
   save(window: MetaWindow, frame: WorkAreaRect): void {
     this.windows.set(window, copyRect(frame));
-    this.log.debug("save: %s (%dx%d @ %d,%d)", window.get_title?.() ?? "unknown", frame.width, frame.height, frame.x, frame.y);
+    this.log.debug("save: %s (%dx%d @ %d,%d)", window.get_title() ?? "unknown", frame.width, frame.height, frame.x, frame.y);
   }
 
   restore(window: MetaWindow): WorkAreaRect | null {
     const frame = this.windows.get(window);
     if (!frame) return null;
     this.windows.delete(window);
-    this.log.debug("restore: %s", window.get_title?.() ?? "unknown");
+    this.log.debug("restore: %s", window.get_title() ?? "unknown");
     return frame;
   }
 
   remove(window: MetaWindow): void {
     if (this.windows.delete(window)) {
-      this.log.debug("remove: %s", window.get_title?.() ?? "unknown");
+      this.log.debug("remove: %s", window.get_title() ?? "unknown");
     }
   }
 

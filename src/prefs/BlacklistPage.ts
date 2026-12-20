@@ -4,13 +4,13 @@
 // tiled, and those that open floating. Entries are checked with the parser
 // the extension itself uses, so one it would ignore is refused here.
 
-import Adw, { type AdwEntryRow, type AdwPreferencesGroup, type AdwPreferencesPage } from "gi://Adw";
+import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
 import { BUILTIN_BLACKLIST, ruleProblem } from "../WindowRules.js";
 import { _ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
 
-export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
+export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Window Rules"), icon_name: "view-list-symbolic" });
   const syntax = _("An app id (org.gnome.Nautilus) or window class, or an app and a window title " +
     "separated by a colon (firefox:Picture-in-Picture). A rule starting with a colon " +
@@ -33,26 +33,26 @@ export function blacklistPage(ctx: PrefsContext): AdwPreferencesPage {
 // Sets a row's text without leaving its apply button showing: libadwaita takes
 // any change of the text for an edit, and forgets it when the button is turned
 // off.
-function setText(row: AdwEntryRow, text: string): void {
+function setText(row: Adw.EntryRow, text: string): void {
   row.show_apply_button = false;
   row.text = text;
   row.show_apply_button = true;
 }
 
 // A row refused stops being marked as soon as it is typed in again.
-function entryRow(props: { title: string; text?: string }): AdwEntryRow {
+function entryRow(props: { title: string; text?: string }): Adw.EntryRow {
   const row = new Adw.EntryRow({ ...props, show_apply_button: true });
   row.connect("changed", () => row.remove_css_class("error"));
   return row;
 }
 
-function ruleGroup(ctx: PrefsContext, key: string, title: string, description: string): AdwPreferencesGroup {
+function ruleGroup(ctx: PrefsContext, key: string, title: string, description: string): Adw.PreferencesGroup {
   const group = new Adw.PreferencesGroup({ title, description });
-  const items: Array<{ rule: string; row: AdwEntryRow }> = [];
+  const items: Array<{ rule: string; row: Adw.EntryRow }> = [];
   const rules = (): string[] => ctx.settings.get_strv(key);
 
   // Whether the entry is accepted; the row is marked when it is not.
-  const accept = (row: AdwEntryRow, entry: string, except?: number): boolean => {
+  const accept = (row: Adw.EntryRow, entry: string, except?: number): boolean => {
     const problem = ruleProblem(entry, rules(), except);
     if (problem) {
       row.add_css_class("error");

@@ -3,7 +3,7 @@
 import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
-import St, { type StWidget } from "gi://St";
+import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { clampFirst, revealFirst, type FocusLayout } from "./FocusLayout.js";
 import { Logger } from "./Logger.js";
@@ -12,10 +12,10 @@ import {
   dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
 } from "./StripChrome.js";
 import {
-  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, isDestroyed, Thumbnail, type Actor,
+  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
-import type { MetaWindow, WorkAreaRect } from "./types.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "./types.js";
 import { belongsOnScreen, type WindowHider } from "./WindowHider.js";
 
 // Focus mode (PR-57): on one (workspace, monitor), one window is centred and
@@ -51,7 +51,7 @@ type Thumb = Thumbnail;
 // so it keeps its tile's until it is scrolled into view or the mode ends).
 interface Parked {
   window: MetaWindow;
-  actor: Actor;
+  actor: MetaWindowActor;
 }
 
 interface State {
@@ -130,7 +130,7 @@ export function iconOverhang(size: number): number {
 // one is not placed, so no placement would take up an animation hint or a
 // reveal, and a reveal left set would hide its next placement.
 function keepsFrame(window: MetaWindow): boolean {
-  return Boolean(window.maximized_horizontally || window.maximized_vertically) || window.is_fullscreen?.() === true;
+  return window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen();
 }
 
 export class FocusMode {
@@ -148,7 +148,7 @@ export class FocusMode {
   // Boxes of a mode that ended, fading out (see retire).
   private readonly fader = new Fader();
   // Snapshots of windows going to the strip, fading out where they were.
-  private readonly ghosts = new Set<StWidget>();
+  private readonly ghosts = new Set<St.Widget>();
   // display `restacked`, connected while any thumbnail may exist.
   private restackedId: number | null = null;
   // Main.uiGroup `child-added`, connected with `restacked`: where the
@@ -259,7 +259,7 @@ export class FocusMode {
     if (previous && previous !== thumb) previous.setHighlight();
     if (thumb) thumb.setHighlight();
     else this.scrollTo(state, this.strip(workspaceId, monitorIndex).indexOf(window));
-    this.log.debug("selected %s", window.get_title?.() ?? "unknown");
+    this.log.debug("selected %s", window.get_title() ?? "unknown");
     return true;
   }
 
@@ -284,7 +284,7 @@ export class FocusMode {
   thumbnailAt(x: number, y: number, only?: State): MetaWindow | null {
     for (const state of only ? [only] : this.states.values()) {
       for (const thumb of state.thumbs.values()) {
-        if (isDestroyed(thumb.box) || !thumb.box.visible) continue;
+        if (!thumb.box.visible) continue;
         if (hits(thumb.box, x, y)) return thumb.window;
       }
     }
@@ -295,7 +295,7 @@ export class FocusMode {
   // from the top bar's button (PR-70).
   shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
     return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
-      if (isDestroyed(thumb.box) || !thumb.box.visible) return [];
+      if (!thumb.box.visible) return [];
       const box = thumb.box as unknown as {
         get_transformed_position(): [number, number];
         get_transformed_size(): [number, number];
@@ -329,7 +329,7 @@ export class FocusMode {
   // the selected thumbnail.
   closeButtonAt(x: number, y: number): MetaWindow | null {
     const thumb = this.selectedThumb();
-    if (!thumb || isDestroyed(thumb.close) || !thumb.close.visible) return null;
+    if (!thumb || !thumb.close.visible) return null;
     return hits(thumb.close, x, y) ? thumb.window : null;
   }
 
@@ -411,7 +411,7 @@ export class FocusMode {
     }
     this.log.info(
       "on: workspace %d monitor %d, centred %s",
-      workspaceId, monitorIndex, centred.get_title?.() ?? "unknown",
+      workspaceId, monitorIndex, centred.get_title() ?? "unknown",
     );
   }
 
@@ -448,7 +448,7 @@ export class FocusMode {
     // Never shown at a square frame, they fade in at their tiles as the
     // thumbnails' windows do, without a still of their own to fade out.
     for (const p of parked) {
-      const reveal = this.hooks.animationsEnabled() && belongsOnScreen(p.window) && !isDestroyed(p.actor);
+      const reveal = this.hooks.animationsEnabled() && belongsOnScreen(p.window) && !p.actor.is_destroyed();
       if (reveal) this.hooks.revealOnNextPlacement(p.window);
       this.unpark(p, true);
     }
@@ -464,7 +464,7 @@ export class FocusMode {
   // every window at once, more than one frame can carry.
   private retire(thumb: Thumb): void {
     const { box, window } = thumb;
-    if (!this.hooks.animationsEnabled() || isDestroyed(box) || !box.visible || !belongsOnScreen(window)) {
+    if (!this.hooks.animationsEnabled() || !box.visible || !belongsOnScreen(window)) {
       this.release(thumb, true);
       return;
     }
@@ -478,7 +478,7 @@ export class FocusMode {
   // A thumbnail scrolled out of sight fades out in its slot. Its window
   // stays hidden, at its square frame, parked by the caller.
   private scrollOut(thumb: Thumb, animate: boolean): void {
-    if (!animate || isDestroyed(thumb.box) || !thumb.box.visible) {
+    if (!animate || !thumb.box.visible) {
       this.release(thumb, false);
       return;
     }
@@ -490,8 +490,8 @@ export class FocusMode {
   // centred window, as the mode starts), it fades out where it is drawn,
   // under that one.
   private park(window: MetaWindow, ghostBelow: MetaWindow | null): Parked | null {
-    const actor = window.get_compositor_private?.() as Actor | null;
-    if (!actor || isDestroyed(actor)) return null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    if (!actor || actor.is_destroyed()) return null;
     if (ghostBelow && actor.visible) this.cloneGhost(window, actor, ghostBelow);
     const p: Parked = { window, actor };
     this.hider.hide(window, p, "focus");
@@ -612,7 +612,7 @@ export class FocusMode {
   // from behind the centred window. The relayout that places it must follow
   // in the same turn (it does: every caller runs inside one).
   private releaseFromThumbnail(thumb: Thumb): void {
-    const from = this.hooks.animationsEnabled() && !isDestroyed(thumb.box) ? thumb.drawnRect() : null;
+    const from = this.hooks.animationsEnabled() ? thumb.drawnRect() : null;
     this.release(thumb, true);
     if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
@@ -623,7 +623,7 @@ export class FocusMode {
   promote(window: MetaWindow): boolean {
     for (const state of this.states.values()) {
       if (inStrip(state, window) && state.centred !== window) {
-        this.log.debug("promote %s", window.get_title?.() ?? "unknown");
+        this.log.debug("promote %s", window.get_title() ?? "unknown");
         state.centred = window;
         return true;
       }
@@ -827,7 +827,7 @@ export class FocusMode {
     const workspace = windows[0].get_workspace();
     let tabList: MetaWindow[] = [];
     try {
-      tabList = global.display.get_tab_list?.(Meta.TabList.NORMAL, workspace) ?? [];
+      tabList = global.display.get_tab_list(Meta.TabList.NORMAL, workspace);
     } catch (e) {
       this.log.debug("get_tab_list failed: %s", String(e));
     }
@@ -863,9 +863,9 @@ export class FocusMode {
     forEachSlideLayer(child, (layer) => {
       const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
       if (!state) return;
-      const anchor = layer.cloneOf(state.centred.get_compositor_private?.());
+      const anchor = layer.cloneOf(state.centred.get_compositor_private());
       for (const thumb of state.thumbs.values()) {
-        if (!isDestroyed(thumb.box)) layer.addCopy(thumb.box, anchor);
+        layer.addCopy(thumb.box, anchor);
       }
       this.log.debug(
         "workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, layer.workspaceId, layer.monitor.index,
@@ -885,11 +885,11 @@ export class FocusMode {
     appearBelow: MetaWindow | null = null,
     inSlot = false,
   ): Thumb | null {
-    const actor = window.get_compositor_private?.() as Actor | null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     const frame = frameOf(window);
-    if (!actor || isDestroyed(actor) || !frame) return null;
+    if (!actor || actor.is_destroyed()) return null;
     // Where the window is drawn, its own animation included.
-    const drawn = drawnNow(actor, frame, bufferOf(window, frame));
+    const drawn = drawnNow(actor, frame, bufferOf(window));
     const thumb = Thumbnail.create(window, slot, FOCUS_STYLE, {
       animationsEnabled: () => this.hooks.animationsEnabled(),
       selection: (t) => ({
@@ -910,7 +910,7 @@ export class FocusMode {
       thumb.flyInFromWindow();
     }
     this.hider.hide(window, thumb, "focus");
-    this.log.debug("thumbnail for %s", window.get_title?.() ?? "unknown");
+    this.log.debug("thumbnail for %s", window.get_title() ?? "unknown");
     return thumb;
   }
 
@@ -919,18 +919,18 @@ export class FocusMode {
   // centred one. Stacked just below `below`'s actor, as thumbnails are, so
   // the centred window grows over it. Without a snapshot (the shell cannot
   // paint the window) it just goes.
-  private ghost(window: MetaWindow, actor: Actor, drawn: WorkAreaRect, below: MetaWindow): void {
-    let content: unknown = null;
+  private ghost(window: MetaWindow, actor: MetaWindowActor, drawn: WorkAreaRect, below: MetaWindow): void {
+    let content: Clutter.Content | null = null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
+      content = actor.paint_to_content(window.get_frame_rect());
     } catch (e) {
-      this.log.debug("no snapshot of %s: %s", window.get_title?.() ?? "unknown", String(e));
+      this.log.debug("no snapshot of %s: %s", window.get_title() ?? "unknown", String(e));
     }
     if (!content) return;
     work.snapshots += 1;
     work.snapshotUs += GLib.get_monotonic_time() - startedUs;
-    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, content, name: `parquet-ghost:${window.get_id()}` });
     ghost.set_position(Math.round(drawn.x), Math.round(drawn.y));
     ghost.set_size(Math.round(drawn.width), Math.round(drawn.height));
     this.fadeGhost(ghost, actor, below);
@@ -940,14 +940,14 @@ export class FocusMode {
   // live clone instead of a still: it keeps its frame (it gets no square
   // one), so the clone shows it as it was, and costs no copy of the window
   // (PR-57c: the stills were most of the mode's start with many windows).
-  private cloneGhost(window: MetaWindow, actor: Actor, below: MetaWindow): void {
+  private cloneGhost(window: MetaWindow, actor: MetaWindowActor, below: MetaWindow): void {
     const frame = frameOf(window);
-    if (!frame || frame.width <= 0 || frame.height <= 0) return;
-    const buffer = bufferOf(window, frame);
+    if (frame.width <= 0 || frame.height <= 0) return;
+    const buffer = bufferOf(window);
     const drawn = drawnNow(actor, frame, buffer);
     const kx = drawn.width / frame.width;
     const ky = drawn.height / frame.height;
-    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id?.() ?? 0}` });
+    const ghost = new St.Widget({ reactive: false, name: `parquet-ghost:${window.get_id()}` });
     const clone = new Clutter.Clone({ source: actor });
     ghost.add_child(clone);
     const width = Math.round((actor.width || buffer.width) * kx);
@@ -959,10 +959,10 @@ export class FocusMode {
   }
 
   // Stacks a ghost just below `below`'s actor and fades it out.
-  private fadeGhost(ghost: StWidget, actor: Actor, below: MetaWindow): void {
-    const parent = actor.get_parent?.() ?? global.window_group;
+  private fadeGhost(ghost: St.Widget, actor: MetaWindowActor, below: MetaWindow): void {
+    const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(ghost);
-    const anchor = below.get_compositor_private?.();
+    const anchor = below.get_compositor_private() as MetaWindowActor | null;
     try {
       if (anchor && anchor !== actor) parent.set_child_below_sibling(ghost, anchor);
       else parent.set_child_above_sibling(ghost, actor);
@@ -989,12 +989,12 @@ export class FocusMode {
     const [x, y] = global.get_pointer();
     const sel = this.selection;
     if (sel?.state === state) {
-      const under = [...state.thumbs.values()].find((t) => !isDestroyed(t.box) && within(t.slot, x, y));
+      const under = [...state.thumbs.values()].find((t) => within(t.slot, x, y));
       if (under && under.window !== sel.window) this.select(state.workspaceId, state.monitorIndex, under.window, true);
       return;
     }
     for (const thumb of state.thumbs.values()) {
-      if (isDestroyed(thumb.box) || !thumb.box.visible) continue;
+      if (!thumb.box.visible) continue;
       const over = within(thumb.slot, x, y);
       if (thumb.box.hover !== over) thumb.box.hover = over;
     }
@@ -1017,7 +1017,7 @@ export class FocusMode {
     const marks = state.marks ? [state.marks.before, state.marks.after] : [];
     const area = state.marks ? [state.marks.area] : [];
     restackBelow(
-      state.centred.get_compositor_private?.(),
+      state.centred.get_compositor_private(),
       [...area, ...[...state.thumbs.values()].map((t) => t.box), ...marks],
       this.log,
     );

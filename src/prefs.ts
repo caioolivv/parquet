@@ -4,7 +4,7 @@
 // process. Every control writes its key at once, and the extension follows
 // the key live.
 
-import type { AdwPreferencesWindow } from "gi://Adw";
+import type Adw from "gi://Adw";
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 import { appearancePage } from "./prefs/AppearancePage.js";
 import { blacklistPage } from "./prefs/BlacklistPage.js";
@@ -15,7 +15,7 @@ import { makeContext } from "./prefs/rows.js";
 import { showWelcome } from "./prefs/Welcome.js";
 
 export default class ParquetPreferences extends ExtensionPreferences {
-  fillPreferencesWindow(window: AdwPreferencesWindow): void {
+  async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
     const ctx = makeContext(this.getSettings(), window, this.path);
     window.search_enabled = true;
     // Wide enough for every page's tab to show its whole title, five of them

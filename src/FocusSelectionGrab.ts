@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterActor, type ClutterKeyController } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Logger } from "./Logger.js";
 
@@ -33,8 +33,8 @@ export class FocusSelectionGrab {
   private readonly log = new Logger("FocusSelection");
   private readonly nameOfAction: (action: number) => string | null;
   private readonly handlers: SelectionGrabHandlers;
-  private actor: ClutterActor | null = null;
-  private grab: unknown = null;
+  private actor: Clutter.Actor | null = null;
+  private grab: Clutter.Grab | null = null;
   private systemModalId: number | null = null;
 
   constructor(nameOfAction: (action: number) => string | null, handlers: SelectionGrabHandlers) {
@@ -77,10 +77,9 @@ export class FocusSelectionGrab {
     });
     Main.uiGroup.add_child(actor);
     this.actor = actor;
-    this.grab = Main.pushModal(actor);
-    // Older shells checked the grab's seat state here (switcherPopup.js);
-    // in GNOME 51 a grab only says whether it was revoked.
-    if ((this.grab as { is_revoked?(): boolean }).is_revoked?.() === true) {
+    const grab: Clutter.Grab = Main.pushModal(actor);
+    this.grab = grab;
+    if (grab.is_revoked()) {
       this.log.warn("the keyboard grab was revoked at once; no selection");
       this.end();
       return false;
@@ -111,7 +110,7 @@ export class FocusSelectionGrab {
     if (grab !== null) this.log.debug("keyboard released");
   }
 
-  private onKey(controller: ClutterKeyController): boolean {
+  private onKey(controller: Clutter.KeyController): boolean {
     if (this.grab === null) return Clutter.EVENT_PROPAGATE;
     const [, symbol, keycode] = controller.get_key();
     if (symbol === Clutter.KEY_Escape) {
@@ -123,7 +122,7 @@ export class FocusSelectionGrab {
       return Clutter.EVENT_STOP;
     }
     const [, pressed, latched, locked] = controller.get_state();
-    const action = global.display.get_keybinding_action?.(keycode, pressed | latched | locked) ?? 0;
+    const action = global.display.get_keybinding_action(keycode, pressed | latched | locked);
     const name = action ? this.nameOfAction(action) : null;
     if (name) this.handlers.keybinding(name);
     // Everything else is swallowed: the selection holds the keyboard.

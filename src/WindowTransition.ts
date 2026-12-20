@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
-import type { StWidget } from "gi://St";
 import {
   animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
@@ -83,7 +82,7 @@ export interface TransitionOptions {
 interface Transition {
   window: MetaWindow;
   actor: MetaWindowActor;
-  clone: StWidget;
+  clone: St.Widget;
   from: WorkAreaRect;
   // What we asked for. A client that refuses the resize never produces a size
   // delta, so "the frame matches what we requested" is the other way to know
@@ -138,7 +137,7 @@ interface FollowedCascade {
   sizes: Array<{ width: number; height: number }>;
   // Null once the ease has run its course and the window, drawn at `target`,
   // waits for its frame to get there.
-  timeline: ClutterTimeline | null;
+  timeline: Clutter.Timeline | null;
   sizeChangedId: number;
   positionChangedId: number;
   actorDestroyId: number;
@@ -173,7 +172,7 @@ export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
   private readonly active = new Map<MetaWindow, Transition>();
   // Snapshots of superseded transitions, fading out (see retire).
-  private readonly retiring = new Set<StWidget>();
+  private readonly retiring = new Set<St.Widget>();
   // Cascades following their window's frame (see FollowedCascade).
   private readonly cascades = new Map<MetaWindow, FollowedCascade>();
 
@@ -216,19 +215,18 @@ export class WindowTransitions {
   drawnFrame(window: MetaWindow): WorkAreaRect | null {
     const transition = this.active.get(window);
     if (transition && !transition.animating) return copyRect(transition.from);
-    const actor = window.get_compositor_private?.();
-    if (!actor || actor.is_destroyed?.() === true) return null;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    if (!actor || actor.is_destroyed()) return null;
     const t = {
-      translationX: actor.translation_x ?? 0,
-      translationY: actor.translation_y ?? 0,
-      scaleX: actor.scale_x ?? 1,
-      scaleY: actor.scale_y ?? 1,
+      translationX: actor.translation_x,
+      translationY: actor.translation_y,
+      scaleX: actor.scale_x,
+      scaleY: actor.scale_y,
     };
     if (isIdentity(t)) return null;
     if (!transition && !isIdentity({ ...t, translationX: 0, translationY: 0 })) return null;
-    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
-    if (!frame) return null;
-    const buffer = window.get_buffer_rect?.() ?? frame;
+    const frame = window.get_frame_rect();
+    const buffer = window.get_buffer_rect();
     return drawnFrame(copyRect(frame), copyRect(buffer), t);
   }
 
@@ -316,9 +314,9 @@ export class WindowTransitions {
   // in that window must still be able to cancel and restart.
   isMapping(window: MetaWindow): boolean {
     if (this.active.has(window)) return false;
-    const actor = window.get_compositor_private?.();
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return false;
-    return actor.get_transition?.("opacity") != null || actor.opacity === 0;
+    return actor.get_transition("opacity") != null || actor.opacity === 0;
   }
 
   // Runs `applyGeometry` (the real move_resize_frame) behind an animation from
@@ -336,15 +334,15 @@ export class WindowTransitions {
       return false;
     }
 
-    const actor = window.get_compositor_private?.();
-    if (!actor || typeof actor.paint_to_content !== "function") return false;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    if (!actor) return false;
 
     // The opacity we would restore is the shell's, mid-animation. LayoutApplier
     // checks this before calling, so this is the backstop for any other caller.
     if (this.isMapping(window)) {
       this.log.debug(
         "map animation in flight for %s; skipping transition",
-        window.get_title?.() ?? "unknown",
+        window.get_title() ?? "unknown",
       );
       return false;
     }
@@ -371,7 +369,7 @@ export class WindowTransitions {
       target: target ? copyRect(target) : null,
       awaitArrival: options?.awaitArrival ?? false,
       motion: currentMotion(),
-      originalOpacity: actor.opacity ?? 255,
+      originalOpacity: actor.opacity,
       sizeChangedId: 0,
       positionChangedId: 0,
       actorDestroyId: 0,
@@ -423,7 +421,7 @@ export class WindowTransitions {
         transition.timeoutId = null;
         this.log.debug(
           "commit timeout for %s; animating from last known geometry",
-          window.get_title?.() ?? "unknown",
+          window.get_title() ?? "unknown",
         );
         this.beginCrossfade(window, "timeout", true);
       }
@@ -439,8 +437,8 @@ export class WindowTransitions {
     const transition = this.active.get(window);
     if (!transition || transition.animating) return;
     transition.target = copyRect(target);
-    const live = window.get_frame_rect?.() ?? window.get_frame?.();
-    if (live && this.geometryLanded(transition, copyRect(live))) {
+    const live = window.get_frame_rect();
+    if (this.geometryLanded(transition, copyRect(live))) {
       this.beginCrossfade(window, "retarget", false);
     }
   }
@@ -477,15 +475,15 @@ export class WindowTransitions {
   // just asked of Mutter, drawing it on that path whatever its frame does
   // meanwhile. False, doing nothing, when there is no actor to move.
   followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
-    const actor = window.get_compositor_private?.();
-    if (!actor || actor.is_destroyed?.() === true) return false;
+    const actor = window.get_compositor_private() as MetaWindowActor | null;
+    if (!actor || actor.is_destroyed()) return false;
     this.dropCascade(window, false);
     // The translation a cascade in flight had reached is what draws the window
     // at `from`, and is replaced at once below; only its ease goes.
-    actor.remove_all_transitions?.();
+    actor.remove_all_transitions();
     actor.scale_x = 1.0;
     actor.scale_y = 1.0;
-    const start = window.get_frame_rect?.() ?? window.get_frame?.();
+    const start = window.get_frame_rect();
     const c: FollowedCascade = {
       window,
       actor,
@@ -501,7 +499,7 @@ export class WindowTransitions {
       meter: null,
       motion: currentMotion(),
     };
-    if (start) c.sizes.push({ width: start.width, height: start.height });
+    c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
       c.actorDestroyId = 0;
       this.dropCascade(window, false);
@@ -544,7 +542,7 @@ export class WindowTransitions {
   // against the frame before, and the sum is off by however far the frame
   // has just moved, a spot that was never painted.
   private cascadeDrawn(c: FollowedCascade): { x: number; y: number } | null {
-    if (c.actor.is_destroyed?.() === true) return null;
+    if (c.actor.is_destroyed()) return null;
     if (c.timeline === null) return { x: c.target.x, y: c.target.y };
     const p = c.timeline.get_progress();
     return { x: c.from.x + (c.target.x - c.from.x) * p, y: c.from.y + (c.target.y - c.from.y) * p };
@@ -574,8 +572,8 @@ export class WindowTransitions {
   // Draws the window where the ease has it, against its frame as it is now.
   private followFrame(c: FollowedCascade): void {
     if (this.cascades.get(c.window) !== c) return;
-    const frame = c.window.get_frame_rect?.() ?? c.window.get_frame?.();
-    if (!frame || c.actor.is_destroyed?.() === true) {
+    const frame = c.window.get_frame_rect();
+    if (c.actor.is_destroyed()) {
       this.dropCascade(c.window, true);
       return;
     }
@@ -628,7 +626,7 @@ export class WindowTransitions {
         c.timeoutId = null;
         this.log.debug(
           "cascade: %s never reached its target; easing it to its frame",
-          c.window.get_title?.() ?? "unknown",
+          c.window.get_title() ?? "unknown",
         );
         this.handOverCascade(c.window);
       }
@@ -645,9 +643,9 @@ export class WindowTransitions {
     const c = this.cascades.get(window);
     if (!c) return;
     const drawn = this.cascadeDrawn(c);
-    const frame = window.get_frame_rect?.() ?? window.get_frame?.();
+    const frame = window.get_frame_rect();
     this.dropCascade(window, true);
-    if (drawn && frame) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y);
+    if (drawn) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y);
   }
 
   private stopCascadeClock(c: FollowedCascade): void {
@@ -672,7 +670,7 @@ export class WindowTransitions {
     window.disconnect(c.sizeChangedId);
     window.disconnect(c.positionChangedId);
     const { actor } = c;
-    if (actor.is_destroyed?.() === true) return;
+    if (actor.is_destroyed()) return;
     if (c.actorDestroyId !== 0) actor.disconnect(c.actorDestroyId);
     if (!restoreActor) return;
     actor.translation_x = 0;
@@ -684,11 +682,11 @@ export class WindowTransitions {
   // movement stops: carried on, a reversal would send it the wrong way while
   // the window heads the right one. Only its opacity eases, from wherever the
   // crossfade had it. Torn down by destroy() if the extension goes first.
-  private retire(clone: StWidget): void {
+  private retire(clone: St.Widget): void {
     clone.remove_all_transitions();
     // Renamed so a frame trace does not take it for the window's current
     // snapshot, which carries the same name while both are on screen.
-    clone.name = clone.name.replace(/^parquet-clone:/, "parquet-clone-retiring:");
+    clone.name = (clone.name ?? "").replace(/^parquet-clone:/, "parquet-clone-retiring:");
     this.retiring.add(clone);
     // Its parent can go first (a workspace's window group, say), taking it.
     clone.connect("destroy", () => this.retiring.delete(clone));
@@ -710,17 +708,17 @@ export class WindowTransitions {
     window: MetaWindow,
     actor: MetaWindowActor,
     from: WorkAreaRect,
-  ): { clone: StWidget; us: number } | null {
-    let content: unknown;
+  ): { clone: St.Widget; us: number } | null {
+    let content: Clutter.Content | null;
     const startedUs = GLib.get_monotonic_time();
     try {
       // get_frame_rect() already returns the Mtk.Rectangle this wants, so the
       // clip needs no construction. paint_to_content is throws=1 in the GIR,
       // which the shell does not guard; we do, since a failure here only means
       // falling back to the plain cascade.
-      content = actor.paint_to_content?.(window.get_frame_rect?.() ?? null);
+      content = actor.paint_to_content(window.get_frame_rect());
     } catch (error) {
-      this.log.debug("paint_to_content failed for %s: %s", window.get_title?.() ?? "unknown", String(error));
+      this.log.debug("paint_to_content failed for %s: %s", window.get_title() ?? "unknown", String(error));
       return null;
     }
     if (!content) return null;
@@ -730,7 +728,7 @@ export class WindowTransitions {
 
     // Named after its window so a frame trace can tell whose stand-in it is
     // (test-session.sh trace, PR-48).
-    const clone = new St.Widget({ reactive: false, content, name: `parquet-clone:${window.get_id?.() ?? 0}` });
+    const clone = new St.Widget({ reactive: false, content, name: `parquet-clone:${window.get_id()}` });
     // Composite the clone as one flat image so the opacity fade does not
     // dissolve its parts separately.
     clone.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
@@ -748,7 +746,7 @@ export class WindowTransitions {
     // matters during a workspace switch, when the shell reparents window
     // actors into per-workspace groups: stacking against the wrong parent is a
     // Clutter critical, and leaves the clone on top of everything again.
-    const parent = actor.get_parent?.() ?? global.window_group;
+    const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(clone);
     parent.set_child_above_sibling(clone, actor);
     return { clone, us };
@@ -764,9 +762,9 @@ export class WindowTransitions {
     // Animate to where the window *actually* landed, not to what we asked for.
     // A client that clamped to a minimum size is already at its final geometry
     // and should be animated to that, not to a rect it refused.
-    const live = window.get_frame_rect?.() ?? window.get_frame?.();
-    const to = live ? copyRect(live) : null;
-    if (!to || to.width <= 0 || to.height <= 0 || !(from.width > 0) || !(from.height > 0)) {
+    const live = window.get_frame_rect();
+    const to = copyRect(live);
+    if (to.width <= 0 || to.height <= 0 || !(from.width > 0) || !(from.height > 0)) {
       this.finish(transition, { restoreActor: true });
       return;
     }
@@ -815,7 +813,7 @@ export class WindowTransitions {
     ) {
       this.log.debug(
         "transition %s: geometry unchanged (%s), nothing to animate",
-        window.get_title?.() ?? "unknown", trigger,
+        window.get_title() ?? "unknown", trigger,
       );
       // Hidden for the whole wait with nothing to show for it, which a
       // record is wanted for too.
@@ -826,7 +824,7 @@ export class WindowTransitions {
 
     this.log.debug(
       "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s, motion %s",
-      window.get_title?.() ?? "unknown",
+      window.get_title() ?? "unknown",
       from.width, from.height, from.x, from.y,
       to.width, to.height, to.x, to.y,
       scaleX.toFixed(2), scaleY.toFixed(2), trigger, transition.motion.name,
@@ -842,9 +840,9 @@ export class WindowTransitions {
     // too: a plain `from - to` left the window off its snapshot by
     // margin x (1/scale - 1), a double image at every crossfade's first frame
     // (PR-48). The default pivot (top-left) is the one transformOnto assumes.
-    const buffer = window.get_buffer_rect?.();
-    const start = transformOnto(to, buffer ? copyRect(buffer) : to, from);
-    actor.set_pivot_point?.(0, 0);
+    const buffer = window.get_buffer_rect();
+    const start = transformOnto(to, copyRect(buffer), from);
+    actor.set_pivot_point(0, 0);
     actor.translation_x = start.translationX;
     actor.translation_y = start.translationY;
     actor.scale_x = start.scaleX;
@@ -924,9 +922,9 @@ export class WindowTransitions {
     // actor's own destroy handler covers the case where it fires first, but
     // teardown can also arrive via WindowTracker's unmanaged -> forgetWindow
     // path, and writing to a finalized GObject throws.
-    if (actor.is_destroyed?.() === true) return;
+    if (actor.is_destroyed()) return;
 
-    actor.remove_all_transitions?.();
+    actor.remove_all_transitions();
     actor.translation_x = 0;
     actor.translation_y = 0;
     actor.scale_x = 1.0;

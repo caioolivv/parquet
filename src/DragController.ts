@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Clutter, { type ClutterTimeline } from "gi://Clutter";
+import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
@@ -20,7 +20,7 @@ import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeM
 import type { RatioBounds } from "./MinSize.js";
 import { Logger } from "./Logger.js";
 import { work } from "./Stats.js";
-import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
+import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
 type Rect = WorkAreaRect;
 type Zone = "center" | "left" | "right" | "top" | "bottom";
@@ -205,7 +205,7 @@ export class DragController {
   private grabEndId: number | null = null;
   // A centred focus-mode window under a move grab, put back at grab end.
   private pinnedMove: MetaWindow | null = null;
-  private timeline: ClutterTimeline | null = null;
+  private timeline: Clutter.Timeline | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
   private resizeSession: ResizeSession | null = null;
@@ -310,7 +310,7 @@ export class DragController {
     if (!wasFloating && ctx.isFocusMode(workspaceId, sourceMon)) {
       ctx.markDragging(window);
       this.pinnedMove = window;
-      this.log.debug("drag begin in focus mode: %s snaps back", window.get_title?.() ?? "?");
+      this.log.debug("drag begin in focus mode: %s snaps back", window.get_title() ?? "?");
       return;
     }
 
@@ -336,8 +336,8 @@ export class DragController {
         }
       }
     } else {
-      const fr = window.get_frame_rect?.() ?? window.get_frame?.() ?? null;
-      if (fr) sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
+      const fr = window.get_frame_rect();
+      sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
     }
 
     const [startX, startY] = global.get_pointer();
@@ -366,7 +366,7 @@ export class DragController {
     // The overlay is built lazily on first engagement (see tick), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.
     this.startTick(window);
-    this.log.debug("drag begin: %s (floating=%s)", window.get_title?.() ?? "?", wasFloating);
+    this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
   }
 
   private onGrabEnd(window: MetaWindow): void {
@@ -379,7 +379,7 @@ export class DragController {
       const ctx = this.coordinator.dragContext();
       ctx.unmarkDragging(window);
       ctx.requestRelayout();
-      this.log.debug("drag end in focus mode: %s", window.get_title?.() ?? "?");
+      this.log.debug("drag end in focus mode: %s", window.get_title() ?? "?");
       return;
     }
 
@@ -393,7 +393,7 @@ export class DragController {
     const ctx = this.coordinator.dragContext();
     ctx.unmarkDragging(window);
     const resolved = session.resolved;
-    this.log.debug("drag end: %s -> %s", window.get_title?.() ?? "?", resolved.kind);
+    this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
 
     switch (resolved.kind) {
       case "release":
@@ -497,7 +497,7 @@ export class DragController {
   private startTick(window: MetaWindow): void {
     if (this.timeline !== null) return;
     // The fallback is defensive only: a managed window has an actor.
-    const actor = window.get_compositor_private?.() ?? Main.uiGroup;
+    const actor = window.get_compositor_private() as MetaWindowActor | null ?? Main.uiGroup;
     this.timeline = new Clutter.Timeline({ actor, duration: TICK_TIMELINE_MS, repeat_count: -1 });
     this.timeline.connect("new-frame", () => this.tick());
     this.timeline.start();
@@ -544,7 +544,7 @@ export class DragController {
         ctx.settings?.dragPreviewOpacity ?? 0.4,
         (stacking) => overlayStyle(accent, stacking),
       );
-      this.log.debug("drag engaged: %s", session.window.get_title?.() ?? "?");
+      this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
     }
 
     // Floating windows drag freely by default. Only engage drop-preview /
@@ -772,7 +772,7 @@ export class DragController {
     ctx.markDragging(window);
     this.resizeSession = session;
     if (needsTick) this.startTick(window);
-    this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title?.() ?? "?");
+    this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title() ?? "?");
   }
 
   private buildLockedSession(
@@ -914,8 +914,7 @@ export class DragController {
     // ratio FROM the window's frame, the dragged window's tile matches where
     // it already is; the relayout leaves it out while it is dragged, so there
     // is no fight and no jitter. Only the sibling subtree gets repositioned.
-    const frame = session.window.get_frame_rect?.() ?? session.window.get_frame?.();
-    if (!frame) return;
+    const frame = session.window.get_frame_rect();
     // The tile's edge: a stack's shown window starts below its strip.
     const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
     // The gapped window edge sits inside the un-gapped split line by the same
@@ -971,7 +970,7 @@ export class DragController {
     // filter in performRelayout otherwise excludes it).
     ctx.unmarkDragging(session.window);
     ctx.requestRelayout();
-    this.log.debug("resize end (%s): %s", session.kind, session.window.get_title?.() ?? "?");
+    this.log.debug("resize end (%s): %s", session.kind, session.window.get_title() ?? "?");
   }
 
   private showOverlay(rect: Rect, stacking = false): void {

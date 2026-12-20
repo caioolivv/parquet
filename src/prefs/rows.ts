@@ -3,23 +3,23 @@
 // Rows bound to settings keys, shared by the preferences pages (PR-21). Runs
 // in the preferences process: GTK and libadwaita, never the shell's modules.
 
-import Adw, { type AdwActionRow, type AdwComboRow, type AdwPreferencesWindow, type AdwSpinRow } from "gi://Adw";
+import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
-import Gio, { type GioSettings } from "gi://Gio";
+import Gio from "gi://Gio";
 import Gtk from "gi://Gtk";
 
 // What every page is built with: the window's one settings object, a
 // subscription to a key that ends when the window closes, and a toast.
 export type PrefsContext = {
-  settings: GioSettings;
-  window: AdwPreferencesWindow;
+  settings: Gio.Settings;
+  window: Adw.PreferencesWindow;
   onChanged(key: string, cb: () => void): void;
   toast(title: string): void;
   // The path of a drawing in the extension's illustrations/ folder.
   illustration(name: string): string;
 };
 
-export function makeContext(settings: GioSettings, window: AdwPreferencesWindow, dir: string): PrefsContext {
+export function makeContext(settings: Gio.Settings, window: Adw.PreferencesWindow, dir: string): PrefsContext {
   const ids: number[] = [];
   // The extension's own icons, its own (parquet) among them, by name.
   const display = Gdk.Display.get_default();
@@ -47,7 +47,7 @@ export function makeContext(settings: GioSettings, window: AdwPreferencesWindow,
 export function spinRow(
   ctx: PrefsContext, key: string, title: string, subtitle: string,
   range: { min: number; max: number; step: number; digits?: number },
-): AdwSpinRow {
+): Adw.SpinRow {
   const row = Adw.SpinRow.new_with_range(range.min, range.max, range.step);
   row.title = title;
   row.subtitle = subtitle;
@@ -56,7 +56,7 @@ export function spinRow(
   return row;
 }
 
-export function switchRow(ctx: PrefsContext, key: string, title: string, subtitle: string): AdwActionRow {
+export function switchRow(ctx: PrefsContext, key: string, title: string, subtitle: string): Adw.ActionRow {
   const row = new Adw.SwitchRow({ title, subtitle });
   ctx.settings.bind(key, row, "active", Gio.SettingsBindFlags.DEFAULT);
   return row;
@@ -66,7 +66,7 @@ export function switchRow(ctx: PrefsContext, key: string, title: string, subtitl
 export function choiceRow(
   ctx: PrefsContext, key: string, title: string, subtitle: string,
   choices: ReadonlyArray<readonly [value: string, label: string]>,
-): AdwComboRow {
+): Adw.ComboRow {
   const row = new Adw.ComboRow({
     title,
     subtitle,

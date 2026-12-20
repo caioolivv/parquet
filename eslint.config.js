@@ -24,7 +24,7 @@ export default [
       ...js.configs.recommended.rules,
       ...tsPlugin.configs.recommended.rules,
       // tsc already reports undefined names, and knows the GJS globals
-      // (global, imports, log) declared in gnome-shell.d.ts; core no-undef
+      // (global, imports, log) declared by @girs/gjs; core no-undef
       // does not, so it only produces false positives on TypeScript.
       'no-undef': 'off',
       '@typescript-eslint/no-unused-vars': [

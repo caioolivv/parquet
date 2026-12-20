@@ -5,7 +5,7 @@
 // read from the settings, so the slides show the ones in use.
 
 import Adw from "gi://Adw";
-import Gtk, { type GtkWidget } from "gi://Gtk";
+import Gtk from "gi://Gtk";
 import { _, fmt } from "./i18n.js";
 import type { PrefsContext } from "./rows.js";
 
@@ -17,7 +17,7 @@ function label(ctx: PrefsContext, key: string): string | null {
   const accel = ctx.settings.get_strv(`keybinding-${key}`).find((a) => a !== "");
   if (!accel) return null;
   const [ok, keyval, mods] = Gtk.accelerator_parse(accel);
-  return ok ? Gtk.accelerator_get_label(keyval, mods) : null;
+  return ok ? Gtk.accelerator_get_label(keyval, mods ?? 0) : null;
 }
 
 // The arrow for an arrow key's name, or the name itself. GTK translates key
@@ -85,7 +85,7 @@ function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text:
 }
 
 // One slide: the drawing, then its title and text.
-function slide(ctx: PrefsContext, drawing: string, title: string, text: string): GtkWidget {
+function slide(ctx: PrefsContext, drawing: string, title: string, text: string): Gtk.Widget {
   const box = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL, spacing: 12, hexpand: true, vexpand: true,
     valign: Gtk.Align.CENTER, margin_start: 36, margin_end: 36,

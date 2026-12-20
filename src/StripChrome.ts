@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
-import St, { type StWidget } from "gi://St";
+import St from "gi://St";
 import type { Logger } from "./Logger.js";
-import { APPEAR_SCALE, FADE_MS, isDestroyed } from "./Thumbnail.js";
-import type { WorkAreaRect } from "./types.js";
+import { APPEAR_SCALE, FADE_MS } from "./Thumbnail.js";
+import type { MetaWindowActor, WorkAreaRect } from "./types.js";
 
 // What a strip of thumbnails has around them, shared by focus mode (PR-57)
 // and stacks (PR-39): the overflow marks and the scroll area of a strip that
@@ -17,13 +17,13 @@ const MARK_STYLE = "background-color: rgba(30, 30, 30, 0.85); color: white; bord
   "font-size: 9pt; font-weight: bold; padding: 0;";
 
 // The "+N" at either end of an overflowing strip.
-export type Mark = StWidget & { label: string };
+export type Mark = St.Widget & { label: string };
 export interface Marks {
   before: Mark;
   after: Mark;
   // The strip's whole area, under the thumbnails: a scroll between them
   // scrolls it too.
-  area: StWidget;
+  area: St.Widget;
 }
 
 // The marks and scroll area of one strip. `page` scrolls it a page either
@@ -42,7 +42,7 @@ function makeMark(direction: -1 | 1, page: (direction: -1 | 1) => void, scroll: 
   return mark;
 }
 
-function makeScrollArea(scroll: (event: unknown) => boolean): StWidget {
+function makeScrollArea(scroll: (event: unknown) => boolean): St.Widget {
   const area = new St.Widget({ reactive: true, name: "parquet-strip" });
   area.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
   global.window_group.add_child(area);
@@ -68,7 +68,6 @@ export function placeMarks(
 // Puts an overflow mark in the middle of its place, showing `count`, or
 // hides it when nothing is out of sight that way.
 function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boolean): void {
-  if (isDestroyed(mark)) return;
   const label = count > 0 ? `+${count}` : "";
   mark.label = label;
   const width = Math.min(rect.width, MARK_WIDTH_PX);
@@ -82,23 +81,22 @@ function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boole
 // (PR-39); focus mode's keep the dark pills they are made with.
 export function styleMarks(marks: Marks, style: string): void {
   for (const mark of [marks.before, marks.after]) {
-    if (!isDestroyed(mark)) mark.set_style(style);
+    mark.set_style(style);
   }
 }
 
 // Shows or hides a strip's marks with its workspace.
 export function showMarks(marks: Marks, visible: boolean): void {
   for (const mark of [marks.before, marks.after]) {
-    if (!isDestroyed(mark)) mark.visible = visible && mark.label !== "";
+    mark.visible = visible && mark.label !== "";
   }
-  if (!isDestroyed(marks.area)) marks.area.visible = visible;
+  marks.area.visible = visible;
 }
 
 // Destroys a strip's marks, fading the visible ones out with `fader`.
 export function dropMarks(marks: Marks, fader: Fader | null): void {
-  if (!isDestroyed(marks.area)) marks.area.destroy();
+  marks.area.destroy();
   for (const mark of [marks.before, marks.after]) {
-    if (isDestroyed(mark)) continue;
     if (fader && mark.visible) fader.fadeAway(mark);
     else mark.destroy();
   }
@@ -108,13 +106,9 @@ export function dropMarks(marks: Marks, fader: Fader | null): void {
 // touchpad's travel as far, summed in `holder` across events. Events the
 // shell emulates from smooth ones are skipped, as its own sliders do.
 export function scrollSteps(holder: { scrollRemainder: number }, event: unknown): number {
-  const e = event as {
-    get_scroll_direction?(): number;
-    get_scroll_delta?(): [number, number];
-    is_pointer_emulated?(): boolean;
-  };
-  if (e.is_pointer_emulated?.() === true) return 0;
-  switch (e.get_scroll_direction?.()) {
+  const e = event as Clutter.Event;
+  if (e.is_pointer_emulated()) return 0;
+  switch (e.get_scroll_direction()) {
     case Clutter.ScrollDirection.UP:
     case Clutter.ScrollDirection.LEFT:
       return -1;
@@ -122,7 +116,7 @@ export function scrollSteps(holder: { scrollRemainder: number }, event: unknown)
     case Clutter.ScrollDirection.RIGHT:
       return 1;
     case Clutter.ScrollDirection.SMOOTH: {
-      const [dx, dy] = e.get_scroll_delta?.() ?? [0, 0];
+      const [dx, dy] = e.get_scroll_delta();
       holder.scrollRemainder += Math.abs(dy) >= Math.abs(dx) ? dy : dx;
       const steps = Math.trunc(holder.scrollRemainder);
       holder.scrollRemainder -= steps;
@@ -136,12 +130,12 @@ export function scrollSteps(holder: { scrollRemainder: number }, event: unknown)
 // Boxes fading out where they are, kept so they can be cut short (disable,
 // lock) rather than outlive their owner.
 export class Fader {
-  private readonly fading = new Set<StWidget>();
+  private readonly fading = new Set<St.Widget>();
 
   // Fades a thumbnail's box (or an overflow mark) out where it is,
   // shrinking a little as a strip's first thumbnails grow in, then destroys
   // it.
-  fadeAway(box: StWidget): void {
+  fadeAway(box: St.Widget): void {
     this.fading.add(box);
     box.reactive = false;
     box.remove_all_transitions();
@@ -153,7 +147,7 @@ export class Fader {
       duration: FADE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
       onStopped: () => {
-        if (this.fading.delete(box) && !isDestroyed(box)) box.destroy();
+        if (this.fading.delete(box)) box.destroy();
       },
     });
   }
@@ -162,7 +156,7 @@ export class Fader {
   cutShort(): void {
     for (const box of [...this.fading]) {
       this.fading.delete(box);
-      if (!isDestroyed(box)) box.destroy();
+      box.destroy();
     }
   }
 }
@@ -173,10 +167,9 @@ export class Fader {
 // drifts to the top: a strip would cover a window over it that maximizes or
 // goes fullscreen, and any dialog or floating window over it, and take their
 // clicks. Just below its window, it is covered by what covers that window.
-export function restackBelow(anchor: unknown, actors: StWidget[], log: Logger): void {
-  if (!anchor || isDestroyed(anchor as { is_destroyed?(): boolean })) return;
+export function restackBelow(anchor: MetaWindowActor | null, actors: St.Widget[], log: Logger): void {
+  if (!anchor || anchor.is_destroyed()) return;
   for (const actor of actors) {
-    if (isDestroyed(actor)) continue;
     try {
       global.window_group.set_child_below_sibling(actor, anchor);
     } catch (e) {
@@ -194,7 +187,7 @@ export interface SlideLayer {
   cloneOf(actor: unknown): unknown | null;
   // Adds a copy of `box`, where it is on the stage, below `below` (a clone
   // in the layer), or on top without one.
-  addCopy(box: StWidget, below: unknown | null): void;
+  addCopy(box: St.Widget, below: unknown | null): void;
 }
 
 // The shell's workspace-switch slide (workspaceAnimation.js) draws each

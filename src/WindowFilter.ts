@@ -29,30 +29,29 @@ export class WindowFilter {
   shouldTile(window: MetaWindow): boolean {
     // Window-type and parentage checks come first: they are cheaper than
     // identifier string matching and reject the majority of child windows
-    // (dialogs, pickers, menus, tooltips, notifications). Optional chaining +
-    // fallbacks guard against Mutter builds that lack a given accessor.
-    if (window.get_transient_for?.() != null) {
+    // (dialogs, pickers, menus, tooltips, notifications).
+    if (window.get_transient_for() != null) {
       this.log.debug("reject: transient (has parent)");
       return false;
     }
 
-    if (window.is_attached_dialog?.() === true) {
+    if (window.is_attached_dialog() === true) {
       this.log.debug("reject: attached dialog");
       return false;
     }
 
-    const windowType = window.get_window_type?.();
-    if (windowType !== undefined && windowType !== Meta.WindowType.NORMAL) {
+    const windowType = window.get_window_type();
+    if (windowType !== Meta.WindowType.NORMAL) {
       this.log.debug("reject: non-normal window type %d", windowType);
       return false;
     }
 
-    if (window.is_skip_taskbar?.() === true) {
+    if (window.is_skip_taskbar() === true) {
       this.log.debug("reject: skip-taskbar");
       return false;
     }
 
-    if (window.is_override_redirect?.() === true) {
+    if (window.is_override_redirect() === true) {
       this.log.debug("reject: override-redirect");
       return false;
     }
