@@ -19,17 +19,15 @@ export const work = {
   transitions: 0,
   cascades: 0,
   spawnHolds: 0,
-  spawnTraces: 0,
   // Frames on which the drag tick ran.
   dragTicks: 0,
 };
 
 export type Work = typeof work;
 
-// What debugWork() returns: the counters, the GLib sources and timelines the
-// extension has armed right now, and apart from those the debug-only traces
-// still running, which only exist at the debug log level.
-export type WorkReport = { work: Work; pending: number; traces: number };
+// What debugWork() returns: the counters, and the GLib sources and timelines
+// the extension has armed right now.
+export type WorkReport = { work: Work; pending: number };
 
 // One finished animation (PR-68), so each can be judged on its own.
 export type AnimationRecord = {

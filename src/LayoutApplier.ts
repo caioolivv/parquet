@@ -10,10 +10,8 @@ import { Logger } from "./Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 import { SpawnHold } from "./SpawnHold.js";
-import { SpawnTrace } from "./SpawnTrace.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "./UnmaximizeTakeover.js";
 import { work } from "./Stats.js";
-import { UnmaximizeTrace } from "./UnmaximizeTrace.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
 // The longest we wait for a client to commit an un-maximize before moving the
@@ -186,10 +184,6 @@ export class LayoutApplier {
   // Owns every in-flight size-change animation. Placements that only move a
   // window never reach it.
   private readonly transitions = new WindowTransitions();
-  // Debug-only timeline of every un-maximize, ours and the Coordinator's.
-  readonly unmaximizeTrace = new UnmaximizeTrace();
-  // Debug-only timeline of every new window's geometry (PR-50).
-  readonly spawnTrace = new SpawnTrace();
   // New windows kept hidden until their client redraws at their tile (PR-54).
   private readonly spawnHold = new SpawnHold({
     atTarget: (window): boolean => this.isAtLastTarget(window),
@@ -248,8 +242,7 @@ export class LayoutApplier {
     });
   }
 
-  // GLib sources armed by the applier and what it owns (PR-67), the debug
-  // traces apart (pendingTraces).
+  // GLib sources armed by the applier and what it owns (PR-67).
   pendingSources(): number {
     let armed = 0;
     for (const s of this.settles.values()) armed += (s.capId !== 0 ? 1 : 0) + (s.idleId !== 0 ? 1 : 0);
@@ -257,10 +250,6 @@ export class LayoutApplier {
       armed += (g.timeoutId !== 0 ? 1 : 0) + (g.idleId !== 0 ? 1 : 0) + (g.recheckId !== 0 ? 1 : 0);
     }
     return armed + this.transitions.pendingSources() + this.spawnHold.pendingSources();
-  }
-
-  pendingTraces(): number {
-    return this.spawnTrace.count + this.unmaximizeTrace.count;
   }
 
   // Places a single *floating* window. Floating windows are invisible to
@@ -296,12 +285,6 @@ export class LayoutApplier {
     if (!this.placedWindows.has(frame.window) && !allowFloating && !this.isMaximized(frame.window)) {
       this.armSpawnGuard(frame.window);
     }
-    if (this.spawnTrace.isTracing(frame.window)) {
-      this.spawnTrace.note(
-        frame.window,
-        `place -> ${wanted.width}x${wanted.height}+${wanted.x}+${wanted.y}${this.placedWindows.has(frame.window) ? "" : " (first)"}`,
-      );
-    }
     if (this.isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
@@ -325,7 +308,6 @@ export class LayoutApplier {
         animate && !isFirstPlacement,
         isFirstPlacement,
         allowFloating,
-        allowFloating ? "float" : "apply",
       );
       return;
     }
@@ -724,10 +706,8 @@ export class LayoutApplier {
     this.lastTarget.delete(window);
     this.pixelCorrections.delete(window);
     this.endSpawnGuard(window);
-    this.spawnTrace.forget(window);
     this.transitions.cancel(window);
     this.endSettle(window);
-    this.unmaximizeTrace.forget(window);
   }
 
   // Starts listening for the shell's size-change effects (PR-65). The shell
@@ -762,9 +742,7 @@ export class LayoutApplier {
     this.revealOnPlace.clear();
     this.arriving.clear();
     this.spawnHold.destroy();
-    this.spawnTrace.destroy();
     this.transitions.destroy();
-    this.unmaximizeTrace.destroy();
   }
 
   // Watches a window for SPAWN_GUARD_MS after its first placement, and
@@ -883,7 +861,6 @@ export class LayoutApplier {
       target.width, target.height, target.x, target.y,
       guard.reapplies, SPAWN_GUARD_MAX_REAPPLIES,
     );
-    this.spawnTrace.note(window, `spawn guard relayout requested ${guard.reapplies}`);
     this.hooks.requestRelayout?.();
   }
 
@@ -1072,14 +1049,13 @@ export class LayoutApplier {
   // Must still be called on its own main-loop turn, outside any relayout, as
   // scheduleUnmaximize does: un-maximizing from inside apply() is what PR-42
   // moved away from.
-  unmaximizeForRetile(window: MetaWindow, label: string): void {
+  unmaximizeForRetile(window: MetaWindow): void {
     this.endSettle(window);
     const settle = this.newSettle(window, null, false, false);
     this.settles.set(window, settle);
     this.armSettle(settle);
 
     const unmaximize = (): void => {
-      this.unmaximizeTrace.begin(window, label);
       window.unmaximize?.();
     };
     const title = window.get_title?.() ?? "unknown";
@@ -1138,7 +1114,6 @@ export class LayoutApplier {
     animate: boolean,
     firstPlacement: boolean,
     allowFloating: boolean,
-    label: string,
   ): void {
     const window = frame.window;
     // Re-maximized while an earlier settle was open: that one is stale.
@@ -1157,7 +1132,6 @@ export class LayoutApplier {
     this.armSettle(settle);
 
     const unmaximize = (): void => {
-      this.unmaximizeTrace.begin(window, label);
       window.unmaximize?.();
     };
     if (animate && this.startSettleTransition(settle, unmaximize)) return;
@@ -1273,7 +1247,6 @@ export class LayoutApplier {
   private landSettle(settle: Settle, reason: "commit" | "cap"): void {
     const { window } = settle;
     if (this.settles.get(window) !== settle) return;
-    this.unmaximizeTrace.note(window, `settle ${reason}`);
     if (reason === "commit") settle.committed = true;
 
     const target = settle.target;
@@ -1357,10 +1330,6 @@ export class LayoutApplier {
     // arrived must already be listening for it.
     settle.moved = true;
     window.move_resize_frame(false, target.x, target.y, target.width, target.height);
-    this.unmaximizeTrace.note(
-      window,
-      `deferred move_resize_frame -> ${target.width}x${target.height}+${target.x}+${target.y}`,
-    );
     if (settle.animate && !this.transitions.isActive(window)) {
       // Same map-animation guard as place(): the cascade would cut a fade-in
       // short.

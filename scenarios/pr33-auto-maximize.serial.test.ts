@@ -39,15 +39,22 @@ test("PR-33: a window auto-maximized at creation is tiled without a long flash",
     await s.waitForWindows(1);
     await s.settled();
 
+    // Watches Mutter itself for the auto-maximize, so the check does not
+    // depend on what the extension logs.
+    await s.eval(`global._autoMaximized = false;
+      global._autoMaximizeProbe = global.display.connect("window-created", (_d, w) => {
+        const seen = () => { if (w.maximized_horizontally) global._autoMaximized = true; };
+        seen();
+        w.connect("notify::maximized-horizontally", seen);
+      });
+      0`);
     await s.traceStart();
-    const mark = s.logMark();
     s.spawn("1", "0", "1", "--size", "1800x1000", "--app-id", "org.parquet.Large");
     const ws = await s.waitForWindows(2);
     const w = ws.find((x) => x.title.includes("size1800x1000"));
     assert.ok(w, "the large window did not open");
-    // Assert the outcome first and that this was the case under test last:
-    // the log line is newer than PR-33's parent, so waiting on it would make
-    // the parent fail for the wrong reason.
+    // The outcome is asserted first and the case under test last, so a
+    // regression reports what went wrong rather than a missing precondition.
     const after = await s.settled();
     const lines = await s.traceStop();
 
@@ -67,8 +74,10 @@ test("PR-33: a window auto-maximized at creation is tiled without a long flash",
     assert.ok(outside.length <= 1, `${w.title} drawn outside ${rect(rest)}:\n${outside.join("\n")}`);
 
     assert.deepEqual(await checkInvariants(s), []);
+    const autoMaximized = await s.eval<boolean>(`global.display.disconnect(global._autoMaximizeProbe);
+      global._autoMaximized`);
     assert.ok(
-      s.logSince(mark).some((l) => /notify::maximized-horizontally .* max=true/.test(l)),
+      autoMaximized,
       "Mutter did not auto-maximize the window: the case under test did not happen",
     );
   });

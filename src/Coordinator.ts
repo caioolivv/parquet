@@ -376,9 +376,6 @@ export class Coordinator {
       this.keybindings.enable(this.settings);
     }
 
-    // Before the tracker, so a trace sees window-created no later than it does.
-    this.applier.spawnTrace.start();
-
     this.workspaces = this.workspaceManager.getWorkspaces();
 
     const initialWindows = this.workspaceManager.listAllWindows();
@@ -1269,7 +1266,7 @@ export class Coordinator {
       // maximize-cleared, which requests the re-tile. Nothing to do here.
       this.unmaximizeMotion = motion;
       try {
-        withMotion(motion, () => this.applier.unmaximizeForRetile(km, "policy"));
+        withMotion(motion, () => this.applier.unmaximizeForRetile(km));
       } finally {
         this.unmaximizeMotion = null;
       }
@@ -2953,7 +2950,7 @@ export class Coordinator {
     if (focused.maximized_horizontally || focused.maximized_vertically) {
       this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title?.() ?? "unknown");
       this.cancelPendingUnmaximize(focused);
-      this.applier.unmaximizeForRetile(focused, "focus mode");
+      this.applier.unmaximizeForRetile(focused);
     }
     this.requestRelayout();
   }
@@ -3124,7 +3121,7 @@ export class Coordinator {
       + this.deferredRaise.pendingSources()
       + this.dragController.pendingSources()
       + this.focusMode.pendingSources();
-    return { work: { ...work }, pending: armed, traces: this.applier.pendingTraces() };
+    return { work: { ...work }, pending: armed };
   }
 
   // Times every animation from now on, and returns those finished after
