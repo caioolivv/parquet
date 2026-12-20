@@ -4,9 +4,7 @@ Parquet is reviewed for extensions.gnome.org, whose reviewers reject
 unnecessary code, inconsistent style, calls to APIs that do not exist and
 comments that read like prompts. Every part of the code must be something its
 developer can explain. These rules keep it that way. New and changed code
-follows them now; the existing code is being brought in line by the
-sub-issues of #87, and each one that makes a rule checkable turns its lint
-check on.
+follows them, and where a rule can be checked by lint, it is.
 
 ## Comments
 
@@ -69,9 +67,8 @@ check on.
 
 ## Formatting and names
 
-- Match the surrounding code until the formatter is configured (#138):
-  two-space indent, double quotes, trailing commas, lines up to about 110
-  columns.
+- Match the surrounding code: two-space indent, double quotes, trailing
+  commas, lines up to about 110 columns.
 - Imports: `gi://` first, then `resource://`, then local modules, each
   group sorted; `import type` for types only.
 - American spelling in identifiers and comments (`center`, `color`), as in UI
