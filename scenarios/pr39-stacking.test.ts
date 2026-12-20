@@ -29,6 +29,18 @@ async function waitForShape(s: Session, shape: string): Promise<void> {
 
 const byTitle = (ws: WindowState[], suffix: string): WindowState => ws.find((w) => w.title.endsWith(suffix))!;
 
+// Opens test windows w1 to wN one at a time, each once the last has settled
+// and holds the focus, so each opens beside the one before it. Opened 100ms
+// apart under load, a window could take its tile before the previous one had
+// the focus, and the layout the test expects would depend on timing.
+async function openInTurn(s: Session, count: number): Promise<void> {
+  for (let i = 1; i <= count; i++) {
+    s.spawn("1", "0", "1", "--first-index", String(i));
+    await s.waitForWindows(i);
+    await s.settled();
+  }
+}
+
 // Every member of a stack sits at the shown one's frame, only that one drawn.
 function assertStack(ws: WindowState[], shown: WindowState, hidden: WindowState[]): void {
   const now = (w: WindowState): WindowState => ws.find((x) => x.id === w.id)!;
@@ -94,7 +106,7 @@ test("PR-39: the stack keys stack a window onto its neighbour, and Super+] and S
 
 test("PR-39: focusing a hidden window of a stack shows it, and closing the shown one shows another", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     const [w1, w2, w3] = ws;
@@ -145,7 +157,7 @@ test("PR-39: directional focus from a neighbour lands on the window a stack show
   // frame per tile, the shown window's, by construction (flattenToFrames).
   await withSession(t, {}, async (s) => {
     await s.clearMinimizeBinding();
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     const [w1, w2, w3] = ws;
@@ -163,7 +175,7 @@ test("PR-39: directional focus from a neighbour lands on the window a stack show
 
 test("PR-39: a Ctrl drop in a tile's centre stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     const at = await s.settled();
     const [w1, w2, w3] = ws;
@@ -263,7 +275,7 @@ test("PR-39: a stack survives a lock/unlock cycle, its hidden window still hidde
 
 test("PR-39: focus mode with a stack leaves its hidden windows alone, and disable shows every window", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     const [w1, w2, w3] = ws;
@@ -302,7 +314,7 @@ test("PR-39: focus mode with a stack leaves its hidden windows alone, and disabl
 // other window's thumbnail on the way.
 test("PR-39: cycling a stack in focus mode centres the next window straight away", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     const [w1, w2, w3] = ws;
@@ -381,7 +393,7 @@ test("PR-39: stacking is refused, with nothing changed, when the window cannot f
 // went back beside the stack, split from its neighbour, instead of into it.
 test("PR-39: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
+    await openInTurn(s, 3);
     const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     const [, w2, w3] = ws;
@@ -486,7 +498,7 @@ function markLabel(s: Session, which: "before" | "after"): Promise<string> {
 
 test("PR-39: a stack's tabs past their minimum width scroll, wheel and sideways, and a click shows a window", async (t) => {
   await withSession(t, { flags: ["size=640x480"] }, async (s) => {
-    s.spawn("4", "100", "1");
+    await openInTurn(s, 4);
     const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     let now = await s.settled();

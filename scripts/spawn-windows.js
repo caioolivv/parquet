@@ -3,13 +3,15 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--animate] [--app-id ID]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--animate] [--app-id ID] [--first-index N]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
 //   rounds  how many rounds to run       (default 1; windows stay open)
 //   holdMs  with rounds > 1, how long a round stays open before its windows
 //           are closed and the next round starts (default 1500)
+//   --first-index N  number the windows' titles from wN instead of w1, so
+//           windows opened by several runs still have distinct titles
 //   --min-width N
 //           give the *last* window of each round a minimum width of N px, which
 //           GTK sends as the xdg-toplevel minimum size: a client that refuses
@@ -106,6 +108,7 @@ const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
 const closeAfter = Number.parseInt(takeOption("--close-after") ?? "0", 10);
+const firstIndex = Number.parseInt(takeOption("--first-index") ?? "1", 10);
 const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] =
   args.map((a) => Number.parseInt(a, 10)).filter((n) => Number.isFinite(n));
 
@@ -117,7 +120,7 @@ let open = [];
 
 function openWindow(round, index) {
   const win = new Gtk.Window({
-    title: `test-window r${round} w${index}${sizeMatch ? ` size${defaultWidth}x${defaultHeight}` : ""}`,
+    title: `test-window r${round} w${index + firstIndex - 1}${sizeMatch ? ` size${defaultWidth}x${defaultHeight}` : ""}`,
     default_width: defaultWidth,
     default_height: defaultHeight,
   });
