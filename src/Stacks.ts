@@ -57,7 +57,7 @@ export class Stacks {
   }
 
   // Shows every hidden member that belongs on screen (disable).
-  releaseAll(): void {
+  destroy(): void {
     for (const window of [...this.hidden]) {
       this.hidden.delete(window);
       this.hider.release(window, STACK_HOLD, true);

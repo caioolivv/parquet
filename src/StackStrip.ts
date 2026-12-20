@@ -281,7 +281,7 @@ export class StackStrips {
   }
 
   // Drops every bar at once (disable).
-  dropAll(): void {
+  destroy(): void {
     for (const strip of [...this.strips.values()]) this.drop(strip, false);
     this.fader.cutShort();
     this.disconnect();
@@ -304,10 +304,10 @@ export class StackStrips {
 
   private release(tab: StackTab, fade: boolean): void {
     if (!fade) {
-      tab.release();
+      tab.destroy();
       return;
     }
-    tab.release(true);
+    tab.detach();
     this.fader.fadeAway(tab.box);
   }
 
@@ -331,7 +331,7 @@ export class StackStrips {
     if (this.restackedId !== null) return;
     this.restackedId = global.display.connect("restacked", () => this.restack());
     this.focusId = global.display.connect("notify::focus-window", () => this.restyleAll());
-    this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: unknown, child: unknown) => {
+    this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: Clutter.Actor, child: Clutter.Actor) => {
       try {
         this.addToSlide(child);
       } catch (e) {
@@ -368,7 +368,7 @@ export class StackStrips {
 
   // The workspace-switch slide draws window clones only: each bar is copied
   // into its workspace's layer, below its shown window's clone.
-  private addToSlide(child: unknown): void {
+  private addToSlide(child: Clutter.Actor): void {
     forEachSlideLayer(child, (layer) => {
       for (const strip of this.strips.values()) {
         if (strip.workspaceId !== layer.workspaceId || strip.monitorIndex !== layer.monitor.index) continue;

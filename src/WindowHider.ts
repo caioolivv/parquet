@@ -38,7 +38,7 @@ interface Hidden {
 export function belongsOnScreen(window: MetaWindow): boolean {
   if (window.minimized) return false;
   const active = global.workspace_manager.get_active_workspace();
-  return window.is_on_all_workspaces() === true || window.get_workspace() === active;
+  return window.is_on_all_workspaces() || window.get_workspace() === active;
 }
 
 export class WindowHider {
@@ -97,7 +97,7 @@ export class WindowHider {
 
   // Shows every hidden window that belongs on screen, whoever hid it:
   // disable, where nothing may be left hidden.
-  releaseAll(): void {
+  destroy(): void {
     for (const [window, entry] of [...this.hidden]) {
       this.drop(window, entry);
       if (!entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();

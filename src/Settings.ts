@@ -3,7 +3,14 @@
 import type Gio from "gi://Gio";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "./Logger.js";
 import { parseMode, parseOverrides, type ModeConfig } from "./ModeOverrides.js";
-import type { PanelPlacement } from "./PanelIndicator.js";
+
+// Where the panel button goes in the top bar.
+export interface PanelPlacement {
+  box: "left" | "center" | "right";
+  position: number;
+  // Leave it where Top Bar Organizer puts it, when that extension is on.
+  organizer: boolean;
+}
 
 export class Settings {
   private readonly gsettings: Gio.Settings;

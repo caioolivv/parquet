@@ -36,7 +36,7 @@ import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from 
 import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "./Refit.js";
 import { type Place, type Presized, SpawnPresize } from "./SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
-import { WindowFilter } from "./WindowFilter.js";
+import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "./WindowFilter.js";
 import { identifiersOf } from "./WindowRules.js";
 import { WindowTracker } from "./WindowTracker.js";
 import type { AddedTiming } from "./WindowTracker.js";
@@ -100,53 +100,9 @@ function directionAxis(direction: Direction): SplitAxis {
 
 type MinFrame = { width: number; height: number };
 
-// What DragController may reach on the Coordinator (see dragContext).
-export interface DragContext {
-  model: LayoutModel;
-  tracker: WindowTracker;
-  workspaceManager: WorkspaceManager;
-  floating: FloatingState;
-  settings: Settings | undefined;
-  requestRelayout: () => void;
-  markPendingCrossMonitor: (w: MetaWindow) => void;
-  markDragging: (w: MetaWindow) => void;
-  unmarkDragging: (w: MetaWindow) => void;
-  // Ends an animation of ours that follows the window's frame (PR-79), which
-  // would otherwise go on drawing it toward a tile while the grab moves it.
-  endFollowingAnimation: (w: MetaWindow) => void;
-  forgetFloatOrigin: (w: MetaWindow) => void;
-  minFrameSize: (w: MetaWindow) => MinFrame;
-  trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
-  // Moves a window beside a target tile, or refuses with nothing changed
-  // when it would not fit there (PR-35).
-  tryInsertNextTo: (
-    workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
-    axis: SplitAxis, place: "before" | "after",
-  ) => boolean;
-  // Puts a window in a stack with a tiled window (PR-39), or refuses with
-  // nothing changed.
-  stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
-  // How far a stack's shown window sits below the top of its tile, its
-  // strip and a gap (PR-39); 0 for a window in no stack.
-  stackInset: (window: MetaWindow) => number;
-  // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
-  // suspended, so drags neither start from it nor drop onto it.
-  isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
-  // Whether tiling is off on a (workspace, monitor) (PR-15): drags there are
-  // Mutter's own, and a drop there stays where it lands.
-  isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
-  // Moves a window's leaf to the tree of where the window now is, if it is
-  // not there already.
-  rehome: (window: MetaWindow) => void;
-  // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
-  // tiled monitor the window floats where it was dropped.
-  dropFree: (window: MetaWindow) => void;
-}
-
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
-  private readonly filter: WindowFilter;
   private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
   private readonly applier: LayoutApplier;
@@ -195,7 +151,7 @@ export class Coordinator {
   // i.e. the size the app asked for. Used to give a floated window its
   // "natural" size rather than whatever tile it happened to occupy. Holds
   // strong MetaWindow refs, so entries are dropped on onRemoved and cleared
-  // in stop().
+  // in destroy().
   private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
   // The frame we centred each floating window to, kept so un-float can tell a
   // window the user has since moved from one still sitting where we put it.
@@ -207,13 +163,6 @@ export class Coordinator {
   // time the saved rect can describe a tile that no longer exists.
   // Holds a subtree, so it pins every MetaWindow inside it until cleared.
   private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
-  // Windows our own commands (swap, keyboard move, drop) are about to move
-  // across monitors. Diagnostic only: onMoved clears the entry and uses it to
-  // label its log line, but no longer suppresses anything on it. What keeps
-  // those moves from being re-homed is that the model is updated first, so
-  // onMoved finds the window already in its tree (see onMoved).
-  private readonly pendingCrossMonitorSwap = new Set<MetaWindow>();
-  private readonly draggingWindows = new Set<MetaWindow>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
@@ -255,15 +204,14 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
-    this.filter = new WindowFilter(settings);
-    this.tracker = new WindowTracker(this.filter, this.floating);
+    this.tracker = new WindowTracker(settings, this.floating);
     this.applier = new LayoutApplier(
       this.floating,
       settings,
       (window) => this.tracker.isManaged(window),
       {
         requestRelayout: (): void => this.requestRelayout(),
-        isDragging: (window): boolean => this.draggingWindows.has(window),
+        isDragging: (window): boolean => this.dragController.isDragging(window),
         isLaidOut: (window): boolean => !this.isOnNoTilingKey(window),
       },
     );
@@ -316,27 +264,13 @@ export class Coordinator {
     this.keybindings.register("resize-right", "keybinding-resize-right", () => this.resizeInDirection("right"));
     this.keybindings.register("resize-up",    "keybinding-resize-up",    () => this.resizeInDirection("up"));
     this.keybindings.register("resize-down",  "keybinding-resize-down",  () => this.resizeInDirection("down"));
-    this.dragController = new DragController(this);
-  }
-
-  /** Narrow context exposed to DragController; do not depend on this elsewhere. */
-  dragContext(): DragContext {
-    return {
+    this.dragController = new DragController({
       model: this.model,
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
       floating: this.floating,
       settings: this.settings,
       requestRelayout: (): void => this.requestRelayout(),
-      markPendingCrossMonitor: (w: MetaWindow): void => {
-        this.pendingCrossMonitorSwap.add(w);
-      },
-      markDragging: (w: MetaWindow): void => {
-        this.draggingWindows.add(w);
-      },
-      unmarkDragging: (w: MetaWindow): void => {
-        this.draggingWindows.delete(w);
-      },
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       // A drag that drops a floating window back into the layout un-floats it
       // without going through toggleFloat, so it has to drop the record too —
@@ -360,7 +294,7 @@ export class Coordinator {
         this.isNoTiling(workspaceId, monitorIndex),
       rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
       dropFree: (w: MetaWindow): void => this.dropFree(w),
-    };
+    });
   }
 
   start(): void {
@@ -371,7 +305,7 @@ export class Coordinator {
     this.started = true;
 
     if (this.settings) {
-      this.keybindings.enable(this.settings);
+      this.keybindings.start(this.settings);
     }
 
     this.workspaces = this.workspaceManager.getWorkspaces();
@@ -379,7 +313,7 @@ export class Coordinator {
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
-    this.presize.enable();
+    this.presize.start();
 
     // Seed the trees with pre-existing windows. Track previous-window per
     // (workspace, monitor) so the dwindle algorithm produces a sensible
@@ -404,7 +338,7 @@ export class Coordinator {
           this.applier.noteArriving(window);
           this.opening.add(window);
         }
-        if (this.filter.shouldFloatByDefault(window)) {
+        if (shouldFloatByDefault(window, this.settings)) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
           // The float shortcut still works on it and inserts it into the layout.
@@ -440,8 +374,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
-        this.pendingCrossMonitorSwap.delete(window);
-        this.draggingWindows.delete(window);
+        this.dragController.forget(window);
         this.opening.delete(window);
         this.cancelPendingUnmaximize(window);
         this.cancelThumbnailActivation(window);
@@ -456,7 +389,7 @@ export class Coordinator {
         this.focusMode.forget(window);
         this.stacks.forget(window);
         this.hider.forget(window);
-        this.applier.forgetWindow(window);
+        this.applier.forget(window);
         this.model.removeWindow(window);
         this.requestRelayout({ motion: "quick" });
       }),
@@ -467,18 +400,10 @@ export class Coordinator {
         const title = window.get_title() ?? "unknown";
         // Suppress mid-drag monitor-transition events; DragController owns
         // the model mutation and will request a relayout on grab-op-end.
-        if (this.draggingWindows.has(window)) {
+        if (this.dragController.isDragging(window)) {
           this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
-        // Marked by our own cross-monitor moves (swap, keyboard move, drop).
-        // It used to suppress this event outright, which was needed while
-        // moves were read one step late. Now the already-home check below
-        // recognises our own moves on its own, so the marker is only cleared
-        // here. Suppressing on it would let a marker whose move never came
-        // (the window was already on that monitor, as after a drag that
-        // crossed monitors mid-grab) swallow the window's next genuine move.
-        const hadPendingMove = this.pendingCrossMonitorSwap.delete(window);
         // Suppress while locked: DPMS/monitor blanking during a long lock can
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
@@ -519,8 +444,7 @@ export class Coordinator {
           const mon = this.workspaceManager.getMonitorIndexForWindow(window);
           if (this.model.contains(window, ws, mon)) {
             this.log.debug(
-              "onMoved %s: already in workspace %d monitor %d%s",
-              title, ws, mon, hadPendingMove ? " (our own cross-monitor move)" : "",
+              "onMoved %s: already in workspace %d monitor %d", title, ws, mon,
             );
             // Still re-apply the layout once it has landed. Mutter constrains
             // a move_resize_frame against the monitor the window is on when
@@ -533,9 +457,6 @@ export class Coordinator {
             // first, then asks for a quick one (PR-80).
             this.requestRelayout({ motion: "either" });
             return;
-          }
-          if (hadPendingMove) {
-            this.log.debug("onMoved %s: pending cross-monitor marker was stale, re-homing", title);
           }
         }
         this.rehome(window);
@@ -640,7 +561,7 @@ export class Coordinator {
       this.unsubscribers.push(
         this.settings.onChanged("blacklist-wm-classes", () => {
           for (const window of this.tracker.getManagedWindows()) {
-            if (!this.filter.shouldTile(window)) {
+            if (!shouldTile(window, this.settings)) {
               this.tracker.release(window);
             }
           }
@@ -648,7 +569,7 @@ export class Coordinator {
           // again, as if it had just opened. Floating windows never stopped
           // being managed, and the filter refuses a dialog while it has a parent.
           for (const window of this.workspaceManager.listAllWindows()) {
-            if (this.tracker.isManaged(window) || !this.filter.shouldTile(window)) continue;
+            if (this.tracker.isManaged(window) || !shouldTile(window, this.settings)) continue;
             this.tracker.adopt(window, this.tracker.getFocused());
           }
         }),
@@ -719,15 +640,15 @@ export class Coordinator {
     this.pendingConfigChanged = false;
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
-    this.stackStrips.dropAll();
-    this.stacks.releaseAll();
-    this.hider.releaseAll();
+    this.stackStrips.destroy();
+    this.stacks.destroy();
+    this.hider.destroy();
 
     this.started = false;
     this.log.info("stopping");
 
     this.dragController.destroy();
-    this.keybindings.disable();
+    this.keybindings.destroy();
     this.lockGuard.destroy();
     this.pendingRelayoutWhileLocked = false;
     this.pendingMonitorsChanged = false;
@@ -749,16 +670,14 @@ export class Coordinator {
       }
     }
 
-    this.presize.disable();
-    this.tracker.stop();
+    this.presize.destroy();
+    this.tracker.destroy();
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();
     this.naturalSizes.clear();
     this.floatPlacements.clear();
     this.floatOrigins.clear();
-    this.pendingCrossMonitorSwap.clear();
-    this.draggingWindows.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
       GLib.source_remove(sourceId);
     }
@@ -1353,18 +1272,6 @@ export class Coordinator {
     if (!target) return;
     if (!this.trySwap(`swap ${direction}`, workspaceId, focused, target)) return;
 
-    // If the swap crosses monitors, each window will emit an onMoved event
-    // (via the monitor-transition path in WindowTracker) after LayoutApplier
-    // moves it. The trees are already swapped, so onMoved finds each window in
-    // the tree for its new monitor and leaves the swap alone; the mark only
-    // labels that event as ours in the log.
-    const focusedMon = this.workspaceManager.getMonitorIndexForWindow(focused);
-    const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
-    if (focusedMon !== targetMon) {
-      this.pendingCrossMonitorSwap.add(focused);
-      this.pendingCrossMonitorSwap.add(target);
-    }
-
     this.requestRelayout();
   }
 
@@ -1471,7 +1378,6 @@ export class Coordinator {
           what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
       }
     });
-    if (this.workspaceManager.getMonitorIndexForWindow(window) !== targetMon) this.pendingCrossMonitorSwap.add(window);
     this.log.info(
       "%s: %s joins %s's stack (%d windows)",
       what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(targetLeaf).length,
@@ -1560,9 +1466,6 @@ export class Coordinator {
       if (emptyMon !== null) {
         this.model.removeWindow(focused);
         this.model.setTree(workspaceId, emptyMon, makeLeaf(focused));
-        if (emptyMon !== sourceMon) {
-          this.pendingCrossMonitorSwap.add(focused);
-        }
         this.requestRelayout();
         return;
       }
@@ -1659,10 +1562,6 @@ export class Coordinator {
     // Refused, with nothing changed, when the window would not fit beside
     // the target on the side the move chose (PR-35).
     if (!this.tryInsertNextTo(`move ${direction}`, workspaceId, focused, targetMon, target, axis, place)) return;
-
-    if (sourceMon !== targetMon) {
-      this.pendingCrossMonitorSwap.add(focused);
-    }
 
     this.requestRelayout();
   }
@@ -1952,8 +1851,8 @@ export class Coordinator {
   // Whether a window that is still opening will be tiled, as far as can be
   // told: its title, which a rule may look at, can still change.
   private willTile(window: MetaWindow): boolean {
-    return this.filter.shouldTile(window) && !this.filter.shouldFloatByDefault(window) &&
-      !this.filter.dependsOnTitle(window);
+    return shouldTile(window, this.settings) && !shouldFloatByDefault(window, this.settings) &&
+      !dependsOnTitle(window, this.settings);
   }
 
   // The monitor a window will open on. Mutter reports monitor 0 for one it
@@ -2313,7 +2212,7 @@ export class Coordinator {
     // point that catches them all. Skipped mid-drag — DragController unmarks
     // the dragged window before its final relayout, so the drop still
     // reconciles without churning the layout on every drag tick.
-    if (this.draggingWindows.size === 0) {
+    if (!this.dragController.anyDragging()) {
       this.reconcileMaximizePolicy(this.tracker.getFocused());
     }
     this.cancelOpeningRelayout();
@@ -2399,11 +2298,11 @@ export class Coordinator {
     // Every other workspace, placed without animation (PR-68): GNOME does not
     // draw them, so an animation there would not advance, and would play when
     // the user came back. Skipped mid-drag, which only changes this one.
-    const hiddenFrames = this.draggingWindows.size > 0 ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
+    const hiddenFrames = this.dragController.anyDragging() ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
 
     this.applying = true;
     try {
-      this.applier.apply(allFrames, { skipAnimation: this.draggingWindows.size > 0, motion });
+      this.applier.apply(allFrames, { skipAnimation: this.dragController.anyDragging(), motion });
       // The one in the middle of a scatter is drawn over the others.
       for (const window of scattered) window.raise();
       if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
@@ -2854,7 +2753,7 @@ export class Coordinator {
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
-      this.tracker.isManaged(w) && !this.draggingWindows.has(w) && !w.is_fullscreen()));
+      this.tracker.isManaged(w) && !this.dragController.isDragging(w) && !w.is_fullscreen()));
     const focused = this.tracker.getFocused();
     if (focused && windows.includes(focused)) {
       windows.splice(windows.indexOf(focused), 1);
@@ -3089,7 +2988,7 @@ export class Coordinator {
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {
     return (
-      this.draggingWindows.has(window) ||
+      this.dragController.isDragging(window) ||
       (this.tracker.isKeptMaximized(window) && this.isMaximizedNonFloating(window))
     );
   }

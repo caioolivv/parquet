@@ -40,6 +40,7 @@ export class StackTab {
   private readonly close: St.Widget;
   private readonly hooks: StackTabHooks;
   private signals: Signal[] = [];
+  private destroyed = false;
   // The opacity the tab is at or fading to.
   private opacity = 255;
 
@@ -174,9 +175,8 @@ export class StackTab {
     );
   }
 
-  // Disconnects everything and destroys the tab, unless `keepBox`: the box
-  // is then left to the caller (to fade it out).
-  release(keepBox = false): void {
+  // Disconnects everything and leaves the box to the caller, to fade it out.
+  detach(): void {
     for (const { target, id } of this.signals) {
       try {
         target.disconnect(id);
@@ -185,7 +185,13 @@ export class StackTab {
       }
     }
     this.signals = [];
-    if (!keepBox) this.box.destroy();
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.detach();
+    this.box.destroy();
   }
 
   private place(slot: WorkAreaRect): void {

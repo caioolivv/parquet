@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // What @girs leaves out or types too narrowly for the calls Parquet makes.
-// Members starting with an underscore are the shell's privates: each use
-// checks it is there, and the shell file it comes from is named here.
+// Members starting with an underscore are the shell's privates, used only in
+// ShellPrivate.ts, which checks each is there; the shell file each comes from
+// is named here.
 
 import type Clutter from "@girs/clutter-51";
 import type Meta from "@girs/meta-51";
@@ -62,6 +63,15 @@ declare module "@girs/gnome-shell/ui/popupMenu" {
   interface PopupImageMenuItem {
     // js/ui/popupMenu.js: the icon showing the item's ornament.
     _ornamentIcon?: St.Icon;
+  }
+}
+
+declare module "@girs/gnome-shell/ui/workspaceAnimation" {
+  interface WorkspaceGroup {
+    // js/ui/workspaceAnimation.js: the workspace it shows (null for the
+    // group of windows on every workspace) and the monitor it is on.
+    readonly workspace?: Meta.Workspace | null;
+    _monitor?: { index: number; x: number; y: number };
   }
 }
 

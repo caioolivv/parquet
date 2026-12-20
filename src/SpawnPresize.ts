@@ -112,13 +112,13 @@ export class SpawnPresize {
 
   // After the tracker has started, so that at a window's first frame the
   // tracker has decided about it before `firstFrame` runs here.
-  enable(): void {
+  start(): void {
     this.load();
     this.createdId = global.display.connect("window-created", (_display: unknown, window: unknown) =>
       this.watch(window as MetaWindow));
   }
 
-  disable(): void {
+  destroy(): void {
     if (this.createdId !== 0) global.display.disconnect(this.createdId);
     this.createdId = 0;
     for (const window of [...this.spawns.keys()]) this.end(window);

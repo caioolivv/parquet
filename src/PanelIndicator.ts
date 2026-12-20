@@ -21,6 +21,8 @@ import { readAccentHex } from "./Accent.js";
 import { fmt, N_ } from "./Format.js";
 import type { LayoutMode } from "./LayoutModes.js";
 import { Logger } from "./Logger.js";
+import type { PanelPlacement } from "./Settings.js";
+import { ornamentIcon, panelBoxes } from "./ShellPrivate.js";
 import type { MetaWindow } from "./types.js";
 import { pickWindowAt, type PickCandidate } from "./WindowPick.js";
 import { blacklistState, identifiersOf, titleOf } from "./WindowRules.js";
@@ -42,14 +44,6 @@ const ICONS: Record<LayoutMode, () => Gio.Icon> = {
 
 // Marked here, translated where shown: gettext needs the extension loaded.
 const LABELS: Record<LayoutMode, string> = { tiling: N_("Tiling"), none: N_("No Tiling"), focus: N_("Focus Mode") };
-
-// Where the button goes in the top bar.
-export interface PanelPlacement {
-  box: "left" | "center" | "right";
-  position: number;
-  // Leave it where Top Bar Organizer puts it, when that extension is on.
-  organizer: boolean;
-}
 
 // What the button asks of the Coordinator.
 export interface PanelHost {
@@ -89,7 +83,7 @@ export class PanelIndicator {
     Main.panel.addToStatusArea(PANEL_ROLE, this.button, placement.position, placement.box);
     // Top Bar Organizer re-sorts every section after any item is added; the
     // button goes back to its place afterwards unless it is left to it.
-    for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox]) {
+    for (const box of Object.values(panelBoxes())) {
       this.boxSignals.push([box, box.connect("child-added", () => this.schedulePlace())]);
     }
     // An empty menu refuses to open, so it is filled once now as well.
@@ -143,8 +137,7 @@ export class PanelIndicator {
   private place(force: boolean): void {
     if (!force && this.organizerDecides()) return;
     const container = this.button.container;
-    const boxes = { left: Main.panel._leftBox, center: Main.panel._centerBox, right: Main.panel._rightBox };
-    const box = boxes[this.placement.box];
+    const box = panelBoxes()[this.placement.box];
     const parent = container.get_parent() as St.BoxLayout | null;
     const others = box.get_children().filter((c) => c !== container);
     const index = Math.min(this.placement.position, others.length);
@@ -173,7 +166,8 @@ export class PanelIndicator {
       item.setOrnament(on ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT);
       // The shell puts the dot after the label when an item has an icon;
       // first, the three dots line up as one radio group.
-      if (item._ornamentIcon) item.set_child_at_index(item._ornamentIcon, 0);
+      const dot = ornamentIcon(item);
+      if (dot) item.set_child_at_index(dot, 0);
       item.connect("activate", () => {
         this.host.setMode(workspaceId, monitorIndex, choice);
         this.refresh();

@@ -401,7 +401,7 @@ export class FocusMode {
     });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
-      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: unknown, child: unknown) => {
+      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: Clutter.Actor, child: Clutter.Actor) => {
         try {
           this.addToSlide(child);
         } catch (e) {
@@ -856,10 +856,8 @@ export class FocusMode {
   // as in the window group. That holds when the slide starts: a restack
   // during it re-stacks the window clones and may put the thumbnails' above
   // the centred one, which is harmless since they do not overlap. The layer
-  // is destroyed, clones and all, when the slide ends. Reads the shell's
-  // private `_workspaceGroups` and `_monitor`: anything unexpected leaves the
-  // slide as the shell made it.
-  private addToSlide(child: unknown): void {
+  // is destroyed, clones and all, when the slide ends.
+  private addToSlide(child: Clutter.Actor): void {
     forEachSlideLayer(child, (layer) => {
       const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
       if (!state) return;
@@ -1028,7 +1026,8 @@ export class FocusMode {
   // at its own frame.
   // With `keepBox`, the box is left to the caller (see retire).
   private release(thumb: Thumb, show: boolean, keepBox = false): void {
-    thumb.release(keepBox);
+    if (keepBox) thumb.detach();
+    else thumb.destroy();
     this.hider.release(thumb.window, thumb, show);
   }
 }

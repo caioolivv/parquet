@@ -3,6 +3,7 @@
 import Clutter from "gi://Clutter";
 import St from "gi://St";
 import type { Logger } from "./Logger.js";
+import { slideGroups } from "./ShellPrivate.js";
 import { APPEAR_SCALE, FADE_MS } from "./Thumbnail.js";
 import type { MetaWindowActor, WorkAreaRect } from "./types.js";
 
@@ -184,50 +185,33 @@ export interface SlideLayer {
   workspaceId: number;
   monitor: { index: number; x: number; y: number };
   // The layer's clone of `actor` (a window actor), if it has one.
-  cloneOf(actor: unknown): unknown | null;
+  cloneOf(actor: Clutter.Actor | null): Clutter.Actor | null;
   // Adds a copy of `box`, where it is on the stage, below `below` (a clone
   // in the layer), or on top without one.
-  addCopy(box: St.Widget, below: unknown | null): void;
+  addCopy(box: St.Widget, below: Clutter.Actor | null): void;
 }
 
-// The shell's workspace-switch slide (workspaceAnimation.js) draws each
-// monitor as a MonitorGroup, added to Main.uiGroup above the window group,
-// holding a WorkspaceGroup per workspace made of clones of window actors. A
+// The shell's workspace-switch slide draws each monitor as a group of
+// clones of window actors, added to Main.uiGroup above the window group. A
 // strip is not made of window actors, so it would be missing from the slide,
 // and only appear once it ends (PR-57b). For each layer of `child`, if it is
 // such a group, `fill` adds the strips of that workspace and monitor. The
-// layer is destroyed, copies and all, when the slide ends. Reads the shell's
-// private `_workspaceGroups` and `_monitor`: anything unexpected leaves the
-// slide as the shell made it.
-export function forEachSlideLayer(child: unknown, fill: (layer: SlideLayer) => void): void {
-  const group = child as {
-    has_style_class_name?(name: string): boolean;
-    _workspaceGroups?: unknown[];
-  };
-  if (group.has_style_class_name?.("workspace-animation") !== true) return;
-  for (const layer of group._workspaceGroups ?? []) {
-    const ws = layer as {
-      workspace?: { index(): number } | null;
-      _monitor?: { index: number; x: number; y: number };
-      get_children(): Array<{ source?: unknown }>;
-      add_child(actor: unknown): void;
-      insert_child_below(actor: unknown, sibling: unknown): void;
-    };
-    const monitor = ws._monitor;
-    const workspaceId = ws.workspace?.index();
-    if (!monitor || workspaceId === undefined) continue;
+// layer is destroyed, copies and all, when the slide ends.
+export function forEachSlideLayer(child: Clutter.Actor, fill: (layer: SlideLayer) => void): void {
+  for (const { workspaceId, monitor, actor: group } of slideGroups(child)) {
     fill({
       workspaceId,
       monitor,
-      cloneOf: (actor) => ws.get_children().find((c) => c.source !== undefined && c.source === actor) ?? null,
+      cloneOf: (actor) =>
+        group.get_children().find((c) => c instanceof Clutter.Clone && c.source === actor) ?? null,
       addCopy: (box, below) => {
         const clone = new Clutter.Clone({ source: box });
         clone.set_size(box.width, box.height);
         clone.set_pivot_point(0, 0);
         clone.set_scale(box.scale_x, box.scale_y);
         clone.set_position(box.x - monitor.x, box.y - monitor.y);
-        if (below) ws.insert_child_below(clone, below);
-        else ws.add_child(clone);
+        if (below) group.insert_child_below(clone, below);
+        else group.add_child(clone);
       },
     });
   }

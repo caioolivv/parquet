@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Coordinate } from "./Coordinate.js";
+import { splitRect, wholeRect } from "./Rect.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
 export type SplitNode = {
@@ -140,7 +140,7 @@ function longerSide(rect: WorkAreaRect): SplitAxis {
 }
 
 // Inserts a new window beside the focused one, splitting that tile along its
-// longer side ("vertical" is left/right, see Coordinate.ts). With no focused
+// longer side ("vertical" is left/right, see Rect.ts). With no focused
 // window in the tree, the window goes after the deepest-rightmost leaf.
 export function insertBesideFocused(
   root: TreeNode | null,
@@ -222,14 +222,14 @@ export function splitNodeRect(
   root: TreeNode,
   target: SplitNode,
   workArea: WorkAreaRect,
-): Coordinate | null {
-  const search = (node: TreeNode, rect: Coordinate): Coordinate | null => {
+): WorkAreaRect | null {
+  const search = (node: TreeNode, rect: WorkAreaRect): WorkAreaRect | null => {
     if (node === target) return rect;
     if (node.kind === "leaf") return null;
-    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    const [firstRect, secondRect] = splitRect(rect, node.axis, node.ratio);
     return search(node.first, firstRect) ?? search(node.second, secondRect);
   };
-  return search(root, Coordinate.fromRect(workArea));
+  return search(root, wholeRect(workArea));
 }
 
 // Traverses from root to find the rect occupied by target leaf.
@@ -237,14 +237,14 @@ export function leafRect(
   root: TreeNode,
   target: LeafNode,
   workArea: WorkAreaRect,
-): Coordinate | null {
-  const search = (node: TreeNode, rect: Coordinate): Coordinate | null => {
+): WorkAreaRect | null {
+  const search = (node: TreeNode, rect: WorkAreaRect): WorkAreaRect | null => {
     if (node === target) return rect;
     if (node.kind === "leaf") return null;
-    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    const [firstRect, secondRect] = splitRect(rect, node.axis, node.ratio);
     return search(node.first, firstRect) ?? search(node.second, secondRect);
   };
-  return search(root, Coordinate.fromRect(workArea));
+  return search(root, wholeRect(workArea));
 }
 
 // Returns the leaf with the largest rect area within workArea.
@@ -254,9 +254,8 @@ export function findLargestLeaf(
   workArea: WorkAreaRect,
 ): { leaf: LeafNode; rect: WorkAreaRect } {
   let best: { leaf: LeafNode; rect: WorkAreaRect } | null = null;
-  const visit = (node: TreeNode, rect: Coordinate): void => {
+  const visit = (node: TreeNode, r: WorkAreaRect): void => {
     if (node.kind === "leaf") {
-      const r = rect.toRect();
       if (best === null) {
         best = { leaf: node, rect: r };
         return;
@@ -272,11 +271,11 @@ export function findLargestLeaf(
       }
       return;
     }
-    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    const [firstRect, secondRect] = splitRect(r, node.axis, node.ratio);
     visit(node.first, firstRect);
     visit(node.second, secondRect);
   };
-  visit(root, Coordinate.fromRect(workArea));
+  visit(root, wholeRect(workArea));
   return best!;
 }
 
@@ -391,7 +390,7 @@ export function swapWindowsInTrees(
 // keeps the span it had and only the order changes: in a 70/30 split the 70%
 // side becomes the second 70%. `span` is the split's extent along its axis
 // (splitNodeRect). With it, the new ratio is the old second tile's pixel
-// count over the span, which Coordinate.splitByRatio turns back into exactly
+// count over the span, which splitRect turns back into exactly
 // that count; a plain 1 - ratio can come out a pixel off, at a .5 rounding tie
 // (span 1001 at 0.5 is 501 + 500 either way round) or through float error.
 // Without a usable span, falls back to 1 - ratio. Parent pointers need no
@@ -557,16 +556,15 @@ export function flattenToFrames(
 ): WindowFrame[] {
   if (!root) return [];
   const frames: WindowFrame[] = [];
-  const visit = (node: TreeNode, rect: Coordinate): void => {
+  const visit = (node: TreeNode, rect: WorkAreaRect): void => {
     if (node.kind === "leaf") {
-      const r = rect.toRect();
-      frames.push({ window: node.window, x: r.x, y: r.y, width: r.width, height: r.height });
+      frames.push({ window: node.window, ...rect });
       return;
     }
-    const [firstRect, secondRect] = rect.splitByRatio(node.axis, node.ratio);
+    const [firstRect, secondRect] = splitRect(rect, node.axis, node.ratio);
     visit(node.first, firstRect);
     visit(node.second, secondRect);
   };
-  visit(root, Coordinate.fromRect(workArea));
+  visit(root, wholeRect(workArea));
   return frames;
 }
