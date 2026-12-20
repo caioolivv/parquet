@@ -39,7 +39,7 @@ export function modesPage(ctx: PrefsContext): Adw.PreferencesPage {
 // The default mode as three cards, each a drawing of the mode.
 function modeCards(ctx: PrefsContext): Gtk.Widget {
   const box = new Gtk.Box({ spacing: 12, homogeneous: true });
-  let first: Gtk.ToggleButton | undefined;
+  let first: Gtk.ToggleButton | null = null;
   const buttons = LAYOUT_MODES.map((mode) => {
     const content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
     const picture = Gtk.Picture.new_for_filename(ctx.illustration(`mode-${mode}`));
@@ -50,7 +50,8 @@ function modeCards(ctx: PrefsContext): Gtk.Widget {
     picture.height_request = 96;
     content.append(picture);
     content.append(new Gtk.Label({ label: label(mode) }));
-    const button = new Gtk.ToggleButton({ child: content, group: first, css_classes: ["flat", "mode-card"] });
+    const button = new Gtk.ToggleButton({ child: content, css_classes: ["flat", "mode-card"] });
+    button.set_group(first);
     first ??= button;
     button.connect("toggled", () => {
       if (button.active && ctx.settings.get_string("default-layout-mode") !== mode) {
