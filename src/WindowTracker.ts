@@ -353,7 +353,7 @@ export class WindowTracker {
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
     const fullscreenId = window.connect("notify::fullscreen", () => {
       if (!this.addedWindows.has(window)) return;
-      if (window.is_fullscreen() === true) this.emitMaximized(window);
+      if (window.is_fullscreen()) this.emitMaximized(window);
       else this.emitFullscreenCleared(window);
     });
 

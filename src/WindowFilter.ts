@@ -35,7 +35,7 @@ export class WindowFilter {
       return false;
     }
 
-    if (window.is_attached_dialog() === true) {
+    if (window.is_attached_dialog()) {
       this.log.debug("reject: attached dialog");
       return false;
     }
@@ -46,12 +46,12 @@ export class WindowFilter {
       return false;
     }
 
-    if (window.is_skip_taskbar() === true) {
+    if (window.is_skip_taskbar()) {
       this.log.debug("reject: skip-taskbar");
       return false;
     }
 
-    if (window.is_override_redirect() === true) {
+    if (window.is_override_redirect()) {
       this.log.debug("reject: override-redirect");
       return false;
     }

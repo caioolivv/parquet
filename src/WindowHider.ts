@@ -38,7 +38,7 @@ interface Hidden {
 export function belongsOnScreen(window: MetaWindow): boolean {
   if (window.minimized) return false;
   const active = global.workspace_manager.get_active_workspace();
-  return window.is_on_all_workspaces() === true || window.get_workspace() === active;
+  return window.is_on_all_workspaces() || window.get_workspace() === active;
 }
 
 export class WindowHider {
