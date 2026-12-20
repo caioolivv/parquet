@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { SplitAxis, WorkAreaRect } from "./types.js";
+
+// The rect at whole pixels, with no negative size.
+export function wholeRect(rect: WorkAreaRect): WorkAreaRect {
+  return {
+    x: Math.trunc(rect.x),
+    y: Math.trunc(rect.y),
+    width: Math.max(0, Math.trunc(rect.width)),
+    height: Math.max(0, Math.trunc(rect.height)),
+  };
+}
+
+// Splits a rect in two, side by side for "vertical" and one above the other
+// for "horizontal", the first taking `ratio` of it. The first side gets
+// round(ratio * span) pixels, the pixel Mutter's own resize lands on, so a
+// drag-resize edge does not jitter. Each side keeps at least one pixel.
+export function splitRect(rect: WorkAreaRect, axis: SplitAxis, ratio: number): [WorkAreaRect, WorkAreaRect] {
+  const { x, y, width, height } = wholeRect(rect);
+  if (axis === "vertical") {
+    const first = firstSpan(width, ratio);
+    return [
+      { x, y, width: first, height },
+      { x: x + first, y, width: width - first, height },
+    ];
+  }
+  const first = firstSpan(height, ratio);
+  return [
+    { x, y, width, height: first },
+    { x, y: y + first, width, height: height - first },
+  ];
+}
+
+function firstSpan(span: number, ratio: number): number {
+  if (span <= 1) return span;
+  return Math.max(1, Math.min(span - 1, Math.round(ratio * span)));
+}

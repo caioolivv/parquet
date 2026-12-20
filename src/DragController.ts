@@ -5,7 +5,6 @@ import Meta from "gi://Meta";
 import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { readAccentHex } from "./Accent.js";
-import { Coordinate } from "./Coordinate.js";
 import { applyGaps } from "./Gaps.js";
 import {
   findLeaf,
@@ -20,6 +19,7 @@ import type { RatioBounds } from "./MinSize.js";
 import type { FloatingState } from "./FloatingState.js";
 import type { LayoutModel } from "./LayoutModel.js";
 import { Logger } from "./Logger.js";
+import { splitRect } from "./Rect.js";
 import type { Settings } from "./Settings.js";
 import { work } from "./Stats.js";
 import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
@@ -360,10 +360,9 @@ export class DragController {
         const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
         const r = leafRect(tree, leaf, workArea);
         if (r) {
-          const rr = r.toRect();
           const gapInner = this.hooks.settings?.gapInner ?? 0;
           const gapOuter = this.hooks.settings?.gapOuter ?? 0;
-          const [gapped] = applyGaps([{ window, ...rr }], workArea, gapInner, gapOuter);
+          const [gapped] = applyGaps([{ window, ...r }], workArea, gapInner, gapOuter);
           sourceFrame = { x: gapped.x, y: gapped.y, width: gapped.width, height: gapped.height };
         }
       }
@@ -704,9 +703,9 @@ export class DragController {
     let place: "before" | "after";
     const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
     const rawHit = rawFrames!.find((f) => f.window === hit.window) ?? hit;
-    const [rawFirst, rawSecond] = Coordinate.fromRect(rawHit).splitByRatio(splitAxis, 0.5);
-    const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst.toRect() }], workArea!, gapInner, gapOuter);
-    const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond.toRect() }], workArea!, gapInner, gapOuter);
+    const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
+    const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea!, gapInner, gapOuter);
+    const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea!, gapInner, gapOuter);
     let previewRect: Rect;
     switch (zone) {
       case "left":

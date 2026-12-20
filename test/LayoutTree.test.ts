@@ -391,9 +391,9 @@ describe("LayoutTree", () => {
       const [a, b, c] = windows("a", "b", "c");
       const inner = split("horizontal", 0.25, leaf(b), leaf(c));
       const root = split("vertical", 0.5, leaf(a), inner);
-      assert.deepEqual(splitNodeRect(root, inner, WA)?.toRect(), { x: 960, y: 0, width: 960, height: 1080 });
+      assert.deepEqual(splitNodeRect(root, inner, WA), { x: 960, y: 0, width: 960, height: 1080 });
       const cLeaf = findLeaf(root, c)!;
-      assert.deepEqual(leafRect(root, cLeaf, WA)?.toRect(), { x: 960, y: 270, width: 960, height: 810 });
+      assert.deepEqual(leafRect(root, cLeaf, WA), { x: 960, y: 270, width: 960, height: 810 });
     });
 
     it("findLargestLeaf breaks area ties toward the top-left", () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { Coordinate } from "./Coordinate.js";
+import { wholeRect } from "./Rect.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "./types.js";
 
 type VoidCallback = () => void;
@@ -110,7 +110,7 @@ export class WorkspaceManager {
       workspaceId,
     ) as MetaWorkspace | null;
     if (!workspace) return { x: 0, y: 0, width: 1, height: 1 };
-    return Coordinate.fromRect(workspace.get_work_area_for_monitor(monitorIndex)).toRect();
+    return wholeRect(workspace.get_work_area_for_monitor(monitorIndex));
   }
 
   listAllWindows(): MetaWindow[] {
