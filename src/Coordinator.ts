@@ -152,7 +152,7 @@ export class Coordinator {
   // i.e. the size the app asked for. Used to give a floated window its
   // "natural" size rather than whatever tile it happened to occupy. Holds
   // strong MetaWindow refs, so entries are dropped on onRemoved and cleared
-  // in stop().
+  // in destroy().
   private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
   // The frame we centred each floating window to, kept so un-float can tell a
   // window the user has since moved from one still sitting where we put it.
@@ -307,7 +307,7 @@ export class Coordinator {
     this.started = true;
 
     if (this.settings) {
-      this.keybindings.enable(this.settings);
+      this.keybindings.start(this.settings);
     }
 
     this.workspaces = this.workspaceManager.getWorkspaces();
@@ -315,7 +315,7 @@ export class Coordinator {
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
-    this.presize.enable();
+    this.presize.start();
 
     // Seed the trees with pre-existing windows. Track previous-window per
     // (workspace, monitor) so the dwindle algorithm produces a sensible
@@ -391,7 +391,7 @@ export class Coordinator {
         this.focusMode.forget(window);
         this.stacks.forget(window);
         this.hider.forget(window);
-        this.applier.forgetWindow(window);
+        this.applier.forget(window);
         this.model.removeWindow(window);
         this.requestRelayout({ motion: "quick" });
       }),
@@ -642,15 +642,15 @@ export class Coordinator {
     this.pendingConfigChanged = false;
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
-    this.stackStrips.dropAll();
-    this.stacks.releaseAll();
-    this.hider.releaseAll();
+    this.stackStrips.destroy();
+    this.stacks.destroy();
+    this.hider.destroy();
 
     this.started = false;
     this.log.info("stopping");
 
     this.dragController.destroy();
-    this.keybindings.disable();
+    this.keybindings.destroy();
     this.lockGuard.destroy();
     this.pendingRelayoutWhileLocked = false;
     this.pendingMonitorsChanged = false;
@@ -672,8 +672,8 @@ export class Coordinator {
       }
     }
 
-    this.presize.disable();
-    this.tracker.stop();
+    this.presize.destroy();
+    this.tracker.destroy();
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();

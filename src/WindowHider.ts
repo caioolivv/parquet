@@ -97,7 +97,7 @@ export class WindowHider {
 
   // Shows every hidden window that belongs on screen, whoever hid it:
   // disable, where nothing may be left hidden.
-  releaseAll(): void {
+  destroy(): void {
     for (const [window, entry] of [...this.hidden]) {
       this.drop(window, entry);
       if (!entry.actor.is_destroyed() && belongsOnScreen(window)) entry.actor.show();

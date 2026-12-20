@@ -687,7 +687,7 @@ export class LayoutApplier {
 
   // Call when a window is removed so it is treated as a fresh placement if
   // it ever re-appears (e.g. after a workspace change).
-  forgetWindow(window: MetaWindow): void {
+  forget(window: MetaWindow): void {
     this.animateFromHints.delete(window);
     this.revealOnPlace.delete(window);
     this.placedWindows.delete(window);

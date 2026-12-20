@@ -125,7 +125,7 @@ export class WindowTracker {
     }
   }
 
-  stop(): void {
+  destroy(): void {
     while (this.displaySignalIds.length > 0) {
       const id = this.displaySignalIds.pop();
       if (id !== undefined) {

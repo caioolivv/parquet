@@ -34,7 +34,7 @@ export class KeybindingRegistry {
     }
   }
 
-  enable(settings: Settings): void {
+  start(settings: Settings): void {
     if (this.enabled) return;
     this.settings = settings;
     this.enabled = true;
@@ -43,7 +43,7 @@ export class KeybindingRegistry {
     }
   }
 
-  disable(): void {
+  destroy(): void {
     if (!this.enabled) return;
     for (const [, entry] of this.entries) {
       Main.wm.removeKeybinding(entry.schemaKey);

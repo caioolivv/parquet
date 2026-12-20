@@ -1026,7 +1026,8 @@ export class FocusMode {
   // at its own frame.
   // With `keepBox`, the box is left to the caller (see retire).
   private release(thumb: Thumb, show: boolean, keepBox = false): void {
-    thumb.release(keepBox);
+    if (keepBox) thumb.detach();
+    else thumb.destroy();
     this.hider.release(thumb.window, thumb, show);
   }
 }

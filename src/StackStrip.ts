@@ -281,7 +281,7 @@ export class StackStrips {
   }
 
   // Drops every bar at once (disable).
-  dropAll(): void {
+  destroy(): void {
     for (const strip of [...this.strips.values()]) this.drop(strip, false);
     this.fader.cutShort();
     this.disconnect();
@@ -304,10 +304,10 @@ export class StackStrips {
 
   private release(tab: StackTab, fade: boolean): void {
     if (!fade) {
-      tab.release();
+      tab.destroy();
       return;
     }
-    tab.release(true);
+    tab.detach();
     this.fader.fadeAway(tab.box);
   }
 

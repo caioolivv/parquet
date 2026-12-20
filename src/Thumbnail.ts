@@ -139,6 +139,7 @@ export class Thumbnail {
   private frame: WorkAreaRect;
   private buffer: WorkAreaRect;
   private signals: Array<{ target: { disconnect(id: number): void }; id: number }> = [];
+  private destroyed = false;
 
   // A thumbnail of `window` for `slot`, added to the window group but not
   // placed: the caller puts it in its slot (placeInSlot) or where the window
@@ -611,10 +612,9 @@ export class Thumbnail {
     clone.visible = false;
   }
 
-  // Undoes the thumbnail: disconnects everything and destroys the box (and
-  // the clone and icon in it). With `keepBox`, the box is left to the caller
-  // (to fade it out). Showing the window again is its strip's business.
-  release(keepBox = false): void {
+  // Stops the thumbnail and disconnects everything, leaving the box to the
+  // caller, to fade it out. Showing the window again is its strip's business.
+  detach(): void {
     this.stopFlight();
     for (const { target, id } of this.signals) {
       try {
@@ -624,6 +624,13 @@ export class Thumbnail {
       }
     }
     this.signals = [];
-    if (!keepBox) this.box.destroy();
+  }
+
+  // Detaches the thumbnail and destroys the box, with the clone and icon in it.
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.detach();
+    this.box.destroy();
   }
 }

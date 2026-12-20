@@ -920,7 +920,7 @@ export class WindowTransitions {
     const { actor } = transition;
     // The window may have been closed while this transition was in flight. The
     // actor's own destroy handler covers the case where it fires first, but
-    // teardown can also arrive via WindowTracker's unmanaged -> forgetWindow
+    // teardown can also arrive via WindowTracker's unmanaged -> forget
     // path, and writing to a finalized GObject throws.
     if (actor.is_destroyed()) return;
 
