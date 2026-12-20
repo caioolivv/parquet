@@ -122,18 +122,6 @@
       <description>Keyboard shortcut to turn tiling off on the focused window's workspace and monitor: its windows are scattered around the center of the screen at their own size, the focused one in the middle, and are then left where the user puts them. Toggling it again restores the tiling layout.</description>
     </key>
 
-    <key type="as" name="keybinding-cycle-layout">
-      <default>["&lt;Super&gt;space"]</default>
-      <summary>Cycle to next layout strategy</summary>
-      <description>Keyboard shortcut to cycle to the next layout strategy on the current workspace</description>
-    </key>
-
-    <key type="as" name="keybinding-swap-focus-master">
-      <default>["&lt;Super&gt;Return"]</default>
-      <summary>Swap focus and master window</summary>
-      <description>Keyboard shortcut to swap the focused window with the master window</description>
-    </key>
-
     <key type="as" name="keybinding-stack-left">
       <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;h"]</default>
       <summary>Stack the window onto the one to the left</summary>
@@ -183,13 +171,6 @@
       <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterward. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
     </key>
 
-    <!-- Layout Strategy -->
-    <key type="s" name="default-layout-strategy">
-      <default>"dwindle"</default>
-      <summary>Default layout strategy</summary>
-      <description>Default LayoutStrategy id for new workspaces</description>
-    </key>
-
     <!-- Drag-to-move -->
     <key type="d" name="drag-preview-opacity">
       <range min="0.0" max="1.0"/>
@@ -226,33 +207,6 @@
       <default>8</default>
       <summary>Outer gap to work area edge</summary>
       <description>Gap between tiles and work area edge in pixels</description>
-    </key>
-
-    <!-- Border -->
-    <key type="i" name="border-width">
-      <range min="0" max="20"/>
-      <default>2</default>
-      <summary>Focused window border width</summary>
-      <description>Border width for the focused window in pixels</description>
-    </key>
-
-    <key type="s" name="border-color-focused">
-      <default>"#88c0d0"</default>
-      <summary>Focused window border color</summary>
-      <description>Hex color for the focused window border</description>
-    </key>
-
-    <key type="s" name="border-color-unfocused">
-      <default>"#3b4252"</default>
-      <summary>Unfocused window border color</summary>
-      <description>Hex color for unfocused window borders</description>
-    </key>
-
-    <!-- Per-workspace Layouts -->
-    <key type="s" name="per-workspace-layouts">
-      <default>"{}"</default>
-      <summary>Per-workspace layout configuration</summary>
-      <description>JSON object mapping workspace index to strategy id: {"0":"dwindle","1":"bsp"}</description>
     </key>
 
     <!-- Floating Windows -->
