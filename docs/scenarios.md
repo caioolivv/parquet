@@ -30,21 +30,21 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   click), which come from a second generator, so a seed's other steps are
   the same either way. `FUZZ_STACK=0` likewise drops the stack actions
   (stack onto a neighbour, cycle, tab click), from a third generator.
-  `PR67_MEASURE=1` runs PR-67's cost measurements (`pr67-cost`, minutes
-  long, skipped otherwise): `PR67_IDLE_S` (default 60) is the idle window,
-  `PR67_SIZE` and `PR67_SCALE` the monitor, `PR67_ANIMATIONS=off` turns
-  GNOME's animations off, `PR67_OUT` appends one JSON line per measurement.
+  `COST_MEASURE=1` runs the cost measurements (`cost.serial`, minutes
+  long, skipped otherwise): `COST_IDLE_S` (default 60) is the idle window,
+  `COST_SIZE` and `COST_SCALE` the monitor, `COST_ANIMATIONS=off` turns
+  GNOME's animations off, `COST_OUT` appends one JSON line per measurement.
   `Session.cost()` reads the shell's CPU time and wakeups with the
   extension's `debugWork()` (work counters, armed timers).
-  `PR68_MEASURE=1` runs PR-68's per-animation measurements (`pr68-power`,
+  `POWER_MEASURE=1` runs the per-animation measurements (`power.serial`,
   skipped otherwise) under whatever power profile the host is in:
-  `PR68_SIZE` (default `1920x1080@60`) and `PR68_SCALE` the monitor,
-  `PR68_REPEAT` (default 10), `PR68_OUT` appends one JSON line per action.
+  `POWER_SIZE` (default `1920x1080@60`) and `POWER_SCALE` the monitor,
+  `POWER_REPEAT` (default 10), `POWER_OUT` appends one JSON line per action.
   `Session.animations()` reads them from `debugAnimations()`; at the `debug`
   level the extension also logs one `anim ...` line per animation.
-  `PR65_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
-  un-maximize and the maximize in PR-65's "maximized again" scenario, e.g.
-  `PR65_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
+  `UNMAXIMIZE_GAPS` (default `2,5`) sets the delays, in milliseconds, between the
+  un-maximize and the maximize in the "maximized again" un-maximize scenario, e.g.
+  `UNMAXIMIZE_GAPS=2,5,8,12,20,40 SCENARIO='maximized again'` to sweep them.
 - **A failure** keeps the scenario's directory (`session.log`, `failure.png`,
   the trace if one was running, `spawn-N.log` per client) and prints its path
   with the last `[parquet]` log lines. Every scenario also fails on any
@@ -56,8 +56,11 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   allowed.
 - **Skips.** A scenario that needs something absent (the Spotify Flatpak) is
   skipped with the reason, never silently.
-- **Writing one.** Name a new file after its issue
-  (`105-stack-bar.serial.test.ts`), so `SCENARIO_FILES=105` picks it. Use `withSession` and the `Session` helpers in
+- **Writing one.** Name a new file after the behaviour it tests
+  (`stack-bar.serial.test.ts`) and each test `area: what happens`
+  (`stacking: a new tab bar height applies to a stack at once`), so a failure
+  says what broke. The issue it covers, if any, goes in its header comment.
+  Use `withSession` and the `Session` helpers in
   `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared
   checks and multi-step drivers, `invariants.ts` what must hold after any
   action (`checkInvariants`), `trace.ts` the frame-trace parser and its
@@ -66,7 +69,8 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   costs a few milliseconds; reads are spaced further apart while a trace
   runs. `waitForWindows` returns as soon as the windows exist: read frames and
   stacking order from `settled()`, not from its result, and remember that two
-  `spawn` calls reuse the same titles. Wait on conditions (`waitFor`, `settled`,
+  `spawn` calls reuse the same titles unless the second passes
+  `--first-index`. Wait on conditions (`waitFor`, `settled`,
   `waitForWindows`, `waitForLog`), never on sleeps: `keys` returns once the
   chord is sent, so wait for the *effect* next. Assert on Mutter's state
   first (frames, opacity, monitor, maximized). Use the model snapshot
@@ -75,7 +79,7 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   run against commits older than PR-59. Before adding a bug's scenario,
   install the fix's parent and check that the scenario **fails** there; a
   scenario that passes on both proves nothing. If it cannot fail there, say
-  so in its header (as `pr43-maximized-spawn` and `spawn-flash` do).
+  so in its header (as `maximized.serial` and `spawn-flash` do).
   A parent older than GNOME 51 support refuses to load: add `"51"` to its
   `metadata.json` `shell-version` in a worktree before installing it, and
   make sure the scenario fails on the bug itself, not on a log line or helper

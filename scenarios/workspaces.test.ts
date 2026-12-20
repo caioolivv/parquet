@@ -59,7 +59,7 @@ test("workspaces: layouts are per workspace, and a sent window re-tiles both", a
 // behind, which GNOME no longer draws. Its windows were animated anyway, and
 // an animation on a workspace that is not drawn does not advance: it played
 // when the user came back. They are placed at once instead.
-test("PR-68: the workspace left behind re-tiles without animating", async (t) => {
+test("workspaces: the workspace left behind re-tiles without animating", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("3", "100", "1");
     await s.waitForWindows(3);
