@@ -54,6 +54,24 @@ follows them, and where a rule can be checked by lint, it is.
   (enabled, mode changed); everything per window or per frame is `debug`.
   `warn` and `error` mean something is wrong: the scenario tests fail on them.
 
+## Classes and modules
+
+`docs/architecture.md` gives the reasons for these rules: the layers, how a
+change flows, and who owns what.
+
+- A class owns state or resources to release, and is named after the thing
+  it stands for. Computation is a function module. A class with no state is
+  a function module too.
+- Each piece of state has one owner, the only code that writes it. Imports
+  point down the layers; only `Coordinator` imports from every layer.
+- A long-lived component connects in `start()`. An object made when needed
+  connects in its constructor. Either way one idempotent `destroy()` undoes
+  it, and `forget(window)` drops a closed window.
+- Services report through `onX(callback)`, which returns the unsubscribe. A
+  component gets a narrow hooks interface, never its owner.
+- No inheritance between Parquet's own classes, and no module-level mutable
+  state beyond what the architecture names.
+
 ## Shape
 
 - A function over about 80 lines needs a reason a reviewer would accept.
