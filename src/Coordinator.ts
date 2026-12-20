@@ -2186,10 +2186,7 @@ export class Coordinator {
       // Something other than our layout moved it (GNOME's move-to-monitor
       // keybinding, the app restoring its own position, a drop that
       // resolved to nothing): place it beside the tile nearest to where
-      // it landed, on the side it landed on (PR-35(b)). The focused
-      // window used to decide instead, and the focus is usually the moved
-      // window itself, which is in no tree here: the deepest-rightmost
-      // tile was split, wherever the window was.
+      // it landed, on the side it landed on (PR-35(b)).
       const landed = this.readFrame(window);
       this.log.debug(
         "onMoved %s: re-homing into workspace %d monitor %d at %s (added=%s)",
