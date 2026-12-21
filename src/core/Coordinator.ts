@@ -37,6 +37,7 @@ import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { rectToString } from "../model/Rect.js";
 import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
 import { identifiersOf } from "../model/WindowRules.js";
+import { transientAncestor } from "../model/Transients.js";
 import { WindowTracker } from "../shell/WindowTracker.js";
 import type { AddedTiming } from "../shell/WindowTracker.js";
 import { WorkspaceManager } from "../shell/WorkspaceManager.js";
@@ -404,7 +405,7 @@ export class Coordinator {
           this.relayouts.request();
         }
         // Likewise a dialog of a window hidden in a stack shows that window.
-        const hiddenAncestor = this.ancestorWhere(window, (w) => this.stacks.isHidden(w));
+        const hiddenAncestor = transientAncestor(window, (w) => this.stacks.isHidden(w));
         if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)) {
           this.relayouts.request();
         }
@@ -855,46 +856,23 @@ export class Coordinator {
   }
 
   // The nearest window up `window`'s transient chain that is a focus-mode
-  // thumbnail, cycle-safe like isDescendantOf.
+  // thumbnail.
   private thumbnailAncestorOf(window: MetaWindow): MetaWindow | null {
-    return this.ancestorWhere(window, (w) => this.focusMode.isThumbnail(w));
-  }
-
-  // The nearest window up `window`'s transient-for chain for which `test`
-  // holds.
-  private ancestorWhere(window: MetaWindow, test: (w: MetaWindow) => boolean): MetaWindow | null {
-    const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for();
-    for (let depth = 0; current && depth < 8; depth++) {
-      if (test(current)) return current;
-      if (seen.has(current)) return null;
-      seen.add(current);
-      current = current.get_transient_for();
-    }
-    return null;
+    return transientAncestor(window, (w) => this.focusMode.isThumbnail(w));
   }
 
   // Whether `window` is transient for `ancestor`, directly or through a chain
   // of dialogs (a picker opened from a preferences dialog). Attached dialogs
   // are transient for their parent too, so they are covered.
   //
-  // A backstop, not the PR-45 fix: dialogs normally never reach the maximize
-  // policy at all, because WindowTracker only reports focus on windows past
-  // first-frame and WindowFilter rejects dialogs there. This catches a window
-  // that was accepted as a toplevel and only declared its parent afterwards.
-  // The walk is bounded, and tracks what it has visited, so a cycle in
-  // client-supplied parentage cannot hang the shell.
+  // A backstop: dialogs normally never reach the maximize policy, because
+  // WindowTracker only reports focus on windows past first-frame and
+  // WindowFilter rejects dialogs there. This catches a window that was
+  // accepted as a toplevel and only declared its parent afterwards.
   private isDescendantOf(window: MetaWindow, ancestor: MetaWindow): boolean {
-    const seen = new Set<MetaWindow>([window]);
-    let current = window.get_transient_for();
-    for (let depth = 0; current && depth < 8; depth++) {
-      if (current === ancestor) return true;
-      if (seen.has(current)) return false;
-      seen.add(current);
-      current = current.get_transient_for();
-    }
-    return false;
+    return transientAncestor(window, (w) => w === ancestor) !== null;
   }
+
 
   // Un-maximizes a kept window on its own main-loop turn, never from inside
   // the relayout pass (PR-42), and leaves it in the kept set until Mutter's
