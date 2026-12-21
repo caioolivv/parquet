@@ -76,7 +76,7 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   first (frames, opacity, monitor, maximized). Use the model snapshot
   (`snapshot()`, from `Coordinator.debugSnapshot()`) for the tree's shape
   and target tiles, through `snapshotOrNull()` when the scenario should still
-  run against commits older than PR-59. Before adding a bug's scenario,
+  run against commits from before the snapshot existed. Before adding a bug's scenario,
   install the fix's parent and check that the scenario **fails** there; a
   scenario that passes on both proves nothing. If it cannot fail there, say
   so in its header (as `maximized.serial` and `spawn-flash` do).
@@ -99,12 +99,12 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   fit a Unix socket address (108 bytes), so scenario directories are short
   and a long `SCENARIO_DIR` is refused. Window layout depends on focus at
   spawn time, so do not assert a tree shape that focus could change. A
-  window maximized at its first frame is tiled (PR-34); maximize after
+  window maximized at its first frame is tiled; maximize after
   mapping (`spawn --dialog toplevel --maximize-at N --dialog-at 600000`) to
   get one that stays maximized.
 - **Manual only.** The sandbox cannot drive these, so they are still checked
-  by hand: the real lock screen and a multi-monitor unlock (PR-53's case; the
+  by hand: the real lock screen and a multi-monitor unlock (the
   session-mode switch covers what the extension sees, not the shield or a
-  monitor waking from DPMS), PR-50's Firefox size restore (does not
-  reproduce in the sandbox), and how drags *feel* (PR-37's 8px threshold and
+  monitor waking from DPMS), Firefox's size restore (does not
+  reproduce in the sandbox), and how drags *feel* (the 8px threshold and
   the preview while the pointer moves, beyond what the frame trace shows).

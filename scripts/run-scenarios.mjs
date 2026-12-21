@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runs the built scenario tests (PR-69): `npm run test:scenarios`.
+// Runs the built scenario tests: `npm run test:scenarios`.
 //
 // Files run in parallel, SCENARIO_JOBS at a time (each scenario has its own
 // sandboxed session), the longest of the last run first, so that none is left

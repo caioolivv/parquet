@@ -251,7 +251,7 @@ EOF
     /out/inner.sh > "$dir/session.log" 2>&1 &
   pid=$!
   # With SCENARIO_TIMING set, each wait below reports on stderr how long after
-  # this point it ended (PR-69).
+  # this point it ended.
   t0=$(date +%s%3N)
   mark() {
     [ -z "${SCENARIO_TIMING:-}" ] || echo "timing: $1 $(($(date +%s%3N) - t0))" >&2
@@ -262,7 +262,7 @@ EOF
   timeout="${TEST_SESSION_START_TIMEOUT:-30}"
   case "$timeout" in ''|*[!0-9]*) echo "TEST_SESSION_START_TIMEOUT must be whole seconds" >&2; kill $pid; exit 2 ;; esac
   # Polled every 50ms: each half-second step cost every scenario up to that
-  # long (PR-69).
+  # long.
   tries=$((timeout * 20))
   i=0
   until is_socket "$dir/bus.sock" && raw_eval '1' >/dev/null 2>&1; do
@@ -274,7 +274,7 @@ EOF
   mark bus
   guard
   # GNOME's startup animation, 500ms and more, is of no interest here: the
-  # shell's own factor hurries it (PR-81), until it is over, below.
+  # shell's own factor hurries it, until it is over, below.
   raw_eval 'imports.gi.St.Settings.get().slow_down_factor = 0.01; 0' >/dev/null
   gdbus call --address "$ADDR" --dest org.gnome.Shell.Extensions \
     --object-path /org/gnome/Shell/Extensions \
@@ -297,7 +297,7 @@ EOF
   # its startup animation ends: Main.actionMode stays NONE until the layout
   # manager emits startup-complete. The extension can be active before that,
   # and a chord sent in between did nothing (about 1 session in 8: the "lost
-  # first chord" of PR-56's, PR-35's and monitor-sizes' scenarios). Startup
+  # first chord" of scenarios that sent keys at once). Startup
   # then shows the overview (OVERVIEW mode), so hide it on every pass until
   # the mode is NORMAL.
   i=0
@@ -501,7 +501,7 @@ trace)
         const seen = new Set();
         // Each window's tile as the layout model has it, i.e. where it was
         // last asked to go: Mutter's frame lags that until the client commits
-        // a resize. Absent on builds without debugSnapshot (before PR-59).
+        // a resize. Absent on builds without debugSnapshot.
         const targets = new Map();
         try {
           const snap = Main.extensionManager.lookup('$UUID')?.stateObj?.debugSnapshot?.();
@@ -529,7 +529,7 @@ trace)
             const at = Math.round(f.width * sx) + 'x' + Math.round(f.height * sy) + '+' +
               Math.round(e.get_x() + (f.x - b.x) * sx) + '+' + Math.round(e.get_y() + (f.y - b.y) * sy);
             // Effective opacity: the actor's, times its surface container's,
-            // which a spawn hold (PR-54) lowers while the shell fades the
+            // which a spawn hold lowers while the shell fades the
             // actor itself in.
             const inner = a.get_first_child();
             const op = Math.round(a.opacity * (inner ? inner.opacity : 255) / 255);

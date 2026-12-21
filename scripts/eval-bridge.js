@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shell Eval for the scenario harness over one kept-open connection to the test
-// session's bus (PR-69), instead of a shell script and two gdbus processes for
+// session's bus, instead of a shell script and two gdbus processes for
 // every read. Run only through `test-session.sh bridge <dir>`, which builds the
 // address from <dir> and refuses a symlinked socket.
 //

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Summarises the files a SCENARIO_TIMING=<dir> run left (PR-69):
+// Summarizes the files a SCENARIO_TIMING=<dir> run left:
 //   node scripts/scenario-timing.mjs <dir>
 
 import { readdirSync, readFileSync } from "node:fs";
