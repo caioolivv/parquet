@@ -45,7 +45,7 @@ describe("nearestSlot", () => {
   for (const side of FOCUS_SIDES) {
     for (let count = 1; count <= 6; count += 1) {
       it(`picks the middle slot of ${count} on the ${side}`, () => {
-        const l = computeFocusLayout({ area: AREA, side, thumbnailSize: 200, fraction: 0.9, gap: 8 }, count);
+        const l = computeFocusLayout({ area: AREA, side, thumbnailSize: 200, gap: 8 }, count);
         // The slots are centered along the strip, as the window is beside it.
         assert.equal(nearestSlot(side, l.slots, l.centered), Math.floor((count - 1) / 2));
       });

@@ -69,10 +69,6 @@ export class Settings {
     return this.gsettings.get_double("float-default-fraction");
   }
 
-  get focusModeFraction(): number {
-    return this.gsettings.get_double("focus-mode-fraction");
-  }
-
   get focusModeSide(): string {
     return this.gsettings.get_string("focus-mode-side");
   }

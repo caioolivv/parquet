@@ -115,7 +115,7 @@ describe("stackInset", () => {
 
 describe("focusLayout", () => {
   it("lays focus mode out in the work area less the outer gap, with the inner gap", () => {
-    const focus = { side: "bottom" as const, fraction: 0.9, thumbnailSize: 120, iconOverhang: 12 };
+    const focus = { side: "bottom" as const, thumbnailSize: 120, iconOverhang: 12 };
     const settings = { ...SETTINGS, gapOuter: 8 };
     assert.deepEqual(
       focusLayout(WA, settings, focus, 3),
@@ -124,7 +124,6 @@ describe("focusLayout", () => {
           area: { x: 8, y: 8, width: 1904, height: 1064 },
           side: "bottom",
           thumbnailSize: 120,
-          fraction: 0.9,
           gap: 10,
           iconOverhang: 12,
         },

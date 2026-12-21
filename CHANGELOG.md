@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #145 Focus mode fills the space beside the thumbnails.** The focused window now takes all the room the thumbnail strip leaves, inset by the outer gap like a window alone in its tile; the "Size of the centered window" setting is gone.
 - **2026-12-21 — #79 Float from focus mode.** Super+Backspace now floats the focused window in focus mode: it is centered above the window that takes the center and leaves the thumbnail strip; floating it again brings it back as the centered window.
 - **2026-12-21 — #105 Stack bar follows its window.** When a stack's tile moves or resizes, its tab bar moves and resizes with the window frame by frame, instead of jumping to the final tile first.
 

@@ -17,7 +17,7 @@ import type { WorkAreaRect } from "../src/model/types.js";
 // A 1920x1080 monitor's work area under the top bar, inset by an 8px outer gap.
 const AREA: WorkAreaRect = { x: 8, y: 40, width: 1904, height: 1032 };
 const GAP = 8;
-const BASE: FocusLayoutInputs = { area: AREA, side: "right", thumbnailSize: 200, fraction: 0.9, gap: GAP };
+const BASE: FocusLayoutInputs = { area: AREA, side: "right", thumbnailSize: 200, gap: GAP };
 
 function overlaps(a: WorkAreaRect, b: WorkAreaRect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -36,13 +36,8 @@ describe("computeFocusLayout", () => {
   it("puts a strip of the thumbnail size on the chosen side, and the window beside it", () => {
     const l = computeFocusLayout(BASE, 3);
     assert.deepEqual(l.strip, { x: 8 + 1904 - 200, y: 40, width: 200, height: 1032 });
-    // 90% of the 1696x1032 left of the strip and its gap, centered there.
-    assert.deepEqual(l.centered, {
-      x: 8 + Math.trunc((1696 - 1526) / 2),
-      y: 40 + Math.trunc((1032 - 928) / 2),
-      width: 1526,
-      height: 928,
-    });
+    // All of the 1696x1032 left of the strip and its gap.
+    assert.deepEqual(l.centered, { x: 8, y: 40, width: 1696, height: 1032 });
   });
 
   for (const side of FOCUS_SIDES) {
@@ -132,11 +127,6 @@ describe("computeFocusLayout", () => {
   it("caps the strip at a third of the area across it", () => {
     const l = computeFocusLayout({ ...BASE, side: "top", thumbnailSize: 900 }, 1);
     assert.equal(l.strip.height, Math.trunc(1032 / 3));
-  });
-
-  it("never makes the window smaller than half the rest of the area", () => {
-    const l = computeFocusLayout({ ...BASE, fraction: 0.1 }, 1);
-    assert.equal(l.centered.width, Math.trunc(1696 / 2));
   });
 
   it("leaves room for each icon below its square, on every side", () => {

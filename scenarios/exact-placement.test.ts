@@ -31,9 +31,9 @@ async function byId(s: Session, id: number): Promise<WindowState> {
 
 // A relayout that leaves every target as it was: a focus-mode setting, with
 // focus mode off.
-async function relayout(s: Session, fraction: number): Promise<void> {
+async function relayout(s: Session, size: number): Promise<void> {
   const mark = s.logMark();
-  await s.setSetting("focus-mode-fraction", "d", fraction);
+  await s.setSetting("focus-mode-thumbnail-size", "i", size);
   await s.waitForLog(/apply: \d+ frames/, mark);
   await s.settled();
 }
@@ -63,17 +63,17 @@ test("exact placement: a window nudged 1px off its tile is put back", async (t) 
 
     const mark = s.logMark();
     await nudge();
-    await relayout(s, 0.61);
+    await relayout(s, 130);
     await assertOnTile(s, id);
     assert.equal(corrections(mark), 1, "one correction for the drift");
 
     // Nothing drifted since: nothing more is sent.
-    await relayout(s, 0.62);
+    await relayout(s, 140);
     assert.equal(corrections(mark), 1, "no correction without a drift");
 
     // The same drift again is corrected again.
     await nudge();
-    await relayout(s, 0.63);
+    await relayout(s, 150);
     await assertOnTile(s, id);
     assert.equal(corrections(mark), 2, "one correction for the second drift");
   });

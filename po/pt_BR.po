@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 06:34-0300\n"
+"POT-Creation-Date: 2026-12-21 16:11-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -58,7 +58,9 @@ msgstr "Borda"
 msgid ""
 "Outline the focused window in the accent color, unless it is maximized or "
 "full screen"
-msgstr "Contorna a janela em foco com a cor de destaque, a menos que esteja maximizada ou em tela cheia"
+msgstr ""
+"Contorna a janela em foco com a cor de destaque, a menos que esteja "
+"maximizada ou em tela cheia"
 
 #: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
 msgid "Stacks"
@@ -77,55 +79,47 @@ msgstr "Altura das abas sobre um espaço com várias janelas, em pixels"
 msgid "Focus mode"
 msgstr "Modo foco"
 
-#: src/prefs/AppearancePage.ts:52
-msgid "Size of the centered window"
-msgstr "Tamanho da janela central"
-
-#: src/prefs/AppearancePage.ts:53
-msgid "Share of the space beside the thumbnails"
-msgstr "Fração do espaço ao lado das miniaturas"
-
-#: src/prefs/AppearancePage.ts:58
+#: src/prefs/AppearancePage.ts:49
 msgid "Thumbnails"
 msgstr "Miniaturas"
 
-#: src/prefs/AppearancePage.ts:58
+#: src/prefs/AppearancePage.ts:49
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Borda da tela ao longo da qual ficam as miniaturas"
 
-#: src/prefs/AppearancePage.ts:59 src/prefs/GeneralPage.ts:86
+#: src/prefs/AppearancePage.ts:50 src/prefs/GeneralPage.ts:86
 msgid "Right"
 msgstr "Direita"
 
-#: src/prefs/AppearancePage.ts:60
+#: src/prefs/AppearancePage.ts:51
 msgid "Bottom"
 msgstr "Embaixo"
 
-#: src/prefs/AppearancePage.ts:61 src/prefs/GeneralPage.ts:84
+#: src/prefs/AppearancePage.ts:52 src/prefs/GeneralPage.ts:84
 msgid "Left"
 msgstr "Esquerda"
 
-#: src/prefs/AppearancePage.ts:62
+#: src/prefs/AppearancePage.ts:53
 msgid "Top"
 msgstr "Em cima"
 
-#: src/prefs/AppearancePage.ts:66
+#: src/prefs/AppearancePage.ts:57
 msgid "Thumbnail size"
 msgstr "Tamanho das miniaturas"
 
-#: src/prefs/AppearancePage.ts:66
+#: src/prefs/AppearancePage.ts:57
 msgid "Side of each thumbnail, in pixels"
 msgstr "Lado de cada miniatura, em pixels"
 
-#: src/prefs/AppearancePage.ts:74
+#: src/prefs/AppearancePage.ts:65
 msgid "Dragging"
 msgstr "Arrastar"
 
-#: src/prefs/AppearancePage.ts:79
+#: src/prefs/AppearancePage.ts:70
 msgid "Drop preview opacity"
 msgstr "Opacidade da prévia ao soltar"
 
-#: src/prefs/AppearancePage.ts:80
+#: src/prefs/AppearancePage.ts:71
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr "Quão opaca é a prévia de onde a janela arrastada vai parar"
 
@@ -794,3 +788,9 @@ msgstr "Esta janela"
 #, javascript-format
 msgid "Every %s Window"
 msgstr "Todas as janelas de %s"
+
+#~ msgid "Size of the centered window"
+#~ msgstr "Tamanho da janela central"
+
+#~ msgid "Share of the space beside the thumbnails"
+#~ msgstr "Fração do espaço ao lado das miniaturas"
