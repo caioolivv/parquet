@@ -19,15 +19,15 @@ import { Stacks } from "../ui/Stacks.js";
 import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
-import { FloatingState } from "../model/FloatingState.js";
+import { FloatingState, restoreOrigin, type FloatOrigin } from "../model/FloatingState.js";
 import { isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
 import { tryInsertNextTo, trySwap, type EditScope } from "../model/LayoutEdits.js";
 import { LockGuard } from "../shell/LockGuard.js";
-import { containsNode, copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, restackAt, showMember, stackLeaves } from "../model/LayoutTree.js";
-import type { Direction, LeafNode, TreeNode } from "../model/LayoutTree.js";
+import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, showMember, stackLeaves } from "../model/LayoutTree.js";
+import type { Direction, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
 import { mergeOrphansIntoTree } from "../model/MonitorMerge.js";
@@ -49,17 +49,6 @@ import { animationsEnabled, type MotionKind, withMotion } from "../placement/Ani
 // which edge the window is nearer, not which axis happens to be longer in
 // pixels: a third of the way off-centre in a narrow tile beats the same
 // pixel offset in a wide one.
-// The tree position a window occupied before it was floated, as the inverse of
-// the removal that took it out: removeWindow collapses the window's parent and
-// promotes its sibling, so re-splitting that same sibling on the same axis,
-// ratio and side reproduces the original tree exactly.
-//
-// A window floated out of a stack (PR-39) left the stack's leaf in place, so
-// its origin is that leaf and its place in the stack's order instead.
-type FloatOrigin =
-  | { kind: "split"; sibling: TreeNode; axis: SplitAxis; ratio: number; place: "before" | "after" }
-  | { kind: "stack"; leaf: LeafNode; index: number; shown: boolean };
-
 function chooseSideOfTile(
   frame: WorkAreaRect,
   tile: WorkAreaRect,
@@ -119,22 +108,6 @@ export class Coordinator {
   // The windows are shown for the lock, so nothing hidden sits under it.
   private focusModeBeforeLock: FocusModeInfo[] = [];
   private started = false;
-  // Each window's frame as captured the moment before we first tiled it —
-  // i.e. the size the app asked for. Used to give a floated window its
-  // "natural" size rather than whatever tile it happened to occupy. Holds
-  // strong MetaWindow refs, so entries are dropped on onRemoved and cleared
-  // in destroy().
-  private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
-  // The frame we centred each floating window to, kept so un-float can tell a
-  // window the user has since moved from one still sitting where we put it.
-  // Same strong-ref discipline as naturalSizes.
-  private readonly floatPlacements = new Map<MetaWindow, WorkAreaRect>();
-  // Where each floating window sat in its tree before it left: the sibling it
-  // was split from, and how. Enough to put it back exactly, which its frame is
-  // not — the tree re-flows the moment the window leaves it, so by un-float
-  // time the saved rect can describe a tile that no longer exists.
-  // Holds a subtree, so it pins every MetaWindow inside it until cleared.
-  private readonly floatOrigins = new Map<MetaWindow, FloatOrigin>();
   // One in-flight deferred un-maximize per window (see scheduleUnmaximize).
   // Cancelled on window removal and on disable so no idle fires after teardown.
   private readonly pendingUnmaximize = new Map<MetaWindow, number>();
@@ -172,7 +145,7 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
-    this.tracker = new WindowTracker(settings, this.floating);
+    this.tracker = new WindowTracker(settings);
     this.applier = new LayoutApplier(
       this.floating,
       settings,
@@ -233,9 +206,7 @@ export class Coordinator {
       // without going through toggleFloat, so it has to drop the record too —
       // the window is being placed where it was dropped, not where it came
       // from, and a kept record would pin a detached subtree.
-      forgetFloatOrigin: (w: MetaWindow): void => {
-        this.floatOrigins.delete(w);
-      },
+      forgetFloatOrigin: (w: MetaWindow): void => this.floating.forgetOrigin(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
         trySwap(this.editScope(workspaceId), "drag swap", a, b),
@@ -338,10 +309,7 @@ export class Coordinator {
         this.cancelThumbnailActivation(window);
         this.forgetFromSavedFocusMode(window);
         this.deferredRaise.forget(window);
-        this.naturalSizes.delete(window);
-        this.floatPlacements.delete(window);
-        this.floatOrigins.delete(window);
-        this.forgetFloatOriginsContaining(window);
+        this.floating.forget(window);
         // Its thumbnail goes; a closed centred window is replaced, or the
         // mode ends, at the relayout below (see focusFrames).
         this.focusMode.forget(window);
@@ -622,9 +590,6 @@ export class Coordinator {
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();
-    this.naturalSizes.clear();
-    this.floatPlacements.clear();
-    this.floatOrigins.clear();
     for (const sourceId of this.pendingUnmaximize.values()) {
       GLib.source_remove(sourceId);
     }
@@ -659,7 +624,7 @@ export class Coordinator {
     if (frame.width <= 0 || frame.height <= 0) return;
 
     const { width, height } = own ?? frame;
-    this.naturalSizes.set(window, { x: frame.x, y: frame.y, width, height });
+    this.floating.setNaturalSize(window, { x: frame.x, y: frame.y, width, height });
     if (!own) this.presize.learn(window, { width, height });
     this.log.debug(
       "float-geometry: captured natural size for %s: %dx%d%s",
@@ -686,12 +651,11 @@ export class Coordinator {
       // A window that was maximized when floated has no usable pre-float tile
       // (its saved frame is the whole work area), so it re-tiles from its
       // live position like a moved one.
-      const placed = this.floatPlacements.get(window);
-      const untouched = placed !== undefined && isStillAtPlacement(placed, liveFrame);
+      const placed = this.floating.takePlacement(window);
+      const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
       const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
       const usePreFloat = untouched && savedIsUsable;
       const floatFrame = usePreFloat && saved ? saved : liveFrame;
-      this.floatPlacements.delete(window);
       this.log.debug(
         "float-geometry: un-float %s — placed=%s live=%s saved=%s untouched=%s savedUsable=%s -> %s",
         window.get_title() ?? "unknown",
@@ -707,9 +671,9 @@ export class Coordinator {
       // sibling it was parted from restores the original layout exactly, and
       // reaches interior nodes that no frame-based search can (the sibling is
       // often a whole subtree, not a single tile).
-      const restored = usePreFloat
-        && this.restoreToFloatOrigin(workspaceId, monitorIndex, window);
-      this.floatOrigins.delete(window);
+      const origin = this.floating.takeOrigin(window);
+      const restored = usePreFloat && origin !== null
+        && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
       if (!restored) {
         this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea);
         this.fitInserted("un-float", workspaceId, monitorIndex, window);
@@ -729,7 +693,10 @@ export class Coordinator {
       // instead — which is what makes maximize -> float -> un-float a round
       // trip like any other.
       this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
-      this.rememberFloatOrigin(window);
+      this.floating.rememberOrigin(window, this.model.treeFor(
+        this.workspaceManager.getWorkspaceIdForWindow(window),
+        this.workspaceManager.getMonitorIndexForWindow(window),
+      ));
       this.model.removeWindow(window);
       this.log.info("floating: %s", window.get_title() ?? "unknown");
       this.placeOnFloat(window);
@@ -738,86 +705,30 @@ export class Coordinator {
     this.relayouts.request();
   }
 
-  // Drops any float origin whose recorded subtree contains `window`. A closing
-  // window is spliced out of the live tree, but a detached subtree recorded
-  // here is not, so without this the record would keep pointing at a leaf for a
-  // window that no longer exists — and keep that MetaWindow alive.
-  //
-  // This is deliberately conservative rather than exact: a window closing two
-  // or more levels down collapses an interior split without detaching the
-  // recorded sibling itself, so that record would still have been usable, and
-  // dropping it sends the un-float down the insertAtFrame fallback instead.
-  // Releasing the reference is worth more than the last few exact restores.
-  private forgetFloatOriginsContaining(window: MetaWindow): void {
-    for (const [floated, origin] of this.floatOrigins) {
-      const holds = origin.kind === "split" ? findLeaf(origin.sibling, window) !== null : membersOf(origin.leaf).includes(window);
-      if (holds) {
-        this.floatOrigins.delete(floated);
-      }
-    }
-  }
-
-  // Records where `window` sits in its tree, to be called while it is still in
-  // one. A sole window has no sibling to anchor to and records nothing, which
-  // is correct: removing it empties the tree, and re-inserting it is the empty
-  // case insertAtFrame already handles.
-  private rememberFloatOrigin(window: MetaWindow): void {
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    const tree = this.model.treeFor(workspaceId, monitorIndex);
-    const leaf = tree ? findLeaf(tree, window) : null;
-    if (leaf?.stack) {
-      this.floatOrigins.set(window, {
-        kind: "stack", leaf, index: leaf.stack.indexOf(window), shown: leaf.window === window,
-      });
-      return;
-    }
-    const parent = leaf?.parent;
-    if (!leaf || !parent) return;
-    this.floatOrigins.set(window, {
-      kind: "split",
-      sibling: parent.first === leaf ? parent.second : parent.first,
-      axis: parent.axis,
-      ratio: parent.ratio,
-      // The window was `first`, so it has to become `first` again.
-      place: parent.first === leaf ? "before" : "after",
-    });
-  }
-
-  // Puts `window` back where rememberFloatOrigin saw it. Returns false when
-  // there is nothing to go back to — no record, or the sibling has since left
-  // the tree (it closed, or the window is un-floating onto another monitor).
-  // Testing reachability in the destination tree covers all of those at once;
-  // the caller then falls back to placing it by geometry.
+  // Puts `window` back where it sat before it floated. Returns false when
+  // what it went back beside has left the tree (it closed, or the window is
+  // un-floating onto another monitor): the caller then places it by geometry.
   private restoreToFloatOrigin(
     workspaceId: number,
     monitorIndex: number,
     window: MetaWindow,
+    origin: FloatOrigin,
   ): boolean {
-    const origin = this.floatOrigins.get(window);
-    if (!origin) return false;
     const tree = this.model.treeFor(workspaceId, monitorIndex);
+    const root = tree ? restoreOrigin(tree, origin, window) : null;
+    if (!root) return false;
     if (origin.kind === "stack") {
-      if (!tree || !containsNode(tree, origin.leaf)) return false;
       this.log.debug(
         "float-geometry: restore %s into its stack at %d (%s)",
         window.get_title() ?? "unknown", origin.index, origin.shown ? "shown" : "hidden",
       );
-      restackAt(origin.leaf, window, origin.index, origin.shown);
-      return true;
+    } else {
+      this.log.debug(
+        "float-geometry: restore %s beside its original sibling -> split %s/%s at %s",
+        window.get_title() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
+      );
     }
-    if (!tree || !containsNode(tree, origin.sibling)) return false;
-    this.log.debug(
-      "float-geometry: restore %s beside its original sibling -> split %s/%s at %s",
-      window.get_title() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
-    );
-    // insertNextTo returns a new root when the sibling *was* the root, so the
-    // result has to go back through setTree rather than being discarded.
-    this.model.setTree(
-      workspaceId,
-      monitorIndex,
-      insertNextTo(tree, origin.sibling, makeLeaf(window), origin.axis, origin.ratio, origin.place),
-    );
+    this.model.setTree(workspaceId, monitorIndex, root);
     return true;
   }
 
@@ -908,7 +819,7 @@ export class Coordinator {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const { rect, source } = computeFloatFrame({
       workArea,
-      natural: this.naturalSizes.get(window) ?? null,
+      natural: this.floating.naturalSize(window),
       fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
     });
 
@@ -922,7 +833,7 @@ export class Coordinator {
     // where it sits). A window that floated from birth has no pre-float tile,
     // so it must always take the second branch.
     if (options?.rememberPlacement !== false) {
-      this.floatPlacements.set(window, rect);
+      this.floating.setPlacement(window, rect);
     }
     this.applier.placeFloating({ window, ...rect });
   }
@@ -1939,7 +1850,7 @@ export class Coordinator {
     return Frames.scatterFrames(
       windows,
       inner,
-      (window) => this.naturalSizes.get(window) ?? null,
+      (window) => this.floating.naturalSize(window),
       this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
       (window) => this.applier.minFrameSize(window),
     );

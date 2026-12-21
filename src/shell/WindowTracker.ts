@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import type { Settings } from "./Settings.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
@@ -33,7 +32,6 @@ type WindowSignals = {
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
   private readonly settings: Settings | undefined;
-  private readonly floating: FloatingState | undefined;
   private readonly tracked = new Set<MetaWindow>();
   // Windows that have completed their add (passed first-frame and entered the
   // layout). A window only becomes a maximize-keep candidate once added, so
@@ -42,9 +40,8 @@ export class WindowTracker {
   // handler and getFocused() only ever see added windows (PR-45).
   private readonly addedWindows = new Set<MetaWindow>();
 
-  constructor(settings: Settings | undefined, floating?: FloatingState) {
+  constructor(settings: Settings | undefined) {
     this.settings = settings;
-    this.floating = floating;
   }
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
@@ -410,7 +407,6 @@ export class WindowTracker {
     this.tracked.delete(window);
     this.addedWindows.delete(window);
     this.maximizedState.delete(window);
-    this.floating?.remove(window);
     this.lastKnownMonitor.delete(window);
     // Also drop any pending focus snapshot so windows untracked before
     // first-frame (rejected dialogs, or windows destroyed mid-creation) don't
