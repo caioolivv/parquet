@@ -5,8 +5,8 @@ laid out in a binary split tree, with keyboard focus, swap, move and resize,
 drag-to-move and drag-to-resize, gaps, floating windows and a focus mode.
 
 Supported shell versions are listed in [metadata.json](metadata.json). Build,
-install and testing instructions are in [CLAUDE.md](CLAUDE.md); planned work
-and the changelog are in [ROADMAP.md](ROADMAP.md).
+install and testing instructions are in [CLAUDE.md](CLAUDE.md), and the
+changelog is [CHANGELOG.md](CHANGELOG.md).
 
 ## Acknowledgements
 
