@@ -460,11 +460,12 @@ export class Coordinator {
     if (this.settings) {
       this.unsubscribers.push(
         this.settings.onChanged("blacklist-wm-classes", () => {
-          for (const window of this.tracker.getManagedWindows()) {
-            if (!shouldTile(window, this.settings)) {
-              this.tracker.release(window);
-            }
-          }
+          const released = this.tracker.getManagedWindows().filter((w) => !shouldTile(w, this.settings));
+          const tiles = this.keptTiles(released);
+          for (const window of released) this.tracker.release(window);
+          // Moved once released: still managed, the move would reach the
+          // tracker's and the placement's listeners as one of their own.
+          for (const t of tiles) t.window.move_resize_frame(false, t.x, t.y, t.width, t.height);
           // And the other way: a window no rule matches any more is managed
           // again, as if it had just opened. Floating windows never stopped
           // being managed, and the filter refuses a dialog while it has a parent.
@@ -1348,6 +1349,27 @@ export class Coordinator {
         .filter((w) => this.tracker.isManaged(w))
         .flatMap(current),
     ];
+  }
+
+  // Where windows leaving tiling from a screen in focus mode go: the tiles
+  // its kept layout holds for them, not the centered frame or a thumbnail's
+  // square. Read before the first one leaves, as each leaving reshapes the
+  // tree. A full-screen, maximized or dragged window stays where it is.
+  private keptTiles(windows: MetaWindow[]): WindowFrame[] {
+    const leaving = new Set(windows);
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    return this.focusMode.describe().flatMap(({ workspaceId, monitorIndex }) => {
+      const tree = this.model.treeFor(workspaceId, monitorIndex);
+      if (!tree || monitorIndex >= monitorCount) return [];
+      return this.tileFrames(tree, workspaceId, monitorIndex).filter(
+        (f) =>
+          leaving.has(f.window) &&
+          !f.window.is_fullscreen() &&
+          !f.window.maximized_horizontally &&
+          !f.window.maximized_vertically &&
+          !this.isExcludedFromRelayout(f.window),
+      );
+    });
   }
 
   private endFocusModeForDisable(): void {
