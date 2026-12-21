@@ -7,20 +7,11 @@ import { Logger } from "../model/Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
-// How long a window takes to move or resize to a new tile, and the curve it
-// follows (PR-80). Two kinds:
-//
-// - Quick: the layout making room for a window that opened, or closing the
-//   gap of one that closed. It takes the 150ms of GNOME's own open animation,
-//   so the neighbours settle as the new window does, but on a gentler curve:
-//   that animation's ease-out-expo covers over half of the way in one frame,
-//   which made opening beside other windows feel faster than GNOME (PR-81).
-// - Deliberate: a change the user asked for (a move, a swap, a resize, focus
-//   mode). Windows travel far, often a whole tile, where an expo reads as a
-//   jump. An ease-out-cubic, the curve GNOME slides workspaces on, covers
-//   about a fifth of the way in its first frame and reads as one motion; 220ms
-//   was picked by feel against 150-250ms on expo, quad and cubic curves (GNOME
-//   moves windows over 250ms on an ease-out-quad).
+// How long a window takes to move or resize to a new tile, and its curve.
+// Quick: the layout making room for a window that opened or closed; GNOME's
+// 150ms, on a gentler curve than its ease-out-expo (over half the way in one
+// frame). Deliberate: a change the user asked for, where windows travel far and
+// an expo reads as a jump; ease-out-cubic is how GNOME slides workspaces.
 export type MotionKind = "quick" | "deliberate";
 
 export interface Motion {
@@ -43,20 +34,18 @@ export function motionOf(kind: MotionKind): Motion {
   return MOTIONS[kind];
 }
 
-// Whether to animate. Only the desktop decides (PR-67): animating is part of
-// how this tiler works, so it has no switch of its own. St.Settings is where
-// the shell reads org.gnome.desktop.interface enable-animations, and is also
-// off while something inhibits animations (software rendering, a remote
-// desktop). `actor.ease` follows it by itself; what does not is everything
-// around an ease: the snapshot, the wait for a client's commit, a timeline.
-// Read each time, so a change applies at once.
+// Whether to animate. Only the desktop decides: animating is part of how this
+// tiler works, so it has no switch of its own. `actor.ease` follows
+// St.Settings by itself; what does not is everything around an ease (the
+// snapshot, the wait for a client's commit, a timeline). See docs/mutter.md,
+// "Animations and effects". Read each time, so a change applies at once.
 export function animationsEnabled(): boolean {
   return St.Settings.get().enable_animations;
 }
 
 const log = new Logger("Animation");
 
-// Whether animations are timed (PR-68): at the debug level, so a real session
+// Whether animations are timed: at the debug level, so a real session
 // can be captured, or when a test asks.
 export function meteringAnimations(): boolean {
   return log.debugEnabled || animationLog.metering;
@@ -89,7 +78,7 @@ interface Timeline {
 }
 
 // Counts the frames of the ease just started on `actor`, by the transition it
-// created. Call the result from the ease's onStopped. Null when not metering,
+// created. The result belongs in the ease's onStopped. Null when not metering,
 // or when the ease made no transition to follow.
 export function meterEase(
   window: MetaWindow,
@@ -109,18 +98,11 @@ export function meterEase(
   return () => finishAnimation(window, context, meter.summary(GLib.get_monotonic_time()));
 }
 
-// Slide the actor from its old position to its new position.
-// Call immediately after move_resize_frame: the translation offsets the actor
-// back to where it was visually and then eases it to (0,0). `from` is where
-// the window was *drawn* before the move, which is not its old frame when a
-// cascade was still in flight: starting from the frame there made the window
-// jump back for a frame before easing on (PR-48).
-//
-// For placements that only *move* a window. A size change cannot be animated
-// on the actor alone — its pixels are the wrong size for part of the flight
-// whichever way you scale it — and goes through WindowTransitions instead.
-// Resets any leftover scale_x/y so a transition interrupted mid-flight can't
-// leave an actor visually stretched.
+// Slide the actor from its old position to its new one, right after
+// move_resize_frame: the translation offsets the actor back to where it was
+// *drawn* (not its old frame, while a cascade is in flight), then eases to
+// (0,0). Only for moves: a size change goes through WindowTransitions. Resets
+// scale_x/y so an interrupted transition cannot leave an actor stretched.
 export function animateCascade(
   window: MetaWindow,
   actor: MetaWindowActor,
@@ -146,8 +128,7 @@ export function animateCascade(
     duration: motion.ms,
     mode: motion.mode,
     onComplete: () => {
-      // Snap to exact zero to guard against floating-point drift in
-      // the interpolation.
+      // Floating-point drift in the interpolation could leave a fraction.
       actor.translation_x = 0;
       actor.translation_y = 0;
     },

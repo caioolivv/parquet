@@ -10,11 +10,8 @@ import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 // Matches WindowTransition's own landing tolerance.
 const CLAMPED_LANDED_EPSILON_PX = 8;
 
-// Always returns a plain object, never the Mtk.Rectangle Mutter hands back.
-// That rectangle's x/y/width/height are GObject property getters on the
-// prototype, so anything that copies it structurally — `{ ...rect }`, and
-// every helper that does so downstream — silently produces an empty object.
-// Copying here keeps that trap at the boundary instead of at each caller.
+// A plain object, never the Mtk.Rectangle Mutter hands back, so no caller
+// meets the structural-copy trap. See docs/mutter.md, "Window properties".
 export function readFrame(window: MetaWindow): WorkAreaRect {
   const rect = window.get_frame_rect();
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
@@ -43,17 +40,11 @@ export function minFrameSize(window: MetaWindow): { width: number; height: numbe
   return { width: Math.max(0, minWidth), height: Math.max(0, minHeight) };
 }
 
-// `target` with its width and height raised to whatever minimum the client
-// has declared, so callers reason about the geometry the window can actually
-// take. Returns the target unchanged when Mutter has no minimum on record.
-//
-// get_min_size is in client coordinates, while everything here works in
-// frame ones, so the minimum goes through client_rect_to_frame_rect first.
-// Measured on GNOME Shell 51.2: a GTK client on Wayland reports a 1228x86
-// minimum for a 1200px-wide frame (shadow margins, which the conversion
-// removes), and a server-side-decorated X11 client reports 800x600 for an
-// 800x639 frame (title bar, which it adds). Without the conversion a
-// height-clamped X11 window never matches and its settle runs to the cap.
+// `target` with its width and height raised to the client's declared minimum,
+// so callers reason about the geometry the window can actually take.
+// get_min_size is in client coordinates, so it goes through
+// client_rect_to_frame_rect first (see docs/mutter.md, "Window properties");
+// otherwise a height-clamped X11 window never matches.
 export function clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
   const min = minFrameSize(window);
   return {
@@ -83,15 +74,11 @@ export function clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAr
   };
 }
 
-// Whether `current` is `target`, or (with `allowClamped`) as close to it as
-// the client's minimum size lets the window get. A client with a minimum
-// larger than the target refuses the rest, and Mutter then also shifts the
-// window to keep it on screen, so a size the minimum explains counts wherever
-// the window sits. Only once our move is out: a restored frame that merely
-// happens to have that size can be anywhere, and would be left there.
-//
-// On a clamped axis the window must be larger than the target and no larger
-// than its minimum frame size; on any other axis it must match the target.
+// Whether `current` is `target`, or (with `allowClamped`) as close as the
+// client's minimum size lets it get. Mutter also shifts a clamped window, so a
+// size the minimum explains counts wherever the window sits, but only once our
+// move is out: a restored frame that merely has that size can be anywhere. A
+// clamped axis must exceed the target and not exceed the minimum frame size.
 export function matchesTarget(
   window: MetaWindow,
   current: WorkAreaRect,

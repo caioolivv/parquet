@@ -9,8 +9,8 @@ import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
-// its tile, however often it is given a new tile meanwhile. It was 200ms until
-// Firefox in power-saver took about 270ms (PR-68).
+// its tile, however often it is given a new tile meanwhile. Clears the slowest
+// first redraw measured (see docs/mutter.md, "First frame and spawn").
 const HOLD_CAP_MS = 400;
 
 // The fade that shows a held window once released.
@@ -32,27 +32,12 @@ interface Hold {
   capId: number;
 }
 
-// Hides a new window whose first buffer is not the size of its tile, until
-// its client has redrawn at the tile (PR-54).
-//
-// A client draws its first buffer at the size it chose for itself, and the
-// first-frame placement (PR-33) moves it to its tile at once but cannot
-// resize what it has drawn: until the client commits a buffer at the tile's
-// size, 25-150ms later, the shell's fade-in showed it there at its own size.
-//
-// The hold hides the actor's surface container rather than the actor: the
-// shell's map animation owns the actor's opacity and scale (PR-51), and runs
-// on: a client that commits within it still grows into place, a slower one
-// has grown, hidden, by the time it is shown. The hold ends when the window
-// is at its latest tile, HOLD_CAP_MS after it began, when the window goes, and
-// on disable, always restoring the container's opacity. Wayland only: an X11 window is resized
-// at once. Only windows arriving at their first frame are held, never ones
-// adopted at enable (the caller decides).
-//
-// Since PR-81 most windows never need it: one whose app's own size is known
-// is given its tile before it draws anything (SpawnPresize). The hold is for
-// the rest: an app's first window ever, or one whose tile changed, or turned
-// out smaller than its minimum, while it opened.
+// Hides a new window whose first buffer is not the size of its tile, until its
+// client has redrawn there (see docs/mutter.md, "First frame and spawn"). It
+// hides the actor's surface container, not the actor, so the shell's map
+// animation plays on. It ends at the tile, at the cap, when the window goes or
+// on disable, always restoring the container's opacity. Wayland only: an X11
+// window is resized at once.
 export class SpawnHold {
   private readonly log = new Logger("SpawnHold");
   private readonly holds = new Map<MetaWindow, Hold>();
@@ -95,7 +80,7 @@ export class SpawnHold {
   }
 
   // Fades a window in that is already at its tile, as a hold's release
-  // does: a focus-mode window shown again at its tile (PR-57c).
+  // does: a focus-mode window shown again at its tile.
   fadeIn(window: MetaWindow): void {
     if (this.holds.has(window)) return;
     const actor = window.get_compositor_private() as MetaWindowActor | null;
@@ -113,7 +98,7 @@ export class SpawnHold {
     });
   }
 
-  // Cap timeouts armed (PR-67).
+  // Cap timeouts armed.
   pendingSources(): number {
     let armed = 0;
     for (const hold of this.holds.values()) if (hold.capId !== 0) armed += 1;

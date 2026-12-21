@@ -14,10 +14,10 @@ import { clampToMinSize, matchesTarget, readFrame } from "./FrameFit.js";
 import type { WindowTransitions } from "./WindowTransition.js";
 
 // The longest we wait for a client to commit an un-maximize before moving the
-// window anyway. A move_resize_frame sent while the un-maximize configure is
-// still in flight is silently dropped (PR-33), so the move waits for the
-// client's commit (`size-changed`), which in practice arrives 10-25ms after
-// unmaximize(). This is only the fallback for a client that never signals one.
+// window anyway. A move sent while the un-maximize configure is in flight is
+// dropped, so the move waits for the client's commit (`size-changed`; see
+// docs/mutter.md, "Maximize and fullscreen"). This is only the fallback for a
+// client that never signals one.
 const UNMAXIMIZE_SETTLE_CAP_MS = 200;
 
 // How long a settle's own transition (see unmaximize) waits for the
@@ -45,14 +45,10 @@ function rectFrom(value: unknown): WorkAreaRect | null {
   return { x: r.x, y: r.y, width: r.width, height: r.height };
 }
 
-// An un-maximize whose client has not finished answering yet, and the
-// placement waiting on it.
-//
-// The move is attempted at the client's commit, but the cap stays armed
-// regardless, as a check that the move landed. An early attempt must never be
-// the only thing standing between a maximized window and its tile: PR-33's
-// rule, after early attempts that consumed the fallback left windows stuck at
-// their restored size.
+// An un-maximize whose client has not finished answering, and the placement
+// waiting on it. The move is attempted at the client's commit, but the cap
+// stays armed as a check that it landed: an early attempt must never be the
+// only thing between a maximized window and its tile.
 interface Settle {
   window: MetaWindow;
   // Where the window should end up, or null while nothing has asked yet (an
@@ -62,8 +58,8 @@ interface Settle {
   // Lets the landing re-check skip its floating guard for a placement that
   // was *deliberately* aimed at a floating window (LayoutApplier.placeFloating).
   allowFloating: boolean;
-  // The client has committed since unmaximize(), so the configure that would
-  // swallow a move is no longer in flight.
+  // The client has committed since unmaximize(), so no configure that would
+  // swallow a move is in flight.
   committed: boolean;
   // The move has been sent; from here on the settle only checks it arrived.
   moved: boolean;
@@ -152,20 +148,17 @@ export class UnmaximizeSettles {
     return armed;
   }
 
-  // A placement for a window whose un-maximize is still being answered. The
-  // maximize flags flip synchronously on unmaximize(), so a placement can
-  // reach here while the client's configure is still in flight, and a
-  // move_resize_frame then would be silently dropped. The settle is
-  // retargeted instead: it moves the window once the client has committed.
-  // Retargeting does not restart the wait, so a burst of relayouts cannot
-  // hold the window back. Returns false when the settle is done and the
-  // placement should take the ordinary path.
+  // A placement for a window whose un-maximize is still being answered: a move
+  // now would be dropped (see docs/mutter.md, "Maximize and fullscreen"), so
+  // the settle is retargeted and moves it at the client's commit. The wait does
+  // not restart, so a burst of relayouts cannot hold the window back. False
+  // when the settle is done and the placement takes the ordinary path.
   retarget(window: MetaWindow, target: WorkAreaRect, animate: boolean, allowFloating: boolean): boolean {
     const settle = this.settles.get(window);
     if (!settle) return false;
     // A transition is waiting for this window to arrive: point it at the
-    // newest target. (It may have ended or been cancelled meanwhile, in
-    // which case the landing falls back to the plain animation.)
+    // newest target. If it ended or was canceled meanwhile, the landing falls
+    // back to the plain animation.
     if (settle.viaTransition && this.transitions.isActive(window)) {
       if (!sameRect(settle.target, target)) {
         this.transitions.retarget(window, clampToMinSize(window, target));
@@ -205,18 +198,11 @@ export class UnmaximizeSettles {
     return false;
   }
 
-  // Called when a window we did not un-maximize ourselves has just been
-  // un-maximized (Super+Down, the titlebar, the maximize policy), before the
-  // relayout that re-tiles it. That relayout would otherwise send its move
-  // while the client is still answering the un-maximize, where it is dropped
-  // (PR-33), or start a size-change animation from a frame that is about to
-  // change under it. Opening a settle makes it wait for the commit like our
-  // own un-maximizes do.
-  //
-  // `maximizedRect` is the frame a maximized window has on its monitor. Only
-  // a window still showing it has a commit to wait for; one that has already
-  // committed (an X11 client can answer inside unmaximize() itself) would
-  // otherwise wait out the whole cap for a signal that already came.
+  // For a window just un-maximized by someone else (Super+Down, the title bar,
+  // the maximize policy), before the relayout that re-tiles it: that move would
+  // be dropped. `maximizedRect` is the frame a maximized window has on its
+  // monitor; one no longer showing it has already committed (an X11 client can,
+  // inside unmaximize()) and would wait out the cap for a signal already sent.
   awaitCommit(window: MetaWindow, maximizedRect: WorkAreaRect): void {
     if (this.settles.has(window)) return;
     if (!withinPixel(readFrame(window), maximizedRect)) return;
@@ -229,38 +215,17 @@ export class UnmaximizeSettles {
     );
   }
 
-  // The shell has just prepared its size-change effect for a window (ShellWM
-  // `size-change`, which reaches us right after the shell's own handler).
-  // For an un-maximize of a tiled window that we did not start ourselves
-  // (Super+Down, the title bar, the app's own button), the prepared stretch
-  // is abandoned and replaced by the same transition the maximize policy
-  // plays: one motion from the maximized frame to the tile (PR-65).
-  //
-  // The shell's stretch heads for the frame the client restores to, which is
-  // the tile only when the layout did not change while the window was
-  // maximized. Where it did, the settle's move to the tile at the commit cut
-  // the stretch before its first frame, and its cascade, started from the
-  // restored frame before the move committed, drew the window off its
-  // monitor; an X11 client, which commits inside unmaximize(), got the
-  // shell's stretch for a frame and then our transition from the restored
-  // frame. Where it did not, the stretch still drew the window's frame past
-  // the work area for its first frames: it scales the actor about its buffer
-  // corner, shadow margins included, which our transitions correct for
-  // (VisualFrame, PR-48). So every such un-maximize is taken over.
-  //
-  // The stretch is abandoned through the shell's own end of an effect, which
-  // for one not yet started destroys its snapshot, thaws the actor and tells
-  // Mutter the effect is complete. Both are private shell API, used only when
-  // present, and the stretch is pending here (it starts at `size-changed`,
-  // once the client commits), so nothing of it has been drawn. The settle
-  // opened here makes the relayout's move wait for that commit, and the
-  // relayout supplies the transition's target (see LayoutApplier.place).
+  // The shell has prepared its size-change effect (ShellWM `size-change`). For
+  // an un-maximize of a tiled window we did not start, the still-pending
+  // stretch is abandoned for the transition the maximize policy plays, as it
+  // draws past the work area (see docs/mutter.md, "Maximize and fullscreen").
+  // The settle holds the relayout's move until the commit (see LayoutApplier.place).
   private onShellSizeChange(actor: MetaWindowActor, which: unknown, oldFrame: unknown): void {
     const window = actor.get_meta_window();
     if (!window) return;
     // A maximized window is left out of relayouts, so nothing else would end
-    // a cascade following its frame (PR-79), which would go on drawing it
-    // toward its old tile over the shell's own animation.
+    // a cascade following its frame, which would go on drawing it toward its
+    // old tile over the shell's own animation.
     this.transitions.handOverCascade(window);
     const decision = decideUnmaximizeTakeover({
       change: sizeChangeKind(which),
@@ -276,17 +241,11 @@ export class UnmaximizeSettles {
     });
     const title = window.get_title() ?? "unknown";
     if (decision.action === "cancel") {
-      // Maximized (or made fullscreen) again while our un-maximize is still
-      // in flight. Nothing else would stop our transition: the relayout that
-      // would supersede it skips a kept-maximized window. And the shell's
-      // own stretch for this maximize, prepared just before this, starts at
-      // the client's next commit, which is the un-maximize still pending:
-      // it scales the actor for the tile (2.03 for a half), and the
-      // maximize's full-screen buffer then lands under that scale, drawn up
-      // to 3630px wide for its 250ms (seen on main too, within ~2ms of the
-      // un-maximize). So while that commit is pending, both go, and the
-      // window goes back to full screen unanimated. Once it has landed, the
-      // shell's stretch starts at the maximize's own commit, and plays.
+      // Maximized (or made fullscreen) again mid un-maximize. Nothing else would
+      // stop our transition (the relayout skips kept-maximized windows), and the
+      // shell's stretch would draw the full-screen buffer under the tile's scale
+      // (see docs/mutter.md, "Maximize and fullscreen"). While the un-maximize
+      // commit is pending both go, and the window returns unanimated.
       const commitPending = this.settles.get(window)?.committed === false;
       this.transitions.cancel(window);
       this.endSettle(window);
@@ -340,21 +299,11 @@ export class UnmaximizeSettles {
     return started;
   }
 
-  // Un-maximizes a kept-maximized window for MaximizePolicy, so that the
-  // relayout re-tiling it lands through a settle, with one transition from
-  // full screen to the tile.
-  //
-  // The shell's own size-change effect would stretch the window toward the
-  // frame the client restores to. That is the tile only when the layout did
-  // not change while the window was maximized; when it did (a new window
-  // opened over it), the tile landing during the stretch rendered the window
-  // oversized for its whole length. So the effect is skipped, and a PR-47
-  // transition snapshots the maximized pixels now and animates to wherever
-  // the relayout places the window. Its target is not known yet: the
-  // relayout this un-maximize triggers supplies it (see LayoutApplier.place).
-  //
-  // Must be called on its own main-loop turn, outside any relayout, as the
-  // maximize policy does.
+  // Un-maximizes a kept-maximized window for MaximizePolicy, so the relayout
+  // re-tiling it lands through a settle, with one transition from full screen
+  // to the tile. The shell's own effect is skipped (see docs/mutter.md,
+  // "Maximize and fullscreen"); the target comes from that relayout. Meant for
+  // its own main-loop turn, outside any relayout.
   unmaximizeForRetile(window: MetaWindow): void {
     this.endSettle(window);
     const settle = this.newSettle(window, null, false, false);
@@ -379,10 +328,8 @@ export class UnmaximizeSettles {
         this.releaseSkip(settle);
       }
     }
-    // With animations off, no animation at all: the shell's stretch
-    // heads for the frame the client restores to, and where the tile changed
-    // while the window was maximized, the move at the commit cut it short,
-    // drawing the window off its monitor (PR-65).
+    // With animations off, no animation at all: the shell's stretch would be
+    // cut short by the move at the commit and draw the window off its monitor.
     if (!animationsOn && this.skipShellEffect(settle)) {
       this.log.debug("policy un-maximize for %s: no animation (animations off)", title);
     } else {
@@ -392,23 +339,13 @@ export class UnmaximizeSettles {
   }
 
   // Un-maximizes `frame.window` and moves it to `frame` once the client has
-  // committed the un-maximize.
-  //
-  // With animation, the whole change is one PR-47 transition from the
-  // maximized frame to the target: the snapshot is taken now, before
-  // unmaximize(), and the transition waits for the window to *arrive*, so the
-  // intermediate restore never shows. The shell's own size-change effect is
-  // skipped for it. That effect would stretch the window toward its
-  // pre-maximize frame, which is not where it is going, and the second move
-  // would then cut the stretch short (the PR-44 float lurch).
-  //
-  // A window that spawned maximized gets no animation of ours (the shell's
-  // open animation covers it), and the shell's size-change effect is skipped
-  // as well. That effect sizes its stretch for the frame the window restores
-  // to, not for its tile, so the tile landing during it rendered the window at
-  // up to three times its size for the length of the stretch. (The shell's map
-  // effect has already run by first-frame, where this is reached, so the skip
-  // cannot consume it instead.)
+  // committed. With animation it is one transition from the maximized frame,
+  // snapshotted before unmaximize() and waiting for the window to *arrive*. The
+  // shell's stretch is skipped: the move to the tile would cut it short (see
+  // docs/mutter.md, "Maximize and fullscreen"). A window that spawned maximized
+  // gets none of ours (the shell's open animation covers it) and its stretch is
+  // skipped too, safely: its map effect has started by first-frame (see
+  // docs/mutter.md, "First frame and spawn").
   unmaximize(
     frame: WindowFrame,
     animate: boolean,
@@ -416,7 +353,7 @@ export class UnmaximizeSettles {
     allowFloating: boolean,
   ): void {
     const window = frame.window;
-    // Re-maximized while an earlier settle was open: that one is stale.
+    // Maximized again while an earlier settle was open: that one is stale.
     this.endSettle(window);
 
     const target = truncRect(frame);
@@ -444,8 +381,7 @@ export class UnmaximizeSettles {
   // Asks the shell not to play its size-change effect for this window's
   // coming un-maximize. All or nothing: without the shell's record of skipped
   // actors, a skip the shell never consumed could not be withdrawn (see
-  // releaseSkip), and would eat this window's next close or minimize
-  // animation instead.
+  // releaseSkip).
   private skipShellEffect(settle: Settle): boolean {
     const actor = settle.window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || !canWithdrawSkip()) return false;
@@ -457,7 +393,7 @@ export class UnmaximizeSettles {
   private startSettleTransition(settle: Settle, unmaximize: () => void): boolean {
     const { window, target } = settle;
     if (!target) return false;
-    // The shell's map animation still owns the actor (PR-51).
+    // The shell's map animation still owns the actor.
     if (this.transitions.isMapping(window)) return false;
     if (!this.skipShellEffect(settle)) return false;
 
@@ -502,16 +438,10 @@ export class UnmaximizeSettles {
     };
   }
 
-  // Connects the commit listener and the cap.
-  //
-  // The commit is handled on an idle rather than inside the `size-changed`
-  // emission: moving a window from inside one of its own signal emissions is
-  // the re-entrancy PR-34 hit with the focus notify, and in measurement the
-  // idle costs about a millisecond.
-  //
-  // Deliberately not lock-gated (see Coordinator's LockGuard suppression):
-  // this does not decide *whether* to act on the lock screen, only *when* to
-  // apply a target computed before the settle began, so landing mid-lock is
+  // Connects the commit listener and the cap. The commit is handled on an idle,
+  // not inside the `size-changed` emission, which would re-enter Mutter (see
+  // docs/mutter.md, "Window signals"). Not lock-gated: this decides only *when*
+  // to apply a target computed before the settle began, so landing mid-lock is
   // harmless and invisible until unlock.
   private armSettle(settle: Settle): void {
     const { window } = settle;
@@ -526,8 +456,8 @@ export class UnmaximizeSettles {
     settle.sizeChangedId = window.connect("size-changed", onCommit);
     // Once our move is out, a move that only changes position reports itself
     // through position-changed alone, and the check that it arrived must see
-    // it. Before that it cannot count as the commit: Mutter can move a window
-    // ahead of the client's answer.
+    // it. Before that it cannot count as the commit, since Mutter can move a
+    // window ahead of the client's answer.
     settle.positionChangedId = window.connect("position-changed", () => {
       if (settle.moved) onCommit();
     });
@@ -551,8 +481,8 @@ export class UnmaximizeSettles {
       return;
     }
 
-    // The window may have been closed, released to floating, or dropped from
-    // tracking during the settle — re-check before touching it.
+    // The window may have been closed, floated, or dropped from tracking
+    // during the settle.
     if (!settle.allowFloating && this.hooks.floating.isFloating(window)) {
       this.endSettle(window);
       return;
@@ -578,8 +508,8 @@ export class UnmaximizeSettles {
         title,
       );
       // Not a transition the settle handed off: that one ends on its own
-      // timeout, in a forced crossfade. Cancelling it here would drop the
-      // snapshot and snap the window into place.
+      // timeout, in a forced crossfade. Canceling it would drop the snapshot
+      // and snap the window into place.
       if (!settle.viaTransition || !this.transitions.isActive(window)) {
         this.transitions.cancel(window);
       }
@@ -588,12 +518,11 @@ export class UnmaximizeSettles {
       return;
     }
 
-    // The tile genuinely differs from the restored frame (the layout changed
-    // while the window was maximized, or this is a float placement).
-    // Marked before the call, not after: a move that only changes position
-    // is applied without a round trip to the client, so its position-changed
-    // is emitted from inside move_resize_frame, and the check that the move
-    // arrived must already be listening for it.
+    // The tile differs from the restored frame (the layout changed while the
+    // window was maximized, or this is a float placement). Marked before the
+    // call: a position-only move emits position-changed from inside
+    // move_resize_frame (see docs/mutter.md, "Window signals"), and the check
+    // that the move arrived must already be listening for it.
     settle.moved = true;
     window.move_resize_frame(false, target.x, target.y, target.width, target.height);
     if (settle.animate && !this.transitions.isActive(window)) {
@@ -608,7 +537,7 @@ export class UnmaximizeSettles {
         // A cascade only translates: its offset applies at once, while the
         // window is still drawn at the size it is leaving until the client
         // commits the new one, so it would be drawn off its tile, even off
-        // its monitor (PR-65 (a): 948px wide at x=1920). Land it unanimated.
+        // its monitor. Land it unanimated.
         this.log.debug(
           "deferred resize for %s lands without animation: size changes, a cascade cannot animate it",
           title,
@@ -617,7 +546,7 @@ export class UnmaximizeSettles {
         this.hooks.cascade(window, current, target.x, target.y);
       }
     }
-    // At the cap there is no later point to check from, as before PR-43.
+    // At the cap there is no later point to check from.
     if (reason === "cap") this.endSettle(window);
   }
 
@@ -627,11 +556,10 @@ export class UnmaximizeSettles {
     const title = window.get_title() ?? "unknown";
     if (!settle.moved) {
       // Already home: a window we tiled and the user then maximized has the
-      // tile as its *pre-maximize* geometry, so unmaximize() restores it
-      // right back to this frame on its own. Touching it here is worse than
-      // useless: the shell's un-maximize animation has just started, and
-      // the cascade's remove_all_transitions would cut it short, turning a
-      // smooth un-maximize into a snap.
+      // tile as its *pre-maximize* geometry, so unmaximize() restores it to
+      // this frame on its own. Touching it would cut the shell's un-maximize
+      // animation short through the cascade's remove_all_transitions, turning
+      // a smooth un-maximize into a snap.
       this.log.debug(
         "deferred resize skipped for %s (already at tile; %s)",
         title,
@@ -644,15 +572,15 @@ export class UnmaximizeSettles {
       );
     }
     // A transition the settle handed off is waiting for the window to reach
-    // the target it was given. Where the client clamped the size, Mutter
-    // also shifted the window to keep it on screen, so that target is never
+    // the target it was given. Where the client clamped the size, Mutter also
+    // shifted the window to keep it on screen, so that target is never
     // reached: point the transition at where the window really is, which
     // starts its crossfade. A transition already animating ignores this.
     if (settle.viaTransition) this.transitions.retarget(window, current);
     this.endSettle(window);
     // Landed allows 1px, and the restored frame can be that far off a tile
-    // that changed while the window was maximized (PR-62). After endSettle:
-    // a pure move emits position-changed from inside move_resize_frame.
+    // that changed while the window was maximized. After endSettle, since a
+    // pure move emits position-changed from inside move_resize_frame.
     if (withinPixel(current, target)) this.hooks.correctPixels(window, current, target);
   }
 
@@ -685,10 +613,10 @@ export class UnmaximizeSettles {
     this.releaseSkip(settle);
   }
 
-  // Withdraws a skipNextEffect request the shell has not consumed. The request
-  // applies to the actor's next effect of *any* kind, so one left behind (the
-  // shell played no size-change effect for this un-maximize) would silently
-  // eat the window's close or minimize animation later.
+  // Withdraws a skipNextEffect request the shell has not consumed: it applies
+  // to the actor's next effect of *any* kind, so one left behind would eat the
+  // window's close or minimize animation later. See docs/mutter.md,
+  // "Animations and effects".
   private releaseSkip(settle: Settle): void {
     if (settle.skippedActor === null) return;
     withdrawSkip(settle.skippedActor);
@@ -696,16 +624,10 @@ export class UnmaximizeSettles {
   }
 
   // Whether the window has taken the settle's target, as far as its client
-  // allows. A client with a minimum size larger than the target refuses the
-  // rest, and Mutter then also shifts the window to keep it on screen, so
-  // once our move is out, a size the minimum explains counts as landed
-  // wherever the window sits. Never before the move: a restored frame that
-  // merely happens to have that size can be anywhere, and would be left
-  // there.
-  //
-  // On a clamped axis the window must be larger than the target and no
-  // larger than its minimum frame size (clampToMinSize converts it from
-  // client coordinates); on any other axis it must match the target.
+  // allows. Once our move is out, a size explained by the client's minimum
+  // counts as landed wherever Mutter shifted the window; never before the move,
+  // since a restored frame that merely has that size can be anywhere. See
+  // matchesTarget for the clamped axes.
   private hasLanded(settle: Settle, current: WorkAreaRect, target: WorkAreaRect): boolean {
     return matchesTarget(settle.window, current, target, settle.moved);
   }

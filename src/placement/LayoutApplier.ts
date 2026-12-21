@@ -23,7 +23,7 @@ const MAX_PIXEL_CORRECTIONS = 3;
 
 export interface ApplyOptions {
   skipAnimation?: boolean;
-  // How the windows move (PR-80); deliberate unless said otherwise.
+  // How the windows move; deliberate unless said otherwise.
   motion?: MotionKind;
 }
 
@@ -43,9 +43,8 @@ export interface LayoutApplierHooks {
 
 export class LayoutApplier {
   private readonly log = new Logger("LayoutApplier");
-  // Tracks windows that have already been placed at least once so we can
-  // skip the cascade animation for brand-new windows (let the native open
-  // animation handle them instead).
+  // Windows placed at least once: a brand-new window skips the cascade and
+  // gets the shell's own open animation instead.
   private readonly placedWindows = new Set<MetaWindow>();
   // Owns every in-flight size-change animation. Placements that only move a
   // window never reach it.
@@ -54,7 +53,7 @@ export class LayoutApplier {
   // maximize policy's, or deliberate. Read by every animation that starts
   // meanwhile, including those started from a signal Mutter emits inside it.
   private motion: MotionKind = "deliberate";
-  // New windows kept hidden until their client redraws at their tile (PR-54).
+  // New windows kept hidden until their client redraws at their tile.
   private readonly spawnHold = new SpawnHold({
     atTarget: (window): boolean => this.isAtLastTarget(window),
   });
@@ -71,12 +70,10 @@ export class LayoutApplier {
   // The last 1px miss each window was sent its target for, and how often
   // (see correctPixels).
   private readonly pixelCorrections = new Map<MetaWindow, { miss: string; sent: number }>();
-  // Where a window's next animated placement starts, when that is not where
-  // the window is drawn: a focus-mode thumbnail being promoted or released
-  // (PR-57) is shown at its own frame and must grow out of its thumbnail.
-  // One-shot, and only good for ANIMATE_FROM_TTL_US: a hint left behind
-  // (the session locked before the relayout) must not animate a window from
-  // a thumbnail long gone.
+  // Where a window's next animated placement starts when that is not where it
+  // is drawn: a focus-mode thumbnail being promoted or released must grow out
+  // of its thumbnail. One-shot, and good only for ANIMATE_FROM_TTL_US, so a
+  // hint left behind by a lock cannot animate from a thumbnail long gone.
   private readonly animateFromHints = new Map<MetaWindow, { rect: WorkAreaRect; at: number }>();
   // Watches each window's first placement for its client overriding it.
   private readonly spawnGuards = new SpawnGuards({
@@ -123,29 +120,24 @@ export class LayoutApplier {
     });
   }
 
-  // GLib sources armed by the applier and what it owns (PR-67).
+  // GLib sources armed by the applier and what it owns.
   pendingSources(): number {
     return this.settles.pendingSources() + this.spawnGuards.pendingSources() +
       this.transitions.pendingSources() + this.spawnHold.pendingSources();
   }
 
-  // Places a single *floating* window. Floating windows are invisible to
-  // apply() by design (nothing in the layout owns their geometry), so this is
-  // the one way geometry is written for them: the Coordinator calls it when a
-  // window is floated, to centre and size it.
-  //
-  // Deliberately shares apply()'s per-frame body rather than calling
-  // move_resize_frame directly: a window can be maximized at the moment it is
-  // floated, and only that path knows to unmaximize first and defer the resize
-  // past the client's in-flight configure (PR-33).
+  // Places a single *floating* window: apply() skips them, so this is the one
+  // way geometry is written for them (the Coordinator calls it when a window is
+  // floated). It shares apply()'s per-frame body because a window can be
+  // maximized at that moment, and only that path unmaximizes first and defers
+  // the resize past the client's in-flight configure.
   placeFloating(frame: WindowFrame): void {
     const animationsOn = animationsEnabled();
     this.place(frame, animationsOn, true);
   }
 
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
-  // guards — the caller has already decided this floating window should move.
-  // What runs here, before the steps, runs for every placement.
+  // guards: the caller has already decided this floating window should move.
   private place(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     work.placements += 1;
     const window = frame.window;
@@ -155,8 +147,8 @@ export class LayoutApplier {
     const arriving = !this.placedWindows.has(window) && this.arriving.delete(window);
     const superseding = !!previous && !sameRect(previous, wanted);
     if (superseding) this.spawnGuards.superseded(window, previous);
-    // Armed before anything below writes geometry: a pure move emits its
-    // position-changed from inside move_resize_frame.
+    // Armed before anything below writes geometry: position-changed is emitted
+    // from inside move_resize_frame. See docs/mutter.md, "Window signals".
     if (!this.placedWindows.has(window) && !allowFloating && !isMaximized(window)) {
       this.spawnGuards.arm(window);
     }
@@ -188,21 +180,16 @@ export class LayoutApplier {
   }
 
   private placeMaximized(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
-    // Any transition in flight is superseded by this placement, and its
-    // actor is mid-counter-scale: cancel it or the window animates out of
-    // its tile under a stale clone. Same below on every path that writes
-    // geometry without starting a new transition. (placeUnmoved is
-    // deliberately not one of them: a transition still waiting for its
-    // commit is handled before it, and one past its commit is animating
-    // toward this very frame. It writes only to supersede a request in
-    // flight, or to correct a pixel (correctPixels), which may land under a
-    // crossfade or cascade still running: a 1px shift, left to ease on.)
+    // A transition in flight is superseded here and its actor is
+    // mid-counter-scale: cancel it, or the window animates out of its tile under
+    // a stale clone. The same goes for every path that writes geometry without a
+    // new transition, except placeUnmoved: it writes only to supersede a request
+    // or correct a pixel, which may land under an animation still running.
     this.transitions.cancel(frame.window);
-    // Mark placed even though the resize itself is deferred: once this
-    // window's frame does land, it should animate like any other move,
-    // not be treated as a fresh first placement. A window that spawns
-    // maximized *is* a first placement though — let the native open
-    // animation handle it, same as a first placement in move().
+    // Marked placed even though the resize itself is deferred, so once the
+    // frame lands it animates like any other move. A window that spawns
+    // maximized *is* a first placement though, and gets the shell's open
+    // animation, as in move().
     const isFirstPlacement = !this.placedWindows.has(frame.window);
     this.placedWindows.add(frame.window);
     this.settles.unmaximize(
@@ -213,11 +200,11 @@ export class LayoutApplier {
     );
   }
 
-  // A cascade is following this window's frame (PR-79): point it at this
-  // target, sent even when it is where the frame is, so that it overrides
-  // the request in flight. The ease carries on from where the window is
-  // drawn. Not for a size change, which needs a snapshot transition.
-  // Returns whether the placement is done.
+  // A cascade is following this window's frame: point it at this target, sent
+  // even when it is where the frame is, so that it overrides the request in
+  // flight. The ease carries on from where the window is drawn. Not for a size
+  // change, which needs a snapshot transition. Returns whether the placement
+  // is done.
   private retargetFollowingCascade(
     window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
   ): boolean {
@@ -235,14 +222,11 @@ export class LayoutApplier {
     return false;
   }
 
-  // A transition is still waiting for this window's client to commit an
-  // earlier target (PR-48). Its snapshot stays where it is and the
-  // transition is pointed here instead: anything else would make the
-  // window jump, either to a fresh snapshot or (through the cascade) from
-  // a hidden actor. Ahead of placeUnmoved on purpose: until the commit,
-  // Mutter's frame is still the one the window is leaving, so a target
-  // equal to it is a swap straight back, which must still be sent to
-  // override the configure in flight. Returns whether the placement is done.
+  // A transition is waiting for this window's client to commit an earlier
+  // target. Its snapshot stays put and the transition is pointed here, or the
+  // window would jump. Ahead of placeUnmoved on purpose: until the commit the
+  // frame is the one the window is leaving, so a target equal to it is a swap
+  // straight back, which must still override the configure. Returns whether done.
   private supersedePendingTransition(
     window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
   ): boolean {
@@ -263,23 +247,20 @@ export class LayoutApplier {
   private placeUnmoved(
     window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, superseding: boolean, applyGeometry: () => void,
   ): void {
-    // Even if the frame is unchanged, mark the window as placed so that
-    // if it later moves we use the cascade animation (not the skip path).
+    // Marked placed even though the frame is unchanged, so a later move uses
+    // the cascade.
     this.placedWindows.add(window);
-    // The frame already matches, but our last request was for somewhere
-    // else: Mutter moves a resized window's frame only when the client
-    // commits, so that request can still be in flight, and its commit
-    // would land the window on the tile it was just asked to leave, for
-    // good (a swap and a swap straight back, on a client slower than the
-    // transition's commit wait). Send this one anyway, to supersede it.
-    // Harmless when there is nothing in flight: the window is already
-    // there. No animation: as far as the frame shows, nothing moves.
+    // The frame matches, but our last request was elsewhere and may still be
+    // in flight (see docs/mutter.md, "Size and position changes"): its commit
+    // would land the window on the tile it was just asked to leave. This one
+    // is sent anyway to supersede it, harmless when nothing is in flight. No
+    // animation: as far as the frame shows, nothing moves.
     if (superseding) {
       applyGeometry();
       this.logPlacement(window, current, target, target, "none (superseding a request in flight)");
     } else {
       // Same target as last time, and the window may still be a pixel off
-      // it: Mutter nudges one as a monitor comes back (PR-62).
+      // it (see docs/mutter.md, "Workspaces and monitors").
       this.correctPixels(window, current, target);
     }
   }
@@ -290,28 +271,23 @@ export class LayoutApplier {
     window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, arriving: boolean,
     applyGeometry: () => void,
   ): void {
-    // Whatever was corrected before is history.
     this.pixelCorrections.delete(window);
 
     const isFirstPlacement = !this.placedWindows.has(window);
     this.placedWindows.add(window);
 
-    // What the window will actually end up at. A client that has declared a
-    // minimum size will refuse anything smaller, so asking for it produces no
-    // size change at all — and treating that as a resize means waiting for a
-    // commit that never comes, then crossfading a window that never changed.
-    // Deciding on the clamped rect instead turns those into what they really
-    // are: plain moves, which the cascade animates without a snapshot. The
-    // move_resize_frame keeps the unclamped rect: Mutter applies the same
-    // limit itself, and the layout keeps asking for the tile it computed.
+    // What the window will end up at. A client with a declared minimum refuses
+    // anything smaller, so that is no size change: treating it as one would wait
+    // for a commit that never comes, then crossfade a window that never changed.
+    // move_resize_frame keeps the unclamped rect, as Mutter applies the same
+    // limit and the layout keeps asking for its own tile.
     const reachable = clampToMinSize(window, target);
 
     // A size change of any size needs the two-layer transition: the actor
     // cannot be animated across one on its own without showing the wrong
     // pixels at the wrong size for part of the flight (see WindowTransition).
-    // A pure move has no such problem — the pixels stay valid — so it keeps
-    // the cheaper cascade, which is also what spares the common relayout a
-    // snapshot per window.
+    // A pure move keeps the cheaper cascade, which spares the common relayout
+    // a snapshot per window.
     const mapping = animate && !isFirstPlacement && this.isMapping(window);
     const animatable = animate && !isFirstPlacement && !mapping;
     const drawn = this.drawnFrame(window, animatable);
@@ -323,12 +299,11 @@ export class LayoutApplier {
     }
 
     // Animated, a running transition hands over to the cascade and its
-    // snapshot fades out under it. Not animated, nothing should fade:
-    // cancel it, as before PR-48.
+    // snapshot fades out under it. Not animated, nothing should fade: cancel it.
     if (animatable) this.transitions.supersede(window);
     else this.transitions.cancel(window);
     // A first buffer that is not the tile's size stays hidden until the
-    // client redraws at the tile (PR-54). Not when the client's maximum size
+    // client redraws at the tile. Not when the client's maximum size
     // already keeps it at the size it has: no commit would ever end the hold.
     if (arriving && isFirstPlacement && sizeChange && isSizeChange(from, clampToMaxSize(window, reachable))) {
       this.spawnHold.hold(window, animate);
@@ -339,10 +314,10 @@ export class LayoutApplier {
       const path = sizeChange ? "cascade (transition refused)" : "cascade";
       this.logPlacement(window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
       // A window the client has still to answer (a resize of a few pixels,
-      // below isSizeChange's threshold) is moved by Mutter only at its commit:
-      // a translation set now would come on top of the old position, and draw
-      // the window a whole tile off its way until then. Its cascade follows
-      // the frame instead (PR-79).
+      // below isSizeChange's threshold) is moved by Mutter only at its commit
+      // (see docs/mutter.md, "Size and position changes"): a translation set
+      // now would come on top of the old position and draw the window a whole
+      // tile off its way until then. Its cascade follows the frame instead.
       const after = readFrame(window);
       const moved = Math.abs(after.x - target.x) <= 1 && Math.abs(after.y - target.y) <= 1;
       if (moved || !this.followCascade(window, from, target)) this.animateTo(window, from, target.x, target.y);
@@ -355,28 +330,21 @@ export class LayoutApplier {
   }
 
   // Whether the shell is still fading the window in. Such a window gets
-  // neither animation, exactly like a first placement: it *is* still
-  // arriving. A transition would restore a mid-fade opacity for good
-  // (PR-51), and the cascade's remove_all_transitions would cut the fade-in
-  // short. Checked before either, so a transition already running for this
-  // window (which holds the actor at 0 itself) is not mistaken for the
-  // shell's.
+  // neither animation, like a first placement (see docs/mutter.md, "Animations
+  // and effects"). Checked first, so a transition already running for this
+  // window, which holds the actor at 0 itself, is not mistaken for the shell's.
   private isMapping(window: MetaWindow): boolean {
     if (!this.transitions.isMapping(window)) return false;
-    // The only evidence the guard fired: the transition's own skip line is
-    // never reached from here, since this check runs first.
+    // The transition's own skip line is never reached, since this runs first.
     this.log.debug("placing %s without animation: shell map animation in flight", window.get_title() ?? "unknown");
     return true;
   }
 
-  // Where the window is drawn, when that is not its frame: an animation of
-  // ours is still running, or a hint says where it is shown. The next
-  // animation starts from there, or the window jumps back to its frame for a
-  // frame first (PR-48). Read before anything resets the actor. The size
-  // counts too: a window caught mid-crossfade is drawn at an in-between size,
-  // which only a transition can carry to the target, even when its frame
-  // already has that size. Null when the move is not animated. Consumes the
-  // hint either way.
+  // Where the window is drawn, when that is not its frame: an animation of ours
+  // is running, or a hint says so. The next animation starts there, or the
+  // window jumps to its frame first. The size counts too: mid-crossfade it is
+  // in between, which only a transition can carry. Read before anything resets
+  // the actor; null when not animated; consumes the hint either way.
   private drawnFrame(window: MetaWindow, animatable: boolean): WorkAreaRect | null {
     const hint = this.animateFromHints.get(window);
     this.animateFromHints.delete(window);
@@ -388,7 +356,7 @@ export class LayoutApplier {
   // Debug-only: one line per placement that writes geometry, with the frame
   // the window had, the one asked for, the one its declared minimum allows,
   // and how the change is animated. A window that keeps appearing here with
-  // the same `current` across relayouts never reaches its tile (PR-36).
+  // the same `current` across relayouts never reaches its tile.
   private logPlacement(
     window: MetaWindow,
     current: WorkAreaRect,
@@ -406,7 +374,7 @@ export class LayoutApplier {
   }
 
   // Ends a cascade following the window's frame, if any, with a plain ease
-  // to the frame: for a grab, which moves the frame itself (PR-79).
+  // to the frame: for a grab, which moves the frame itself.
   endFollowingAnimation(window: MetaWindow): void {
     this.transitions.handOverCascade(window);
   }
@@ -419,11 +387,11 @@ export class LayoutApplier {
     return true;
   }
 
-  // Slides the actor from its old position for a change that has *already*
-  // been applied via move_resize_frame. `from` must be where the window was
-  // drawn immediately before that call: its frame, or wherever a cascade
-  // still in flight had it (WindowTransitions.drawnFrame). Only for moves: a
-  // size change goes through WindowTransitions instead.
+  // Slides the actor from its old position for a change already applied via
+  // move_resize_frame. `from` is where the window was drawn immediately before
+  // that call: its frame, or wherever a cascade still in flight had it
+  // (WindowTransitions.drawnFrame). Only for moves: a size change goes through
+  // WindowTransitions instead.
   private animateTo(
     window: MetaWindow,
     from: WorkAreaRect,
@@ -440,8 +408,8 @@ export class LayoutApplier {
 
   // The next placement of `window` puts it at its tile unanimated, and
   // shows it there only once its client has redrawn at the tile, as a new
-  // window is (PR-54), then fades it in: a focus-mode window shown again as
-  // the mode ends (PR-57c), still at its hidden square frame. One-shot.
+  // window is, then fades it in: a focus-mode window shown again as the mode
+  // ends, still at its hidden square frame. One-shot.
   revealOnNextPlacement(window: MetaWindow): void {
     this.revealOnPlace.add(window);
   }
@@ -469,8 +437,8 @@ export class LayoutApplier {
     this.animateFromHints.set(window, { rect: { ...rect }, at: GLib.get_monotonic_time() });
   }
 
-  // Call when a window is removed so it is treated as a fresh placement if
-  // it ever re-appears (e.g. after a workspace change).
+  // A window removed is treated as a fresh placement if it re-appears (after
+  // a workspace change, say).
   forget(window: MetaWindow): void {
     this.animateFromHints.delete(window);
     this.revealOnPlace.delete(window);
@@ -514,7 +482,7 @@ export class LayoutApplier {
     }
   }
 
-  // Call on extension disable so no settle fires after teardown.
+  // So no settle fires after the extension is disabled.
   destroy(): void {
     this.settles.destroy();
     this.placedWindows.clear();
@@ -546,7 +514,7 @@ export class LayoutApplier {
   // not on it, unanimated. Nothing is sent when the window is as close as its
   // client's minimum and maximum sizes let it get. A client that rounds its
   // own size in a way no hint declares would be asked again on every
-  // relayout, so the same miss is only retried MAX_PIXEL_CORRECTIONS times.
+  // relayout, so the same miss is retried only MAX_PIXEL_CORRECTIONS times.
   private correctPixels(window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect): void {
     const reachable = clampToMaxSize(window, clampToMinSize(window, target));
     if (sameRect(current, reachable)) {
