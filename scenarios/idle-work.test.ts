@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-67: at rest the extension has nothing armed and does nothing. Measuring
-// found no wakeup to remove, so these pin what is already so: they cannot be
-// shown to fail on the fix's parent, which has no counters to read.
+// At rest the extension has nothing armed and does nothing. Measuring found
+// no wakeup to remove, so these pin what is already so: there is no fix for
+// them to fail without.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

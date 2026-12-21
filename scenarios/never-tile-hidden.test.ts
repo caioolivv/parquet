@@ -1,4 +1,4 @@
-// PR-74 (issue #77): a never-tile rule releases windows that focus mode or a
+// Issue #77: a never-tile rule releases windows that focus mode or a
 // stack has hidden, and they must be shown again.
 import assert from "node:assert/strict";
 import { test } from "node:test";

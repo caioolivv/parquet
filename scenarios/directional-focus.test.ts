@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Directional focus (PR-07): Super+H/J/K/L focuses the nearest window in
-// that direction, by centre, among those that overlap the focused one on the
+// Directional focus: Super+H/J/K/L focuses the nearest window in
+// that direction, by center, among those that overlap the focused one on the
 // other axis, across monitors too. With none, focus stays put. Checked from
 // every window, in every direction, on two monitors.
 

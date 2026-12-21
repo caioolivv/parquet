@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-39: stacks. Several windows share one tile, one shown at a time, with a
-// strip of tabs along the top of the tile. Super+Shift+Alt+
-// H/J/K/L stacks the focused window onto its neighbour; Super+] and Super+[
-// show the next and previous window of the stack; the move keys take a
-// window back out; a drop in a tile's centre with Ctrl held stacks the
-// dragged window.
-//
-// A new feature, so there is no parent for most of these to fail on: on
-// main the chords do nothing and the first wait times out. The directional
-// focus one is the exception, noted there.
+// Stacks: several windows share one tile, one shown at a time, with a tab strip
+// along its top. Super+Shift+Alt+H/J/K/L stacks onto a neighbor, Super+] and
+// Super+[ cycle, the move keys take a window out, and a drop in a tile's center
+// with Ctrl held stacks. Most cannot fail on a parent without stacks (the
+// chords do nothing); the directional focus one is noted there.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -110,8 +105,9 @@ test("stacking: focusing a hidden window of a stack shows it, and closing the sh
     await waitForShape(s, "S(*w2, w3, w1)");
     assertStack(await s.settled(), w2, [w1, w3]);
 
-    // Mutter gives focus to the window used most recently, w1, hidden in
-    // the same stack: the stack shows it.
+    // Mutter gives focus to the window used most recently, w1, hidden in the
+    // same stack (see docs/mutter.md, "Focus and keyboard grabs"): the stack
+    // shows it.
     await s.closeWindow(w2.id);
     await waitForShape(s, "S(w3, *w1)");
     assertStack(await s.settled(), w1, [w3]);
@@ -140,7 +136,7 @@ test("stacking: a move key takes the shown window out of its stack, beside it", 
 });
 
 test("stacking: directional focus from a neighbour lands on the window a stack shows", async (t) => {
-  // Fails on main only through the missing keys; the lookup itself sees one
+  // Without stacks it fails only through the missing keys; the lookup itself sees one
   // frame per tile, the shown window's, by construction (flattenToFrames).
   await withSession(t, {}, async (s) => {
     await s.clearMinimizeBinding();
@@ -173,7 +169,7 @@ test("stacking: a Ctrl drop in a tile's centre stacks the window, a plain drop s
       return [f.x + Math.round(f.width / 2), f.y + Math.round(f.height / 2)];
     };
 
-    // A plain drop on the middle of a tile swaps, as before.
+    // A plain drop on the middle of a tile swaps.
     let mark = s.logMark();
     await s.drag(w1.id, grip(w1), middle(w2));
     await s.waitForLog(/drag end: .* -> swap/, mark);
@@ -196,8 +192,8 @@ test("stacking: a Ctrl drop in a tile's centre stacks the window, a plain drop s
     assertStack(stacked, w2, [w3]);
     assert.deepEqual(await checkInvariants(s), []);
 
-    // A floating window drops only with Ctrl held; in a tile's centre it
-    // stacks (before PR-39 that drop did nothing).
+    // A floating window drops only with Ctrl held; in a tile's center it
+    // stacks.
     await s.focus(w1.title);
     await s.keys("Super_L", "BackSpace");
     await waitForShape(s, "S(w3, *w2)");
@@ -290,9 +286,9 @@ test("stacking: focus mode with a stack leaves its hidden windows alone, and dis
   });
 });
 
-// Cycling a stack whose window focus mode centres: the relayout ran before
-// focus mode knew of the new window, so it centred another window for a
-// moment, made the new one a thumbnail and promoted it back, rebuilding the
+// Cycling a stack whose window focus mode centers: a relayout that runs before
+// focus mode knows of the new window would center another window for a
+// moment, make the new one a thumbnail and promote it back, rebuilding the
 // other window's thumbnail on the way.
 test("stacking: cycling a stack in focus mode centres the next window straight away", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -301,7 +297,7 @@ test("stacking: cycling a stack in focus mode centres the next window straight a
     await s.focus(w3.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
     await waitForShape(s, "V(w1, S(w2, *w3))");
-    // w1 used after w2, so a relayout that lost the centred window would
+    // w1 used after w2, so a relayout that lost the centered window would
     // pick w1 for it.
     await s.focus(w1.title);
     await s.focus(w3.title);
@@ -322,9 +318,9 @@ test("stacking: cycling a stack in focus mode centres the next window straight a
   });
 });
 
-// Stacking a window onto a tile narrower than its minimum width: the window
-// took the tile anyway, and refusing it, was drawn over its neighbour.
-// Joining a stack now refits the splits as a move does, or is refused.
+// Stacking a window onto a tile narrower than its minimum width must refit the
+// splits as a move does, or be refused: the window would take the tile anyway,
+// and, refusing it, be drawn over its neighbor.
 test("stacking: stacking a window onto a tile too small for it makes room for it", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3, [], ["--min-width", "1200"])).sort((a, b) => a.title.localeCompare(b.title));
@@ -367,8 +363,8 @@ test("stacking: stacking is refused, with nothing changed, when the window canno
   });
 });
 
-// Float and un-float are a round trip (PR-44), for a stack's window too: it
-// went back beside the stack, split from its neighbour, instead of into it.
+// Float and un-float are a round trip, for a stack's window too: it goes back
+// into the stack, not beside it, split from its neighbor.
 test("stacking: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
@@ -393,8 +389,8 @@ test("stacking: floating a stack's window and un-floating it puts it back in its
 });
 
 // A stack's shown window starts below its strip, a strip and a gap inside
-// its tile. A drag of its top edge set the split from that edge as if it
-// were the tile's, so on release the window jumped back down by the strip.
+// its tile. A drag of its top edge must set the split from the tile's top, not
+// the window's, or on release the window jumps back down by the strip.
 test("stacking: dragging a stack's top edge leaves its window where the pointer left it", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 4)).sort((a, b) => a.title.localeCompare(b.title));

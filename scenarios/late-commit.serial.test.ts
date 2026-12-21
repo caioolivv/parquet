@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-68: a new window whose client redraws late. In power-saver Firefox took
-// about 270ms to draw a new window at its tile, and was shown at the size it
-// chose itself when the spawn hold's 200ms cap ran out. Fails on the parent.
+// A new window whose client redraws late. In power-saver Firefox takes about
+// 270ms to draw a new window at its tile; the window must not be shown at the
+// size it chose itself when the spawn hold's cap runs out. It fails if the cap
+// does not outlast that (a 200ms cap showed it at its own size).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -1,42 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-65: un-maximizing a tiled window by hand (Super+Down, the title bar)
-// must show one animation from full screen to its tile, never the window
-// drawn off its monitor, jumping, or past the work area.
-//
-// The un-maximize is not ours, so the shell's own size-change effect has
-// already started by the time the extension hears of it: ShellWM
-// `size-change` (where the shell snapshots the window and freezes it) comes
-// before the maximize flags' notify. The shell then stretches the window
-// toward the frame the client restores to, which is its tile only when the
-// layout did not change while it was maximized.
-//
-// Measured on main, with a window maximized after mapping (so its restore
-// rect is its tile) and its neighbour closed while it was maximized, so that
-// its tile is now the whole monitor:
-//
-// (a) Wayland: the settle moves the window at the client's commit and starts
-//     a cascade from the restored frame, which stops the shell's stretch
-//     before its first frame. The cascade's translation applies at once,
-//     while Mutter's frame is still at the restore rect, so the window is
-//     drawn at its restore size off the monitor (948x1032 at x=1920; Firefox
-//     for two frames), then at its new size 800px from its tile, sliding in.
-// (b) X11 (Spotify): the client commits from inside unmaximize(), so no
-//     settle opens; the relayout's PR-47 transition starts from the restore
-//     rect and stops the shell's stretch after one frame: full screen, then
-//     a jump to the restore rect, then the transition growing it.
-// (c) The shell's own stretch, where it does run to the end (the tile did not
-//     change), draws the window's frame past the work area for its first five
-//     frames (1920 wide from x=14 for the GTK client, x=27 for Firefox): it
-//     scales the actor about its buffer corner, shadow margins included,
-//     which PR-48's VisualFrame corrects for in our own transitions.
-//
-// Since PR-65 every such un-maximize of a tiled window is taken over: the
-// shell's prepared stretch is abandoned and our transition plays instead.
-// (a), (b) and (c) each fail on main. The control (tile unchanged, one
-// motion) passes on main too, and now checks the takeover did run. A drag off
-// a maximized window keeps the shell's effect: the window is the user's to
-// move until the drop.
+// Un-maximizing a tiled window by hand (Super+Down, the title bar) must show
+// one animation from full screen to its tile, never off its monitor, jumping
+// or past the work area. The shell's own stretch heads for the restore frame,
+// the tile only if the layout did not change (see docs/mutter.md, "Maximize
+// and fullscreen"), so it is taken over; a drag keeps the shell's.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -164,6 +132,7 @@ async function landsOnTile(s: Session, id: number): Promise<WindowState> {
   return w;
 }
 
+// Passes without the takeover too: it checks that the takeover ran.
 test("un-maximize: a window un-maximized to the tile it had is one motion (control)", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -178,6 +147,8 @@ test("un-maximize: a window un-maximized to the tile it had is one motion (contr
   });
 });
 
+// Without the takeover the settle's cascade stops the shell's stretch and the
+// window is drawn at its restore size off the monitor, then slides in.
 test("un-maximize: a Wayland window un-maximized after its tile changed is one motion", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -197,6 +168,8 @@ test("un-maximize: a Wayland window un-maximized after its tile changed is one m
   });
 });
 
+// An X11 client commits inside unmaximize(), so no settle opens: without the
+// takeover the window jumps from full screen to its restore frame, then grows.
 test(
   "PR-65 (b): an X11 window un-maximized after its tile changed is one motion",
   async (t) => {
@@ -233,6 +206,8 @@ test(
   },
 );
 
+// Without the takeover the shell's stretch draws the window past the work area
+// for its first frames (see docs/mutter.md, "Maximize and fullscreen").
 test("un-maximize: an un-maximize to an unchanged tile is never drawn past the work area", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -247,8 +222,8 @@ test("un-maximize: an un-maximize to an unchanged tile is never drawn past the w
 
 // Dragging a maximized window by its title bar un-maximizes it under the
 // pointer. That window is the user's to move until the drop, so the shell's
-// effect is kept, and the drop tiles it as any other. A guard: on main it
-// fails only for want of the log line naming the decision.
+// effect is kept, and the drop tiles it as any other. A guard: without the
+// takeover it fails only for want of the log line naming the decision.
 test("un-maximize: a window dragged off its maximized state keeps the shell's effect", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -269,7 +244,7 @@ test("un-maximize: a window dragged off its maximized state keeps the shell's ef
 // With animations off, the shell's stretch is abandoned all
 // the same, and the window goes to its tile unanimated. Left to run, the
 // stretch would keep scaling the window for the frame it restored to after
-// the settle moved it to its new tile (PR-43 measured this as up to 3x).
+// the settle moved it to its new tile (measured as up to 3x).
 test("un-maximize: with animations off, an un-maximize after a tile change is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -296,11 +271,9 @@ test("un-maximize: with animations off, an un-maximize after a tile change is no
 
 // Maximized again before the client has committed the un-maximize (a client
 // or script toggling it): the takeover's transition must not carry on over
-// the re-maximized window. Before its fix the crossfade started with the
-// actor still scaled for the half tile (2.03), on the full-screen buffer
-// that the maximize then gave it: drawn up to 3630px wide for about 250ms.
-// Asserted on the frame as drawn whatever its opacity, which varied from run
-// to run (some runs hid the window behind the snapshot instead).
+// the re-maximized window, whose actor would stay scaled for the half tile
+// (2.03) on the full-screen buffer: drawn up to 3630px wide. Asserted on the
+// frame as drawn whatever its opacity, which varies from run to run.
 test("un-maximize: a window maximized again mid un-maximize is never drawn past the work area", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);
@@ -332,9 +305,9 @@ test("un-maximize: a window maximized again mid un-maximize is never drawn past 
 
 // With animations off, an un-maximize the extension starts
 // (here the focus policy's, when a new window opens beside a maximized one)
-// is not animated either. Before its fix it played the shell's stretch,
+// is not animated either. Without the fix it plays the shell's stretch,
 // which heads for the frame the client restores to, and, the tile having
-// changed meanwhile, was cut short by the move to the tile at the commit.
+// changed meanwhile, is cut short by the move to the tile at the commit.
 test("un-maximize: with animations off, the focus policy's un-maximize is not animated", async (t) => {
   await withSession(t, {}, async (s) => {
     await autoMaximizeOff(s);

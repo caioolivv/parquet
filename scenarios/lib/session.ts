@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Scenario-test harness (PR-59): starts a sandboxed headless shell through
+// Scenario-test harness: starts a sandboxed headless shell through
 // scripts/test-session.sh, drives it and reads its state back through Eval.
-//
-// Every interaction with the shell goes through test-session.sh, never through
-// gdbus directly: the script is what checks that a call reaches the test
-// session and not the user's real one (see its header). Each scenario gets a
-// fresh private directory. The directory is written by the sandbox, so
-// everything in it, including the log, is read as data only.
-//
-// Waits are on conditions read from the shell, never on fixed sleeps. The one
-// fixed delay is the polling interval.
+// Every call goes through that script, which checks that it reaches the test
+// session and not the user's real one. The private directory is written by the
+// sandbox, so it is read as data only. Waits are on conditions, never sleeps.
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,13 +22,11 @@ import { Turn } from "./turns.js";
 
 export const UUID = "parquet@caioolivv.github.io";
 export const POLL_MS = 50;
-// While a trace runs, reads are spaced out: each one runs on the compositor's
-// thread, and at POLL_MS they delayed frames enough to change what was being
-// traced (PR-33's scenario saw a second stray paint in 8 runs of 30, and in
-// none of 50 with this, PR-69).
+// While a trace runs, reads are spaced out: at POLL_MS they delay frames enough
+// to change what is being traced (see docs/mutter.md, "Stage painting").
 const TRACE_POLL_MS = 150;
-// What one poll of settled() counts for in time: a read and its delay took
-// about this long while every read forked test-session.sh.
+// What one poll of settled() counts for in time, measured as a read plus its
+// delay.
 const POLL_WINDOW_MS = 70;
 
 function findRepoRoot(): string {
@@ -144,7 +136,7 @@ const WINDOWS_JS = `global.get_window_actors()
   })`;
 
 // What the shell has cost so far, and what the extension has done, read at
-// one instant (PR-67). Every field only grows: compare two reads.
+// one instant. Every field only grows: compare two reads.
 export type Cost = {
   atUs: number;
   // Time on a CPU of the shell's main thread, which runs the extension.
@@ -153,7 +145,7 @@ export type Cost = {
   processTicks: number;
   // Times the main thread went to sleep, so was woken again.
   wakeups: number;
-  // Null with the extension disabled, or one that predates the counters.
+  // Null with the extension disabled, or one without the counters.
   report: WorkReport | null;
 };
 
@@ -221,8 +213,8 @@ export class Session {
     this.timing.startReady = ready - t0;
     parseScriptTiming(this.timing, err);
     this.bridge = await EvalBridge.open(SCRIPT, this.dir);
-    // `start` hides the overview but answers before its animation ends, and
-    // until then the shell holds new windows at opacity 0.
+    // See docs/mutter.md, "Animations and effects": `start` answers before the
+    // overview has finished hiding.
     await this.waitFor(
       () => this.eval<boolean>("!Main.overview.visible && !Main.overview.animationInProgress"),
       (hidden) => hidden,
@@ -309,8 +301,8 @@ export class Session {
     );
   }
 
-  // Null when the installed extension predates the snapshot (a fix's parent
-  // commit, when showing that a scenario catches its bug).
+  // Null when the installed extension has no snapshot, as when a scenario is
+  // run against an older build to show that it catches its bug.
   async snapshotOrNull(): Promise<Snapshot | null> {
     return (await this.eval<Snapshot | null>(
       `const s = Main.extensionManager.lookup("${UUID}").stateObj;
@@ -337,8 +329,8 @@ export class Session {
   }
 
   // The animations finished after `since` (a record's seq), and times those
-  // to come: call once before the first one of interest (PR-68). Empty on a
-  // build without it.
+  // to come: call once before the first one of interest. Empty on a build
+  // without it.
   animations(since = 0): Promise<AnimationRecord[]> {
     return this.eval<AnimationRecord[]>(
       `const e = Main.extensionManager.lookup("${UUID}").stateObj;
@@ -366,13 +358,10 @@ export class Session {
     );
   }
 
-  // At rest: no window animating (every actor fully opaque, unscaled and
-  // untranslated), no WindowTransition snapshot clone left in the window
-  // group, and every frame unchanged over `stablePolls` consecutive polls and
-  // for at least stablePolls * POLL_WINDOW_MS. The duration is what counts: a
-  // resize still waiting on its client's commit leaves the frames unchanged,
-  // however many times they are read meanwhile (PR-69).
-  // A condition, not a sleep: it returns as soon as that holds.
+  // At rest: no actor animating, no WindowTransition clone left, and every
+  // frame unchanged for `stablePolls` polls and at least
+  // stablePolls * POLL_WINDOW_MS. The duration counts, not the number of
+  // reads: a resize waiting on its client's commit leaves frames unchanged.
   async settled(opts: WaitOptions & { stablePolls?: number } = {}): Promise<WindowState[]> {
     const need = opts.stablePolls ?? 3;
     let prev = "";
@@ -407,8 +396,9 @@ export class Session {
       if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
     }
     await this.addKeyboard();
-    // As `test-session.sh keys` does it: keys 30ms apart (chords sent in a
-    // single instant were not recognised), counted down as they are sent.
+    // As `test-session.sh keys` does it: keys 30ms apart, since chords sent in
+    // a single instant are not recognized (see docs/mutter.md, "Focus and
+    // keyboard grabs"), counted down as they are sent.
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
       const ks = ${JSON.stringify(names)}.map(n => C["KEY_" + n]);
       const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
@@ -424,10 +414,9 @@ export class Session {
     );
   }
 
-  // The virtual keyboard belongs to the test compositor's own seat. The seat
-  // adds a new device asynchronously, and events sent before it is listed can
-  // be dropped (a lost Super turns a chord into something else), so the first
-  // call waits for it.
+  // The virtual keyboard belongs to the test compositor's own seat, which lists
+  // a new device late (see docs/mutter.md, "Focus and keyboard grabs"), so the
+  // first call waits for it.
   private async addKeyboard(): Promise<void> {
     if (this.keyboard) return;
     await this.eval(`const C = imports.gi.Clutter;
@@ -444,14 +433,10 @@ export class Session {
     this.keyboard = true;
   }
 
-  // Presses chords at exact intervals, `gapMs` apart, timed by the shell
-  // rather than by separate `keys` calls (whose round trips vary): for faults
-  // that need one action to land while the previous one is still animating.
-  // Each chord's keys are 10ms apart. Waits until every event is sent.
-  //
-  // A chord must be over before the next one starts: Mutter ignores a second
-  // press of a key the virtual keyboard still holds ("Received multiple
-  // virtual key presses"), so overlapping chords silently lose their effect.
+  // Presses chords `gapMs` apart, timed by the shell rather than by `keys`
+  // calls whose round trips vary, for faults that need one action to land
+  // while the previous one animates. A chord must be over before the next
+  // starts (see docs/mutter.md, "Focus and keyboard grabs").
   async keySequence(chords: string[][], gapMs: number): Promise<void> {
     for (const k of chords.flat()) {
       if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
@@ -482,26 +467,11 @@ export class Session {
     );
   }
 
-  // Drags the window `id` with a virtual pointer: presses the button at
-  // `from`, starts the grab, moves to `to` in `steps` steps `stepMs` apart,
-  // and releases. `path` replaces the straight line with these pointer
-  // positions, one per step, ending at its last (`to` and `steps` are then
-  // unused). `op` is a Meta.GrabOp name: MOVING for a drag-to-move,
-  // RESIZING_E / RESIZING_W / ... for a drag-resize, with `from` on that
-  // edge. `ctrl` holds Control throughout (a floating window tiles on drop
-  // only with Ctrl). Returns once the button is released; wait for the
-  // effect next (`drag end`, `resize end`, `refused drop` in the log).
-  //
-  // A synthetic press does not start a grab by itself: a window's title bar
-  // and resize edges belong to its client, which would have to ask for the
-  // grab. So the grab is started here, the way the shell's own top-bar drag
-  // does (ui/panel.js): begin_grab_op with the pointer's sprite and position.
-  // A null sprite segfaults the shell, although Mutter's introspection data
-  // marks it nullable.
-  //
-  // Hot corners are turned off first: a new virtual pointer starts at (0, 0),
-  // the hot corner, so the overview would open, skew the grab and take the
-  // keyboard focus for its search.
+  // Drags window `id` from `from` to `to` in `steps` steps `stepMs` apart
+  // (`path` replaces the line). `op` is a Meta.GrabOp name; `ctrl` holds
+  // Control, which a floating window needs to tile on drop. The grab is begun
+  // here and hot corners are turned off first (see docs/mutter.md, "Focus and
+  // keyboard grabs"). Returns once the button is released.
   async drag(
     id: number,
     from: [number, number],
@@ -543,14 +513,10 @@ export class Session {
       });
       global._testPtr.notify_button(now(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
       0`);
-    // The press is delivered on a later turn. A grab started before it is
-    // ended by it at once (drag end -> none, a few ms after drag begin).
-    // global.get_pointer() shows the button down first, from the input
-    // thread's state, while the event can still be on its way to the stage:
-    // so the wait is for both. A press right after the virtual keyboard is
-    // created (a session's first keys, which recompiles the keymap) never
-    // reaches the stage at all, so the second wait gives up after a while
-    // and the grab starts anyway, which works since no press can end it.
+    // Wait for the button state and for the dispatch (see docs/mutter.md,
+    // "Focus and keyboard grabs"). The second wait gives up: a press right
+    // after the keyboard is created never reaches the stage, and then no press
+    // can end the grab.
     const button1 = 1 << 8; // Clutter.ModifierType.BUTTON1_MASK
     try {
       await this.waitFor(
@@ -630,9 +596,8 @@ export class Session {
   }
 
   // The virtual pointer, with hot corners off first (a new pointer starts at
-  // (0, 0)). Like the keyboard, the seat adds it asynchronously: a press sent
-  // before it is listed could end the grab started right after it (PR-69:
-  // hidden while every step forked a script).
+  // (0, 0)). Like the keyboard, the seat lists it late: a press sent before it
+  // is listed could end the grab started right after it.
   private async addPointer(): Promise<void> {
     if (this.pointer) return;
     await this.eval(`const C = imports.gi.Clutter;
@@ -650,7 +615,7 @@ export class Session {
     this.pointer = true;
   }
 
-  // Focus mode's thumbnails (PR-57): each clone's window id and where it is
+  // Focus mode's thumbnails: each clone's window id and where it is
   // drawn on the stage, read from the clone actors themselves.
   thumbnails(prefix = "parquet-thumb:"): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
     return this.eval(`global.window_group.get_children()
@@ -662,7 +627,7 @@ export class Session {
       })`);
   }
 
-  // The tabs of stacks' bars (PR-39), read as thumbnails() reads those.
+  // The tabs of stacks' bars, read as thumbnails() reads those.
   stackThumbnails(): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
     return this.thumbnails("parquet-stack:");
   }
@@ -740,7 +705,7 @@ export class Session {
       .set_value(${JSON.stringify(key)}, new imports.gi.GLib.Variant(${JSON.stringify(type)}, ${JSON.stringify(value)})); 0`);
   }
 
-  // GNOME's own animation switch, the only one there is (PR-67). Returns once
+  // GNOME's own animation switch, the only one there is. Returns once
   // the shell has taken it in.
   async setAnimations(on: boolean): Promise<void> {
     await this.eval(`new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"})
@@ -752,14 +717,10 @@ export class Session {
     );
   }
 
-  // Locks and unlocks the session as the extension sees it. The sandbox has
-  // no logind, so the shell builds no screen shield and cannot really lock;
-  // what reaches the extension is the session mode switching to and from
-  // `unlock-dialog`, which these drive directly. That switch is what PR-41
-  // broke on: the shell disables any extension that does not list the mode
-  // in its metadata's session-modes. Not covered: the shield itself, and
-  // what a real lock does to the monitors (simulate a monitor going away
-  // with applyMonitors instead, as the PR-52/53 scenarios do).
+  // Locks and unlocks as the extension sees it: the session mode switching to
+  // and from `unlock-dialog` (see docs/mutter.md, "Lock screen"). The shield
+  // and what a real lock does to monitors are not covered; use applyMonitors
+  // for a monitor going away.
   async lock(): Promise<void> {
     await this.eval(`Main.sessionMode.pushMode("unlock-dialog"); 0`);
     await this.waitFor(() => this.eval<boolean>("Main.sessionMode.isLocked"), (v) => v === true, {

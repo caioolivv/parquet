@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Blacklist rules (PR-04, PR-49): a window matching `blacklist-wm-classes`
+// Blacklist rules: a window matching `blacklist-wm-classes`
 // is never tiled. Entries are identifiers (sandboxed app id, GTK app id or
 // WM_CLASS), ":title" rules, or "identifier:title". Adding a rule releases
 // matching windows that are already open, and removing it tiles them again.

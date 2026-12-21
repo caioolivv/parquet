@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-48: a relayout that supersedes an animation still in flight (a second
-// side swap before the first has finished) made the window jump. The old
-// animation was cut, which reset the actor, and the new one started from the
-// window's logical frame: in one frame the window leapt from where it was
-// drawn mid-flight back to its old position, then eased toward the new one.
-// In the trace that is a window moving *away* from its target from one paint
-// to the next (e.g. 717 -> 956px), which an ease never does. "Where the
-// window is drawn" is its visible layer: the actor, or the snapshot clone
-// standing in for it while a WindowTransition waits for the client
-// (scenarios/lib/trace.ts).
-//
-// Two halves of equal width only move when swapped, so their swaps take the
-// cascade. Unequal halves change size too, and so does a flip: those take a
-// WindowTransition, which supersedes differently (a snapshot instead of a
-// translation). A slow client gets a swap while the transition still waits
-// for the previous commit. Each path has its case, and each failed before
-// the fix, on every superseding swap, for both windows. The controls, swaps
-// far enough apart that nothing is superseded, keep the rule honest.
+// A relayout that supersedes an animation in flight (a second side swap before
+// the first finishes) must not make the window jump: move *away* from its
+// target between paints. A window is drawn as its actor or the snapshot clone
+// standing in for it (lib/trace.ts). Equal halves take the cascade, other moves
+// a WindowTransition; each path has a case failing without the fix, and the
+// controls, swaps far enough apart that nothing is superseded, keep the rule
+// honest.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -105,14 +94,12 @@ for (const [label, c] of cases) {
   });
 }
 
-// The client commits 150ms late, past the transition's 100ms commit wait, so
-// the swap back, 120ms later, finds no transition pending and the window's
-// frame still the one it is leaving: the layout asked for exactly that frame,
-// so nothing was sent, and the first swap's late commit left both windows on
-// each other's tiles for good. Only where they come to rest is checked. On
-// the way there they do jump: once its transition has given up waiting, a
-// client this slow pops at each late commit, which a longer wait would hide
-// at the cost of a longer-frozen snapshot (see COMMIT_TIMEOUT_MS).
+// The client commits 150ms late, past the transition's 100ms commit wait, so a
+// swap back 120ms later finds the window's frame still the one it is leaving.
+// The layout asks for exactly that frame, and the request must still be sent
+// (LayoutApplier.placeUnmoved), or the first swap's late commit leaves both
+// windows on each other's tiles for good. Only the resting place is checked:
+// on the way a client this slow pops at each late commit (see COMMIT_TIMEOUT_MS).
 test("transitions: a swap straight back from a client slower than the commit wait leaves both windows on their tiles", async (t) => {
   await withSession(t, {}, async (s) => {
     const c: Case = { chords: SWAPS.slice(0, 2), gapMs: 120, unequal: true, slowCommit: 150, restOnly: true };

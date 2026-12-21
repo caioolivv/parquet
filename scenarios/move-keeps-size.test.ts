@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-56: in a 70/30 split, Super+Alt+H/L toward the sibling exchanged the
-// windows but left the tiles where they were, so the wide window became the
-// narrow one (1332px before, 564px after): move behaved like swap. Now the
-// windows trade places and each keeps its size, and moving back restores the
-// layout exactly.
+// In a 70/30 split, Super+Alt+H/L toward the sibling must make the windows
+// trade places and each keep its size, and moving back must restore the layout
+// exactly. Exchanging the windows but leaving the tiles where they were would
+// make the wide window the narrow one (1332px before, 564px after): move
+// behaving like swap.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

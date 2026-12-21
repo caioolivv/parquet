@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-57b: focus mode's interaction rules, which replace PR-57a's safe
-// defaults (where a new window, a move, a monitor change or a lock simply
-// ended the mode).
-//
-// Each scenario but one (the centred window maximizing, which PR-57a already
-// allowed) fails on PR-57a (98d4497) on its outcome: there the mode is off,
-// or the window is not where the rule puts it.
+// Focus mode's interaction rules: a new window, a move, a monitor change or a
+// lock keeps the mode on rather than ending it. Each scenario but one (the
+// centered window maximizing) fails on its outcome if the mode ends or the
+// window is not where the rule puts it.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -25,10 +22,10 @@ async function onWindow(s: Session, id: number, method: string): Promise<void> {
 }
 
 // A window moved into a monitor in focus mode by something other than our
-// layout (here the window itself, through move_frame; GNOME's move-to-monitor
-// takes the same path, but refuses a window taller than the target's work
-// area, as these are): with focus it is centred (the user is looking at it),
-// without it joins the strip. The mode stays on.
+// layout (here the window itself, through move_frame; see docs/mutter.md,
+// "Workspaces and monitors", for why not move-to-monitor): with focus it is
+// centered (the user is looking at it), without it joins the strip. The mode
+// stays on.
 test("focus mode: a window moved in is centred if focused, and a thumbnail if not", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     const ws = await openInTurn(s, 5);
@@ -43,7 +40,7 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
     await waitForMode(s, true);
     await assertFocusMode(s, a.id);
 
-    // Unfocused: d joins as the last thumbnail, and a stays centred.
+    // Unfocused: d joins as the last thumbnail, and a stays centered.
     await onWindow(s, d.id, "move_frame(true, 300, 300)");
     await s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.thumbnails.some((x) => x.id === d.id) ?? false, {
       what: `${d.title} to join the strip`,
@@ -51,7 +48,7 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
     let mode = (await assertFocusModeSnap(s, a.id)).focusMode![0];
     assert.equal(mode.thumbnails[mode.thumbnails.length - 1].id, d.id, "an unfocused window joins at the end");
 
-    // Focused: e is centred, and a takes the first slot.
+    // Focused: e is centered, and a takes the first slot.
     await s.focus(e.title);
     await onWindow(s, e.id, "move_frame(true, 300, 300)");
     await waitForCentred(s, e.id);
@@ -88,10 +85,9 @@ test("focus mode: a thumbnail moved to another workspace leaves the strip and is
   });
 });
 
-// The centred window sent to another workspace, with the view following it:
-// the state it left, no longer laid out, gets a new centred window at once
-// rather than keeping the one that left (review of PR-57b), and shows it on
-// the way back.
+// The centered window sent to another workspace, with the view following it:
+// the state it left, no longer laid out, gets a new centered window at once
+// rather than keeping the one that left, and shows it on the way back.
 test("focus mode: the centred window sent to another workspace is replaced in the state it left", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -133,8 +129,7 @@ async function maximize(s: Session, id: number, title: string): Promise<void> {
   await s.waitFor(() => s.window(title), (w) => w.maximized, { what: `${title} to be maximized` });
 }
 
-// The toggle on a maximized window un-maximizes it into the centred frame
-// (PR-57a refused it).
+// The toggle on a maximized window un-maximizes it into the centered frame.
 test("focus mode: focus mode on a maximized window un-maximizes it into the centred frame", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -149,10 +144,10 @@ test("focus mode: focus mode on a maximized window un-maximizes it into the cent
   });
 });
 
-// The centred window may maximize as usual: it covers the monitor, the mode
-// stays on, and un-maximizing puts it back on the centred frame. PR-57a
-// already allowed this, so unlike the others this one passes there too: it
-// guards the rule, it does not reproduce a bug.
+// The centered window may maximize as usual: it covers the monitor, the mode
+// stays on, and un-maximizing puts it back on the centered frame. Unlike the
+// others this one does not fail when the mode ends: it guards the rule, it
+// does not reproduce a bug.
 test("focus mode: the centred window maximizes and un-maximizes with the mode on", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -197,10 +192,10 @@ test("focus mode: a thumbnail that maximizes is promoted and stays maximized", a
   });
 });
 
-// The same for full screen: the thumbnail's window comes to the centre and
+// The same for full screen: the thumbnail's window comes to the center and
 // stays full screen, covering the monitor, rather than being pulled back to
-// the centred frame. Leaving full screen puts it on the centred frame, not
-// back at the hidden square it went full screen from (review of PR-57b).
+// the centered frame. Leaving full screen puts it on the centered frame, not
+// back at the hidden square it went full screen from.
 test("focus mode: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -231,10 +226,10 @@ test("focus mode: a thumbnail that goes full screen is promoted and stays full s
   });
 });
 
-// The workspace-switch slide draws windows from clones of their actors; the
-// thumbnails, which are not window actors, were missing from it until it
-// ended. Now each one is cloned into its workspace's layer, where the
-// thumbnail is drawn (relative to the monitor), below the centred window.
+// The workspace-switch slide draws windows from clones of their actors. The
+// thumbnails are not window actors, so each one is cloned into its
+// workspace's layer, where the thumbnail is drawn (relative to the monitor),
+// below the centered window.
 test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -244,8 +239,8 @@ test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t)
     await assertFocusMode(s, ws[0].id);
     const thumbs = await s.thumbnails();
 
-    // The shell builds the slide synchronously as the workspace is activated,
-    // so it is read in the same turn.
+    // See docs/mutter.md, "Workspace-switch slide": the slide is read in the
+    // turn that activates the workspace.
     const slide = await s.eval<Array<{ name: string; x: number; y: number; belowCentred: boolean }> | null>(`
       global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time());
       const group = Main.uiGroup.get_children().find(c => c.has_style_class_name?.("workspace-animation"));
@@ -346,7 +341,7 @@ test("focus mode: unlock restores focus mode, without a window closed during the
 
 // A dialog of a window hidden behind a thumbnail takes focus (the app opened
 // it, or the user activated the thumbnail of a window with a modal open):
-// its parent is centred, so the dialog is not over a window nobody can see.
+// its parent is centered, so the dialog is not over a window nobody can see.
 test("focus mode: a thumbnail's dialog taking focus centres its parent", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
@@ -373,8 +368,9 @@ test("focus mode: a thumbnail's dialog taking focus centres its parent", async (
     assert.ok((await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === other.id), "the old centred window is a thumbnail");
 
     // With its dialog still open, the parent goes back to the strip, and a
-    // click on its thumbnail activates it: Mutter focuses the modal instead,
-    // which brings the parent back to the centre by the same path.
+    // click on its thumbnail activates it, but Mutter focuses the modal
+    // instead (see docs/mutter.md, "Focus and keyboard grabs"), which brings
+    // the parent back to the center by the same path.
     await s.focus(other.title);
     await waitForCentred(s, other.id);
     await s.settled();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Shared checks for the focus-mode scenarios (PR-57a, PR-57b).
+// Shared checks for the focus-mode scenarios.
 
 import assert from "node:assert/strict";
 
@@ -33,9 +33,9 @@ export async function waitForCentred(s: Session, id: number): Promise<Snapshot> 
 }
 
 // Waits for rest and checks what focus mode promises, beyond the invariants:
-// the centred window is shown, every other one hidden, behind a thumbnail
-// unless the strip is scrolled past it (PR-57c: the thumbnails shown are a
-// run of the strip), and the thumbnails sit around it, inside the monitor.
+// the centered window is shown, every other one hidden, behind a thumbnail
+// unless the strip is scrolled past it (the thumbnails shown are a run of
+// the strip), and the thumbnails sit around it, inside the monitor.
 export async function assertFocusMode(s: Session, centredId: number): Promise<WindowState[]> {
   assert.deepEqual(await checkInvariants(s), [], "invariants");
   const ws = await s.settled();
@@ -67,7 +67,7 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
     assert.ok(Math.abs(t.rect.width - t.rect.height) <= 1, `${w.title}'s thumbnail is square`);
     assert.ok(Math.abs(w.frame.width - w.frame.height) <= 1, `${w.title} has a square frame`);
   }
-  // Directly below the centred window in the stack, so whatever covers it
+  // Directly below the centered window in the stack, so whatever covers it
   // (a dialog, a floating window) covers the thumbnails too, and the window
   // itself covers them once it maximizes.
   const order = await s.eval<string[]>(`global.window_group.get_children()
@@ -80,7 +80,7 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
   return ws;
 }
 
-// The thumbnail selected from the keyboard (PR-57c), or null; undefined on
+// The thumbnail selected from the keyboard, or null; undefined on
 // a build without the selection.
 export async function selectedId(s: Session): Promise<number | null | undefined> {
   const mode = (await s.snapshot()).focusMode?.[0];

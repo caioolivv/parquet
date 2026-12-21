@@ -1,26 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-57c: focus mode's animations draw nothing magnified.
-//
-// - Entering, the windows going to the strip fade out where they are and
-//   their thumbnails fade in at their slots; leaving, the thumbnails fade
-//   out and each window fades in at its tile. Only the centred window moves.
-// - A window demoted by a swap flies from where it was drawn to its slot.
-//   Its box used to be laid out at the slot's size and scaled up to the
-//   window's, five to seven times, corners, shadow and icon included; it is
-//   now laid out at the size it is drawn, so it is never scaled. It takes no
-//   pointer in flight, so it cannot grow or show its title on the way.
-// - A window whose area changes past WindowTransition's LARGE_AREA_RATIO (a
-//   quarter tile to the centred frame and back, a thumbnail to the centred
-//   frame) no longer shows the layer the crossfade would have to magnify:
-//   the growing window's snapshot is faded out while still near its own
-//   size, and the shrinking window's snapshot stays opaque over it until
-//   the end. The window itself stays opaque under its snapshot, so the
-//   pair never lets the background through (a dip in its opacity).
-//
-// The frames are sampled at every paint, through the stage's after-paint.
-// Fails on PR-57b (1d2901b): the thumbnails' boxes are scaled, and the
-// crossfades show both layers at full opacity from the start.
+// Focus mode's animations draw nothing magnified: thumbnail boxes are laid
+// out at the size they are drawn, never scaled up from the slot's, and take no
+// pointer in flight. Past WindowTransition's LARGE_AREA_RATIO the growing
+// window's snapshot fades out near its own size while the shrinking one stays
+// opaque over it, so the background never shows through. Sampled every paint.
+// Without the fix the boxes are scaled up and both layers show at full opacity.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -110,7 +95,7 @@ async function landed(s: Session): Promise<void> {
 test("focus mode: entering, swapping and leaving focus mode draw nothing magnified", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 4);
-    // A quarter tile: centring it grows it past LARGE_AREA_RATIO.
+    // A quarter tile: centering it grows it past LARGE_AREA_RATIO.
     const quarter = ws.reduce((a, b) => (a.frame.width * a.frame.height <= b.frame.width * b.frame.height ? a : b));
     await s.focus(quarter.title);
     await s.settled();
@@ -121,7 +106,7 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
     await s.settled();
     await landed(s);
 
-    // A click on a thumbnail swaps it with the centred window.
+    // A click on a thumbnail swaps it with the centered window.
     const thumb = (await s.thumbnails())[0];
     await s.click(...centre(thumb.rect));
     await waitForCentred(s, thumb.id);
@@ -137,11 +122,11 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
     assert.ok(f.thumbScale <= 1.0001, `thumbnail boxes are laid out at their size, not scaled (max ${f.thumbScale})`);
     assert.equal(f.reactiveInFlight, false, "no thumbnail takes the pointer in flight");
     // Under LARGE_AREA_RATIO the crossfade is the ordinary one, which
-    // stretches a little: the centred window, from a 948x1032 tile to
+    // stretches a little: the centered window, from a 948x1032 tile to
     // 1526x928, starts 1.11 times as tall.
     assert.ok(f.actorScale <= 1.2, `no window is drawn magnified (max ${f.actorScale.toFixed(2)}: ${f.actorAt})`);
     // The growing window's snapshot fades out over the first 37ms of the
-    // 220ms ease-out-cubic (PR-80): half opaque for 19ms, by when it has come
+    // 220ms ease-out-cubic: half opaque for 19ms, by when it has come
     // 23% of the way.
     assert.ok(f.minCover >= 0.95, `no window fades out as it settles (cover down to ${f.minCover.toFixed(2)})`);
     assert.ok(f.snapshotScale <= 1.7, `no snapshot is drawn magnified (max ${f.snapshotScale.toFixed(2)})`);

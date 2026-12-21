@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-81: a new window is drawn at its tile from its first frame. Its tile is
-// in the first size its client is ever told, so it never draws itself at
-// another, and is not hidden until it has redrawn (PR-54's hold).
-//
-// Only a window of an app whose own size is known is pre-sized, and a session
-// starts knowing none: each case opens one window of the app first. Every case
-// fails on PR-81's parent, where the window's first paints have the size it
-// picked for itself (640x400), except the burst's (see there).
+// A new window is drawn at its tile from its first frame, never at a size it
+// picked for itself (640x400), and is not hidden until it has redrawn. Only an
+// app whose own size is known is pre-sized, so each case opens one window of
+// the app first. Every case fails without pre-sizing, except the burst's.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -64,8 +60,9 @@ for (const slow of [[], ["--slow-commit", "100"]]) {
   });
 }
 
-// Mutter emits first-frame between paints. A snapshot of the neighbour taken
-// there, to crossfade it into its smaller tile, showed solid black for a frame.
+// A snapshot of the neighbor taken at first-frame, to crossfade it into its
+// smaller tile, shows solid black for a frame (see docs/mutter.md, "First
+// frame and spawn").
 test("presize: the neighbour is not drawn black as a window opens", {
   skip: ["ffmpeg", "pipewire", "wireplumber"].some((c) => !needs.command(c).ok()) && "needs ffmpeg and PipeWire",
 }, async (t) => {
@@ -79,7 +76,7 @@ test("presize: the neighbour is not drawn black as a window opens", {
     await s.waitForWindows(2);
     await s.settled();
     await s.recStop();
-    // The brightness, over time, of a patch the neighbour covers throughout.
+    // The brightness, over time, of a patch the neighbor covers throughout.
     const patch = `crop=200:200:${first.frame.x + 60}:${first.frame.y + 200},scale=1:1:flags=area`;
     const grey = [...execFileSync("ffmpeg", [
       "-v", "error", "-i", join(s.dir, name), "-vf", patch, "-f", "rawvideo", "-pix_fmt", "gray", "-",
@@ -91,8 +88,8 @@ test("presize: the neighbour is not drawn black as a window opens", {
 });
 
 // Opened 5ms apart, the windows are all configured before the first of them
-// is in the layout: each tile has to count the ones ahead of it. On PR-81's
-// parent this fails as the other cases do, at the size the app picked.
+// is in the layout: each tile has to count the ones ahead of it. Without
+// pre-sizing this fails as the other cases do, at the size the app picked.
 test("presize: windows opened in a burst are only ever at tiles they were given", async (t) => {
   await withSession(t, {}, async (s) => {
     const first = await teach(s);
@@ -140,7 +137,8 @@ for (const closing of [false, true]) {
         }); 0`);
       const { lines, win } = await traced(s, () => void s.spawn("1", "0", "1", ...APP));
       assertOpenedAtTile(lines, win);
-      // With the overview open, Mutter emits it only once that closes.
+      // With the overview open, Mutter emits it only once that closes (see
+      // docs/mutter.md, "First frame and spawn").
       await s.eval("Main.overview.hide(); 0");
       const first = await s.waitFor(() => s.eval<Rect | null>("global._testFirst"), (f) => f !== null, {
         what: "the window's first frame",
@@ -152,8 +150,9 @@ for (const closing of [false, true]) {
   });
 }
 
-// An X11 window states its size when it asks to be shown, so even an app's
-// first one is pre-sized, and floats at that size.
+// An X11 window states its size when it asks to be shown (see docs/mutter.md,
+// "X11 clients"), so even an app's first one is pre-sized, and floats at that
+// size.
 test("presize: an X11 window opens at its tile", { skip: !needs.command("xeyes").ok() && "needs xeyes" }, async (t) => {
   await withSession(t, {}, async (s) => {
     await teach(s);

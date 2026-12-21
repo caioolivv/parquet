@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-66: animation at the display's refresh rate, on a 144Hz monitor.
-//
-// - The drag tick runs once per displayed frame. It ran on a 16ms timeout
-//   (62.5Hz): in a drag-resize the neighbour followed the dragged window's new
-//   size up to two paints later, and a drop preview redrew a fraction of the
-//   zones the pointer crossed.
-// - A cascade and a crossfade draw a new state on most frames. This half
-//   guards a property that already held, since both use `actor.ease`: it
-//   passes on the parent. The two drag tests fail there.
-//
-// The pointer is moved from inside the shell, several times per 16ms, and what
-// is drawn is read from the per-paint trace. A resize as fast as this must
-// also not be reported as a relayout storm, which the harness fails on.
+// Animation at the display's refresh rate, on a 144Hz monitor. The drag tick
+// must run once per displayed frame: on a 16ms timeout a drag-resize's
+// neighbor lags up to two paints and a drop preview misses zones. A cascade
+// and a crossfade use `actor.ease`, so those tests pass either way. The
+// pointer moves from inside the shell, read from the per-paint trace.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -61,7 +53,7 @@ test("frame pacing: the drop preview follows the pointer at the display's rate",
     const from: [number, number] = [left.frame.x + 200, left.frame.y + 10];
     const y = right.frame.y + Math.floor(right.frame.height / 2);
     // Alternating between the right tile's left and right edge zones, each for
-    // 10ms: longer than a frame, shorter than the old tick.
+    // 10ms: longer than a frame, shorter than a 16ms tick.
     const zones: Array<[number, number]> = [[right.frame.x + 20, y], [right.frame.x + right.frame.width - 20, y]];
     const path = Array.from({ length: 100 }, (_, i) => zones[i % 2]);
     await s.traceStart();

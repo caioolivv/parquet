@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-79 (issue #108): a keyboard move flashed. Two tiles a few pixels apart in
-// size (odd gaps, a 1px rounding, a fractional scale) are still a resize to
-// Mutter, which moves the frame, and the actor with it, only when the client
-// commits, yet the move took the cascade's path as a "pure move" (the size
-// change is under TRANSITION_MIN_DELTA_PX). The cascade's translation was set
-// at once and added to the old position, so for the whole wait each window
-// was drawn a tile past its target: the right-hand one off the screen to the
-// right, the left-hand one off to the left, and their quadrants empty.
-//
-// The trace's first line already has it, so "moves away from its target"
-// (PR-48's check) cannot see it: what is checked is that a window is never
-// drawn outside the span between its old tile and its new one. The client
-// commits 70ms late, so the fault lasts several paints instead of racing a
-// commit of 8-35ms. The control, equal tiles that Mutter moves at once, passes
-// before the fix as well.
+// Issue #108: a keyboard move between tiles a few pixels apart in size is a
+// resize for Mutter, which moves the frame only when the client commits (see
+// docs/mutter.md, "Size and position changes"), yet it took the cascade's
+// "pure move" path and drew each window a tile past its target for the wait.
+// A window is never drawn outside its old-to-new span. The client commits 70ms
+// late, so the fault lasts several paints. Control: equal tiles.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -85,11 +76,11 @@ const cases: Array<[string, Case]> = [
   ["a move back before the first one's commit", { unequal: true, chords: [RIGHT, LEFT], gapMs: 60 }],
   ["moves that do not overlap", { unequal: true, chords: [RIGHT, LEFT, RIGHT], gapMs: 600 }],
   // Past the 200ms ease: the window stays drawn at its tile until the
-  // commit, rather than easing back toward the old one and jumping. The
-  // client's queued commits land 300-400ms after the move at 175ms, between
-  // the old wait (the ease and 100ms) and the cap; 150ms lands inside the
-  // old wait, 200ms past the cap. A narrow window: a failure here alone is
-  // worth a rerun with SCENARIO_JOBS=1 before anything else.
+  // commit, rather than easing back toward the old one and jumping. At 175ms
+  // the client's queued commits land 300-400ms after the move, past the ease
+  // and its 100ms wait and before the cap; 150ms lands inside that wait, 200ms
+  // past the cap. A narrow window: a failure here alone is worth a rerun with
+  // SCENARIO_JOBS=1 before anything else.
   ["a move from a client slower than the ease", { unequal: true, chords: [RIGHT], gapMs: 100, slowCommit: 175 }],
   ["control: a move between equal tiles", { unequal: false, chords: [RIGHT, LEFT], gapMs: 600 }],
 ];

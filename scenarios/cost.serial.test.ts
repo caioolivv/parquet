@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-67's measurements: what the shell costs at rest and over a scripted
-// session, and how much work the extension does in it. Nothing here asserts a
-// cost, which depends on the machine and its power profile; the counts that
-// must hold are in idle-work.test.ts. Minutes long, so it only runs when asked:
-//
-//   COST_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=cost.serial \
-//     COST_OUT=/tmp/cost.jsonl npm run test:scenarios
-//
-// COST_IDLE_S (default 60) is the idle window, COST_SIZE and COST_SCALE the
-// monitor (e.g. 3840x2160 and 2), COST_ANIMATIONS=off GNOME's animations
-// off. Record the power profile with the numbers.
+// Measurements of what the shell costs at rest and over a scripted session.
+// Nothing asserts a cost, which depends on the machine and power profile; the
+// counts that must hold are in idle-work.test.ts. Minutes long, so it runs only
+// when asked: COST_MEASURE=1 TEST_LOG_LEVEL=info SCENARIO_FILES=cost.serial
+// (docs/scenarios.md lists the COST_* variables). Record the power profile.
 
 import { appendFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
@@ -71,7 +65,7 @@ async function scaled(s: Session): Promise<void> {
 }
 
 async function idle(t: TestContext, s: Session, label: string): Promise<void> {
-  // Past the spawn guard each new window starts (1.5s), which is not idle work.
+  // A new window runs a spawn guard for 1.5s, which is not idle work.
   await sleep(2000);
   await measured(t, s, "read cost", () => Promise.resolve(), 0);
   await measured(t, s, `idle, ${label}`, () => sleep(IDLE_S * 1000), 0);
@@ -86,7 +80,7 @@ for (const [label, extra, focusMode] of [
   ["animating windows", ["--animate"], false],
   ["focus mode, animating", ["--animate"], true],
 ] as const) {
-  // Four idle windows: past the runner's per-test timeout.
+  // Four idle windows add up to more than the runner's default timeout.
   test(`PR-67 cost: idle, ${label}`, { timeout: (IDLE_S + 30) * 4000 + 60000 }, async (t) => {
     await withSession(t, { flags, requires: [measure] }, async (s) => {
       await scaled(s);

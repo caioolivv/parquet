@@ -1,25 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-33: Mutter's auto-maximize maximizes a new window that covers over 80%
-// of the work area's area. A pre-emptive unmaximize() at window-created,
-// meant to undo it, flipped the maximize flags before the client had
-// answered, and the placement went into the in-flight configure: a new
-// window was drawn at nearly full screen and shrank into its tile over a
-// dozen frames.
-//
-// The user's own session has auto-maximize off, so this was thought to be
-// manual-only; the sandbox runs with schema defaults, where it is on, and
-// `spawn --size` opens a window large enough to trigger it. A sole window
-// does not show it (its tile is nearly the auto-maximized size, and PR-33's
-// parent passes that case), so the window under test opens beside another.
-//
-// It is also of an app the extension has not seen: since PR-81 another would
-// open at its tile, which is too small to be auto-maximized.
-//
-// Checked on PR-33's parent (with GNOME 51 added to its metadata): the
-// window is drawn outside its rest rectangle on 10+ paints. One paint
-// remains today: that is PR-54 (spawn-flash's maximized-at-creation case),
-// so it is allowed here and this scenario guards against the long flash.
+// A new window that Mutter auto-maximizes must be tiled without a long flash
+// (see docs/mutter.md, "Maximize and fullscreen"). The window under test opens
+// beside another, since a sole window's tile is nearly the auto-maximized
+// size, and is of an unseen app: a known one is pre-sized too small to trigger
+// it. One drawn paint outside the rest rectangle is allowed (see spawn-flash).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -70,7 +55,7 @@ test("auto-maximize: a window auto-maximized at creation is tiled without a long
     const outside = drawn
       .filter((d) => d.opacity > 0 && !inside(d.drawn, rest))
       .map((d) => `${d.ms}ms #${d.paint}: ${rect(d.drawn)} op=${d.opacity}`);
-    // One paint is PR-54's flash; make this `=== 0` when PR-54 lands.
+    // One paint is the known single-frame flash; tighten to `=== 0` once it is fixed.
     assert.ok(outside.length <= 1, `${w.title} drawn outside ${rect(rest)}:\n${outside.join("\n")}`);
 
     assert.deepEqual(await checkInvariants(s), []);

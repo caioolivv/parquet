@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-62: a window left 1px off its tile stayed there. LayoutApplier's ±1px
-// tolerance (PR-20, against a whole-grid pulse) decided not only whether to
-// animate but also whether to send the frame at all, so once the target had
-// been asked for, no later relayout asked again.
+// A window left 1px off its tile must be put back. LayoutApplier's ±1px
+// tolerance (against a whole-grid pulse) must decide only whether to animate,
+// not whether to send the frame at all: otherwise, once the target has been
+// asked for, no later relayout asks again.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

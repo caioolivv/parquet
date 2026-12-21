@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Floating (PR-05, PR-44, PR-46).
-// - Super+Backspace floats a tiled window: centred on its monitor's work area, at the
-//   size the app opened at (640x400 for spawn-windows.js), while the window
-//   left behind takes the whole monitor. Super+Backspace again puts it back exactly
-//   where it was.
-// - A window whose class is on the float list opens floating, centred.
+// Super+Backspace floats a tiled window, centered at the size the app opened
+// at (640x400 for spawn-windows.js) while the window left behind takes the
+// monitor, and floats it back exactly where it was. A window whose class is
+// on the float list opens floating, centered.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

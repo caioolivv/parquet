@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-61: two windows side by side on monitor 0; moving the right one to the
-// empty monitor 1 (Super+Alt+L) and back (Super+Alt+H) stacked it above its
-// old neighbour instead of returning it to its column, because the top bar
-// offsets monitor 0's work area by 32px and the insertion rule compared the
-// two frames' edges in absolute pixels.
+// Two windows side by side on monitor 0; moving the right one to the empty
+// monitor 1 (Super+Alt+L) and back (Super+Alt+H) must return it to its column,
+// not stack it above its old neighbor. The top bar offsets monitor 0's work
+// area by 32px, so an insertion rule that compares the two frames' edges in
+// absolute pixels gets it wrong.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

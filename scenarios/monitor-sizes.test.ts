@@ -61,9 +61,9 @@ test("monitor sizes: 1920x1080 beside 2560x1440, then scale 2", async (t) => {
         primary: rightM.primary, connector: rightM.connectors[0] },
     ]);
     await s.waitFor(() => s.monitors(), (m) => m.some((x) => x.geometry.width < 1920), { what: "the scale to apply" });
-    // Mutter moves the window back to its preferred monitor as the
-    // configuration changes (our moves do not change that preference), so
-    // put one window on each monitor again before checking.
+    // Mutter moves windows back to their preferred monitor as the
+    // configuration changes (see docs/mutter.md, "Workspaces and monitors"),
+    // so put one window on each monitor again before checking.
     await spreadOnePerMonitor(s);
     await eachAloneFillsItsMonitor(s, "at scale 2");
   });

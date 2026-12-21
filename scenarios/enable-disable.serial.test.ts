@@ -40,10 +40,10 @@ test("enable/disable: windows survive a disable and are re-tiled on enable", asy
   });
 });
 
-// PR-54's spawn hold is for windows arriving at their first frame. Windows
-// already open when the extension is enabled were held too, so each blinked
-// out for two paints and faded back in (op=0, then 79 -> 255 over 100ms)
-// instead of moving straight to its tile.
+// The spawn hold is for windows arriving at their first frame. Holding windows
+// already open when the extension is enabled makes each blink out for two
+// paints and fade back in (op=0, then 79 -> 255 over 100ms) instead of moving
+// straight to its tile.
 test("enable/disable: windows already open at enable are never hidden", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);

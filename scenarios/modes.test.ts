@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-15: each workspace and monitor is tiled, in focus mode, or has tiling
-// turned off, which scatters its windows around the centre and leaves them to
+// Each workspace and monitor is tiled, in focus mode, or has tiling
+// turned off, which scatters its windows around the center and leaves them to
 // the user until tiling comes back.
 
 import assert from "node:assert/strict";
@@ -80,7 +80,7 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
     await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === first.id)!.maximized, { what: "maximized" });
     const unmaximized = s.logMark();
     await s.eval(`${meta(first.id)}.unmaximize(); 0`);
-    // Not taken over for a tile (PR-65).
+    // Not taken over for a tile.
     await s.waitForLog(/shell effect kept \(not tiled\)/, unmaximized);
     await s.waitFor(
       () => s.settled(),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-23: each screen starts in the mode the configuration gives it, the
+// Each screen starts in the mode the configuration gives it, the
 // default or an override for its workspace and monitor connector, and takes
 // it again when that configuration changes. A mode set by shortcut on a
 // screen whose configuration did not change stays.
@@ -219,9 +219,8 @@ test("mode settings: a title bar drag on a screen waiting for focus mode complet
 
       const [left, right] = (await s.settled()).filter((w) => w.monitor === 1)
         .sort((a, b) => a.frame.x - b.frame.x);
-      // The drag's pointer starts at (0, 0), and the top bar's barrier at
-      // monitor 0's right edge stops a jump from there to a title bar on
-      // monitor 1: take it below the bar first.
+      // The drag's pointer starts at (0, 0): take it below the top bar first.
+      // See docs/mutter.md, "Workspaces and monitors".
       await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
         global._testPtr ??= global.stage.context.get_backend().get_default_seat()
           .create_virtual_device(C.InputDeviceType.POINTER_DEVICE);
