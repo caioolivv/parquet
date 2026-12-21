@@ -51,7 +51,7 @@ changelog is [CHANGELOG.md](CHANGELOG.md).
     size-change effect the shell prepared and never started;
   - `MonitorGroup._workspaceGroups` and `WorkspaceGroup._monitor`
     (`js/ui/workspaceAnimation.js`), to draw thumbnails in the workspace-switch
-    slide.
+    slide, and to hide the clones of hidden windows there.
 - **Debug hooks.** `debugSnapshot`, `debugWork` and `debugAnimations` on the
   extension object only read state, for the scenario tests. They change
   nothing, and the extension itself never calls them.

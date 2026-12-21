@@ -259,6 +259,11 @@ author's laptop; they show an order of magnitude, not a guarantee.
   per workspace made of clones of window actors. The shell builds it
   synchronously as the workspace is activated, so it can be read in the same
   turn.
+- A window's clone in the slide is shown while the window is
+  `showing_on_its_workspace()` (on 50 the clone is only built then; 51 re-reads
+  it on `notify::minimized`), whatever its actor's visibility. A clone paints its source even when that is hidden, so
+  a window whose actor is hidden is drawn for the whole slide, in Mutter's
+  stacking order, over any window stacked below it.
 - Actors that are not window actors are missing from the slide and only appear
   once it ends. To show them, copy them into their workspace's layer when the
   group is added to `Main.uiGroup` (`child-added`).
