@@ -388,7 +388,18 @@ export class WindowTransitions {
       retargeted: false,
       animating: false,
     };
+    this.hideUntilCommit(window, transition);
 
+    this.active.set(window, transition);
+    work.transitions += 1;
+    applyGeometry();
+    return true;
+  }
+
+  // Listens for what ends the wait: the frame's size and position signals,
+  // the commit timeout, and the actor's destroy.
+  private hideUntilCommit(window: MetaWindow, transition: Transition): void {
+    const { actor } = transition;
     // Hide the real window until it has committed. The clone is already
     // parented over its old footprint, so there is nothing to see change.
     //
@@ -412,11 +423,6 @@ export class WindowTransitions {
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
     this.armTimeout(window, transition, transition.timeoutMs);
-
-    this.active.set(window, transition);
-    work.transitions += 1;
-    applyGeometry();
-    return true;
   }
 
   // (Re)arms the commit wait: when it runs out, the crossfade starts from
