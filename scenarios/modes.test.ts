@@ -19,7 +19,10 @@ const meta = (id: number): string =>
   `global.get_window_actors().map(a => a.meta_window).find(w => w.get_id() === ${id})`;
 
 const frames = (ws: WindowState[]): string =>
-  [...ws].sort((a, b) => a.id - b.id).map((w) => `${w.id}:${rect(w.frame)}`).join(" ");
+  [...ws]
+    .sort((a, b) => a.id - b.id)
+    .map((w) => `${w.id}:${rect(w.frame)}`)
+    .join(" ");
 
 const centred = (r: Rect, area: Rect): boolean =>
   Math.abs(r.x + r.width / 2 - (area.x + area.width / 2)) <= 2 &&
@@ -33,7 +36,8 @@ const shown = (w: WindowState): boolean => w.actor !== null && w.actor.visible &
 async function modeIs(s: Session, mode: "tiling" | "none" | "focus"): Promise<void> {
   await s.waitFor(
     () => s.snapshot(),
-    (snap) => (snap.noTiling?.length ?? 0) === (mode === "none" ? 1 : 0) &&
+    (snap) =>
+      (snap.noTiling?.length ?? 0) === (mode === "none" ? 1 : 0) &&
       (snap.focusMode?.length ?? 0) === (mode === "focus" ? 1 : 0),
     { what: `the mode to be ${mode}` },
   );
@@ -45,7 +49,11 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
     await s.focus(first.title);
     // A stack, whose hidden member has to come out with the rest.
     await s.keys("Shift_L", "Alt_L", "Super_L", "l");
-    await s.waitFor(() => s.settled(), (ws) => ws.some((w) => !w.actor?.visible), { what: "a stack" });
+    await s.waitFor(
+      () => s.settled(),
+      (ws) => ws.some((w) => !w.actor?.visible),
+      { what: "a stack" },
+    );
     const tiled = await s.settled();
     const tree = JSON.stringify((await s.snapshot()).trees);
 
@@ -57,7 +65,10 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
       (ws) => ws.every(shown) && centred(ws.find((w) => w.id === first.id)!.frame, workArea),
       { what: "every window shown, the focused one in the middle" },
     );
-    assert.ok(scattered.every((w) => inside(w.frame, workArea)), frames(scattered));
+    assert.ok(
+      scattered.every((w) => inside(w.frame, workArea)),
+      frames(scattered),
+    );
     assert.equal(new Set(scattered.map((w) => `${w.frame.x},${w.frame.y}`)).size, 3, frames(scattered));
     assert.equal(JSON.stringify((await s.snapshot()).trees), tree);
 
@@ -77,7 +88,11 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
     // Un-maximizing by hand goes back where the window was, not to a tile.
     const before = opened.find((w) => w.id === first.id)!;
     await s.eval(`${meta(first.id)}.maximize(); 0`);
-    await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === first.id)!.maximized, { what: "maximized" });
+    await s.waitFor(
+      () => s.settled(),
+      (ws) => ws.find((w) => w.id === first.id)!.maximized,
+      { what: "maximized" },
+    );
     const unmaximized = s.logMark();
     await s.eval(`${meta(first.id)}.unmaximize(); 0`);
     // Not taken over for a tile.
@@ -115,7 +130,10 @@ test("modes: each mode's shortcut switches from the other, and back to tiling", 
     const tiled = frames(await openInTurn(s, 3));
 
     for (const [toggle, mode] of [
-      [toggleFocus, "focus"], [toggleOff, "none"], [toggleFocus, "focus"], [toggleFocus, "tiling"],
+      [toggleFocus, "focus"],
+      [toggleOff, "none"],
+      [toggleFocus, "focus"],
+      [toggleFocus, "tiling"],
     ] as const) {
       await toggle(s);
       await modeIs(s, mode);
@@ -135,7 +153,11 @@ test("modes: drags onto and off a monitor with tiling off", async (t) => {
     // b goes to the other monitor, which then stops tiling.
     await s.focus(b.title);
     await s.keys("Super_L", "Alt_L", "l");
-    await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === b.id)!.monitor !== b.monitor, { what: "b moved" });
+    await s.waitFor(
+      () => s.settled(),
+      (ws) => ws.find((w) => w.id === b.id)!.monitor !== b.monitor,
+      { what: "b moved" },
+    );
     await toggleOff(s);
     await modeIs(s, "none");
 
@@ -164,15 +186,24 @@ test("modes: drags onto and off a monitor with tiling off", async (t) => {
       const w = (await s.settled()).find((x) => x.id === id)!;
       await s.focus(w.title);
       await s.drag(id, [w.frame.x + w.frame.width / 2, w.frame.y + 10], [home.x + 960, home.y + 200], opts);
-      return (await s.waitFor(
-        () => s.settled(),
-        (ws) => ws.find((x) => x.id === id)!.monitor === from.monitor,
-        { what: "the window back on the tiled monitor" },
-      )).find((x) => x.id === id)!;
+      return (
+        await s.waitFor(
+          () => s.settled(),
+          (ws) => ws.find((x) => x.id === id)!.monitor === from.monitor,
+          { what: "the window back on the tiled monitor" },
+        )
+      ).find((x) => x.id === id)!;
     };
     const floated = await drag(a.id);
-    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === a.id), { what: "a floating" });
-    assert.equal(`${floated.frame.width}x${floated.frame.height}`, `${from.frame.width}x${from.frame.height}`);
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => snap.floating.some((f) => f.id === a.id),
+      { what: "a floating" },
+    );
+    assert.equal(
+      `${floated.frame.width}x${floated.frame.height}`,
+      `${from.frame.width}x${from.frame.height}`,
+    );
     assert.deepEqual(await checkInvariants(s), []);
 
     // With Ctrl it is tiled, as a floating window is.
@@ -205,7 +236,10 @@ test("modes: a mode and its layout follow their workspace when an earlier one is
     );
     await s.focus(b.title);
 
-    for (const [toggle, mode] of [[toggleOff, "none"], [toggleFocus, "focus"]] as const) {
+    for (const [toggle, mode] of [
+      [toggleOff, "none"],
+      [toggleFocus, "focus"],
+    ] as const) {
       await toggle(s);
       await modeIs(s, mode);
       // The first workspace goes, and Mutter moves its window to the next one.
@@ -246,12 +280,20 @@ test("modes: turning tiling off with nothing tiled leaves the next window where 
     await s.waitForWindows(1);
     await s.settled();
     await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.length === 1, { what: "floating" });
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => snap.floating.length === 1,
+      { what: "floating" },
+    );
     const mark = s.logMark();
     await toggleOff(s);
     await modeIs(s, "none");
     s.spawn("1", "0", "1");
-    const ws = await s.waitFor(() => s.settled(), (w) => w.length === 2 && w.every(shown), { what: "both shown" });
+    const ws = await s.waitFor(
+      () => s.settled(),
+      (w) => w.length === 2 && w.every(shown),
+      { what: "both shown" },
+    );
     const opened = ws.sort((x, y) => x.id - y.id)[1];
     const [{ workArea }] = await s.monitors();
     assert.ok(!centred(opened.frame, workArea), `moved to the middle: ${rect(opened.frame)}`);
@@ -281,9 +323,14 @@ test("modes: Ctrl tiles a window dragged off a monitor with tiling off, onto a t
       const ws = await s.settled();
       const w = ws.find((x) => x.id === id)!;
       await s.focus(w.title);
-      await s.drag(id, [w.frame.x + w.frame.width / 2, w.frame.y + 10], at(ws.find((x) => x.id === target.id)!.frame), {
-        ctrl: true,
-      });
+      await s.drag(
+        id,
+        [w.frame.x + w.frame.width / 2, w.frame.y + 10],
+        at(ws.find((x) => x.id === target.id)!.frame),
+        {
+          ctrl: true,
+        },
+      );
       await s.waitFor(
         () => s.snapshot(),
         (snap) => snap.tiles.some((x) => x.id === id && x.monitor === home),
@@ -295,6 +342,9 @@ test("modes: Ctrl tiles a window dragged off a monitor with tiling off, onto a t
     await dragOnto(edge.id, (r) => [r.x + r.width - 40, r.y + r.height / 2]);
     // Onto the middle of the tile: into its stack.
     await dragOnto(middle.id, (r) => [r.x + r.width / 2, r.y + r.height / 2]);
-    assert.ok((await s.settled()).some((w) => !w.actor?.visible), "no stack");
+    assert.ok(
+      (await s.settled()).some((w) => !w.actor?.visible),
+      "no stack",
+    );
   });
 });

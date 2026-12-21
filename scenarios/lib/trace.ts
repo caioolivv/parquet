@@ -50,7 +50,10 @@ function parseLine(l: string): TraceEntry | Gone | null {
   const n = (i: number): number => Number(m[i]);
   const a = AT.exec(l);
   return {
-    ms: m[1], paint: n(2), layer: LAYERS[m[5]], id: n(6),
+    ms: m[1],
+    paint: n(2),
+    layer: LAYERS[m[5]],
+    id: n(6),
     ...(m[3] ? { monitor: n(3), monitorPaint: n(4) } : {}),
     title: JSON.parse(m[7]) as string,
     drawn: { width: n(8), height: n(9), x: n(10), y: n(11) },
@@ -105,7 +108,7 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   // Lines come in paint order; a paint's lines are applied together, then
   // every window they touched is judged once.
   const parsed = lines.map(parseLine).filter((e): e is TraceEntry | Gone => e !== null);
-  for (let i = 0; i < parsed.length;) {
+  for (let i = 0; i < parsed.length; ) {
     const paint = parsed[i].paint;
     const touched = new Set<number>();
     for (; i < parsed.length && parsed[i].paint === paint; i++) {
@@ -140,12 +143,15 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
         const after = dist(pos, target);
         const step: [number, number] = [pos[0] - was[0], pos[1] - was[1]];
         const prev = steps.get(id);
-        const carriesOn = prev !== undefined &&
+        const carriesOn =
+          prev !== undefined &&
           step[0] * prev[0] + step[1] * prev[1] > 0 &&
           Math.hypot(...step) <= Math.hypot(...prev) + tol;
         if (after > before + tol && !carriesOn) {
           const via = last.layer === now.layer ? now.layer : `${last.layer} -> ${now.layer}`;
-          out.push(`${now.ms}ms #${paint} ${now.title} (${via}): ${before.toFixed(0)} -> ${after.toFixed(0)}px from its target`);
+          out.push(
+            `${now.ms}ms #${paint} ${now.title} (${via}): ${before.toFixed(0)} -> ${after.toFixed(0)}px from its target`,
+          );
         }
         if (step[0] !== 0 || step[1] !== 0) steps.set(id, step);
       }
@@ -184,9 +190,11 @@ export function drawnOffItsWay(lines: string[], tol = 4): string[] {
   for (const e of entries) {
     if (e.opacity === 0) continue;
     const s = span.get(e.id)!;
-    const r = e.layer === "actor" ? e.at ?? e.drawn : e.drawn;
+    const r = e.layer === "actor" ? (e.at ?? e.drawn) : e.drawn;
     if (r.x < s.x[0] - tol || r.x > s.x[1] + tol || r.y < s.y[0] - tol || r.y > s.y[1] + tol) {
-      out.push(`${e.ms}ms #${e.paint} ${e.title} (${e.layer}) drawn at ${r.x},${r.y}, outside ${s.x.join("..")} x ${s.y.join("..")}`);
+      out.push(
+        `${e.ms}ms #${e.paint} ${e.title} (${e.layer}) drawn at ${r.x},${r.y}, outside ${s.x.join("..")} x ${s.y.join("..")}`,
+      );
     }
   }
   return out;
@@ -203,7 +211,7 @@ export function leaps(lines: string[], share = 0.5): string[] {
   const out: string[] = [];
   for (const e of entries) {
     if (e.opacity === 0) continue;
-    const r = e.layer === "actor" ? e.at ?? e.drawn : e.drawn;
+    const r = e.layer === "actor" ? (e.at ?? e.drawn) : e.drawn;
     const was = last.get(e.id);
     last.set(e.id, r);
     if (!was) continue;
@@ -211,7 +219,9 @@ export function leaps(lines: string[], share = 0.5): string[] {
     const w = s.x[1] - s.x[0];
     const h = s.y[1] - s.y[0];
     if ((w > 0 && Math.abs(r.x - was.x) > share * w) || (h > 0 && Math.abs(r.y - was.y) > share * h)) {
-      out.push(`${e.ms}ms #${e.paint} ${e.title} (${e.layer}) leapt ${was.x},${was.y} -> ${r.x},${r.y} in one paint`);
+      out.push(
+        `${e.ms}ms #${e.paint} ${e.title} (${e.layer}) leapt ${was.x},${was.y} -> ${r.x},${r.y} in one paint`,
+      );
     }
   }
   return out;

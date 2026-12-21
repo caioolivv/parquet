@@ -17,7 +17,7 @@ export type ModeConfig = { defaultMode: LayoutMode; overrides: readonly ModeOver
 
 export function parseMode(value: unknown): LayoutMode | null {
   return typeof value === "string" && (LAYOUT_MODES as readonly string[]).includes(value)
-    ? value as LayoutMode
+    ? (value as LayoutMode)
     : null;
 }
 
@@ -43,7 +43,11 @@ export function serializeOverrides(overrides: readonly ModeOverride[]): Array<[n
 // when it is mirrored; any of them matches. An entry for the connector wins
 // over one for every monitor, which wins over the default; among equals, the
 // first entry.
-export function configuredMode(config: ModeConfig, workspace: number, connectors: readonly string[]): LayoutMode {
+export function configuredMode(
+  config: ModeConfig,
+  workspace: number,
+  connectors: readonly string[],
+): LayoutMode {
   const forWorkspace = config.overrides.filter((o) => o.workspace === workspace);
   const exact = forWorkspace.find((o) => o.connector !== "" && connectors.includes(o.connector));
   if (exact) return exact.mode;
@@ -74,16 +78,18 @@ export class ConfiguredModes<Workspace> {
   // changed.
   // Forgets the workspaces and connectors no longer there.
   sync(
-    screens: readonly Screen<Workspace>[], config: ModeConfig, configChanged: boolean,
+    screens: readonly Screen<Workspace>[],
+    config: ModeConfig,
+    configChanged: boolean,
   ): Array<{ screen: Screen<Workspace>; mode: LayoutMode; isNew: boolean }> {
     const out: Array<{ screen: Screen<Workspace>; mode: LayoutMode; isNew: boolean }> = [];
     const seen = new Map<Workspace, Set<string>>();
     for (const screen of screens) {
       const id = screenId(screen);
       let monitors = this.applied.get(screen.workspace);
-      if (!monitors) this.applied.set(screen.workspace, monitors = new Map());
+      if (!monitors) this.applied.set(screen.workspace, (monitors = new Map()));
       let ids = seen.get(screen.workspace);
-      if (!ids) seen.set(screen.workspace, ids = new Set());
+      if (!ids) seen.set(screen.workspace, (ids = new Set()));
       ids.add(id);
       const mode = configuredMode(config, screen.workspaceIndex, screen.connectors);
       const known = monitors.has(id);

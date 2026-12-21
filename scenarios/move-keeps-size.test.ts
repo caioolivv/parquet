@@ -25,9 +25,13 @@ test("move: moving past a sibling keeps both windows' sizes", async (t) => {
     const narrow = await s.window(right.title);
 
     await s.keys("Super_L", "Alt_L", "l");
-    const moved = await s.waitFor(() => s.window(left.title), (w) => w.frame.x > wide.frame.x, {
-      what: `${left.title} to move right`,
-    });
+    const moved = await s.waitFor(
+      () => s.window(left.title),
+      (w) => w.frame.x > wide.frame.x,
+      {
+        what: `${left.title} to move right`,
+      },
+    );
     const after = await s.settled();
     const movedNow = after.find((w) => w.id === moved.id)!;
     const otherNow = after.find((w) => w.id === narrow.id)!;
@@ -37,11 +41,19 @@ test("move: moving past a sibling keeps both windows' sizes", async (t) => {
     assertNoOverlap(after);
 
     await s.keys("Super_L", "Alt_L", "h");
-    await s.waitFor(() => s.window(left.title), (w) => w.frame.x === wide.frame.x, {
-      what: `${left.title} to move back`,
-    });
+    await s.waitFor(
+      () => s.window(left.title),
+      (w) => w.frame.x === wide.frame.x,
+      {
+        what: `${left.title} to move back`,
+      },
+    );
     const back = await s.settled();
-    assert.deepEqual(back.find((w) => w.id === wide.id)!.frame, wide.frame, "moving back restores the wide window");
+    assert.deepEqual(
+      back.find((w) => w.id === wide.id)!.frame,
+      wide.frame,
+      "moving back restores the wide window",
+    );
     assert.deepEqual(back.find((w) => w.id === narrow.id)!.frame, narrow.frame, "and the narrow one");
   });
 });

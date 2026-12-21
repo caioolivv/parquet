@@ -34,7 +34,11 @@ describe("decideUnmaximizeTakeover", () => {
     ["a window dragged off its maximized state", { dragging: true }, /dragged/],
     ["a window never placed", { placed: false }, /never placed/],
     ["a window still being mapped", { mapping: true }, /map animation/],
-    ["no stretch prepared (the shell skipped it, or its internals changed)", { shellPending: false }, /no shell effect/],
+    [
+      "no stretch prepared (the shell skipped it, or its internals changed)",
+      { shellPending: false },
+      /no shell effect/,
+    ],
   ];
   for (const [what, change, reason] of leaves) {
     it(`leaves the shell's effect alone for ${what}`, () => {
@@ -48,11 +52,16 @@ describe("decideUnmaximizeTakeover", () => {
     // Before the client committed the un-maximize: our transition would carry
     // on, scaled for the tile, over the re-maximized window.
     for (const change of ["maximize", "fullscreen"] as const) {
-      assert.deepEqual(decideUnmaximizeTakeover({ ...manual, change, inFlight: true, ours: true }), { action: "cancel" });
+      assert.deepEqual(decideUnmaximizeTakeover({ ...manual, change, inFlight: true, ours: true }), {
+        action: "cancel",
+      });
     }
   });
 
   it("leaves a dragged window alone even with animations off", () => {
-    assert.equal(decideUnmaximizeTakeover({ ...manual, dragging: true, animationsOn: false }).action, "leave");
+    assert.equal(
+      decideUnmaximizeTakeover({ ...manual, dragging: true, animationsOn: false }).action,
+      "leave",
+    );
   });
 });

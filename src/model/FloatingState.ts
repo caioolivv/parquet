@@ -46,7 +46,14 @@ export class FloatingState {
 
   save(window: MetaWindow, frame: WorkAreaRect): void {
     this.windows.set(window, copyRect(frame));
-    this.log.debug("save: %s (%dx%d @ %d,%d)", window.get_title() ?? "unknown", frame.width, frame.height, frame.x, frame.y);
+    this.log.debug(
+      "save: %s (%dx%d @ %d,%d)",
+      window.get_title() ?? "unknown",
+      frame.width,
+      frame.height,
+      frame.x,
+      frame.y,
+    );
   }
 
   restore(window: MetaWindow): WorkAreaRect | null {
@@ -118,7 +125,10 @@ export class FloatingState {
     this.placements.delete(window);
     this.origins.delete(window);
     for (const [floated, origin] of this.origins) {
-      const holds = origin.kind === "split" ? findLeaf(origin.sibling, window) !== null : membersOf(origin.leaf).includes(window);
+      const holds =
+        origin.kind === "split"
+          ? findLeaf(origin.sibling, window) !== null
+          : membersOf(origin.leaf).includes(window);
       if (holds) this.origins.delete(floated);
     }
   }

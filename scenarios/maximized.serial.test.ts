@@ -25,7 +25,11 @@ test("maximized: windows spawned maximized are placed at their client's commit",
     const snap = await s.snapshotOrNull();
     if (snap) assertFramesMatchTiles(snap, ws);
     assertNoOverlap(ws.filter((w) => !w.maximized));
-    assert.deepEqual(s.logSince(mark).filter((l) => CAP.test(l)), [], "settles that reached the cap");
+    assert.deepEqual(
+      s.logSince(mark).filter((l) => CAP.test(l)),
+      [],
+      "settles that reached the cap",
+    );
   });
 });
 
@@ -42,23 +46,37 @@ test("maximized: maximizing on one workspace keeps another workspace's window ma
     };
     s.spawn(...maximizedLater);
     const [first] = await s.waitForWindows(1, "test-dialog parent");
-    await s.waitFor(() => byId(first.id), (w) => w.maximized, { what: "the first window maximized" });
+    await s.waitFor(
+      () => byId(first.id),
+      (w) => w.maximized,
+      { what: "the first window maximized" },
+    );
     await s.settled();
 
     // Workspace 2 (index 1), and a second window maximized there.
     const activate = async (index: number): Promise<void> => {
-      await s.eval(`global.workspace_manager.get_workspace_by_index(${index}).activate(global.get_current_time()); 0`);
-      await s.waitFor(() => s.eval<number>("global.workspace_manager.get_active_workspace_index()"), (i) => i === index, {
-        what: `workspace ${index + 1} to be active`,
-      });
+      await s.eval(
+        `global.workspace_manager.get_workspace_by_index(${index}).activate(global.get_current_time()); 0`,
+      );
+      await s.waitFor(
+        () => s.eval<number>("global.workspace_manager.get_active_workspace_index()"),
+        (i) => i === index,
+        {
+          what: `workspace ${index + 1} to be active`,
+        },
+      );
     };
     await activate(1);
     s.spawn(...maximizedLater);
     const both = await s.waitForWindows(2, "test-dialog parent");
     const other = both.find((w) => w.id !== first.id)!;
-    await s.waitFor(() => byId(other.id), (w) => w.maximized && w.workspace === 1, {
-      what: "the second window maximized on workspace 2",
-    });
+    await s.waitFor(
+      () => byId(other.id),
+      (w) => w.maximized && w.workspace === 1,
+      {
+        what: "the second window maximized on workspace 2",
+      },
+    );
     await s.settled();
     assert.ok((await byId(first.id)).maximized, "the window on workspace 1 is still maximized");
 

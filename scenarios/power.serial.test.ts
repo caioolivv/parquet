@@ -19,7 +19,10 @@ const SIZE = process.env.POWER_SIZE ?? "1920x1080@60";
 const SCALE = Number(process.env.POWER_SCALE) || 1;
 const REPEAT = Number(process.env.POWER_REPEAT) || 10;
 
-const measure = { ok: (): boolean => process.env.POWER_MEASURE === "1", reason: "a measurement: set POWER_MEASURE=1" };
+const measure = {
+  ok: (): boolean => process.env.POWER_MEASURE === "1",
+  reason: "a measurement: set POWER_MEASURE=1",
+};
 
 // Sleeps, not polls: reading while an animation runs delays its frames.
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -104,10 +107,17 @@ for (const slow of [0, 40, 80, 120]) {
       // A third window into the split, and closed again.
       for (let rep = 0; rep < REPEAT; rep++) {
         const known = new Set((await s.windows()).map((w) => w.id));
-        await measured(s, client, "open", rep, async () => {
-          s.spawn("1", "0", "1", ...extra);
-          await s.waitForWindows(3);
-        }, 1500);
+        await measured(
+          s,
+          client,
+          "open",
+          rep,
+          async () => {
+            s.spawn("1", "0", "1", ...extra);
+            await s.waitForWindows(3);
+          },
+          1500,
+        );
         const added = (await s.settled()).find((w) => !known.has(w.id));
         if (!added) throw new Error("the new window did not appear");
         await measured(s, client, "close", rep, () => s.closeWindow(added.id), 1500);

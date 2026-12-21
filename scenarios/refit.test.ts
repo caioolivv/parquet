@@ -22,9 +22,13 @@ test("refit: Super+E refits a split whose window needs more height", async (t) =
     // over as a share of the height, that quarter is about 260px.
     await resizeUntil(s, left.title, ["Super_L", "Control_L", "l"], (w) => w.frame.width >= 1400);
     await s.keys("Super_L", "e");
-    await s.waitFor(() => s.window(tall.title), (w) => w.frame.x === left.frame.x, {
-      what: "the pair to stack",
-    });
+    await s.waitFor(
+      () => s.window(tall.title),
+      (w) => w.frame.x === left.frame.x,
+      {
+        what: "the pair to stack",
+      },
+    );
     const after = await s.settled();
     const tallNow = after.find((w) => w.id === tall.id)!;
     assert.ok(tallNow.frame.height >= 600, `the tall window got ${rect(tallNow.frame)}`);
@@ -43,9 +47,13 @@ test("refit: a swap into a too-narrow tile refits the split", async (t) => {
     await resizeUntil(s, narrow.title, ["Super_L", "Control_L", "h"], (w) => w.frame.width <= 400);
     await s.focus(wide.title);
     await s.keys("Super_L", "Shift_L", "h");
-    await s.waitFor(() => s.window(wide.title), (w) => w.frame.x < narrow.frame.x + 50, {
-      what: "the swap",
-    });
+    await s.waitFor(
+      () => s.window(wide.title),
+      (w) => w.frame.x < narrow.frame.x + 50,
+      {
+        what: "the swap",
+      },
+    );
     const after = await s.settled();
     const wideNow = after.find((w) => w.id === wide.id)!;
     assert.ok(wideNow.frame.width >= 700, `the 700px-minimum window got ${rect(wideNow.frame)}`);
@@ -64,14 +72,20 @@ test("refit: a drag swap into a too-narrow tile refits the split", async (t) => 
     await resizeUntil(s, narrow.title, ["Super_L", "Control_L", "h"], (w) => w.frame.width <= 400);
     const small = await s.window(narrow.title);
 
-    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] =>
-      [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
+    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
+      r.x + Math.floor(r.width / 2),
+      r.y + Math.floor(r.height / 2),
+    ];
     const mark = s.logMark();
     await s.drag(wide.id, centre((await s.window(wide.title)).frame), centre(small.frame));
     await s.waitForLog(/drag end: .* -> swap/, mark);
-    const after = await s.waitFor(() => s.settled(), (ws) => ws.find((w) => w.id === wide.id)!.frame.x < small.frame.x + 50, {
-      what: "the swap",
-    });
+    const after = await s.waitFor(
+      () => s.settled(),
+      (ws) => ws.find((w) => w.id === wide.id)!.frame.x < small.frame.x + 50,
+      {
+        what: "the swap",
+      },
+    );
     const wideNow = after.find((w) => w.id === wide.id)!;
     assert.ok(wideNow.frame.width >= 700, `the 700px-minimum window got ${rect(wideNow.frame)}`);
     assertNoOverlap(after);

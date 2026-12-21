@@ -33,7 +33,10 @@ test("focus mode: focus mode centres the focused window, thumbnails the rest, an
     const stripX = Math.min(...(await s.thumbnails()).map((x) => x.rect.x));
     const leftRoom = centred.frame.x - mon.workArea.x;
     const rightRoom = stripX - (centred.frame.x + centred.frame.width);
-    assert.ok(rightRoom > 0 && Math.abs(leftRoom - rightRoom) <= 24, `centred beside the strip (${leftRoom} vs ${rightRoom})`);
+    assert.ok(
+      rightRoom > 0 && Math.abs(leftRoom - rightRoom) <= 24,
+      `centred beside the strip (${leftRoom} vs ${rightRoom})`,
+    );
     assert.deepEqual((await s.snapshot()).trees, treesBefore, "the tree is untouched");
 
     await toggle(s);
@@ -129,7 +132,10 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
     await assertFocusMode(s, ws[0].id);
 
     const [thumb] = await s.thumbnails();
-    const extras = (): Promise<{ close: Rect & { visible: boolean }; caption: { visible: boolean; text: string } }> =>
+    const extras = (): Promise<{
+      close: Rect & { visible: boolean };
+      caption: { visible: boolean; text: string };
+    }> =>
       s.eval(`const box = global.window_group.get_children().find(c => c.name === "parquet-thumb:${thumb.id}");
         const all = [];
         const walk = (a) => { for (const c of a.get_children()) { all.push(c); walk(c); } };
@@ -150,9 +156,13 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
     assert.equal(shown.caption.text, title, "the caption is the window's title");
 
     await s.click(...centre(shown.close));
-    await s.waitFor(() => s.windows(), (list) => !list.some((w) => w.id === thumb.id), {
-      what: "the window to close",
-    });
+    await s.waitFor(
+      () => s.windows(),
+      (list) => !list.some((w) => w.id === thumb.id),
+      {
+        what: "the window to close",
+      },
+    );
     const snap = await waitForCentred(s, ws[0].id);
     assert.equal(snap.focusMode![0].thumbnails.length, 1, "one thumbnail left");
     await assertFocusMode(s, ws[0].id);
@@ -167,10 +177,14 @@ test("focus mode: closing the centred window centres another, and the mode ends 
     await waitForMode(s, true);
 
     await s.closeWindow(ws[0].id);
-    const next = await s.waitFor(() => s.snapshot(), (sn) => {
-      const m = sn.focusMode?.[0];
-      return m !== undefined && m.centred.id !== ws[0].id && m.thumbnails.length === 1;
-    }, { what: "another window centred" });
+    const next = await s.waitFor(
+      () => s.snapshot(),
+      (sn) => {
+        const m = sn.focusMode?.[0];
+        return m !== undefined && m.centred.id !== ws[0].id && m.thumbnails.length === 1;
+      },
+      { what: "another window centred" },
+    );
     await assertFocusMode(s, next.focusMode![0].centred.id);
 
     await s.closeWindow(next.focusMode![0].centred.id);
@@ -190,7 +204,11 @@ test("focus mode: disabling or locking with focus mode on leaves no window hidde
     await s.settled();
 
     await s.lock();
-    await s.waitFor(() => s.windows(), (ws) => ws.every((w) => w.actor?.visible), { what: "every window shown on lock" });
+    await s.waitFor(
+      () => s.windows(),
+      (ws) => ws.every((w) => w.actor?.visible),
+      { what: "every window shown on lock" },
+    );
     assert.deepEqual(await s.thumbnails(), [], "no thumbnail left on lock");
     assert.deepEqual((await s.snapshot()).focusMode, [], "focus mode ended on lock");
     await s.unlock();
@@ -206,7 +224,11 @@ test("focus mode: disabling or locking with focus mode on leaves no window hidde
     await waitForMode(s, true);
     await s.settled();
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
-    await s.waitFor(() => s.extensionState(), (st) => st !== 1, { what: "the extension disabled" });
+    await s.waitFor(
+      () => s.extensionState(),
+      (st) => st !== 1,
+      { what: "the extension disabled" },
+    );
     const off = await s.settled();
     for (const w of off) {
       assert.ok(w.actor?.visible, `${w.title} shown after disable`);
@@ -229,7 +251,8 @@ test("focus mode: thumbnails are live", async (t) => {
     await s.settled();
     const [thumb] = await s.thumbnails();
     const [x, y] = centre(thumb.rect).map(Math.round);
-    const pick = (): Promise<number[]> => s.evalAsync<number[]>(`
+    const pick = (): Promise<number[]> =>
+      s.evalAsync<number[]>(`
       const sc = new imports.gi.Shell.Screenshot();
       sc.pick_color(${x}, ${y}, (o, res) => {
         try { const [, c] = sc.pick_color_finish(res); done([c.red, c.green, c.blue]); } catch (e) { fail(e); }
@@ -237,7 +260,8 @@ test("focus mode: thumbnails are live", async (t) => {
     const first = await pick();
     // A hidden window's clone that froze would keep this color for good.
     await s.waitFor(pick, (c) => c.some((v, i) => Math.abs(v - first[i]) > 16), {
-      what: "the thumbnail to repaint", timeoutMs: 3000,
+      what: "the thumbnail to repaint",
+      timeoutMs: 3000,
     });
   });
 });
@@ -272,32 +296,52 @@ test("focus mode: thumbnail windows stay hidden across a workspace switch and th
     await waitForMode(s, true);
     await assertFocusMode(s, ws[0].id);
 
-    const activate = (i: number): Promise<unknown> => s.eval(
-      `global.workspace_manager.get_workspace_by_index(${i}).activate(global.get_current_time()); 0`);
+    const activate = (i: number): Promise<unknown> =>
+      s.eval(`global.workspace_manager.get_workspace_by_index(${i}).activate(global.get_current_time()); 0`);
     await activate(1);
-    await s.waitFor(() => s.thumbnails(), (th) => th.length === 2 && th.every((x) => !x.visible), {
-      what: "the thumbnails hidden on another workspace",
-    });
+    await s.waitFor(
+      () => s.thumbnails(),
+      (th) => th.length === 2 && th.every((x) => !x.visible),
+      {
+        what: "the thumbnails hidden on another workspace",
+      },
+    );
     await activate(0);
-    await s.waitFor(() => s.thumbnails(), (th) => th.every((x) => x.visible), { what: "the thumbnails back" });
+    await s.waitFor(
+      () => s.thumbnails(),
+      (th) => th.every((x) => x.visible),
+      { what: "the thumbnails back" },
+    );
     await assertFocusMode(s, ws[0].id);
 
     await s.eval("Main.overview.show(); 0");
-    await s.waitFor(() => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"), (v) => v, {
-      what: "the overview to open",
-    });
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (v) => v,
+      {
+        what: "the overview to open",
+      },
+    );
     await s.eval("Main.overview.hide(); 0");
-    await s.waitFor(() => s.eval<boolean>("Main.overview.visible || Main.overview.animationInProgress"), (v) => !v, {
-      what: "the overview to close",
-    });
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible || Main.overview.animationInProgress"),
+      (v) => !v,
+      {
+        what: "the overview to close",
+      },
+    );
     await assertFocusMode(s, ws[0].id);
 
     // Closing a thumbnail's window drops its thumbnail and leaves the rest.
     const [gone] = await s.thumbnails();
     await s.closeWindow(gone.id);
-    await s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.thumbnails.length === 1, {
-      what: "one thumbnail left",
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => sn.focusMode?.[0]?.thumbnails.length === 1,
+      {
+        what: "one thumbnail left",
+      },
+    );
     await assertFocusMode(s, ws[0].id);
   });
 });
@@ -319,17 +363,23 @@ test("focus mode: the thumbnails go along the side chosen in the settings", asyn
     for (const side of ["right", "bottom", "left", "top"]) {
       await s.setSetting("focus-mode-side", "s", side);
       const centredId = (await s.snapshot()).focusMode![0].centred.id;
-      const thumbs = await s.waitFor(async () => {
-        await s.settled();
-        const c = (await s.windows()).find((w) => w.id === centredId)!.frame;
-        return { c, th: await s.thumbnails() };
-      }, ({ c, th }) => th.length === 2 && th.every((x) => checks[side](x.rect, c)), {
-        what: `the thumbnails on the ${side}`,
-      });
+      const thumbs = await s.waitFor(
+        async () => {
+          await s.settled();
+          const c = (await s.windows()).find((w) => w.id === centredId)!.frame;
+          return { c, th: await s.thumbnails() };
+        },
+        ({ c, th }) => th.length === 2 && th.every((x) => checks[side](x.rect, c)),
+        {
+          what: `the thumbnails on the ${side}`,
+        },
+      );
       for (const x of thumbs.th) {
         assert.ok(
-          x.rect.x >= area.x && x.rect.y >= area.y &&
-          x.rect.x + x.rect.width <= area.x + area.width && x.rect.y + x.rect.height <= area.y + area.height,
+          x.rect.x >= area.x &&
+            x.rect.y >= area.y &&
+            x.rect.x + x.rect.width <= area.x + area.width &&
+            x.rect.y + x.rect.height <= area.y + area.height,
           `${side}: thumbnail inside the work area`,
         );
       }

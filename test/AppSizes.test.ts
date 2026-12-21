@@ -45,7 +45,9 @@ test("damaged files are ignored, entry by entry", () => {
     assert.equal(sizes.serialize(), "{}", JSON.stringify(text));
   }
   const sizes = new AppSizes();
-  sizes.load('{"a":{"width":"640","height":400},"b":null,"c":5,"d":{"width":1,"height":2},"e":{"width":-1,"height":2}}');
+  sizes.load(
+    '{"a":{"width":"640","height":400},"b":null,"c":5,"d":{"width":1,"height":2},"e":{"width":-1,"height":2}}',
+  );
   assert.equal(sizes.serialize(), '{"d":{"width":1,"height":2}}');
 });
 

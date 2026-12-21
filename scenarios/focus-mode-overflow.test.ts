@@ -44,7 +44,9 @@ function hovered(s: Session): Promise<number[]> {
 }
 
 async function first(s: Session): Promise<number> {
-  return s.eval(`[...Main.extensionManager.lookup("${UUID}").stateObj.coordinator.focusMode.states.values()][0].first`);
+  return s.eval(
+    `[...Main.extensionManager.lookup("${UUID}").stateObj.coordinator.focusMode.states.values()][0].first`,
+  );
 }
 
 // One wheel notch at (x, y), from the virtual pointer.
@@ -74,7 +76,8 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
     const order = await strip(s);
     assert.equal(order.length, 13);
     const thumbs = await s.thumbnails();
-    for (const th of thumbs) assert.ok(th.rect.width >= FLOOR - 1, `thumbnail ${th.id} is ${th.rect.width}px`);
+    for (const th of thumbs)
+      assert.ok(th.rect.width >= FLOOR - 1, `thumbnail ${th.id} is ${th.rect.width}px`);
     const capacity = thumbs.length;
     assert.ok(capacity > 1 && capacity < 13, `${capacity} of 13 shown`);
     assert.deepEqual(await shown(s), order.slice(0, capacity), "the strip starts at its first slot");
@@ -84,45 +87,85 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
     // back up again.
     const [x, y] = centre(thumbs[0].rect);
     await wheel(s, x, y, "DOWN");
-    await s.waitFor(() => shown(s), (ids) => ids.join() === order.slice(1, 1 + capacity).join(), {
-      what: "the strip scrolled one along",
-    });
+    await s.waitFor(
+      () => shown(s),
+      (ids) => ids.join() === order.slice(1, 1 + capacity).join(),
+      {
+        what: "the strip scrolled one along",
+      },
+    );
     assert.deepEqual(await marks(s), { before: "+1", after: `+${12 - capacity}` });
     await assertFocusMode(s, ws[0].id);
     // The highlight stays under the pointer: on the thumbnail that slid
     // there, not on the one that slid away.
-    await s.waitFor(() => hovered(s), (ids) => ids.join() === String(order[1]), {
-      what: "only the thumbnail under the pointer highlighted",
-    });
+    await s.waitFor(
+      () => hovered(s),
+      (ids) => ids.join() === String(order[1]),
+      {
+        what: "only the thumbnail under the pointer highlighted",
+      },
+    );
     await wheel(s, x, y, "UP");
-    await s.waitFor(() => shown(s), (ids) => ids.join() === order.slice(0, capacity).join(), {
-      what: "the strip scrolled back",
-    });
+    await s.waitFor(
+      () => shown(s),
+      (ids) => ids.join() === order.slice(0, capacity).join(),
+      {
+        what: "the strip scrolled back",
+      },
+    );
 
     // The selection walks past the last thumbnail shown, scrolling the strip
     // to keep it in sight.
     await s.keys("Super_L", "l");
-    const start = await s.waitFor(() => selectedId(s), (id) => typeof id === "number", { what: "a selection" });
+    const start = await s.waitFor(
+      () => selectedId(s),
+      (id) => typeof id === "number",
+      { what: "a selection" },
+    );
     for (let i = order.indexOf(start as number) + 1; i <= capacity; i += 1) {
       await s.keys("Super_L", "j");
-      await s.waitFor(() => selectedId(s), (id) => id === order[i], { what: `slot ${i} selected` });
+      await s.waitFor(
+        () => selectedId(s),
+        (id) => id === order[i],
+        { what: `slot ${i} selected` },
+      );
     }
-    await s.waitFor(() => shown(s), (ids) => ids.includes(order[capacity]), { what: "the selection scrolled into sight" });
+    await s.waitFor(
+      () => shown(s),
+      (ids) => ids.includes(order[capacity]),
+      { what: "the selection scrolled into sight" },
+    );
     // During the selection, a scroll away from the strip does nothing, and
     // one over it scrolls it, the selection going to the thumbnail arriving
     // under the pointer.
     const before = await first(s);
     const selectedNow = await selectedId(s);
     await wheel(s, 600, 500, "UP");
-    await s.waitFor(() => selectedId(s), (id) => id === selectedNow, { what: "the selection unchanged" });
+    await s.waitFor(
+      () => selectedId(s),
+      (id) => id === selectedNow,
+      { what: "the selection unchanged" },
+    );
     assert.equal(await first(s), before, "a scroll away from the strip does not scroll it");
     await wheel(s, x, y, "UP");
-    await s.waitFor(() => first(s), (f) => f === before - 1, { what: "the strip scrolled back one" });
-    await s.waitFor(() => selectedId(s), (id) => id === order[before - 1], {
-      what: "the thumbnail under the pointer selected",
-    });
+    await s.waitFor(
+      () => first(s),
+      (f) => f === before - 1,
+      { what: "the strip scrolled back one" },
+    );
+    await s.waitFor(
+      () => selectedId(s),
+      (id) => id === order[before - 1],
+      {
+        what: "the thumbnail under the pointer selected",
+      },
+    );
     await s.keys("Escape");
-    await s.waitFor(() => selectedId(s), (id) => id === null, { what: "no selection" });
+    await s.waitFor(
+      () => selectedId(s),
+      (id) => id === null,
+      { what: "no selection" },
+    );
 
     // A window out of sight, focused as Alt+Tab would, is promoted, and the
     // window it replaces takes its slot, in sight.
@@ -169,16 +212,25 @@ test("focus mode: a window out of sight that maximizes is not hidden when it un-
     const parked = order[order.length - 1];
     assert.ok(!(await shown(s)).includes(parked), "the last window is out of sight");
     const title = ws.find((w) => w.id === parked)!.title;
-    const call = (method: string): Promise<unknown> => s.eval(`global.get_window_actors().map(a => a.meta_window)
+    const call = (method: string): Promise<unknown> =>
+      s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${parked}).${method}(); 0`);
     await call("maximize");
     await waitForCentred(s, parked);
-    await s.waitFor(() => s.window(title), (w) => w.maximized, { what: `${title} maximized` });
+    await s.waitFor(
+      () => s.window(title),
+      (w) => w.maximized,
+      { what: `${title} maximized` },
+    );
     await s.settled();
 
     const mark = s.logMark();
     await call("unmaximize");
-    await s.waitFor(() => s.window(title), (w) => !w.maximized, { what: `${title} un-maximized` });
+    await s.waitFor(
+      () => s.window(title),
+      (w) => !w.maximized,
+      { what: `${title} un-maximized` },
+    );
     await s.settled();
     const held = s.tilingLog(mark).filter((l) => l.includes(`holding ${title} hidden`));
     assert.deepEqual(held, [], `${title} is not held hidden as it un-maximizes`);

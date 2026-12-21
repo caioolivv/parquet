@@ -71,8 +71,7 @@ export function computeFloatFrame(inputs: FloatFrameInputs): FloatFrameResult {
 // comparing width or height would report them as moved the instant they float.
 export function isStillAtPlacement(placed: WorkAreaRect, live: WorkAreaRect): boolean {
   return (
-    Math.abs(placed.x - live.x) <= MOVED_TOLERANCE_PX &&
-    Math.abs(placed.y - live.y) <= MOVED_TOLERANCE_PX
+    Math.abs(placed.x - live.x) <= MOVED_TOLERANCE_PX && Math.abs(placed.y - live.y) <= MOVED_TOLERANCE_PX
   );
 }
 

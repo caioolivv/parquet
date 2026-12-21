@@ -14,8 +14,10 @@ import { type Rect, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";
 
 const inside = (a: Rect, b: Rect, tol = 2): boolean =>
-  a.x >= b.x - tol && a.y >= b.y - tol &&
-  a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
+  a.x >= b.x - tol &&
+  a.y >= b.y - tol &&
+  a.x + a.width <= b.x + b.width + tol &&
+  a.y + a.height <= b.y + b.height + tol;
 
 // `todo` names the issue tracking a known failure. `ownSize` requires every
 // visible paint at the settled size: a size it chose itself is still a flash.
@@ -23,7 +25,12 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
 // untraced window of another app first, so the case's own is the first of an
 // unknown app, which goes through the hold.
 const cases: Array<{
-  label: string; args: string[]; todo?: string; ownSize?: boolean; every?: boolean; beside?: boolean;
+  label: string;
+  args: string[];
+  todo?: string;
+  ownSize?: boolean;
+  every?: boolean;
+  beside?: boolean;
 }> = [
   { label: "spawn: the sole window", args: ["1", "0", "1"] },
   // Without the hold, intermittently (about 1 run in 15), the second window
@@ -34,7 +41,12 @@ const cases: Array<{
   // The same with a client 100ms slow to commit each size: deterministic
   // where the plain case is intermittent. A client over the hold's 400ms cap
   // would still be shown at its own size.
-  { label: "spawn: a second window from a slow client", args: ["1", "0", "1", "--slow-commit", "100"], ownSize: true, beside: true },
+  {
+    label: "spawn: a second window from a slow client",
+    args: ["1", "0", "1", "--slow-commit", "100"],
+    ownSize: true,
+    beside: true,
+  },
   // Three windows in a burst from a client 45ms slow to commit: a guard only.
   // The first two are each given a second tile while held, so the last commit
   // waits behind up to four others; past the hold's 400ms cap it would be shown
@@ -91,10 +103,17 @@ for (const { label, args, todo, ownSize, every, beside } of cases) {
       if (ownSize) {
         const size = drawn[drawn.length - 1].frame;
         const resized = drawn
-          .filter((d) => d.opacity > 0 &&
-            (Math.abs(d.frame.width - size.width) > 2 || Math.abs(d.frame.height - size.height) > 2))
+          .filter(
+            (d) =>
+              d.opacity > 0 &&
+              (Math.abs(d.frame.width - size.width) > 2 || Math.abs(d.frame.height - size.height) > 2),
+          )
           .map((d) => `${d.ms}ms #${d.paint}: frame ${rect(d.frame)} op=${d.opacity}`);
-        assert.deepEqual(resized, [], `${newest.title} shown at a size other than ${size.width}x${size.height}`);
+        assert.deepEqual(
+          resized,
+          [],
+          `${newest.title} shown at a size other than ${size.width}x${size.height}`,
+        );
       }
       // Every window, not only the newest: while visible, it is only ever at
       // the size of a tile the layout gave it (a later window changes that
@@ -108,11 +127,18 @@ for (const { label, args, todo, ownSize, every, beside } of cases) {
             sizes.some((t) => Math.abs(f.width - t.width) <= 2 && Math.abs(f.height - t.height) <= 2);
           const off = mine
             .filter((e) => e.opacity > 0 && (!e.target || !tiled(e.frame)))
-            .map((e) => `${e.ms}ms #${e.paint}: ${e.layer} at ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`);
+            .map(
+              (e) =>
+                `${e.ms}ms #${e.paint}: ${e.layer} at ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`,
+            );
           assert.deepEqual(off, [], `${win.title} shown at a size of its own`);
         }
       }
-      if (beside) assert.ok(s.logSince(mark).some((l) => l.includes(`holding ${newest.title}`)), "it was held");
+      if (beside)
+        assert.ok(
+          s.logSince(mark).some((l) => l.includes(`holding ${newest.title}`)),
+          "it was held",
+        );
     });
   });
 }
@@ -148,7 +174,11 @@ test("spawn flash: a held window given a new tile is first shown at the new one"
       0`);
     await s.traceStart();
     s.spawn("1", "0", "1", "--slow-commit", "90", "--app-id", "org.parquet.Held");
-    await s.waitFor(() => s.eval<boolean>("global._testRetargeted"), (v) => v, { what: "Super+E to be sent" });
+    await s.waitFor(
+      () => s.eval<boolean>("global._testRetargeted"),
+      (v) => v,
+      { what: "Super+E to be sent" },
+    );
     const ws = await s.waitForWindows(2);
     await s.settled();
     const lines = await s.traceStop();
@@ -158,9 +188,16 @@ test("spawn flash: a held window given a new tile is first shown at the new one"
     assert.ok(actor.length > 0, `no trace lines for ${win.title}`);
     const rest = actor[actor.length - 1];
     const off = drawn
-      .filter((e) => e.opacity > 0 && (!inside(e.drawn, rest.drawn) ||
-        Math.abs(e.frame.width - rest.frame.width) > 2 || Math.abs(e.frame.height - rest.frame.height) > 2))
-      .map((e) => `${e.ms}ms #${e.paint}: ${e.layer} ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`);
+      .filter(
+        (e) =>
+          e.opacity > 0 &&
+          (!inside(e.drawn, rest.drawn) ||
+            Math.abs(e.frame.width - rest.frame.width) > 2 ||
+            Math.abs(e.frame.height - rest.frame.height) > 2),
+      )
+      .map(
+        (e) => `${e.ms}ms #${e.paint}: ${e.layer} ${rect(e.drawn)} frame ${rect(e.frame)} op=${e.opacity}`,
+      );
     assert.deepEqual(off, [], `${win.title} shown before it reached ${rect(rest.frame)}`);
     // Precondition, last: the chord did give it a new tile, stacked.
     assert.ok(rest.frame.width > rest.frame.height, `${win.title} was not restacked: ${rect(rest.frame)}`);
@@ -172,28 +209,29 @@ test("spawn flash: a held window given a new tile is first shown at the new one"
 // soon after it is first traced, not only at the hold's cap.
 // Of the same app as the window beside it, it is pre-sized, and has
 // to come out the same.
-for (const known of [false, true]) test(`spawn: a window kept from its tile by its maximum size is not held to the cap${known ? ", of a known app" : ""}`, async (t) => {
-  await withSession(t, {}, async (s) => {
-    await s.traceStart();
-    if (known) {
-      s.spawn("2", "300", "1", "--fixed");
-    } else {
-      s.spawn("1", "0", "1", "--app-id", "org.parquet.First");
-      await s.waitForWindows(1);
-      s.spawn("1", "0", "1", "--fixed");
-    }
-    const ws = await s.waitForWindows(2);
-    await s.settled();
-    const lines = await s.traceStop();
-    const fixed = ws.find((w) => w.title.endsWith(" fixed"));
-    assert.ok(fixed, "no fixed window");
-    const mine = parseTrace(lines).filter((e) => e.id === fixed.id && e.layer === "actor");
-    assert.ok(mine.length > 0, `no trace lines for ${fixed.title}`);
-    const shown = mine.find((e) => e.opacity > 0);
-    assert.ok(shown, `${fixed.title} never shown`);
-    const waitMs = Number(shown.ms) - Number(mine[0].ms);
-    assert.ok(waitMs < 150, `${fixed.title} hidden for ${waitMs.toFixed(0)}ms after it was first traced`);
-    // Precondition, last: the fixed window really is smaller than its tile.
-    assert.ok(fixed.frame.width < 900, `fixed window grew to ${rect(fixed.frame)}`);
+for (const known of [false, true])
+  test(`spawn: a window kept from its tile by its maximum size is not held to the cap${known ? ", of a known app" : ""}`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await s.traceStart();
+      if (known) {
+        s.spawn("2", "300", "1", "--fixed");
+      } else {
+        s.spawn("1", "0", "1", "--app-id", "org.parquet.First");
+        await s.waitForWindows(1);
+        s.spawn("1", "0", "1", "--fixed");
+      }
+      const ws = await s.waitForWindows(2);
+      await s.settled();
+      const lines = await s.traceStop();
+      const fixed = ws.find((w) => w.title.endsWith(" fixed"));
+      assert.ok(fixed, "no fixed window");
+      const mine = parseTrace(lines).filter((e) => e.id === fixed.id && e.layer === "actor");
+      assert.ok(mine.length > 0, `no trace lines for ${fixed.title}`);
+      const shown = mine.find((e) => e.opacity > 0);
+      assert.ok(shown, `${fixed.title} never shown`);
+      const waitMs = Number(shown.ms) - Number(mine[0].ms);
+      assert.ok(waitMs < 150, `${fixed.title} hidden for ${waitMs.toFixed(0)}ms after it was first traced`);
+      // Precondition, last: the fixed window really is smaller than its tile.
+      assert.ok(fixed.frame.width < 900, `fixed window grew to ${rect(fixed.frame)}`);
+    });
   });
-});

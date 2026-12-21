@@ -48,7 +48,12 @@ async function traceChords(s: Session, c: Case): Promise<string[]> {
 
 async function trace(s: Session, c: Case): Promise<string[]> {
   const lines = await traceChords(s, c);
-  return [...drawnOffItsWay(lines), ...leaps(lines), ...movesAwayFromTarget(lines), ...await checkInvariants(s)];
+  return [
+    ...drawnOffItsWay(lines),
+    ...leaps(lines),
+    ...movesAwayFromTarget(lines),
+    ...(await checkInvariants(s)),
+  ];
 }
 
 // Paints where a maximized window was drawn away from both its frame and the
@@ -63,7 +68,9 @@ function offFrameWhileMaximized(lines: string[], tol = 8): string[] {
     const x = (e.at ?? e.drawn).x;
     const snapshot = shell.get(e.id);
     if (Math.abs(x - e.frame.x) > tol && (snapshot === undefined || Math.abs(x - snapshot) > tol)) {
-      out.push(`${e.ms}ms #${e.paint} ${e.title} drawn at x=${x}, frame at ${e.frame.x}, snapshot at ${snapshot ?? "-"}`);
+      out.push(
+        `${e.ms}ms #${e.paint} ${e.title} drawn at x=${x}, frame at ${e.frame.x}, snapshot at ${snapshot ?? "-"}`,
+      );
     }
   }
   return out;
@@ -81,7 +88,10 @@ const cases: Array<[string, Case]> = [
   // and its 100ms wait and before the cap; 150ms lands inside that wait, 200ms
   // past the cap. A narrow window: a failure here alone is worth a rerun with
   // SCENARIO_JOBS=1 before anything else.
-  ["a move from a client slower than the ease", { unequal: true, chords: [RIGHT], gapMs: 100, slowCommit: 175 }],
+  [
+    "a move from a client slower than the ease",
+    { unequal: true, chords: [RIGHT], gapMs: 100, slowCommit: 175 },
+  ],
   ["control: a move between equal tiles", { unequal: false, chords: [RIGHT, LEFT], gapMs: 600 }],
 ];
 for (const [label, c] of cases) {

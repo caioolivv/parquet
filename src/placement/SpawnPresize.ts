@@ -102,7 +102,8 @@ export class SpawnPresize {
   start(): void {
     this.load();
     this.createdId = global.display.connect("window-created", (_display: unknown, window: unknown) =>
-      this.watch(window as MetaWindow));
+      this.watch(window as MetaWindow),
+    );
   }
 
   destroy(): void {
@@ -136,11 +137,17 @@ export class SpawnPresize {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
     const spawn: Spawn = {
-      configured: false, given: null, constraint: null, configureId: 0, unmanagedId: 0, firstFrame: null,
+      configured: false,
+      given: null,
+      constraint: null,
+      configureId: 0,
+      unmanagedId: 0,
+      firstFrame: null,
     };
     this.spawns.set(window, spawn);
     spawn.configureId = window.connect("configure", (_window: unknown, config: unknown) =>
-      this.configure(window, spawn, config as MetaWindowConfig));
+      this.configure(window, spawn, config as MetaWindowConfig),
+    );
     // A client can go before it has drawn anything.
     spawn.unmanagedId = window.connect("unmanaged", () => this.end(window, true));
     spawn.firstFrame = { actor, id: actor.connect("first-frame", () => this.firstFrame(window)) };
@@ -208,7 +215,11 @@ export class SpawnPresize {
     if (!given) return;
     const dialog = window.get_transient_for() != null;
     const app = identifiersOf(window)[0];
-    this.log.debug("%s was pre-sized but is not tiled%s", app ?? "a window", dialog ? ", it is a dialog" : "");
+    this.log.debug(
+      "%s was pre-sized but is not tiled%s",
+      app ?? "a window",
+      dialog ? ", it is a dialog" : "",
+    );
     if (dialog && app !== undefined && this.sizes.noteLateDialog(app)) this.save();
     this.hooks.rejected(window, dialog ? null : given.own);
   }
@@ -273,7 +284,11 @@ export class SpawnPresize {
     GLib.mkdir_with_parents(this.dir(), 0o700);
     const file = Gio.File.new_for_path(this.path());
     file.replace_contents_bytes_async(
-      this.bytes(), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null,
+      this.bytes(),
+      null,
+      false,
+      Gio.FileCreateFlags.REPLACE_DESTINATION,
+      null,
       (_file, res) => {
         this.saving = false;
         try {
@@ -290,7 +305,12 @@ export class SpawnPresize {
     this.dirty = false;
     try {
       Gio.File.new_for_path(this.path()).replace_contents(
-        this.bytes(), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        this.bytes(),
+        null,
+        false,
+        Gio.FileCreateFlags.REPLACE_DESTINATION,
+        null,
+      );
     } catch (e) {
       this.log.warn("could not save app sizes: %s", String(e));
     }

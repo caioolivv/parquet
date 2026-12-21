@@ -8,7 +8,11 @@ import { flattenToFrames } from "../src/model/LayoutTree.js";
 import { leaf, nameOf, split, windows } from "./helpers.js";
 
 const [a, b, c] = windows("a", "b", "c");
-const ids = new Map([[a, 1], [b, 2], [c, 3]]);
+const ids = new Map([
+  [a, 1],
+  [b, 2],
+  [c, 3],
+]);
 const identify: Identify = (w) => ({ id: ids.get(w as typeof a) ?? -1, title: nameOf(w) ?? "" });
 
 describe("describeTree", () => {
@@ -45,7 +49,17 @@ describe("describeTiles", () => {
     const tiles = describeTiles(frames, 0, 1, identify, (w) => w === b);
     assert.deepEqual(tiles, [
       { id: 1, title: "a", workspace: 0, monitor: 1, x: 0, y: 32, width: 960, height: 1048, excluded: false },
-      { id: 2, title: "b", workspace: 0, monitor: 1, x: 960, y: 32, width: 960, height: 1048, excluded: true },
+      {
+        id: 2,
+        title: "b",
+        workspace: 0,
+        monitor: 1,
+        x: 960,
+        y: 32,
+        width: 960,
+        height: 1048,
+        excluded: true,
+      },
     ]);
   });
 });
@@ -54,13 +68,18 @@ describe("describeFocusMode", () => {
   it("names each mode's centred window and its thumbnails, in order", () => {
     assert.deepEqual(
       describeFocusMode([{ workspaceId: 0, monitorIndex: 1, centred: b, thumbnails: [c, a] }], identify),
-      [{
-        workspace: 0,
-        monitor: 1,
-        centred: { id: 2, title: "b" },
-        thumbnails: [{ id: 3, title: "c" }, { id: 1, title: "a" }],
-        selected: null,
-      }],
+      [
+        {
+          workspace: 0,
+          monitor: 1,
+          centred: { id: 2, title: "b" },
+          thumbnails: [
+            { id: 3, title: "c" },
+            { id: 1, title: "a" },
+          ],
+          selected: null,
+        },
+      ],
     );
   });
 

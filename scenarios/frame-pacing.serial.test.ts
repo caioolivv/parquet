@@ -54,7 +54,10 @@ test("frame pacing: the drop preview follows the pointer at the display's rate",
     const y = right.frame.y + Math.floor(right.frame.height / 2);
     // Alternating between the right tile's left and right edge zones, each for
     // 10ms: longer than a frame, shorter than a 16ms tick.
-    const zones: Array<[number, number]> = [[right.frame.x + 20, y], [right.frame.x + right.frame.width - 20, y]];
+    const zones: Array<[number, number]> = [
+      [right.frame.x + 20, y],
+      [right.frame.x + right.frame.width - 20, y],
+    ];
     const path = Array.from({ length: 100 }, (_, i) => zones[i % 2]);
     await s.traceStart();
     await s.drag(left.id, from, from, { path, stepMs: 10 });
@@ -80,7 +83,10 @@ test("frame pacing: a cascade and a crossfade draw a new state on most frames", 
       // From the second change on: the first may be the clone taking over,
       // ahead of the client's commit.
       const span = drawn[drawn.length - 1].monitorPaint! - drawn[1].monitorPaint! + 1;
-      assert.ok(drawn.length - 1 >= 0.8 * span, `${what}: ${drawn.length - 1} drawn states in ${span} frames`);
+      assert.ok(
+        drawn.length - 1 >= 0.8 * span,
+        `${what}: ${drawn.length - 1} drawn states in ${span} frames`,
+      );
     }
   });
 });

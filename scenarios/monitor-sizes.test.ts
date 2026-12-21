@@ -11,7 +11,12 @@ import { rect } from "./lib/assert.js";
 import { type Rect, type Session, withSession } from "./lib/session.js";
 
 const GAP = 8;
-const filled = (a: Rect): Rect => ({ x: a.x + GAP, y: a.y + GAP, width: a.width - 2 * GAP, height: a.height - 2 * GAP });
+const filled = (a: Rect): Rect => ({
+  x: a.x + GAP,
+  y: a.y + GAP,
+  width: a.width - 2 * GAP,
+  height: a.height - 2 * GAP,
+});
 
 async function eachAloneFillsItsMonitor(s: Session, what: string): Promise<void> {
   const mons = await s.monitors();
@@ -35,7 +40,11 @@ async function spreadOnePerMonitor(s: Session): Promise<void> {
   const mover = [...ws].sort((a, b) => (rightward ? b.frame.x - a.frame.x : a.frame.x - b.frame.x))[0];
   await s.focus(mover.title);
   await s.keys("Super_L", "Alt_L", rightward ? "l" : "h");
-  await s.waitFor(() => s.window(mover.title), (w) => w.monitor === other, { what: "a window on the other monitor" });
+  await s.waitFor(
+    () => s.window(mover.title),
+    (w) => w.monitor === other,
+    { what: "a window on the other monitor" },
+  );
 }
 
 test("monitor sizes: 1920x1080 beside 2560x1440, then scale 2", async (t) => {
@@ -57,10 +66,19 @@ test("monitor sizes: 1920x1080 beside 2560x1440, then scale 2", async (t) => {
       { x: 0, y: 0, primary: leftM.primary, connector: leftM.connectors[0] },
       // The left monitor stays at scale 1, so the right one starts where its
       // pixels end.
-      { x: mons.find((m) => m.geometry.x === 0)!.geometry.width, y: 0, scale: 2,
-        primary: rightM.primary, connector: rightM.connectors[0] },
+      {
+        x: mons.find((m) => m.geometry.x === 0)!.geometry.width,
+        y: 0,
+        scale: 2,
+        primary: rightM.primary,
+        connector: rightM.connectors[0],
+      },
     ]);
-    await s.waitFor(() => s.monitors(), (m) => m.some((x) => x.geometry.width < 1920), { what: "the scale to apply" });
+    await s.waitFor(
+      () => s.monitors(),
+      (m) => m.some((x) => x.geometry.width < 1920),
+      { what: "the scale to apply" },
+    );
     // Mutter moves windows back to their preferred monitor as the
     // configuration changes (see docs/mutter.md, "Workspaces and monitors"),
     // so put one window on each monitor again before checking.

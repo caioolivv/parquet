@@ -19,9 +19,11 @@ function leafPair(n: SnapshotNode | null): [number, number] | null {
 }
 
 const union = (a: Rect, b: Rect): Rect => {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  const x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y);
   return {
-    x, y,
+    x,
+    y,
     width: Math.max(a.x + a.width, b.x + b.width) - x,
     height: Math.max(a.y + a.height, b.y + b.height) - y,
   };
@@ -36,9 +38,16 @@ test("close: the sibling takes the closed window's space, nothing else moves", a
     const frameOf = (id: number): Rect => before.find((w) => w.id === id)!.frame;
 
     await s.closeWindow(gone);
-    const after = await s.waitFor(() => s.settled(), (ws) => ws.length === 3, { what: "three windows at rest" });
-    assert.equal(rect(after.find((w) => w.id === kept)!.frame), rect(union(frameOf(gone), frameOf(kept))),
-      "the sibling fills the pair's space");
+    const after = await s.waitFor(
+      () => s.settled(),
+      (ws) => ws.length === 3,
+      { what: "three windows at rest" },
+    );
+    assert.equal(
+      rect(after.find((w) => w.id === kept)!.frame),
+      rect(union(frameOf(gone), frameOf(kept))),
+      "the sibling fills the pair's space",
+    );
     for (const w of before.filter((x) => x.id !== gone && x.id !== kept)) {
       assert.deepEqual(after.find((x) => x.id === w.id)!.frame, w.frame, `${w.title} did not move`);
     }

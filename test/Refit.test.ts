@@ -150,7 +150,13 @@ describe("refit after a swap", () => {
     const e = env({ a: { width: 1000 }, b: { width: 1000 }, c: { width: 1000 } });
     const left = split("vertical", 0.6, leaf(a), leaf(d));
     const right = split("vertical", 0.5, leaf(b), leaf(c));
-    const before = measureOverflow([{ root: left, workArea: AREA }, { root: right, workArea: AREA_2 }], e);
+    const before = measureOverflow(
+      [
+        { root: left, workArea: AREA },
+        { root: right, workArea: AREA_2 },
+      ],
+      e,
+    );
     swapWindowsInTrees([left, right], d, b); // left gets a | b: 2000px of minimums
     const ok = refit(
       [
@@ -267,14 +273,27 @@ describe("fitInsertion", () => {
     // (a contained no-fit). d, inserted next to c, needs the stack: 1000px
     // each never fit side by side on 1920px.
     const e = env({
-      a: { height: 700 }, b: { height: 700 },
-      c: { width: 1000 }, d: { width: 1000, height: 300 },
+      a: { height: 700 },
+      b: { height: 700 },
+      c: { width: 1000 },
+      d: { width: 1000, height: 300 },
     });
     const nd = leaf(d);
-    const root = split("vertical", 0.5, split("horizontal", 0.5, leaf(a), leaf(b)), split("vertical", 0.5, leaf(c), nd));
+    const root = split(
+      "vertical",
+      0.5,
+      split("horizontal", 0.5, leaf(a), leaf(b)),
+      split("vertical", 0.5, leaf(c), nd),
+    );
     assert.equal(fitInsertion(root, nd, AREA, e), "flipped");
     const now = overflowOf(root, AREA, e);
-    assert.deepEqual([now.c, now.d], [[0, 0], [0, 0]]);
+    assert.deepEqual(
+      [now.c, now.d],
+      [
+        [0, 0],
+        [0, 0],
+      ],
+    );
   });
 
   it("leaves the axis when neither way fits, and makes nothing worse", () => {

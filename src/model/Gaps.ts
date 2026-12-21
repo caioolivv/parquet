@@ -20,8 +20,8 @@ export function applyGaps(
   return frames.map((f) => {
     const flushL = Math.abs(f.x - workArea.x) <= TOL;
     const flushT = Math.abs(f.y - workArea.y) <= TOL;
-    const flushR = Math.abs((f.x + f.width) - waRight) <= TOL;
-    const flushB = Math.abs((f.y + f.height) - waBottom) <= TOL;
+    const flushR = Math.abs(f.x + f.width - waRight) <= TOL;
+    const flushB = Math.abs(f.y + f.height - waBottom) <= TOL;
 
     const insetL = flushL ? gapOuter : floorHalf;
     const insetT = flushT ? gapOuter : floorHalf;

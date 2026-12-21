@@ -20,9 +20,7 @@ export class Settings {
   constructor(gsettings: Gio.Settings) {
     this.gsettings = gsettings;
     this.applyLogLevel();
-    this.handlerIds.push(
-      this.gsettings.connect("changed::log-level", () => this.applyLogLevel()),
-    );
+    this.handlerIds.push(this.gsettings.connect("changed::log-level", () => this.applyLogLevel()));
   }
 
   get raw(): Gio.Settings {

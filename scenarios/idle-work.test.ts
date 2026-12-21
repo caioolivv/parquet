@@ -21,7 +21,11 @@ async function report(s: Session): Promise<WorkReport> {
 }
 
 async function assertAtRest(s: Session, after: string): Promise<void> {
-  await s.waitFor(() => report(s), (r) => r.pending === 0, { what: `nothing armed ${after}` });
+  await s.waitFor(
+    () => report(s),
+    (r) => r.pending === 0,
+    { what: `nothing armed ${after}` },
+  );
   const first = await report(s);
   // The quiet itself is what is under test.
   await new Promise((r) => setTimeout(r, QUIET_MS));

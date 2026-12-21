@@ -14,7 +14,10 @@ const invisible = (s: Session): Promise<number> =>
 const neverTile = async (s: Session): Promise<void> => {
   const wmClass = await s.eval<string>(`global.get_window_actors()[0].meta_window.get_wm_class()`);
   await s.setSetting("blacklist-wm-classes", "as", [wmClass]);
-  await s.waitFor(() => s.snapshot(), (snap) => snap.tiles.length === 0);
+  await s.waitFor(
+    () => s.snapshot(),
+    (snap) => snap.tiles.length === 0,
+  );
   await s.settled();
 };
 
@@ -22,7 +25,10 @@ test("rules: a never-tile rule shows focus mode's thumbnail windows", { todo }, 
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     await s.keys("Super_L", "Shift_L", "f");
-    await s.waitFor(() => s.thumbnails(), (l) => l.length === 2);
+    await s.waitFor(
+      () => s.thumbnails(),
+      (l) => l.length === 2,
+    );
 
     await neverTile(s);
     assert.equal(await invisible(s), 0, "released windows left invisible");
@@ -34,7 +40,10 @@ test("rules: a never-tile rule shows a stack's covered window", { todo }, async 
     const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.focus(windows[2].title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
-    await s.waitFor(() => invisible(s), (n) => n === 1);
+    await s.waitFor(
+      () => invisible(s),
+      (n) => n === 1,
+    );
 
     await neverTile(s);
     assert.equal(await invisible(s), 0, "released windows left invisible");

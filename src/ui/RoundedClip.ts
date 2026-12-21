@@ -49,8 +49,15 @@ interface Place {
 }
 
 function samePlace(a: Place | null, b: Place): boolean {
-  return a !== null && a.densityX === b.densityX && a.densityY === b.densityY && a.shiftX === b.shiftX &&
-    a.shiftY === b.shiftY && a.width === b.width && a.height === b.height;
+  return (
+    a !== null &&
+    a.densityX === b.densityX &&
+    a.densityY === b.densityY &&
+    a.shiftX === b.shiftX &&
+    a.shiftY === b.shiftY &&
+    a.width === b.width &&
+    a.height === b.height
+  );
 }
 
 // One snippet for every thumbnail, so Cogl builds one program.
@@ -65,7 +72,10 @@ const SharpRoundedClipEffect = GObject.registerClass(
   class SharpRoundedClipEffect extends Clutter.Effect {
     private pipeline: Cogl.Pipeline | null = null;
     private readonly locations = new Map<string, number>();
-    private readonly uniforms = new Map<string, number[]>([["rect", [0, 0, 0, 0]], ["radius", [0]]]);
+    private readonly uniforms = new Map<string, number[]>([
+      ["rect", [0, 0, 0, 0]],
+      ["radius", [0]],
+    ]);
     private offscreen: Cogl.Offscreen | null = null;
     // The buffer's allocated size, at least the place's.
     private size: [number, number] = [0, 0];
@@ -128,7 +138,8 @@ const SharpRoundedClipEffect = GObject.registerClass(
     private placement(framebuffer: Cogl.Framebuffer, actor: EffectActor, dirty: boolean): Place {
       const modelview = framebuffer.get_modelview_matrix();
       const last = this.last;
-      if (!dirty && last && last.framebuffer === framebuffer && last.modelview.equal_fast(modelview)) return last.place;
+      if (!dirty && last && last.framebuffer === framebuffer && last.modelview.equal_fast(modelview))
+        return last.place;
 
       const transform = modelview.multiply(framebuffer.get_projection_matrix());
       const viewport = framebuffer.get_viewport4fv();
@@ -156,7 +167,12 @@ const SharpRoundedClipEffect = GObject.registerClass(
     }
 
     // An actor-local point in framebuffer pixels.
-    private project(transform: Graphene.Matrix, [vx, vy, vw, vh]: number[], x: number, y: number): [number, number] {
+    private project(
+      transform: Graphene.Matrix,
+      [vx, vy, vw, vh]: number[],
+      x: number,
+      y: number,
+    ): [number, number] {
       const p = transform.transform_vec4(this.point.init(x, y, 0, 1));
       const w = p.get_w();
       return [(p.get_x() / w / 2 + 0.5) * vw + vx, (0.5 - p.get_y() / w / 2) * vh + vy];
@@ -183,7 +199,9 @@ const SharpRoundedClipEffect = GObject.registerClass(
       if (!fits || !this.offscreen) {
         this.size = [Math.ceil(place.width * 1.25), Math.ceil(place.height * 1.25)];
         const cogl = actor.get_context().get_backend().get_cogl_context();
-        const offscreen = Cogl.Offscreen.new_with_texture(Cogl.Texture2D.new_with_size(cogl, this.size[0], this.size[1]));
+        const offscreen = Cogl.Offscreen.new_with_texture(
+          Cogl.Texture2D.new_with_size(cogl, this.size[0], this.size[1]),
+        );
         offscreen.allocate();
         offscreen.orthographic(0, 0, this.size[0], this.size[1], -1, 1);
         pipeline.set_layer_texture(0, offscreen.get_texture());

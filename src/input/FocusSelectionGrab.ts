@@ -49,7 +49,9 @@ export class FocusSelectionGrab {
   begin(): boolean {
     if (this.grab !== null) return true;
     const actor = new Clutter.Actor({ reactive: true, name: "parquet-selection-grab" });
-    actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
+    actor.add_constraint(
+      new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }),
+    );
     const keys = new Clutter.KeyController();
     keys.connect("key-press", (controller) => this.onKey(controller));
     actor.add_action(keys);
@@ -81,7 +83,9 @@ export class FocusSelectionGrab {
       this.end();
       return false;
     }
-    this.systemModalId = Main.layoutManager.connect("system-modal-opened", () => this.handlers.cancel("system modal"));
+    this.systemModalId = Main.layoutManager.connect("system-modal-opened", () =>
+      this.handlers.cancel("system modal"),
+    );
     this.log.debug("keyboard grabbed");
     return true;
   }
@@ -114,7 +118,11 @@ export class FocusSelectionGrab {
       this.handlers.cancel("escape");
       return Clutter.EVENT_STOP;
     }
-    if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter || symbol === Clutter.KEY_ISO_Enter) {
+    if (
+      symbol === Clutter.KEY_Return ||
+      symbol === Clutter.KEY_KP_Enter ||
+      symbol === Clutter.KEY_ISO_Enter
+    ) {
       this.handlers.activate();
       return Clutter.EVENT_STOP;
     }

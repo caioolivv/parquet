@@ -39,7 +39,10 @@ export function split(axis: SplitAxis, ratio: number, first: TreeNode, second: T
 // LayoutModel's own methods install trees, so this reaches its private
 // setTree rather than build every shape through the user's edits.
 export function seedTree(
-  model: LayoutModel, workspaceId: number, monitorIndex: number, root: TreeNode | null,
+  model: LayoutModel,
+  workspaceId: number,
+  monitorIndex: number,
+  root: TreeNode | null,
 ): void {
   model["setTree"](workspaceId, monitorIndex, root);
 }

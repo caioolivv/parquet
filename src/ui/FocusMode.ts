@@ -9,10 +9,24 @@ import { clampFirst, revealFirst, type FocusLayout } from "../model/FocusLayout.
 import { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
 import {
-  dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
+  dropMarks,
+  Fader,
+  forEachSlideLayer,
+  makeMarks,
+  placeMarks,
+  restackBelow,
+  showMarks,
+  scrollSteps,
+  type Marks,
 } from "./StripChrome.js";
 import {
-  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail,
+  bufferOf,
+  copyRect,
+  drawnNow,
+  FADE_MS,
+  frameOf,
+  iconOverhangFor,
+  Thumbnail,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
@@ -285,16 +299,18 @@ export class FocusMode {
   // The thumbnails on screen, with where each is drawn, for picking a window
   // from the top bar's button.
   shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
-    return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
-      if (!thumb.box.visible) return [];
-      const box = thumb.box as unknown as {
-        get_transformed_position(): [number, number];
-        get_transformed_size(): [number, number];
-      };
-      const [x, y] = box.get_transformed_position();
-      const [width, height] = box.get_transformed_size();
-      return [{ window: thumb.window, actor: thumb.box as unknown, rect: { x, y, width, height } }];
-    }));
+    return [...this.states.values()].flatMap((state) =>
+      [...state.thumbs.values()].flatMap((thumb) => {
+        if (!thumb.box.visible) return [];
+        const box = thumb.box as unknown as {
+          get_transformed_position(): [number, number];
+          get_transformed_size(): [number, number];
+        };
+        const [x, y] = box.get_transformed_position();
+        const [width, height] = box.get_transformed_size();
+        return [{ window: thumb.window, actor: thumb.box as unknown, rect: { x, y, width, height } }];
+      }),
+    );
   }
 
   // The pointer moved to stage point (x, y) during a selection: a thumbnail
@@ -326,7 +342,7 @@ export class FocusMode {
 
   private selectedThumb(): Thumb | null {
     const sel = this.selection;
-    return sel ? sel.state.thumbs.get(sel.window) ?? null : null;
+    return sel ? (sel.state.thumbs.get(sel.window) ?? null) : null;
   }
 
   // Ends the selection once its state, or its thumbnail, is gone.
@@ -334,7 +350,8 @@ export class FocusMode {
     const sel = this.selection;
     if (!sel) return;
     const current = this.states.get(key(sel.state.workspaceId, sel.state.monitorIndex));
-    if (current !== sel.state || !inStrip(sel.state, sel.window)) this.clearSelection("its thumbnail is gone");
+    if (current !== sel.state || !inStrip(sel.state, sel.window))
+      this.clearSelection("its thumbnail is gone");
   }
 
   // Scrolls the strip `delta` thumbnails along, as far as it goes.
@@ -386,23 +403,38 @@ export class FocusMode {
     const k = key(workspaceId, monitorIndex);
     if (this.states.has(k)) return;
     this.states.set(k, {
-      workspaceId, monitorIndex, centred, shown: null, order: [...order], thumbs: new Map(),
-      parked: new Map(), first: 0, capacity: Number.MAX_SAFE_INTEGER, scrollRemainder: 0, marks: null,
-      stripArea: null, followPointer: false,
+      workspaceId,
+      monitorIndex,
+      centred,
+      shown: null,
+      order: [...order],
+      thumbs: new Map(),
+      parked: new Map(),
+      first: 0,
+      capacity: Number.MAX_SAFE_INTEGER,
+      scrollRemainder: 0,
+      marks: null,
+      stripArea: null,
+      followPointer: false,
     });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
-      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: Clutter.Actor, child: Clutter.Actor) => {
-        try {
-          this.addToSlide(child);
-        } catch (e) {
-          this.log.debug("workspace slide: %s", String(e));
-        }
-      });
+      this.uiGroupChildAddedId = Main.uiGroup.connect(
+        "child-added",
+        (_group: Clutter.Actor, child: Clutter.Actor) => {
+          try {
+            this.addToSlide(child);
+          } catch (e) {
+            this.log.debug("workspace slide: %s", String(e));
+          }
+        },
+      );
     }
     this.log.info(
       "on: workspace %d monitor %d, centred %s",
-      workspaceId, monitorIndex, centred.get_title() ?? "unknown",
+      workspaceId,
+      monitorIndex,
+      centred.get_title() ?? "unknown",
     );
   }
 
@@ -572,7 +604,12 @@ export class FocusMode {
       state.workspaceId = to.workspaceId;
       state.monitorIndex = to.monitorIndex;
       this.states.set(key(to.workspaceId, to.monitorIndex), state);
-      this.log.info("moved: %s -> workspace %d monitor %d (its monitor is gone)", from, to.workspaceId, to.monitorIndex);
+      this.log.info(
+        "moved: %s -> workspace %d monitor %d (its monitor is gone)",
+        from,
+        to.workspaceId,
+        to.monitorIndex,
+      );
     }
   }
 
@@ -669,9 +706,10 @@ export class FocusMode {
     if (entering) state.first = 0;
     // The window swapped out takes the promoted one's slot, kept in view.
     const swappedAt = swappedOut ? others.indexOf(swappedOut) : -1;
-    state.first = swappedAt >= 0
-      ? revealFirst(state.first, swappedAt, others.length, state.capacity)
-      : clampFirst(state.first, others.length, state.capacity);
+    state.first =
+      swappedAt >= 0
+        ? revealFirst(state.first, swappedAt, others.length, state.capacity)
+        : clampFirst(state.first, others.length, state.capacity);
 
     others.forEach((window, i) => {
       this.syncSlot(state, window, layout.slots[i - state.first] ?? null, animate, visible, entering);
@@ -728,8 +766,12 @@ export class FocusMode {
   // Puts one strip window in its slot as a thumbnail, or parks it when its
   // slot is out of sight (`slot` null).
   private syncSlot(
-    state: State, window: MetaWindow, slot: WorkAreaRect | null,
-    animate: boolean, visible: boolean, entering: boolean,
+    state: State,
+    window: MetaWindow,
+    slot: WorkAreaRect | null,
+    animate: boolean,
+    visible: boolean,
+    entering: boolean,
   ): void {
     if (!slot) {
       // Out of sight. A window there as the mode starts fades out where it
@@ -759,7 +801,9 @@ export class FocusMode {
         this.unpark(p, false);
       }
       appear = (entering || p !== undefined) && animate && visible;
-      thumb = this.makeThumbnail(window, slot, entering && appear ? state.centred : null, p !== undefined) ?? undefined;
+      thumb =
+        this.makeThumbnail(window, slot, entering && appear ? state.centred : null, p !== undefined) ??
+        undefined;
       if (!thumb) return;
       state.thumbs.set(window, thumb);
     }
@@ -842,8 +886,12 @@ export class FocusMode {
   }
 
   private disconnectIfIdle(): void {
-    if (this.states.size === 0 && this.pendingReleases.length === 0 && this.pendingUnparks.length === 0 &&
-      this.restackedId !== null) {
+    if (
+      this.states.size === 0 &&
+      this.pendingReleases.length === 0 &&
+      this.pendingUnparks.length === 0 &&
+      this.restackedId !== null
+    ) {
       global.display.disconnect(this.restackedId);
       this.restackedId = null;
       if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
@@ -865,7 +913,10 @@ export class FocusMode {
         layer.addCopy(thumb.box, anchor);
       }
       this.log.debug(
-        "workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, layer.workspaceId, layer.monitor.index,
+        "workspace slide: %d thumbnails on workspace %d monitor %d",
+        state.thumbs.size,
+        layer.workspaceId,
+        layer.monitor.index,
       );
     });
   }
@@ -885,17 +936,23 @@ export class FocusMode {
     if (!actor || actor.is_destroyed()) return null;
     // Where the window is drawn, its own animation included.
     const drawn = drawnNow(actor, frame, bufferOf(window));
-    const thumb = Thumbnail.create(window, slot, FOCUS_STYLE, {
-      animationsEnabled: () => this.hooks.animationsEnabled(),
-      selection: (t) => ({
-        selected: this.selection?.window === t.window && this.selectedThumb() === t,
-        pointed: this.selection?.pointed === true,
-      }),
-      scroll: (event) => {
-        const state = this.stateOf(window);
-        return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
+    const thumb = Thumbnail.create(
+      window,
+      slot,
+      FOCUS_STYLE,
+      {
+        animationsEnabled: () => this.hooks.animationsEnabled(),
+        selection: (t) => ({
+          selected: this.selection?.window === t.window && this.selectedThumb() === t,
+          pointed: this.selection?.pointed === true,
+        }),
+        scroll: (event) => {
+          const state = this.stateOf(window);
+          return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
+        },
       },
-    }, this.log);
+      this.log,
+    );
     if (!thumb) return null;
     if (appearBelow || inSlot) {
       thumb.placeInSlot();
@@ -949,7 +1006,10 @@ export class FocusMode {
     const height = Math.round((actor.height || buffer.height) * ky);
     clone.set_size(width, height);
     ghost.set_size(width, height);
-    ghost.set_position(Math.round(drawn.x - (frame.x - buffer.x) * kx), Math.round(drawn.y - (frame.y - buffer.y) * ky));
+    ghost.set_position(
+      Math.round(drawn.x - (frame.x - buffer.x) * kx),
+      Math.round(drawn.y - (frame.y - buffer.y) * ky),
+    );
     this.fadeGhost(ghost, actor, below);
   }
 
@@ -985,7 +1045,8 @@ export class FocusMode {
     const sel = this.selection;
     if (sel?.state === state) {
       const under = [...state.thumbs.values()].find((t) => within(t.slot, x, y));
-      if (under && under.window !== sel.window) this.select(state.workspaceId, state.monitorIndex, under.window, true);
+      if (under && under.window !== sel.window)
+        this.select(state.workspaceId, state.monitorIndex, under.window, true);
       return;
     }
     for (const thumb of state.thumbs.values()) {
@@ -1031,7 +1092,10 @@ function within(r: WorkAreaRect, x: number, y: number): boolean {
 
 // Whether the stage point (x, y) falls in the actor's drawn extents.
 function hits(actor: unknown, x: number, y: number): boolean {
-  const a = actor as { get_transformed_position(): [number, number]; get_transformed_size(): [number, number] };
+  const a = actor as {
+    get_transformed_position(): [number, number];
+    get_transformed_size(): [number, number];
+  };
   const [ax, ay] = a.get_transformed_position();
   const [aw, ah] = a.get_transformed_size();
   return x >= ax && x < ax + aw && y >= ay && y < ay + ah;

@@ -14,7 +14,8 @@ import type { MetaWindowActor, WorkAreaRect } from "../model/types.js";
 
 const MARK_WIDTH_PX = 48;
 const MARK_HEIGHT_PX = 24;
-const MARK_STYLE = "background-color: rgba(30, 30, 30, 0.85); color: white; border-radius: 12px; " +
+const MARK_STYLE =
+  "background-color: rgba(30, 30, 30, 0.85); color: white; border-radius: 12px; " +
   "font-size: 9pt; font-weight: bold; padding: 0;";
 
 // The "+N" at either end of an overflowing strip.
@@ -30,10 +31,18 @@ export interface Marks {
 // The marks and scroll area of one strip. `page` scrolls it a page either
 // way (a click on a mark), `scroll` handles a scroll event over it.
 export function makeMarks(page: (direction: -1 | 1) => void, scroll: (event: unknown) => boolean): Marks {
-  return { before: makeMark(-1, page, scroll), after: makeMark(1, page, scroll), area: makeScrollArea(scroll) };
+  return {
+    before: makeMark(-1, page, scroll),
+    after: makeMark(1, page, scroll),
+    area: makeScrollArea(scroll),
+  };
 }
 
-function makeMark(direction: -1 | 1, page: (direction: -1 | 1) => void, scroll: (event: unknown) => boolean): Mark {
+function makeMark(
+  direction: -1 | 1,
+  page: (direction: -1 | 1) => void,
+  scroll: (event: unknown) => boolean,
+): Mark {
   const mark = new St.Button({ reactive: true, can_focus: false, label: "" });
   mark.name = `parquet-mark:${direction < 0 ? "before" : "after"}`;
   mark.set_style(MARK_STYLE);
@@ -74,7 +83,10 @@ function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boole
   const width = Math.min(rect.width, MARK_WIDTH_PX);
   const height = Math.min(rect.height, MARK_HEIGHT_PX);
   mark.set_size(width, height);
-  mark.set_position(rect.x + Math.trunc((rect.width - width) / 2), rect.y + Math.trunc((rect.height - height) / 2));
+  mark.set_position(
+    rect.x + Math.trunc((rect.width - width) / 2),
+    rect.y + Math.trunc((rect.height - height) / 2),
+  );
   mark.visible = visible && count > 0;
 }
 

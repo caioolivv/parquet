@@ -27,10 +27,14 @@ const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 // What a ShellWM size-change effect is for.
 function sizeChangeKind(which: unknown): SizeChangeKind {
   switch (which) {
-    case Meta.SizeChange.UNMAXIMIZE: return "unmaximize";
-    case Meta.SizeChange.MAXIMIZE: return "maximize";
-    case Meta.SizeChange.FULLSCREEN: return "fullscreen";
-    default: return "other";
+    case Meta.SizeChange.UNMAXIMIZE:
+      return "unmaximize";
+    case Meta.SizeChange.MAXIMIZE:
+      return "maximize";
+    case Meta.SizeChange.FULLSCREEN:
+      return "fullscreen";
+    default:
+      return "other";
   }
 }
 
@@ -38,8 +42,15 @@ function sizeChangeKind(which: unknown): SizeChangeKind {
 // Mtk.Rectangle), or null if it is not one.
 function rectFrom(value: unknown): WorkAreaRect | null {
   const r = value as Partial<WorkAreaRect> | null;
-  if (!r || typeof r.width !== "number" || typeof r.height !== "number" ||
-    typeof r.x !== "number" || typeof r.y !== "number" || r.width <= 0 || r.height <= 0) {
+  if (
+    !r ||
+    typeof r.width !== "number" ||
+    typeof r.height !== "number" ||
+    typeof r.x !== "number" ||
+    typeof r.y !== "number" ||
+    r.width <= 0 ||
+    r.height <= 0
+  ) {
     return null;
   }
   return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -176,7 +187,10 @@ export class UnmaximizeSettles {
         this.log.debug(
           "settle for %s retargeted -> %dx%d+%d+%d (client has not committed yet)",
           window.get_title() ?? "unknown",
-          target.width, target.height, target.x, target.y,
+          target.width,
+          target.height,
+          target.x,
+          target.y,
         );
       }
       return true;
@@ -229,7 +243,9 @@ export class UnmaximizeSettles {
     this.transitions.handOverCascade(window);
     const decision = decideUnmaximizeTakeover({
       change: sizeChangeKind(which),
-      tiled: this.hooks.isManaged(window) && !this.hooks.floating.isFloating(window) &&
+      tiled:
+        this.hooks.isManaged(window) &&
+        !this.hooks.floating.isFloating(window) &&
         this.hooks.isLaidOut(window),
       dragging: this.hooks.isDragging(window),
       placed: this.hooks.isPlaced(window),
@@ -253,7 +269,8 @@ export class UnmaximizeSettles {
       if (abandon) endSizeChange(actor);
       this.log.debug(
         "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
-        title, abandon ? "abandoned (un-maximize commit still pending)" : "kept",
+        title,
+        abandon ? "abandoned (un-maximize commit still pending)" : "kept",
       );
       return;
     }
@@ -278,7 +295,8 @@ export class UnmaximizeSettles {
     settle.still = true;
     this.log.debug(
       "un-maximize of %s: shell effect abandoned, no animation (%s)",
-      title, decision.action === "abandon" ? "animations off" : "transition refused",
+      title,
+      decision.action === "abandon" ? "animations off" : "transition refused",
     );
   }
 
@@ -288,13 +306,10 @@ export class UnmaximizeSettles {
   // under way. The transition waits for the window to arrive, so the
   // intermediate restore never shows.
   private startRetileTransition(settle: Settle, from: WorkAreaRect, apply: () => void): boolean {
-    const started = this.transitions.start(
-      settle.window,
-      from,
-      null,
-      apply,
-      { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
-    );
+    const started = this.transitions.start(settle.window, from, null, apply, {
+      awaitArrival: true,
+      commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS,
+    });
     if (started) settle.viaTransition = true;
     return started;
   }
@@ -346,12 +361,7 @@ export class UnmaximizeSettles {
   // gets none of ours (the shell's open animation covers it) and its stretch is
   // skipped too, safely: its map effect has started by first-frame (see
   // docs/mutter.md, "First frame and spawn").
-  unmaximize(
-    frame: WindowFrame,
-    animate: boolean,
-    firstPlacement: boolean,
-    allowFloating: boolean,
-  ): void {
+  unmaximize(frame: WindowFrame, animate: boolean, firstPlacement: boolean, allowFloating: boolean): void {
     const window = frame.window;
     // Maximized again while an earlier settle was open: that one is stale.
     this.endSettle(window);
@@ -360,7 +370,10 @@ export class UnmaximizeSettles {
     this.log.debug(
       "deferred resize for %s -> %dx%d+%d+%d (was maximized)",
       window.get_title() ?? "unknown",
-      target.width, target.height, target.x, target.y,
+      target.width,
+      target.height,
+      target.x,
+      target.y,
     );
 
     const settle = this.newSettle(window, target, animate, allowFloating);
@@ -398,13 +411,10 @@ export class UnmaximizeSettles {
     if (!this.skipShellEffect(settle)) return false;
 
     const from = readFrame(window);
-    const started = this.transitions.start(
-      window,
-      from,
-      clampToMinSize(window, target),
-      unmaximize,
-      { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
-    );
+    const started = this.transitions.start(window, from, clampToMinSize(window, target), unmaximize, {
+      awaitArrival: true,
+      commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS,
+    });
     if (!started) {
       this.releaseSkip(settle);
       return false;
@@ -503,10 +513,7 @@ export class UnmaximizeSettles {
       // Our move is still on its way (this commit was an intermediate one);
       // the cap checks again.
       if (reason === "commit") return;
-      this.log.debug(
-        "deferred resize for %s did not land by the cap; re-applying without animation",
-        title,
-      );
+      this.log.debug("deferred resize for %s did not land by the cap; re-applying without animation", title);
       // Not a transition the settle handed off: that one ends on its own
       // timeout, in a forced crossfade. Canceling it would drop the snapshot
       // and snap the window into place.
@@ -551,7 +558,12 @@ export class UnmaximizeSettles {
   }
 
   // The window has taken the settle's target, as far as its client allows.
-  private landed(settle: Settle, current: WorkAreaRect, target: WorkAreaRect, reason: "commit" | "cap"): void {
+  private landed(
+    settle: Settle,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    reason: "commit" | "cap",
+  ): void {
     const { window } = settle;
     const title = window.get_title() ?? "unknown";
     if (!settle.moved) {
@@ -568,7 +580,9 @@ export class UnmaximizeSettles {
     } else {
       this.log.debug(
         "deferred resize for %s landed (%s%s)",
-        title, reason, withinPixel(current, target) ? "" : ", clamped to its minimum size",
+        title,
+        reason,
+        withinPixel(current, target) ? "" : ", clamped to its minimum size",
       );
     }
     // A transition the settle handed off is waiting for the window to reach

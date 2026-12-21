@@ -38,11 +38,18 @@ function assertOpenedAtTile(lines: string[], win: WindowState): void {
 }
 
 // Runs `open` under a trace and returns the window it opened, once settled.
-async function traced(s: Session, open: () => Promise<void> | void): Promise<{ lines: string[]; win: WindowState }> {
+async function traced(
+  s: Session,
+  open: () => Promise<void> | void,
+): Promise<{ lines: string[]; win: WindowState }> {
   const before = new Set((await s.windows()).map((w) => w.id));
   await s.traceStart();
   await open();
-  await s.waitFor(() => s.windows(), (ws) => ws.length > before.size, { what: "the new window" });
+  await s.waitFor(
+    () => s.windows(),
+    (ws) => ws.length > before.size,
+    { what: "the new window" },
+  );
   const after = await s.settled();
   const lines = await s.traceStop();
   assertFramesMatchTiles(await s.snapshot(), after);
@@ -63,29 +70,51 @@ for (const slow of [[], ["--slow-commit", "100"]]) {
 // A snapshot of the neighbor taken at first-frame, to crossfade it into its
 // smaller tile, shows solid black for a frame (see docs/mutter.md, "First
 // frame and spawn").
-test("presize: the neighbour is not drawn black as a window opens", {
-  skip: ["ffmpeg", "pipewire", "wireplumber"].some((c) => !needs.command(c).ok()) && "needs ffmpeg and PipeWire",
-}, async (t) => {
-  await withSession(t, { flags: ["screencast"] }, async (s) => {
-    const first = await teach(s);
-    // Replies with the path it writes to, whose extension it picks.
-    const name = /rec\.\w+/.exec(await s.recStart("rec"))?.[0];
-    assert.ok(name, "the recorder started");
-    // The recorder writes a frame only when the screen changes.
-    s.spawn("1", "0", "1", ...APP);
-    await s.waitForWindows(2);
-    await s.settled();
-    await s.recStop();
-    // The brightness, over time, of a patch the neighbor covers throughout.
-    const patch = `crop=200:200:${first.frame.x + 60}:${first.frame.y + 200},scale=1:1:flags=area`;
-    const grey = [...execFileSync("ffmpeg", [
-      "-v", "error", "-i", join(s.dir, name), "-vf", patch, "-f", "rawvideo", "-pix_fmt", "gray", "-",
-    ])];
-    assert.ok(grey.length > 3, `only ${grey.length} frames recorded`);
-    assert.ok(grey[0] > 150, `the neighbour is light to begin with: ${grey[0]}`);
-    assert.deepEqual(grey.filter((v) => v < 60), [], `black frames, in ${grey.join(" ")}`);
-  });
-});
+test(
+  "presize: the neighbour is not drawn black as a window opens",
+  {
+    skip:
+      ["ffmpeg", "pipewire", "wireplumber"].some((c) => !needs.command(c).ok()) &&
+      "needs ffmpeg and PipeWire",
+  },
+  async (t) => {
+    await withSession(t, { flags: ["screencast"] }, async (s) => {
+      const first = await teach(s);
+      // Replies with the path it writes to, whose extension it picks.
+      const name = /rec\.\w+/.exec(await s.recStart("rec"))?.[0];
+      assert.ok(name, "the recorder started");
+      // The recorder writes a frame only when the screen changes.
+      s.spawn("1", "0", "1", ...APP);
+      await s.waitForWindows(2);
+      await s.settled();
+      await s.recStop();
+      // The brightness, over time, of a patch the neighbor covers throughout.
+      const patch = `crop=200:200:${first.frame.x + 60}:${first.frame.y + 200},scale=1:1:flags=area`;
+      const grey = [
+        ...execFileSync("ffmpeg", [
+          "-v",
+          "error",
+          "-i",
+          join(s.dir, name),
+          "-vf",
+          patch,
+          "-f",
+          "rawvideo",
+          "-pix_fmt",
+          "gray",
+          "-",
+        ]),
+      ];
+      assert.ok(grey.length > 3, `only ${grey.length} frames recorded`);
+      assert.ok(grey[0] > 150, `the neighbour is light to begin with: ${grey[0]}`);
+      assert.deepEqual(
+        grey.filter((v) => v < 60),
+        [],
+        `black frames, in ${grey.join(" ")}`,
+      );
+    });
+  },
+);
 
 // Opened 5ms apart, the windows are all configured before the first of them
 // is in the layout: each tile has to count the ones ahead of it. Without
@@ -107,7 +136,10 @@ test("presize: windows opened in a burst are only ever at tiles they were given"
         .filter((e) => e.opacity > 0 && !tiles.some((tile) => sameSize(tile, e.frame)))
         .map((e) => `${e.ms}ms #${e.paint}: frame ${rect(e.frame)} op=${e.opacity}`);
       assert.deepEqual(off, [], `${win.id} drawn at a size that was never its tile`);
-      assert.ok(!mine.some((e) => e.frame.width === 640 && e.frame.height === 400), `${win.id} drawn at its own size`);
+      assert.ok(
+        !mine.some((e) => e.frame.width === 640 && e.frame.height === 400),
+        `${win.id} drawn at its own size`,
+      );
     }
   });
 });
@@ -119,9 +151,13 @@ for (const closing of [false, true]) {
     await withSession(t, {}, async (s) => {
       await teach(s);
       await s.eval("Main.overview.show(); 0");
-      await s.waitFor(() => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"), (v) => v, {
-        what: "the overview to open",
-      });
+      await s.waitFor(
+        () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+        (v) => v,
+        {
+          what: "the overview to open",
+        },
+      );
       // The trace only sees what is drawn, and the overview draws windows its
       // own way: their frame is also read at their first frame.
       await s.eval(`global._testFirst = null;
@@ -140,11 +176,19 @@ for (const closing of [false, true]) {
       // With the overview open, Mutter emits it only once that closes (see
       // docs/mutter.md, "First frame and spawn").
       await s.eval("Main.overview.hide(); 0");
-      const first = await s.waitFor(() => s.eval<Rect | null>("global._testFirst"), (f) => f !== null, {
-        what: "the window's first frame",
-      });
+      const first = await s.waitFor(
+        () => s.eval<Rect | null>("global._testFirst"),
+        (f) => f !== null,
+        {
+          what: "the window's first frame",
+        },
+      );
       assert.equal(rect(first!), rect(win.frame), "its first frame");
-      await s.waitFor(() => s.eval<boolean>("!Main.overview.visible"), (v) => v, { what: "the overview to close" });
+      await s.waitFor(
+        () => s.eval<boolean>("!Main.overview.visible"),
+        (v) => v,
+        { what: "the overview to close" },
+      );
       assertFramesMatchTiles(await s.snapshot(), await s.settled());
     });
   });
@@ -153,15 +197,27 @@ for (const closing of [false, true]) {
 // An X11 window states its size when it asks to be shown (see docs/mutter.md,
 // "X11 clients"), so even an app's first one is pre-sized, and floats at that
 // size.
-test("presize: an X11 window opens at its tile", { skip: !needs.command("xeyes").ok() && "needs xeyes" }, async (t) => {
-  await withSession(t, {}, async (s) => {
-    await teach(s);
-    const { lines, win } = await traced(s, () => s.app("xeyes"));
-    assertOpenedAtTile(lines, win);
-    await s.focus(win.title);
-    await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (sn) => sn.floating.some((f) => f.id === win.id), { what: "xeyes to float" });
-    const floated = (await s.settled()).find((w) => w.id === win.id)!;
-    assert.equal(`${floated.frame.width}x${floated.frame.height}`, "400x300", "floats at the size it asked for");
-  });
-});
+test(
+  "presize: an X11 window opens at its tile",
+  { skip: !needs.command("xeyes").ok() && "needs xeyes" },
+  async (t) => {
+    await withSession(t, {}, async (s) => {
+      await teach(s);
+      const { lines, win } = await traced(s, () => s.app("xeyes"));
+      assertOpenedAtTile(lines, win);
+      await s.focus(win.title);
+      await s.keys("Super_L", "BackSpace");
+      await s.waitFor(
+        () => s.snapshot(),
+        (sn) => sn.floating.some((f) => f.id === win.id),
+        { what: "xeyes to float" },
+      );
+      const floated = (await s.settled()).find((w) => w.id === win.id)!;
+      assert.equal(
+        `${floated.frame.width}x${floated.frame.height}`,
+        "400x300",
+        "floats at the size it asked for",
+      );
+    });
+  },
+);

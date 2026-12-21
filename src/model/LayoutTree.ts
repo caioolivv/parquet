@@ -109,11 +109,7 @@ export function insertNextTo(
 
 // Appends newLeaf after the deepest-rightmost leaf in the tree.
 // When root is null, newLeaf becomes the root.
-export function append(
-  root: TreeNode | null,
-  newLeaf: LeafNode,
-  axis: SplitAxis,
-): TreeNode {
+export function append(root: TreeNode | null, newLeaf: LeafNode, axis: SplitAxis): TreeNode {
   if (root === null) {
     return newLeaf;
   }
@@ -221,11 +217,7 @@ export function splitNodeRect(
 }
 
 // Traverses from root to find the rect occupied by target leaf.
-export function leafRect(
-  root: TreeNode,
-  target: LeafNode,
-  workArea: WorkAreaRect,
-): WorkAreaRect | null {
+export function leafRect(root: TreeNode, target: LeafNode, workArea: WorkAreaRect): WorkAreaRect | null {
   const search = (node: TreeNode, rect: WorkAreaRect): WorkAreaRect | null => {
     if (node === target) return rect;
     if (node.kind === "leaf") return null;
@@ -271,7 +263,7 @@ export type Direction = "left" | "right" | "up" | "down";
 
 // The axis of the split a move in `direction` crosses.
 export function directionAxis(direction: Direction): SplitAxis {
-  return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
+  return direction === "left" || direction === "right" ? "vertical" : "horizontal";
 }
 
 // Returns the window in `direction` from `from` among the given frames.
@@ -337,7 +329,10 @@ export function findWindowInDirection(
       primary < bestPrimary ||
       (primary === bestPrimary && secondary < bestSecondary) ||
       (primary === bestPrimary && secondary === bestSecondary && frame.y < (best?.y ?? Infinity)) ||
-      (primary === bestPrimary && secondary === bestSecondary && frame.y === best?.y && frame.x < (best?.x ?? Infinity));
+      (primary === bestPrimary &&
+        secondary === bestSecondary &&
+        frame.y === best?.y &&
+        frame.x < (best?.x ?? Infinity));
     if (winsOver) {
       bestPrimary = primary;
       bestSecondary = secondary;
@@ -510,7 +505,8 @@ export function unstackMember(
   const rest = members.filter((w) => w !== window);
   if (leaf.window === window) {
     const picked = next?.(rest);
-    leaf.window = picked !== undefined && rest.includes(picked) ? picked : rest[Math.min(index, rest.length - 1)];
+    leaf.window =
+      picked !== undefined && rest.includes(picked) ? picked : rest[Math.min(index, rest.length - 1)];
   }
   if (rest.length > 1) leaf.stack = rest;
   else delete leaf.stack;
@@ -538,10 +534,7 @@ export function showMember(leaf: LeafNode, window: MetaWindow): boolean {
 }
 
 // Flattens the tree into WindowFrame[] by recursively splitting the workArea rect.
-export function flattenToFrames(
-  root: TreeNode | null,
-  workArea: WorkAreaRect,
-): WindowFrame[] {
+export function flattenToFrames(root: TreeNode | null, workArea: WorkAreaRect): WindowFrame[] {
   if (!root) return [];
   const frames: WindowFrame[] = [];
   const visit = (node: TreeNode, rect: WorkAreaRect): void => {

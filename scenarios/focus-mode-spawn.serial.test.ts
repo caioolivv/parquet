@@ -16,8 +16,12 @@ import { openInTurn } from "./lib/steps.js";
 import { parseTrace } from "./lib/trace.js";
 
 function inside(a: { x: number; y: number; width: number; height: number }, b: typeof a, tol = 2): boolean {
-  return a.x >= b.x - tol && a.y >= b.y - tol &&
-    a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
+  return (
+    a.x >= b.x - tol &&
+    a.y >= b.y - tol &&
+    a.x + a.width <= b.x + b.width + tol &&
+    a.y + a.height <= b.y + b.height + tol
+  );
 }
 
 // A new window becomes the centered one, drawn there from its first visible

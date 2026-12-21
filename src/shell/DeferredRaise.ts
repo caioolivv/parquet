@@ -76,8 +76,7 @@ export class DeferredRaise {
       target.raise();
     };
 
-    const animating = (): boolean =>
-      actor.__animationInfo !== undefined || ownAnimation(unmaximizing);
+    const animating = (): boolean => actor.__animationInfo !== undefined || ownAnimation(unmaximizing);
     pending.completedId = actor.connect("transitions-completed", () => {
       if (!animating()) fire("animation ended");
     });

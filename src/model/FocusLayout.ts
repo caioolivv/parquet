@@ -96,10 +96,19 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     height: square,
   };
 
-  const { slots, capacity, marks } = stripSlots({
-    strip, vertical, room, size: inputs.thumbnailSize, minShare: MIN_THUMBNAIL_SHARE, gap, overhang,
-    markPx: OVERFLOW_MARK_PX,
-  }, count);
+  const { slots, capacity, marks } = stripSlots(
+    {
+      strip,
+      vertical,
+      room,
+      size: inputs.thumbnailSize,
+      minShare: MIN_THUMBNAIL_SHARE,
+      gap,
+      overhang,
+      markPx: OVERFLOW_MARK_PX,
+    },
+    count,
+  );
   return { strip, centred, hidden, slots, capacity, marks };
 }
 
@@ -117,5 +126,5 @@ function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {
-  return (FOCUS_SIDES as readonly string[]).includes(value ?? "") ? value as FocusSide : "right";
+  return (FOCUS_SIDES as readonly string[]).includes(value ?? "") ? (value as FocusSide) : "right";
 }

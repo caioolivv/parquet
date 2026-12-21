@@ -15,14 +15,29 @@ describe("towardStrip and alongStrip", () => {
     assert.equal(towardStrip("left"), "left");
     assert.equal(towardStrip("top"), "up");
     assert.equal(towardStrip("bottom"), "down");
-    assert.deepEqual(["left", "right", "top", "bottom"].map((side) => awayFromStrip(side as never)), ["right", "left", "down", "up"]);
+    assert.deepEqual(
+      ["left", "right", "top", "bottom"].map((side) => awayFromStrip(side as never)),
+      ["right", "left", "down", "up"],
+    );
   });
 
   it("walks a vertical strip with up and down, a horizontal one with left and right", () => {
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("right", d as never)), [-1, 1, 0, 0]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("left", d as never)), [-1, 1, 0, 0]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("top", d as never)), [0, 0, -1, 1]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("bottom", d as never)), [0, 0, -1, 1]);
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("right", d as never)),
+      [-1, 1, 0, 0],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("left", d as never)),
+      [-1, 1, 0, 0],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("top", d as never)),
+      [0, 0, -1, 1],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("bottom", d as never)),
+      [0, 0, -1, 1],
+    );
   });
 });
 
@@ -38,7 +53,10 @@ describe("nearestSlot", () => {
   }
 
   it("breaks a tie within a pixel toward the first slot", () => {
-    const slots = [{ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 20, width: 10, height: 10 }];
+    const slots = [
+      { x: 0, y: 0, width: 10, height: 10 },
+      { x: 0, y: 20, width: 10, height: 10 },
+    ];
     // Centers 5 and 25; the window's, 15.5, is half a pixel nearer the second.
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 31 }), 0);
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 34 }), 1);

@@ -14,7 +14,6 @@ import { checkInvariants } from "./lib/invariants.js";
 import { type Session, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
-
 // Runs `method` on the MetaWindow with this id, in the shell.
 async function onWindow(s: Session, id: number, method: string): Promise<void> {
   await s.eval(`global.get_window_actors().map(a => a.meta_window)
@@ -32,7 +31,11 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
     const [a, b, c, d, e] = ws.sort((x, y) => x.id - y.id);
     for (const w of [d, e]) {
       await onWindow(s, w.id, "move_to_monitor(1)");
-      await s.waitFor(() => s.window(w.title), (x) => x.monitor === 1, { what: `${w.title} on monitor 1` });
+      await s.waitFor(
+        () => s.window(w.title),
+        (x) => x.monitor === 1,
+        { what: `${w.title} on monitor 1` },
+      );
     }
     await s.settled();
     await s.focus(a.title);
@@ -42,11 +45,19 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
 
     // Unfocused: d joins as the last thumbnail, and a stays centered.
     await onWindow(s, d.id, "move_frame(true, 300, 300)");
-    await s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.thumbnails.some((x) => x.id === d.id) ?? false, {
-      what: `${d.title} to join the strip`,
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => sn.focusMode?.[0]?.thumbnails.some((x) => x.id === d.id) ?? false,
+      {
+        what: `${d.title} to join the strip`,
+      },
+    );
     let mode = (await assertFocusModeSnap(s, a.id)).focusMode![0];
-    assert.equal(mode.thumbnails[mode.thumbnails.length - 1].id, d.id, "an unfocused window joins at the end");
+    assert.equal(
+      mode.thumbnails[mode.thumbnails.length - 1].id,
+      d.id,
+      "an unfocused window joins at the end",
+    );
 
     // Focused: e is centered, and a takes the first slot.
     await s.focus(e.title);
@@ -54,7 +65,11 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
     await waitForCentred(s, e.id);
     mode = (await assertFocusModeSnap(s, e.id)).focusMode![0];
     assert.equal(mode.thumbnails[0].id, a.id, "the old centred window takes the first slot");
-    assert.deepEqual(mode.thumbnails.map((x) => x.id).sort(), [a.id, b.id, c.id, d.id].sort(), "all four in the strip");
+    assert.deepEqual(
+      mode.thumbnails.map((x) => x.id).sort(),
+      [a.id, b.id, c.id, d.id].sort(),
+      "all four in the strip",
+    );
   });
 });
 
@@ -70,16 +85,24 @@ test("focus mode: a thumbnail moved to another workspace leaves the strip and is
     await assertFocusMode(s, a.id);
 
     await onWindow(s, c.id, "change_workspace_by_index(1, false)");
-    await s.waitFor(() => s.snapshot(), (sn) => {
-      const m = sn.focusMode?.[0];
-      return m !== undefined && m.thumbnails.length === 1 && m.thumbnails[0].id === b.id;
-    }, { what: `${c.title} to leave the strip` });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => {
+        const m = sn.focusMode?.[0];
+        return m !== undefined && m.thumbnails.length === 1 && m.thumbnails[0].id === b.id;
+      },
+      { what: `${c.title} to leave the strip` },
+    );
     await assertFocusMode(s, a.id);
 
     await s.eval(`global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time()); 0`);
-    const there = await s.waitFor(() => s.window(c.title), (w) => w.actor?.visible === true && w.actor.opacity === 255, {
-      what: `${c.title} shown on workspace 2`,
-    });
+    const there = await s.waitFor(
+      () => s.window(c.title),
+      (w) => w.actor?.visible === true && w.actor.opacity === 255,
+      {
+        what: `${c.title} shown on workspace 2`,
+      },
+    );
     assert.equal(there.workspace, 1, "on workspace 2");
     assert.deepEqual(await checkInvariants(s), [], "tiled on workspace 2");
   });
@@ -103,17 +126,28 @@ test("focus mode: the centred window sent to another workspace is replaced in th
       .find(w => Number(w.get_id()) === ${a.id});
       w.change_workspace_by_index(1, false);
       global.workspace_manager.get_workspace_by_index(1).activate_with_focus(w, global.get_current_time()); 0`);
-    await s.waitFor(() => s.window(a.title), (w) => w.workspace === 1 && w.actor?.visible === true, {
-      what: `${a.title} on workspace 2`,
-    });
+    await s.waitFor(
+      () => s.window(a.title),
+      (w) => w.workspace === 1 && w.actor?.visible === true,
+      {
+        what: `${a.title} on workspace 2`,
+      },
+    );
     await s.settled();
     const left = (await s.snapshot()).focusMode?.find((m) => m.workspace === 0);
     assert.ok(left, "the mode stays on on workspace 1");
-    assert.ok([b.id, c.id].includes(left.centred.id), `a window still there is centred, not ${left.centred.id}`);
+    assert.ok(
+      [b.id, c.id].includes(left.centred.id),
+      `a window still there is centred, not ${left.centred.id}`,
+    );
     assert.ok(!left.thumbnails.some((x) => x.id === a.id), "the window that left is not a thumbnail");
 
     await s.eval(`global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 0`);
-    await s.waitFor(() => s.window(b.title), (w) => w.workspace === 0, { what: "back on workspace 1" });
+    await s.waitFor(
+      () => s.window(b.title),
+      (w) => w.workspace === 0,
+      { what: "back on workspace 1" },
+    );
     await assertFocusMode(s, left.centred.id);
   });
 });
@@ -126,7 +160,11 @@ async function assertFocusModeSnap(s: Session, centredId: number): Promise<Snaps
 
 async function maximize(s: Session, id: number, title: string): Promise<void> {
   await onWindow(s, id, "maximize()");
-  await s.waitFor(() => s.window(title), (w) => w.maximized, { what: `${title} to be maximized` });
+  await s.waitFor(
+    () => s.window(title),
+    (w) => w.maximized,
+    { what: `${title} to be maximized` },
+  );
 }
 
 // The toggle on a maximized window un-maximizes it into the centered frame.
@@ -139,7 +177,11 @@ test("focus mode: focus mode on a maximized window un-maximizes it into the cent
 
     await toggle(s);
     await waitForMode(s, true);
-    await s.waitFor(() => s.window(ws[0].title), (w) => !w.maximized, { what: "the window to un-maximize" });
+    await s.waitFor(
+      () => s.window(ws[0].title),
+      (w) => !w.maximized,
+      { what: "the window to un-maximize" },
+    );
     await assertFocusMode(s, ws[0].id);
   });
 });
@@ -163,7 +205,11 @@ test("focus mode: the centred window maximizes and un-maximizes with the mode on
     assert.equal((await s.thumbnails()).length, 2, "the thumbnails are still there");
 
     await onWindow(s, ws[0].id, "unmaximize()");
-    await s.waitFor(() => s.window(ws[0].title), (w) => !w.maximized, { what: "the window to un-maximize" });
+    await s.waitFor(
+      () => s.window(ws[0].title),
+      (w) => !w.maximized,
+      { what: "the window to un-maximize" },
+    );
     await assertFocusMode(s, ws[0].id);
     assert.deepEqual((await s.window(ws[0].title)).frame, centred, "back on the centred frame");
   });
@@ -188,7 +234,10 @@ test("focus mode: a thumbnail that maximizes is promoted and stays maximized", a
     assert.ok(now.actor?.visible, "shown");
     assert.equal(await s.focusedId(), thumb.id, "it has focus");
     const mode = (await s.snapshot()).focusMode![0];
-    assert.ok(mode.thumbnails.some((x) => x.id === ws[0].id), "the old centred window is a thumbnail");
+    assert.ok(
+      mode.thumbnails.some((x) => x.id === ws[0].id),
+      "the old centred window is a thumbnail",
+    );
   });
 });
 
@@ -205,7 +254,8 @@ test("focus mode: a thumbnail that goes full screen is promoted and stays full s
     const centredFrame = (await assertFocusMode(s, ws[0].id)).find((w) => w.id === ws[0].id)!.frame;
 
     const thumb = ws[1];
-    const fullscreen = (): Promise<boolean> => s.eval(`global.get_window_actors().map(a => a.meta_window)
+    const fullscreen = (): Promise<boolean> =>
+      s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${thumb.id}).is_fullscreen()`);
     await onWindow(s, thumb.id, "make_fullscreen()");
     await s.waitFor(fullscreen, (x) => x, { what: `${thumb.title} to be full screen` });
@@ -261,15 +311,22 @@ test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t)
     );
     for (const c of slide) {
       const thumb = thumbs.find((x) => `parquet-thumb:${x.id}` === c.name)!;
-      assert.ok(Math.abs(c.x - (thumb.rect.x - mon.geometry.x)) <= 1 &&
-        Math.abs(c.y - (thumb.rect.y - mon.geometry.y)) <= 1, `${c.name} drawn where its thumbnail is`);
+      assert.ok(
+        Math.abs(c.x - (thumb.rect.x - mon.geometry.x)) <= 1 &&
+          Math.abs(c.y - (thumb.rect.y - mon.geometry.y)) <= 1,
+        `${c.name} drawn where its thumbnail is`,
+      );
       assert.ok(c.belowCentred, `${c.name} below the centred window`);
     }
 
     await s.eval(`global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 0`);
-    await s.waitFor(() => s.eval<number>("global.workspace_manager.get_active_workspace_index()"), (i) => i === 0, {
-      what: "back on workspace 1",
-    });
+    await s.waitFor(
+      () => s.eval<number>("global.workspace_manager.get_active_workspace_index()"),
+      (i) => i === 0,
+      {
+        what: "back on workspace 1",
+      },
+    );
     await assertFocusMode(s, ws[0].id);
   });
 });
@@ -284,7 +341,11 @@ test("focus mode: focus mode follows its windows when their monitor goes away, a
     const [a, b, c, d] = ws.sort((x, y) => x.id - y.id);
     for (const w of [b, c, d]) {
       await onWindow(s, w.id, "move_to_monitor(1)");
-      await s.waitFor(() => s.window(w.title), (x) => x.monitor === 1, { what: `${w.title} on monitor 1` });
+      await s.waitFor(
+        () => s.window(w.title),
+        (x) => x.monitor === 1,
+        { what: `${w.title} on monitor 1` },
+      );
     }
     await s.settled();
     await s.focus(b.title);
@@ -294,21 +355,40 @@ test("focus mode: focus mode follows its windows when their monitor goes away, a
     await assertFocusMode(s, b.id);
 
     await s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-0" }]);
-    await s.waitFor(() => s.monitorCount(), (n) => n === 1, { what: "one monitor" });
-    const moved = await s.waitFor(() => s.snapshot(), (sn) => {
-      const m = sn.focusMode?.[0];
-      return m !== undefined && m.monitor === 0 && m.thumbnails.length === 3;
-    }, { what: "focus mode on monitor 0, with every other window in its strip" });
+    await s.waitFor(
+      () => s.monitorCount(),
+      (n) => n === 1,
+      { what: "one monitor" },
+    );
+    const moved = await s.waitFor(
+      () => s.snapshot(),
+      (sn) => {
+        const m = sn.focusMode?.[0];
+        return m !== undefined && m.monitor === 0 && m.thumbnails.length === 3;
+      },
+      { what: "focus mode on monitor 0, with every other window in its strip" },
+    );
     assert.equal(moved.focusMode![0].centred.id, b.id, "the same window centred");
-    assert.ok(moved.focusMode![0].thumbnails.some((x) => x.id === a.id), "monitor 0's own window joined the strip");
+    assert.ok(
+      moved.focusMode![0].thumbnails.some((x) => x.id === a.id),
+      "monitor 0's own window joined the strip",
+    );
     await assertFocusMode(s, b.id);
 
     // Scale 2: a 960x540 logical monitor. The thumbnails shrink to fit.
     await s.applyMonitors([{ x: 0, y: 0, scale: 2, primary: true, connector: "Meta-0" }]);
-    await s.waitFor(() => s.monitors(), ([m]) => m.geometry.width === 960, { what: "monitor 0 at scale 2" });
-    const thumbs = await s.waitFor(() => s.thumbnails(), (ts) => ts.length === 3 && ts.every((x) => x.rect.x + x.rect.width <= 960), {
-      what: "the thumbnails re-fitted to the scaled monitor",
-    });
+    await s.waitFor(
+      () => s.monitors(),
+      ([m]) => m.geometry.width === 960,
+      { what: "monitor 0 at scale 2" },
+    );
+    const thumbs = await s.waitFor(
+      () => s.thumbnails(),
+      (ts) => ts.length === 3 && ts.every((x) => x.rect.x + x.rect.width <= 960),
+      {
+        what: "the thumbnails re-fitted to the scaled monitor",
+      },
+    );
     assert.equal(thumbs.length, 3, "three thumbnails");
     await assertFocusMode(s, b.id);
   });
@@ -326,16 +406,28 @@ test("focus mode: unlock restores focus mode, without a window closed during the
     const before = (await s.snapshot()).focusMode![0].thumbnails.map((x) => x.id);
 
     await s.lock();
-    await s.waitFor(() => s.windows(), (all) => all.every((w) => w.actor?.visible), { what: "every window shown on lock" });
+    await s.waitFor(
+      () => s.windows(),
+      (all) => all.every((w) => w.actor?.visible),
+      { what: "every window shown on lock" },
+    );
     const gone = before[1];
     await s.closeWindow(gone);
-    await s.waitFor(() => s.windows(), (all) => !all.some((w) => w.id === gone), { what: "the window closed" });
+    await s.waitFor(
+      () => s.windows(),
+      (all) => !all.some((w) => w.id === gone),
+      { what: "the window closed" },
+    );
     await s.unlock();
 
     await waitForMode(s, true);
     await assertFocusMode(s, ws[0].id);
     const after = (await s.snapshot()).focusMode![0].thumbnails.map((x) => x.id);
-    assert.deepEqual(after, before.filter((id) => id !== gone), "the same order, without the closed window");
+    assert.deepEqual(
+      after,
+      before.filter((id) => id !== gone),
+      "the same order, without the closed window",
+    );
   });
 });
 
@@ -354,18 +446,28 @@ test("focus mode: a thumbnail's dialog taking focus centres its parent", async (
     await toggle(s);
     await waitForMode(s, true);
     await assertFocusMode(s, other.id);
-    assert.ok((await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === parent.id), "the parent is a thumbnail");
+    assert.ok(
+      (await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === parent.id),
+      "the parent is a thumbnail",
+    );
 
-    const dialog = await s.waitFor(
-      () => s.windows(),
-      (list) => list.some((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent"),
-      { what: "the dialog", timeoutMs: 10000 },
-    ).then((list) => list.find((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent")!);
+    const dialog = await s
+      .waitFor(
+        () => s.windows(),
+        (list) => list.some((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent"),
+        { what: "the dialog", timeoutMs: 10000 },
+      )
+      .then(
+        (list) => list.find((w) => w.title.startsWith("test-dialog ") && w.title !== "test-dialog parent")!,
+      );
     await waitForCentred(s, parent.id);
     await s.settled();
     assert.equal(await s.focusedId(), dialog.id, "the dialog has focus");
     assert.ok((await s.window(parent.title)).actor?.visible, "the parent is shown");
-    assert.ok((await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === other.id), "the old centred window is a thumbnail");
+    assert.ok(
+      (await s.snapshot()).focusMode![0].thumbnails.some((x) => x.id === other.id),
+      "the old centred window is a thumbnail",
+    );
 
     // With its dialog still open, the parent goes back to the strip, and a
     // click on its thumbnail activates it, but Mutter focuses the modal

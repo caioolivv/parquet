@@ -85,12 +85,7 @@ export function dependsOnTitle(window: MetaWindow, settings: Settings | undefine
 // onto the layout. Only consulted when the window is first added, so a new
 // entry does not yank open windows out of the layout.
 export function shouldFloatByDefault(window: MetaWindow, settings: Settings | undefined): boolean {
-  const match = findMatch(
-    settings?.floatList ?? [],
-    identifiersOf(window),
-    titleOf(window),
-    reportDiscard,
-  );
+  const match = findMatch(settings?.floatList ?? [], identifiersOf(window), titleOf(window), reportDiscard);
   if (match) {
     log.debug("float-by-default match: %s", match);
     return true;

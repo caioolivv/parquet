@@ -14,11 +14,15 @@ import { needs, type Rect, type Session, type WindowState, withSession } from ".
 import { parseTrace, type TraceEntry } from "./lib/trace.js";
 
 const inside = (a: Rect, b: Rect, tol = 2): boolean =>
-  a.x >= b.x - tol && a.y >= b.y - tol &&
-  a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
+  a.x >= b.x - tol &&
+  a.y >= b.y - tol &&
+  a.x + a.width <= b.x + b.width + tol &&
+  a.y + a.height <= b.y + b.height + tol;
 
 async function autoMaximizeOff(s: Session): Promise<void> {
-  await s.eval(`new imports.gi.Gio.Settings({schema_id: "org.gnome.mutter"}).set_boolean("auto-maximize", false); 0`);
+  await s.eval(
+    `new imports.gi.Gio.Settings({schema_id: "org.gnome.mutter"}).set_boolean("auto-maximize", false); 0`,
+  );
 }
 
 async function byId(s: Session, id: number): Promise<WindowState> {
@@ -35,7 +39,11 @@ async function maximizedBesideAnother(s: Session): Promise<{ other: WindowState;
   await s.settled();
   s.spawn("--dialog", "toplevel", "--maximize-at", "300", "--dialog-at", "600000");
   const [win] = await s.waitForWindows(1, "test-dialog parent");
-  await s.waitFor(() => byId(s, win.id), (w) => w.maximized, { what: "the window maximized" });
+  await s.waitFor(
+    () => byId(s, win.id),
+    (w) => w.maximized,
+    { what: "the window maximized" },
+  );
   await s.settled();
   return { other, win };
 }
@@ -46,7 +54,11 @@ async function unmaximizeTraced(s: Session, id: number): Promise<TraceEntry[]> {
   assert.equal(await s.focusedId(), id, "the maximized window has focus");
   await s.traceStart();
   await s.keys("Super_L", "Down");
-  await s.waitFor(() => byId(s, id), (w) => !w.maximized, { what: "the window un-maximized" });
+  await s.waitFor(
+    () => byId(s, id),
+    (w) => !w.maximized,
+    { what: "the window un-maximized" },
+  );
   await s.settled();
   const lines = await s.traceStop();
   return parseTrace(lines).filter((e) => e.id === id);
@@ -73,7 +85,8 @@ function seen(entries: TraceEntry[]): TraceEntry[] {
   return out;
 }
 
-const describe = (e: TraceEntry): string => `${e.ms}ms #${e.paint}: ${e.layer} ${rect(e.at ?? e.drawn)} op=${e.opacity}`;
+const describe = (e: TraceEntry): string =>
+  `${e.ms}ms #${e.paint}: ${e.layer} ${rect(e.at ?? e.drawn)} op=${e.opacity}`;
 
 // One motion from the maximized frame to the tile: every size seen lies
 // between the two on each axis, and changes in one direction only.
@@ -100,9 +113,7 @@ function assertOneMotion(entries: TraceEntry[], from: Rect, to: Rect, tol = 2): 
 
 // Every visible layer, the shell's snapshot included, inside the work area.
 function assertInside(entries: TraceEntry[], area: Rect): void {
-  const out = entries
-    .filter((e) => e.opacity > 0 && !inside(e.at ?? e.drawn, area))
-    .map(describe);
+  const out = entries.filter((e) => e.opacity > 0 && !inside(e.at ?? e.drawn, area)).map(describe);
   assert.deepEqual(out, [], `drawn outside the work area ${rect(area)}`);
 }
 
@@ -143,7 +154,10 @@ test("un-maximize: a window un-maximized to the tile it had is one motion (contr
     const rest = await landsOnTile(s, win.id);
     assertOneMotion(entries, maximized, rest.frame);
     await assertShellEffectsClear(s, win.id);
-    assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
+    assert.ok(
+      s.logSince(mark).some((l) => TAKEN_OVER.test(l)),
+      "our transition took over the un-maximize",
+    );
   });
 });
 
@@ -164,47 +178,57 @@ test("un-maximize: a Wayland window un-maximized after its tile changed is one m
     assertInside(entries, workArea);
     assertOneMotion(entries, maximized, rest.frame);
     await assertShellEffectsClear(s, win.id);
-    assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
+    assert.ok(
+      s.logSince(mark).some((l) => TAKEN_OVER.test(l)),
+      "our transition took over the un-maximize",
+    );
   });
 });
 
 // An X11 client commits inside unmaximize(), so no settle opens: without the
 // takeover the window jumps from full screen to its restore frame, then grows.
-test(
-  "un-maximize: an X11 window un-maximized after its tile changed is one motion",
-  async (t) => {
-    await withSession(
-      t,
-      { flags: ["flatpak"], requires: [needs.flatpakApp("com.spotify.Client")] },
-      async (s) => {
-        await autoMaximizeOff(s);
-        s.spawn("1", "0", "1");
-        const [other] = await s.waitForWindows(1, "test-window");
-        await s.settled();
-        await s.app("spotify");
-        const spotify = async (): Promise<WindowState[]> =>
-          (await s.windows()).filter((w) => w.title === "Spotify" || w.title.startsWith("Spotify"));
-        const [sp] = await s.waitFor(spotify, (ws) => ws.length === 1, { what: "a Spotify window", timeoutMs: 60000 });
-        await s.settled();
-        assert.equal(await s.focusedId(), sp.id, "Spotify has focus");
-        await s.keys("Super_L", "Up");
-        await s.waitFor(() => byId(s, sp.id), (w) => w.maximized, { what: "Spotify maximized" });
-        await s.settled();
-        const maximized = (await byId(s, sp.id)).frame;
-        await s.closeWindow(other.id);
-        await s.settled();
-        const [{ workArea }] = await s.monitors();
-        const mark = s.logMark();
-        const entries = await unmaximizeTraced(s, sp.id);
-        const rest = await landsOnTile(s, sp.id);
-        assertInside(entries, workArea);
-        assertOneMotion(entries, maximized, rest.frame);
-        await assertShellEffectsClear(s, sp.id);
-        assert.ok(s.logSince(mark).some((l) => TAKEN_OVER.test(l)), "our transition took over the un-maximize");
-      },
-    );
-  },
-);
+test("un-maximize: an X11 window un-maximized after its tile changed is one motion", async (t) => {
+  await withSession(
+    t,
+    { flags: ["flatpak"], requires: [needs.flatpakApp("com.spotify.Client")] },
+    async (s) => {
+      await autoMaximizeOff(s);
+      s.spawn("1", "0", "1");
+      const [other] = await s.waitForWindows(1, "test-window");
+      await s.settled();
+      await s.app("spotify");
+      const spotify = async (): Promise<WindowState[]> =>
+        (await s.windows()).filter((w) => w.title === "Spotify" || w.title.startsWith("Spotify"));
+      const [sp] = await s.waitFor(spotify, (ws) => ws.length === 1, {
+        what: "a Spotify window",
+        timeoutMs: 60000,
+      });
+      await s.settled();
+      assert.equal(await s.focusedId(), sp.id, "Spotify has focus");
+      await s.keys("Super_L", "Up");
+      await s.waitFor(
+        () => byId(s, sp.id),
+        (w) => w.maximized,
+        { what: "Spotify maximized" },
+      );
+      await s.settled();
+      const maximized = (await byId(s, sp.id)).frame;
+      await s.closeWindow(other.id);
+      await s.settled();
+      const [{ workArea }] = await s.monitors();
+      const mark = s.logMark();
+      const entries = await unmaximizeTraced(s, sp.id);
+      const rest = await landsOnTile(s, sp.id);
+      assertInside(entries, workArea);
+      assertOneMotion(entries, maximized, rest.frame);
+      await assertShellEffectsClear(s, sp.id);
+      assert.ok(
+        s.logSince(mark).some((l) => TAKEN_OVER.test(l)),
+        "our transition took over the un-maximize",
+      );
+    },
+  );
+});
 
 // Without the takeover the shell's stretch draws the window past the work area
 // for its first frames (see docs/mutter.md, "Maximize and fullscreen").
@@ -231,13 +255,20 @@ test("un-maximize: a window dragged off its maximized state keeps the shell's ef
     const mark = s.logMark();
     await s.drag(win.id, [960, 50], [1400, 500], { steps: 12 });
     await s.waitForLog(/drag end/, mark);
-    await s.waitFor(() => byId(s, win.id), (w) => !w.maximized, { what: "the window un-maximized" });
+    await s.waitFor(
+      () => byId(s, win.id),
+      (w) => !w.maximized,
+      { what: "the window un-maximized" },
+    );
     await s.settled();
     await landsOnTile(s, win.id);
     await assertShellEffectsClear(s, win.id);
     const lines = s.logSince(mark);
     assert.ok(!lines.some((l) => TAKEN_OVER.test(l)), "no transition of ours for a dragged window");
-    assert.ok(lines.some((l) => /un-maximize of .*: shell effect kept \(dragged off\)/.test(l)), "the shell's effect was kept");
+    assert.ok(
+      lines.some((l) => /un-maximize of .*: shell effect kept \(dragged off\)/.test(l)),
+      "the shell's effect was kept",
+    );
   });
 });
 
@@ -257,13 +288,13 @@ test("un-maximize: with animations off, an un-maximize after a tile change is no
     const entries = await unmaximizeTraced(s, win.id);
     await landsOnTile(s, win.id);
     assertInside(entries, workArea);
-    const scaled = entries
-      .filter((e) => e.layer === "shell" && e.opacity > 0)
-      .map(describe);
+    const scaled = entries.filter((e) => e.layer === "shell" && e.opacity > 0).map(describe);
     assert.deepEqual(scaled, [], "the shell's stretch was drawn");
     await assertShellEffectsClear(s, win.id);
     assert.ok(
-      s.logSince(mark).some((l) => /un-maximize of .*: shell effect abandoned, no animation \(animations off\)/.test(l)),
+      s
+        .logSince(mark)
+        .some((l) => /un-maximize of .*: shell effect abandoned, no animation \(animations off\)/.test(l)),
       "the shell's effect was abandoned",
     );
   });
@@ -287,14 +318,21 @@ test("un-maximize: a window maximized again mid un-maximize is never drawn past 
         w.unmaximize();
         G.timeout_add(G.PRIORITY_DEFAULT, ${gapMs}, () => { w.maximize(); return G.SOURCE_REMOVE; });
         0`);
-      await s.waitFor(() => byId(s, win.id), (w) => w.maximized, { what: "the window maximized again" });
+      await s.waitFor(
+        () => byId(s, win.id),
+        (w) => w.maximized,
+        { what: "the window maximized again" },
+      );
       await s.settled();
       const lines = await s.traceStop();
       const wide = parseTrace(lines)
         .filter((e) => e.id === win.id && e.layer !== "shell")
         .filter((e) => (e.at ?? e.drawn).width > workArea.width + 2)
         .map((e) => `${gapMs}ms gap: ${describe(e)}`);
-      wideAll.push(...wide.slice(0, 3), ...(wide.length > 3 ? [`${gapMs}ms gap: ... ${wide.length} paints in all`] : []));
+      wideAll.push(
+        ...wide.slice(0, 3),
+        ...(wide.length > 3 ? [`${gapMs}ms gap: ... ${wide.length} paints in all`] : []),
+      );
       const w = await byId(s, win.id);
       assert.equal(rect(w.frame), rect(workArea), "not maximized");
       await assertShellEffectsClear(s, win.id);
@@ -319,7 +357,11 @@ test("un-maximize: with animations off, the focus policy's un-maximize is not an
     await s.traceStart();
     s.spawn("1", "0", "1");
     await s.waitForWindows(1, "test-window");
-    await s.waitFor(() => byId(s, win.id), (w) => !w.maximized, { what: "the policy to un-maximize the window" });
+    await s.waitFor(
+      () => byId(s, win.id),
+      (w) => !w.maximized,
+      { what: "the policy to un-maximize the window" },
+    );
     await s.settled();
     const entries = parseTrace(await s.traceStop()).filter((e) => e.id === win.id);
     await landsOnTile(s, win.id);

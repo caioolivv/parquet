@@ -19,12 +19,21 @@ test("gaps: inner and outer gaps apply live and exactly", async (t) => {
     await s.waitForWindows(2);
     const [{ workArea: wa }] = await s.monitors();
 
-    for (const [inner, outer] of [[8, 8], [21, 3], [0, 0], [0, 40]]) {
+    for (const [inner, outer] of [
+      [8, 8],
+      [21, 3],
+      [0, 0],
+      [0, 40],
+    ]) {
       await s.setSetting("gap-inner", "i", inner);
       await s.setSetting("gap-outer", "i", outer);
-      await s.waitFor(() => s.windows(), (ws) => ws.some((w) => w.frame.x === wa.x + outer), {
-        what: `gaps ${inner}/${outer} to apply`,
-      });
+      await s.waitFor(
+        () => s.windows(),
+        (ws) => ws.some((w) => w.frame.x === wa.x + outer),
+        {
+          what: `gaps ${inner}/${outer} to apply`,
+        },
+      );
       const [l, r] = await pair(s);
       const where = `gaps ${inner}/${outer}`;
       assert.equal(l.frame.x, wa.x + outer, `${where}: left outer gap`);

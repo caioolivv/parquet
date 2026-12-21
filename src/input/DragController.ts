@@ -6,14 +6,16 @@ import St from "gi://St";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { readAccentHex } from "../shell/Accent.js";
 import { applyGaps } from "../model/Gaps.js";
-import {
-  findLeaf,
-  flattenToFrames,
-  leafRect,
-  splitNodeRect,
-} from "../model/LayoutTree.js";
+import { findLeaf, flattenToFrames, leafRect, splitNodeRect } from "../model/LayoutTree.js";
 import type { LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
-import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "../model/MinSize.js";
+import {
+  constrainRatio,
+  leafGapFor,
+  ratioBounds,
+  RATIO_MAX,
+  RATIO_MIN,
+  subtreeMinSpan,
+} from "../model/MinSize.js";
 import type { RatioBounds } from "../model/MinSize.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
@@ -42,8 +44,12 @@ export interface DragHooks {
   // Moves a window beside a target tile, or refuses with nothing changed
   // when it would not fit there.
   tryInsertNextTo: (
-    workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
-    axis: SplitAxis, place: "before" | "after",
+    workspaceId: number,
+    window: MetaWindow,
+    targetMon: number,
+    target: MetaWindow,
+    axis: SplitAxis,
+    place: "before" | "after",
   ) => boolean;
   // Puts a window in a stack with a tiled window, or refuses with
   // nothing changed.
@@ -108,7 +114,7 @@ type DragSession = {
   buttonSeen: boolean;
   // Hit-test cache for the drag: the model is not mutated while a grab runs,
   // so per-monitor frame lists are reused across ticks.
-  framesByMonitor: Map<number, WindowFrame[]>;    // gapped — used for hit-testing
+  framesByMonitor: Map<number, WindowFrame[]>; // gapped — used for hit-testing
   rawFramesByMonitor: Map<number, WindowFrame[]>; // un-gapped — used for split-preview math
 };
 
@@ -132,7 +138,7 @@ type ResizeLocked = {
   monitorIndex: number;
   targetSplit: SplitNode;
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
-  splitLineTotal: number;  // width for vertical, height for horizontal
+  splitLineTotal: number; // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
   // How far the dragged edge sits inside the window's tile: a stack's strip
   // and its gap above its shown window's top edge, else 0.
@@ -204,12 +210,12 @@ function edgeForOp(op: number): Edge | null {
 }
 
 function edgeForCorner(corner: Corner, axis: SplitAxis): Edge {
-  if (axis === "vertical") return (corner === "ne" || corner === "se") ? "e" : "w";
-  return (corner === "ne" || corner === "nw") ? "n" : "s";
+  if (axis === "vertical") return corner === "ne" || corner === "se" ? "e" : "w";
+  return corner === "ne" || corner === "nw" ? "n" : "s";
 }
 
 function axisForEdge(edge: Edge): SplitAxis {
-  return (edge === "e" || edge === "w") ? "vertical" : "horizontal";
+  return edge === "e" || edge === "w" ? "vertical" : "horizontal";
 }
 
 // Whether the dragged edge is the line after the window's side of its split:
@@ -220,10 +226,14 @@ function edgeOnFirst(edge: Edge): boolean {
 
 function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
   switch (edge) {
-    case "n": return frame.y;
-    case "s": return frame.y + frame.height;
-    case "w": return frame.x;
-    case "e": return frame.x + frame.width;
+    case "n":
+      return frame.y;
+    case "s":
+      return frame.y + frame.height;
+    case "w":
+      return frame.x;
+    case "e":
+      return frame.x + frame.width;
   }
 }
 
@@ -236,7 +246,7 @@ function overlayStyle(accentHex: string, stacking = false): string {
   const g = parseInt(accentHex.slice(3, 5), 16);
   const b = parseInt(accentHex.slice(5, 7), 16);
   return (
-    `background-color: rgba(${r}, ${g}, ${b}, ${stacking ? 0.12 : 0.30});` +
+    `background-color: rgba(${r}, ${g}, ${b}, ${stacking ? 0.12 : 0.3});` +
     `border: ${stacking ? 6 : 2}px solid ${accentHex};` +
     `border-radius: ${OVERLAY_BORDER_RADIUS_PX}px;`
   );
@@ -266,12 +276,17 @@ function zoneFor(hit: WindowFrame, px: number, py: number, f: number): Zone {
 // overlay reflects the final post-relayout positions (not the gapped hit rect
 // divided by 2, which would be too small).
 function splitInsertAt(
-  hit: WindowFrame, zone: Exclude<Zone, "center">, rawFrames: WindowFrame[], workArea: WorkAreaRect,
-  gapInner: number, gapOuter: number, targetMon: number,
+  hit: WindowFrame,
+  zone: Exclude<Zone, "center">,
+  rawFrames: WindowFrame[],
+  workArea: WorkAreaRect,
+  gapInner: number,
+  gapOuter: number,
+  targetMon: number,
 ): DropResolution {
   let axis: SplitAxis;
   let place: "before" | "after";
-  const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
+  const splitAxis: SplitAxis = zone === "left" || zone === "right" ? "vertical" : "horizontal";
   const rawHit = rawFrames.find((f) => f.window === hit.window) ?? hit;
   const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
   const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea, gapInner, gapOuter);
@@ -281,23 +296,43 @@ function splitInsertAt(
     case "left":
       axis = "vertical";
       place = "before";
-      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      previewRect = {
+        x: gappedFirst.x,
+        y: gappedFirst.y,
+        width: gappedFirst.width,
+        height: gappedFirst.height,
+      };
       break;
     case "right":
       axis = "vertical";
       place = "after";
-      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      previewRect = {
+        x: gappedSecond.x,
+        y: gappedSecond.y,
+        width: gappedSecond.width,
+        height: gappedSecond.height,
+      };
       break;
     case "top":
       axis = "horizontal";
       place = "before";
-      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      previewRect = {
+        x: gappedFirst.x,
+        y: gappedFirst.y,
+        width: gappedFirst.width,
+        height: gappedFirst.height,
+      };
       break;
     case "bottom":
     default:
       axis = "horizontal";
       place = "after";
-      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      previewRect = {
+        x: gappedSecond.x,
+        y: gappedSecond.y,
+        width: gappedSecond.width,
+        height: gappedSecond.height,
+      };
       break;
   }
 
@@ -376,9 +411,12 @@ export class DragController {
   start(): void {
     if (this.grabBeginId !== null) return;
     this.grabBeginId = global.display.connect(
-      "grab-op-begin", (_display, window: MetaWindow, op: Meta.GrabOp) => this.onGrabBegin(window, op),
+      "grab-op-begin",
+      (_display, window: MetaWindow, op: Meta.GrabOp) => this.onGrabBegin(window, op),
     );
-    this.grabEndId = global.display.connect("grab-op-end", (_display, window: MetaWindow) => this.onGrabEnd(window));
+    this.grabEndId = global.display.connect("grab-op-end", (_display, window: MetaWindow) =>
+      this.onGrabEnd(window),
+    );
   }
 
   destroy(): void {
@@ -418,9 +456,16 @@ export class DragController {
 
   private onGrabBegin(window: MetaWindow, op: Meta.GrabOp): void {
     const {
-      MOVING, MOVING_UNCONSTRAINED,
-      RESIZING_N, RESIZING_S, RESIZING_E, RESIZING_W,
-      RESIZING_NE, RESIZING_NW, RESIZING_SE, RESIZING_SW,
+      MOVING,
+      MOVING_UNCONSTRAINED,
+      RESIZING_N,
+      RESIZING_S,
+      RESIZING_E,
+      RESIZING_W,
+      RESIZING_NE,
+      RESIZING_NW,
+      RESIZING_SE,
+      RESIZING_SW,
     } = Meta.GrabOp;
 
     const isMove = op === MOVING || op === MOVING_UNCONSTRAINED;
@@ -599,10 +644,16 @@ export class DragController {
         // A refused insert (no room even after refitting the splits above)
         // leaves the model as it was: a tiled window snaps back, a floating
         // one stays where it was dropped, un-floated only once accepted.
-        if (!this.hooks.tryInsertNextTo(
-          session.workspaceId, session.window, resolved.targetMon, resolved.target,
-          resolved.axis, resolved.place,
-        )) {
+        if (
+          !this.hooks.tryInsertNextTo(
+            session.workspaceId,
+            session.window,
+            resolved.targetMon,
+            resolved.target,
+            resolved.axis,
+            resolved.place,
+          )
+        ) {
           if (session.fromNoTiling) this.hooks.dropFree(window);
           this.hooks.requestRelayout();
           return;
@@ -625,7 +676,7 @@ export class DragController {
   private startTick(window: MetaWindow): void {
     if (this.timeline !== null) return;
     // The fallback is defensive only: a managed window has an actor.
-    const actor = window.get_compositor_private() as MetaWindowActor | null ?? Main.uiGroup;
+    const actor = (window.get_compositor_private() as MetaWindowActor | null) ?? Main.uiGroup;
     this.timeline = new Clutter.Timeline({ actor, duration: TICK_TIMELINE_MS, repeat_count: -1 });
     this.timeline.connect("new-frame", () => this.tick());
     this.timeline.start();
@@ -675,9 +726,8 @@ export class DragController {
     }
     session.engaged = true;
     const accent = readAccentHex();
-    this.overlay ??= makeOverlay(
-      this.hooks.settings?.dragPreviewOpacity ?? 0.4,
-      (stacking) => overlayStyle(accent, stacking),
+    this.overlay ??= makeOverlay(this.hooks.settings?.dragPreviewOpacity ?? 0.4, (stacking) =>
+      overlayStyle(accent, stacking),
     );
     this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
     return true;
@@ -719,7 +769,12 @@ export class DragController {
       // Empty monitor: the dragged window becomes the root tile, so the
       // preview has only the outer gap around it.
       const [gappedArea] = applyGaps([{ window: session.window, ...workArea }], workArea, gapInner, gapOuter);
-      const previewRect: Rect = { x: gappedArea.x, y: gappedArea.y, width: gappedArea.width, height: gappedArea.height };
+      const previewRect: Rect = {
+        x: gappedArea.x,
+        y: gappedArea.y,
+        width: gappedArea.width,
+        height: gappedArea.height,
+      };
       return { kind: "empty-monitor", targetMon: cursorMon, previewRect };
     }
 
@@ -729,8 +784,15 @@ export class DragController {
   // A drop on a monitor with tiles: onto the tile under the pointer, or back
   // onto the window's own.
   private resolveOnTiles(
-    session: DragSession, tree: TreeNode, cursorMon: number, workArea: WorkAreaRect,
-    gapInner: number, gapOuter: number, px: number, py: number, mods: number,
+    session: DragSession,
+    tree: TreeNode,
+    cursorMon: number,
+    workArea: WorkAreaRect,
+    gapInner: number,
+    gapOuter: number,
+    px: number,
+    py: number,
+    mods: number,
   ): DropResolution {
     let frames = session.framesByMonitor.get(cursorMon);
     let rawFrames = session.rawFramesByMonitor.get(cursorMon);
@@ -827,7 +889,12 @@ export class DragController {
     this.dragging.add(window);
     this.resizeSession = session;
     if (needsTick) this.startTick(window);
-    this.log.debug("resize begin (%s, %s): %s", isCorner ? "corner" : "cardinal", session.kind, window.get_title() ?? "?");
+    this.log.debug(
+      "resize begin (%s, %s): %s",
+      isCorner ? "corner" : "cardinal",
+      session.kind,
+      window.get_title() ?? "?",
+    );
   }
 
   private buildLockedSession(
@@ -881,7 +948,10 @@ export class DragController {
   // How far a locked split's ratio may go before a window on either side is
   // asked for less than its minimum size.
   private lockedBounds(
-    split: SplitNode, splitLineTotal: number, edge: Edge, companion: Companion | null,
+    split: SplitNode,
+    splitLineTotal: number,
+    edge: Edge,
+    companion: Companion | null,
   ): RatioBounds {
     const wantedAxis = axisForEdge(edge);
     const wantsFirst = edgeOnFirst(edge);
@@ -953,7 +1023,12 @@ export class DragController {
     if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
     const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
     const lockedEdge = edgeForCorner(session.corner, wantedAxis);
-    const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
+    const locked = this.buildLockedSession(
+      session.window,
+      session.workspaceId,
+      session.monitorIndex,
+      lockedEdge,
+    );
     if (!locked) {
       // No split on that axis: keep the window marked as dragged so no
       // relayout fights Mutter's free resize, and snap back at grab-op-end.
@@ -1011,7 +1086,10 @@ export class DragController {
   }
 }
 
-function makeOverlay(opacity: number, style: (stacking: boolean) => string): {
+function makeOverlay(
+  opacity: number,
+  style: (stacking: boolean) => string,
+): {
   show: (rect: Rect, stacking: boolean) => void;
   hide: () => void;
   destroy: () => void;

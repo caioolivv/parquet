@@ -24,14 +24,22 @@ test("cross-monitor: a window moved to monitor 1 and back returns beside its nei
     await s.focus(right.title);
     for (let trip = 1; trip <= 3; trip++) {
       await s.keys("Super_L", "Alt_L", "l");
-      await s.waitFor(() => s.window(right.title), (w) => w.monitor === 1, {
-        what: `trip ${trip}: ${right.title} on monitor 1`,
-      });
+      await s.waitFor(
+        () => s.window(right.title),
+        (w) => w.monitor === 1,
+        {
+          what: `trip ${trip}: ${right.title} on monitor 1`,
+        },
+      );
       await s.settled();
       await s.keys("Super_L", "Alt_L", "h");
-      await s.waitFor(() => s.window(right.title), (w) => w.monitor === 0, {
-        what: `trip ${trip}: ${right.title} back on monitor 0`,
-      });
+      await s.waitFor(
+        () => s.window(right.title),
+        (w) => w.monitor === 0,
+        {
+          what: `trip ${trip}: ${right.title} back on monitor 0`,
+        },
+      );
       const after = await s.settled();
       const back = after.find((w) => w.id === right.id)!;
       const other = after.find((w) => w.id === left.id)!;

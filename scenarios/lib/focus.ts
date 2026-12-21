@@ -21,15 +21,23 @@ export function centre(r: Rect): [number, number] {
 }
 
 export async function waitForMode(s: Session, on: boolean): Promise<Snapshot> {
-  return s.waitFor(() => s.snapshot(), (sn) => (sn.focusMode?.length ?? 0) === (on ? 1 : 0), {
-    what: `focus mode ${on ? "on" : "off"}`,
-  });
+  return s.waitFor(
+    () => s.snapshot(),
+    (sn) => (sn.focusMode?.length ?? 0) === (on ? 1 : 0),
+    {
+      what: `focus mode ${on ? "on" : "off"}`,
+    },
+  );
 }
 
 export async function waitForCentred(s: Session, id: number): Promise<Snapshot> {
-  return s.waitFor(() => s.snapshot(), (sn) => sn.focusMode?.[0]?.centred.id === id, {
-    what: `window ${id} to be centred`,
-  });
+  return s.waitFor(
+    () => s.snapshot(),
+    (sn) => sn.focusMode?.[0]?.centred.id === id,
+    {
+      what: `window ${id} to be centred`,
+    },
+  );
 }
 
 // Waits for rest and checks what focus mode promises, beyond the invariants:
@@ -51,7 +59,11 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
   const shown = thumbs.map((t) => t.id).sort((a, b) => strip.indexOf(a) - strip.indexOf(b));
   const first = strip.indexOf(shown[0]);
   assert.ok(shown.length > 0 || strip.length === 0, "thumbnails shown");
-  assert.deepEqual(shown, strip.slice(first, first + shown.length), "the thumbnails shown are a run of the strip");
+  assert.deepEqual(
+    shown,
+    strip.slice(first, first + shown.length),
+    "the thumbnails shown are a run of the strip",
+  );
   for (const id of strip) {
     const w = ws.find((x) => x.id === id)!;
     assert.equal(w.actor?.visible, false, `${w.title} hidden`);
@@ -61,7 +73,10 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
     assert.equal(w.actor?.visible, false, `${w.title} hidden`);
     assert.ok(t.visible, `${w.title}'s thumbnail shown`);
     const [cx, cy] = centre(t.rect);
-    assert.ok(!overlaps({ x: cx, y: cy, width: 1, height: 1 }, centred.frame), `${w.title}'s thumbnail clear of the centred window`);
+    assert.ok(
+      !overlaps({ x: cx, y: cy, width: 1, height: 1 }, centred.frame),
+      `${w.title}'s thumbnail clear of the centred window`,
+    );
     assert.ok(overlaps(t.rect, mon.workArea), `${w.title}'s thumbnail on the monitor`);
     assert.ok(t.rect.width < centred.frame.width / 2, `${w.title}'s thumbnail is small`);
     assert.ok(Math.abs(t.rect.width - t.rect.height) <= 1, `${w.title}'s thumbnail is square`);
@@ -85,7 +100,7 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
 export async function selectedId(s: Session): Promise<number | null | undefined> {
   const mode = (await s.snapshot()).focusMode?.[0];
   if (!mode) return null;
-  return mode.selected === undefined ? undefined : mode.selected?.id ?? null;
+  return mode.selected === undefined ? undefined : (mode.selected?.id ?? null);
 }
 
 // Who holds input: the shell's modal count and the stage's grab actor.

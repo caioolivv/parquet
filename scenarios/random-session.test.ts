@@ -59,7 +59,11 @@ function pickAction(r: () => number, count: number): Action {
       name: "open a window",
       run: async (s): Promise<void> => {
         s.spawn("1", "0", "1");
-        await s.waitFor(() => windowCount(s), (n) => n === count + 1, { what: "the new window" });
+        await s.waitFor(
+          () => windowCount(s),
+          (n) => n === count + 1,
+          { what: "the new window" },
+        );
       },
     };
   }
@@ -123,38 +127,42 @@ const withStacks = process.env.FUZZ_STACK !== "0";
 for (const seed of seeds) {
   // About 0.6s a step: past node's default (--test-timeout in package.json)
   // for a long FUZZ_STEPS hunt.
-  test(`random session: seed ${seed}, ${steps} steps on two monitors`, { timeout: 60000 + steps * 2000 }, async (t) => {
-    await withSession(t, { monitors: 2 }, async (s) => {
-      await s.clearMinimizeBinding();
-      const r = rng(seed);
-      const rf = rng(seed ^ 0x5bd1e995);
-      const rs = rng(seed ^ 0x27d4eb2f);
-      s.spawn("3", "100", "1");
-      await s.waitForWindows(3);
-      const history: string[] = [];
-      const first = await checkInvariants(s);
-      assert.deepEqual(first, [], "invariants before any step");
-      for (let i = 1; i <= steps; i++) {
-        const extra = withFocusMode ? pickFocusAction(rf, history, `${i}a`) : null;
-        if (extra) {
-          history.push(`${i}a. ${extra.name}`);
-          await extra.run(s);
+  test(
+    `random session: seed ${seed}, ${steps} steps on two monitors`,
+    { timeout: 60000 + steps * 2000 },
+    async (t) => {
+      await withSession(t, { monitors: 2 }, async (s) => {
+        await s.clearMinimizeBinding();
+        const r = rng(seed);
+        const rf = rng(seed ^ 0x5bd1e995);
+        const rs = rng(seed ^ 0x27d4eb2f);
+        s.spawn("3", "100", "1");
+        await s.waitForWindows(3);
+        const history: string[] = [];
+        const first = await checkInvariants(s);
+        assert.deepEqual(first, [], "invariants before any step");
+        for (let i = 1; i <= steps; i++) {
+          const extra = withFocusMode ? pickFocusAction(rf, history, `${i}a`) : null;
+          if (extra) {
+            history.push(`${i}a. ${extra.name}`);
+            await extra.run(s);
+            const bad = await checkInvariants(s);
+            assert.deepEqual(bad, [], `seed ${seed}, after step ${i}a:\n${history.join("\n")}\n`);
+          }
+          const stacking = withStacks ? pickStackAction(rs, history, `${i}b`) : null;
+          if (stacking) {
+            history.push(`${i}b. ${stacking.name}`);
+            await stacking.run(s);
+            const bad = await checkInvariants(s);
+            assert.deepEqual(bad, [], `seed ${seed}, after step ${i}b:\n${history.join("\n")}\n`);
+          }
+          const action = pickAction(r, await windowCount(s));
+          history.push(`${i}. ${action.name}`);
+          await action.run(s);
           const bad = await checkInvariants(s);
-          assert.deepEqual(bad, [], `seed ${seed}, after step ${i}a:\n${history.join("\n")}\n`);
+          assert.deepEqual(bad, [], `seed ${seed}, after step ${i}:\n${history.join("\n")}\n`);
         }
-        const stacking = withStacks ? pickStackAction(rs, history, `${i}b`) : null;
-        if (stacking) {
-          history.push(`${i}b. ${stacking.name}`);
-          await stacking.run(s);
-          const bad = await checkInvariants(s);
-          assert.deepEqual(bad, [], `seed ${seed}, after step ${i}b:\n${history.join("\n")}\n`);
-        }
-        const action = pickAction(r, await windowCount(s));
-        history.push(`${i}. ${action.name}`);
-        await action.run(s);
-        const bad = await checkInvariants(s);
-        assert.deepEqual(bad, [], `seed ${seed}, after step ${i}:\n${history.join("\n")}\n`);
-      }
-    });
-  });
+      });
+    },
+  );
 }

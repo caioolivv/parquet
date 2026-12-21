@@ -4,7 +4,12 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
 import {
-  animateCascade, finishAnimation, meterEase, meteringAnimations, type AnimationContext, type Motion,
+  animateCascade,
+  finishAnimation,
+  meterEase,
+  meteringAnimations,
+  type AnimationContext,
+  type Motion,
 } from "./Animations.js";
 import { Logger } from "../model/Logger.js";
 import { sameRect } from "../model/Rect.js";
@@ -158,7 +163,8 @@ export class WindowTransitions {
   pendingSources(): number {
     let armed = 0;
     for (const t of this.active.values()) if (t.timeoutId !== null) armed += 1;
-    for (const c of this.cascades.values()) armed += (c.timeoutId !== null ? 1 : 0) + (c.timeline !== null ? 1 : 0);
+    for (const c of this.cascades.values())
+      armed += (c.timeoutId !== null ? 1 : 0) + (c.timeline !== null ? 1 : 0);
     return armed;
   }
 
@@ -271,10 +277,7 @@ export class WindowTransitions {
     // The opacity we would restore is the shell's, mid-animation. LayoutApplier
     // checks this before calling, so this is the backstop for any other caller.
     if (this.isMapping(window)) {
-      this.log.debug(
-        "map animation in flight for %s; skipping transition",
-        window.get_title() ?? "unknown",
-      );
+      this.log.debug("map animation in flight for %s; skipping transition", window.get_title() ?? "unknown");
       return false;
     }
 
@@ -337,8 +340,7 @@ export class WindowTransitions {
       }
     });
 
-    const onCommit = (trigger: CommitTrigger) => (): void =>
-      this.beginCrossfade(window, trigger, false);
+    const onCommit = (trigger: CommitTrigger) => (): void => this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
     this.armTimeout(window, transition, transition.timeoutMs);
@@ -510,9 +512,13 @@ export class WindowTransitions {
       this.dropCascade(c.window, true);
       return;
     }
-    if (!c.sizes.some((size) =>
-      Math.abs(frame.width - size.width) <= SIZE_LANDED_EPSILON_PX &&
-      Math.abs(frame.height - size.height) <= SIZE_LANDED_EPSILON_PX)) {
+    if (
+      !c.sizes.some(
+        (size) =>
+          Math.abs(frame.width - size.width) <= SIZE_LANDED_EPSILON_PX &&
+          Math.abs(frame.height - size.height) <= SIZE_LANDED_EPSILON_PX,
+      )
+    ) {
       // Something else resized the window (a backstop: the shell's maximize
       // and a grab hand it over themselves).
       this.handOverCascade(c.window);
@@ -728,13 +734,11 @@ export class WindowTransitions {
     // both log as `scale (1.00, 1.00) via timeout`). Crossfading a snapshot
     // against an identical window would just hide it for the length of the
     // animation. Put it back and stop.
-    if (
-      Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001 &&
-      dx === 0 && dy === 0
-    ) {
+    if (Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001 && dx === 0 && dy === 0) {
       this.log.debug(
         "transition %s: geometry unchanged (%s), nothing to animate",
-        window.get_title() ?? "unknown", context.trigger,
+        window.get_title() ?? "unknown",
+        context.trigger,
       );
       // Hidden for the whole wait with nothing to show for it, which a
       // record is wanted for too.
@@ -746,9 +750,18 @@ export class WindowTransitions {
     this.log.debug(
       "transition %s: %dx%d+%d+%d -> %dx%d+%d+%d scale (%s, %s) via %s, motion %s",
       window.get_title() ?? "unknown",
-      from.width, from.height, from.x, from.y,
-      to.width, to.height, to.x, to.y,
-      scaleX.toFixed(2), scaleY.toFixed(2), context.trigger, transition.motion.name,
+      from.width,
+      from.height,
+      from.x,
+      from.y,
+      to.width,
+      to.height,
+      to.x,
+      to.y,
+      scaleX.toFixed(2),
+      scaleY.toFixed(2),
+      context.trigger,
+      transition.motion.name,
     );
 
     this.superimpose(transition, to);

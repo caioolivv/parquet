@@ -294,7 +294,7 @@ export class Thumbnail {
   private makeIcon(): St.Widget | null {
     try {
       const app = Shell.WindowTracker.get_default().get_window_app(this.window);
-      const icon = app?.create_icon_texture(this.style.iconMaxPx) as St.Widget | null ?? null;
+      const icon = (app?.create_icon_texture(this.style.iconMaxPx) as St.Widget | null) ?? null;
       icon?.add_style_class_name("icon-dropshadow");
       return icon;
     } catch (e) {
@@ -346,9 +346,7 @@ export class Thumbnail {
   layout(): void {
     const { frame, buffer, box, content, shadow, clone, clip, icon, caption, close, decor } = this;
     const { w: bw, h: bh } = this.boxSize();
-    const scale = frame.width > 0 && frame.height > 0
-      ? Math.min(bw / frame.width, bh / frame.height)
-      : 1;
+    const scale = frame.width > 0 && frame.height > 0 ? Math.min(bw / frame.width, bh / frame.height) : 1;
     const w = Math.round(frame.width * scale);
     const h = Math.round(frame.height * scale);
     const x = Math.round((bw - w) / 2);
@@ -377,7 +375,9 @@ export class Thumbnail {
     }
     // The shadow's own box is inset, so its background never shows past the
     // clone's anti-aliased corners.
-    shadow.set_style(`background-color: rgba(0, 0, 0, 0.9); border-radius: ${radius}px; box-shadow: ${SHADOW};`);
+    shadow.set_style(
+      `background-color: rgba(0, 0, 0, 0.9); border-radius: ${radius}px; box-shadow: ${SHADOW};`,
+    );
     shadow.set_position(x + 2, y + 2);
     shadow.set_size(Math.max(0, w - 4), Math.max(0, h - 4));
     shadow.opacity = Math.round(255 * decor);
@@ -433,7 +433,8 @@ export class Thumbnail {
       return;
     }
     content.ease({
-      scale_x: scale, scale_y: scale,
+      scale_x: scale,
+      scale_y: scale,
       duration: HOVER_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
@@ -482,10 +483,10 @@ export class Thumbnail {
     const { box, frame, content } = this;
     // The clone fits the frame inside the box; `fit` is its scale at zoom 1.
     const hs = content.scale_x || 1;
-    const fit = frame.width > 0 && frame.height > 0 ? Math.min(this.slotW / frame.width, this.slotH / frame.height) : 0;
-    this.zoom = fit > 0
-      ? Math.max(1 / Math.min(this.slotW, this.slotH), rect.width / (frame.width * hs * fit))
-      : 1;
+    const fit =
+      frame.width > 0 && frame.height > 0 ? Math.min(this.slotW / frame.width, this.slotH / frame.height) : 0;
+    this.zoom =
+      fit > 0 ? Math.max(1 / Math.min(this.slotW, this.slotH), rect.width / (frame.width * hs * fit)) : 1;
     this.layout();
     const inner = this.innerRect();
     box.set_position(Math.round(rect.x - inner.x), Math.round(rect.y - inner.y));
@@ -526,7 +527,10 @@ export class Thumbnail {
       this.zoom = from.zoom + (1 - from.zoom) * p;
       this.decor = from.decor + (1 - from.decor) * p;
       this.layout();
-      box.set_position(Math.round(from.x + (slot.x - from.x) * p), Math.round(from.y + (slot.y - from.y) * p));
+      box.set_position(
+        Math.round(from.x + (slot.x - from.x) * p),
+        Math.round(from.y + (slot.y - from.y) * p),
+      );
     };
     flight.connect("new-frame", step);
     flight.connect("completed", () => {

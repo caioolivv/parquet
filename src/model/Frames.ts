@@ -50,14 +50,17 @@ export function gappedFrames(tree: TreeNode, workArea: WorkAreaRect, settings: F
 
 // A stack's geometry in its gapped tile.
 export function stackLayout(tile: WorkAreaRect, count: number, settings: FrameSettings): StackLayout {
-  return computeStackLayout({
-    tile: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
-    height: settings.stackTabHeight,
-    padding: BAR_PADDING_PX,
-    gap: Math.max(0, settings.gapInner),
-    minTabWidth: STACK_MIN_TAB_WIDTH,
-    markPx: STACK_MARK_PX,
-  }, count);
+  return computeStackLayout(
+    {
+      tile: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
+      height: settings.stackTabHeight,
+      padding: BAR_PADDING_PX,
+      gap: Math.max(0, settings.gapInner),
+      minTabWidth: STACK_MIN_TAB_WIDTH,
+      markPx: STACK_MARK_PX,
+    },
+    count,
+  );
 }
 
 // A stack's tile holds its strip along the top and its windows below it: the
@@ -124,14 +127,17 @@ export function focusLayout(
   focus: FocusSettings,
   thumbnails: number,
 ): FocusLayout {
-  return computeFocusLayout({
-    area: innerArea(workArea, settings),
-    side: focus.side,
-    thumbnailSize: focus.thumbnailSize,
-    fraction: focus.fraction,
-    gap: Math.max(0, settings.gapInner),
-    iconOverhang: focus.iconOverhang,
-  }, thumbnails);
+  return computeFocusLayout(
+    {
+      area: innerArea(workArea, settings),
+      side: focus.side,
+      thumbnailSize: focus.thumbnailSize,
+      fraction: focus.fraction,
+      gap: Math.max(0, settings.gapInner),
+      iconOverhang: focus.iconOverhang,
+    },
+    thumbnails,
+  );
 }
 
 // Focus mode's frames for a screen's windows, in order: the centered frame for
@@ -165,10 +171,13 @@ export function scatterFrames(
   fraction: number,
   minSize: MinFrameSize,
 ): WindowFrame[] {
-  const rects = scatterRects(inner, windows.map((window) => {
-    const { rect } = computeFloatFrame({ workArea: inner, natural: natural(window), fraction });
-    const min = minSize(window);
-    return { width: Math.max(rect.width, min.width), height: Math.max(rect.height, min.height) };
-  }));
+  const rects = scatterRects(
+    inner,
+    windows.map((window) => {
+      const { rect } = computeFloatFrame({ workArea: inner, natural: natural(window), fraction });
+      const min = minSize(window);
+      return { width: Math.max(rect.width, min.width), height: Math.max(rect.height, min.height) };
+    }),
+  );
   return windows.map((window, i) => ({ window, ...rects[i] }));
 }

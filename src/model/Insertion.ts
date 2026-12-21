@@ -110,10 +110,14 @@ export function emptyMonitorInDirection(
 ): number | null {
   const flush = ((): boolean => {
     switch (direction) {
-      case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= EDGE_TOL;
-      case "left":  return Math.abs(srcTile.x - srcArea.x) <= EDGE_TOL;
-      case "down":  return Math.abs((srcTile.y + srcTile.height) - (srcArea.y + srcArea.height)) <= EDGE_TOL;
-      case "up":    return Math.abs(srcTile.y - srcArea.y) <= EDGE_TOL;
+      case "right":
+        return Math.abs(srcTile.x + srcTile.width - (srcArea.x + srcArea.width)) <= EDGE_TOL;
+      case "left":
+        return Math.abs(srcTile.x - srcArea.x) <= EDGE_TOL;
+      case "down":
+        return Math.abs(srcTile.y + srcTile.height - (srcArea.y + srcArea.height)) <= EDGE_TOL;
+      case "up":
+        return Math.abs(srcTile.y - srcArea.y) <= EDGE_TOL;
     }
   })();
   if (!flush) return null;
@@ -157,8 +161,8 @@ export function emptyMonitorInDirection(
 // pixels: a third of the way off-center in a narrow tile beats the same
 // pixel offset in a wide one.
 export function sideOfTile(frame: WorkAreaRect, tile: WorkAreaRect): Insertion {
-  const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);
-  const dy = (frame.y + frame.height / 2) - (tile.y + tile.height / 2);
+  const dx = frame.x + frame.width / 2 - (tile.x + tile.width / 2);
+  const dy = frame.y + frame.height / 2 - (tile.y + tile.height / 2);
   const nx = tile.width > 0 ? dx / tile.width : 0;
   const ny = tile.height > 0 ? dy / tile.height : 0;
 

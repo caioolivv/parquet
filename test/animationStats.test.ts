@@ -12,15 +12,31 @@ test("FrameMeter: first frame, count, longest gap and length", () => {
 });
 
 test("FrameMeter: an ease stopped before its first frame", () => {
-  assert.deepEqual(new FrameMeter(0).summary(5_000), { firstFrameMs: null, frames: 0, longestGapMs: 0, ranMs: 5 });
+  assert.deepEqual(new FrameMeter(0).summary(5_000), {
+    firstFrameMs: null,
+    frames: 0,
+    longestGapMs: 0,
+    ranMs: 5,
+  });
 });
 
 test("animation records are read from a mark, and only the last ones are kept", () => {
   const push = (): number =>
-    recordAnimation({ kind: "hold", window: "w", monitor: 0, waitMs: 1, trigger: "cap", snapshotUs: null, frames: null }).seq;
+    recordAnimation({
+      kind: "hold",
+      window: "w",
+      monitor: 0,
+      waitMs: 1,
+      trigger: "cap",
+      snapshotUs: null,
+      frames: null,
+    }).seq;
   const mark = push();
   const next = push();
-  assert.deepEqual(animationsSince(mark).map((r) => r.seq), [next]);
+  assert.deepEqual(
+    animationsSince(mark).map((r) => r.seq),
+    [next],
+  );
   for (let i = 0; i < 600; i++) push();
   assert.equal(animationsSince(0).length, 500);
 });

@@ -92,7 +92,10 @@ export class StackTab {
       window.activate(global.get_current_time());
       return Clutter.EVENT_STOP;
     };
-    this.signals.push({ target: box, id: box.connect("button-press-event", (_a: unknown, e: Clutter.Event) => press(e)) });
+    this.signals.push({
+      target: box,
+      id: box.connect("button-press-event", (_a: unknown, e: Clutter.Event) => press(e)),
+    });
     this.signals.push({
       target: box,
       id: box.connect("touch-event", (_a: unknown, event: Clutter.Event) => {
@@ -102,9 +105,15 @@ export class StackTab {
         return Clutter.EVENT_STOP;
       }),
     });
-    this.signals.push({ target: close, id: close.connect("clicked", () => window.delete(global.get_current_time())) });
+    this.signals.push({
+      target: close,
+      id: close.connect("clicked", () => window.delete(global.get_current_time())),
+    });
     this.signals.push({ target: close, id: close.connect("notify::hover", () => this.setHighlight()) });
-    this.signals.push({ target: box, id: box.connect("scroll-event", (_a: unknown, e: unknown) => hooks.scroll(e)) });
+    this.signals.push({
+      target: box,
+      id: box.connect("scroll-event", (_a: unknown, e: unknown) => hooks.scroll(e)),
+    });
     this.signals.push({
       target: box,
       id: box.connect("notify::hover", () => {
@@ -134,7 +143,10 @@ export class StackTab {
       return;
     }
     box.ease({
-      x: slot.x, y: slot.y, width: slot.width, height: slot.height,
+      x: slot.x,
+      y: slot.y,
+      width: slot.width,
+      height: slot.height,
       duration: MOVE_MS,
       mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
@@ -164,14 +176,14 @@ export class StackTab {
     const shown = this.hooks.isShown();
     box.set_style(
       `background-color: ${tabBackground(palette, shown, box.hover)}; color: ${palette.fg}; ` +
-      `border-radius: ${TAB_RADIUS_PX}px; padding: 0 2px; spacing: 6px;`,
+        `border-radius: ${TAB_RADIUS_PX}px; padding: 0 2px; spacing: 6px;`,
     );
     const showClose = shown || box.hover;
     close.opacity = showClose ? 255 : 0;
     close.reactive = showClose;
     close.set_style(
       `border-radius: ${CLOSE_BUTTON_PX}px; padding: 0; color: ${palette.fg};` +
-      (close.hover ? ` background-color: ${palette.buttonHover};` : ""),
+        (close.hover ? ` background-color: ${palette.buttonHover};` : ""),
     );
   }
 
@@ -203,7 +215,7 @@ export class StackTab {
 function makeIcon(window: MetaWindow, log: Logger): St.Widget | null {
   try {
     const app = Shell.WindowTracker.get_default().get_window_app(window);
-    return app?.create_icon_texture(ICON_PX) as St.Widget | null ?? null;
+    return (app?.create_icon_texture(ICON_PX) as St.Widget | null) ?? null;
   } catch (e) {
     log.debug("no icon for %s: %s", window.get_title() ?? "unknown", String(e));
     return null;

@@ -7,7 +7,16 @@
 // sandbox, so it is read as data only. Waits are on conditions, never sleeps.
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
@@ -152,7 +161,10 @@ export type Cost = {
 export type WaitOptions = { timeoutMs?: number; what?: string };
 
 export class SpawnedClient {
-  constructor(readonly child: ChildProcess, readonly args: string[]) {}
+  constructor(
+    readonly child: ChildProcess,
+    readonly args: string[],
+  ) {}
 
   // Closes its windows by ending the client, and waits until it has exited.
   async close(): Promise<void> {
@@ -228,7 +240,9 @@ export class Session {
   async eval<T = unknown>(js: string): Promise<T> {
     if (!this.bridge) throw new Error("eval: the session is not running");
     const t0 = performance.now();
-    const reply = await this.bridge.eval(js).finally(() => countCall(this.timing, "eval", performance.now() - t0));
+    const reply = await this.bridge
+      .eval(js)
+      .finally(() => countCall(this.timing, "eval", performance.now() - t0));
     if (!reply.ok) throw new Error(`eval threw: ${reply.text}\n--- code:\n${js}`);
     return (reply.text === "" ? undefined : JSON.parse(reply.text)) as T;
   }
@@ -255,8 +269,10 @@ export class Session {
       try { ${js} } catch (e) { fail(e); }
       0`);
     const res = await this.waitFor(
-      () => this.eval<{ done: boolean; value?: T; error?: string }>(
-        `const r = global._scenarioAsync[${id}]; if (r.done) delete global._scenarioAsync[${id}]; r`),
+      () =>
+        this.eval<{ done: boolean; value?: T; error?: string }>(
+          `const r = global._scenarioAsync[${id}]; if (r.done) delete global._scenarioAsync[${id}]; r`,
+        ),
       (r) => r.done,
       { what: "async eval to finish", ...opts },
     );
@@ -266,11 +282,7 @@ export class Session {
 
   // Polls `read` until `ok` holds for its value; returns that value. On a
   // timeout, the error carries the last value read (or the last error).
-  async waitFor<V>(
-    read: () => Promise<V>,
-    ok: (v: V) => boolean,
-    opts: WaitOptions = {},
-  ): Promise<V> {
+  async waitFor<V>(read: () => Promise<V>, ok: (v: V) => boolean, opts: WaitOptions = {}): Promise<V> {
     const timeoutMs = opts.timeoutMs ?? 10000;
     const t0 = Date.now();
     let last: string;
@@ -296,18 +308,18 @@ export class Session {
   // ---- State ----------------------------------------------------------------
 
   snapshot(): Promise<Snapshot> {
-    return this.eval<Snapshot>(
-      `Main.extensionManager.lookup("${UUID}").stateObj.debugSnapshot()`,
-    );
+    return this.eval<Snapshot>(`Main.extensionManager.lookup("${UUID}").stateObj.debugSnapshot()`);
   }
 
   // Null when the installed extension has no snapshot, as when a scenario is
   // run against an older build to show that it catches its bug.
   async snapshotOrNull(): Promise<Snapshot | null> {
-    return (await this.eval<Snapshot | null>(
-      `const s = Main.extensionManager.lookup("${UUID}").stateObj;
+    return (
+      (await this.eval<Snapshot | null>(
+        `const s = Main.extensionManager.lookup("${UUID}").stateObj;
        typeof s.debugSnapshot === "function" ? s.debugSnapshot() : null`,
-    )) ?? null;
+      )) ?? null
+    );
   }
 
   // Reading costs the shell a little itself: a caller measuring small amounts
@@ -373,9 +385,16 @@ export class Session {
         clones: global.window_group.get_children()
           .filter(a => a.visible && !(a instanceof imports.gi.Meta.WindowActor) && a.content).length,
       })`);
-      const still = ws.every((w) => !w.actor || w.minimized || (
-        w.actor.opacity === 255 && w.actor.scaleX === 1 && w.actor.scaleY === 1 &&
-        w.actor.translationX === 0 && w.actor.translationY === 0));
+      const still = ws.every(
+        (w) =>
+          !w.actor ||
+          w.minimized ||
+          (w.actor.opacity === 255 &&
+            w.actor.scaleX === 1 &&
+            w.actor.scaleY === 1 &&
+            w.actor.translationX === 0 &&
+            w.actor.translationY === 0),
+      );
       const key = JSON.stringify(ws.map((w) => [w.id, w.frame, w.monitor, w.maximized]));
       streak = still && clones === 0 && key === prev ? streak + 1 : 0;
       if (streak === 0) stillSince = performance.now();
@@ -423,7 +442,8 @@ export class Session {
       global._testKb ??= global.stage.context.get_backend().get_default_seat()
         .create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE); 0`);
     await this.waitFor(
-      () => this.eval<boolean>(`const C = imports.gi.Clutter;
+      () =>
+        this.eval<boolean>(`const C = imports.gi.Clutter;
         global.stage.context.get_backend().get_default_seat().list_devices().some(d =>
           d.get_device_type() === C.InputDeviceType.KEYBOARD_DEVICE &&
           d.get_device_name().startsWith("Virtual keyboard"))`),
@@ -477,17 +497,23 @@ export class Session {
     from: [number, number],
     to: [number, number],
     opts: {
-      op?: string; ctrl?: boolean; shift?: boolean; steps?: number; stepMs?: number;
+      op?: string;
+      ctrl?: boolean;
+      shift?: boolean;
+      steps?: number;
+      stepMs?: number;
       path?: Array<[number, number]>;
     } = {},
   ): Promise<void> {
     const op = opts.op ?? "MOVING";
     if (!/^[A-Z_]+$/.test(op)) throw new Error(`bad grab op: ${op}`);
     const count = Math.max(1, opts.steps ?? 8);
-    const path = opts.path ?? Array.from({ length: count }, (_, i): [number, number] => [
-      from[0] + (to[0] - from[0]) * (i + 1) / count,
-      from[1] + (to[1] - from[1]) * (i + 1) / count,
-    ]);
+    const path =
+      opts.path ??
+      Array.from({ length: count }, (_, i): [number, number] => [
+        from[0] + ((to[0] - from[0]) * (i + 1)) / count,
+        from[1] + ((to[1] - from[1]) * (i + 1)) / count,
+      ]);
     const steps = path.length;
     const stepMs = Math.max(1, opts.stepMs ?? 40);
     const ctrl = opts.ctrl ?? false;
@@ -495,7 +521,9 @@ export class Session {
     // Modifiers held through the whole drag, pressed with the button.
     const held = [...(ctrl ? ["C.KEY_Control_L"] : []), ...(shift ? ["C.KEY_Shift_L"] : [])];
     const press = held.map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.PRESSED);`).join(" ");
-    const release = held.map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.RELEASED);`).join(" ");
+    const release = held
+      .map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.RELEASED);`)
+      .join(" ");
     // Through `keys` once, so the virtual keyboard exists for the modifiers.
     if (held.length > 0) await this.keys("Shift_L");
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
@@ -606,7 +634,8 @@ export class Session {
       global._testPtr ??= global.stage.context.get_backend().get_default_seat()
         .create_virtual_device(C.InputDeviceType.POINTER_DEVICE); 0`);
     await this.waitFor(
-      () => this.eval<boolean>(`global.stage.context.get_backend().get_default_seat().list_devices()
+      () =>
+        this.eval<boolean>(`global.stage.context.get_backend().get_default_seat().list_devices()
         .some(d => d.get_device_name().startsWith("Virtual") &&
           d.get_device_type() === imports.gi.Clutter.InputDeviceType.POINTER_DEVICE)`),
       (listed) => listed,
@@ -691,7 +720,9 @@ export class Session {
     const path = join(this.dir, file);
     await this.call(["trace", this.dir, "stop", path]);
     this.tracing = false;
-    return readFileSync(path, "utf8").split("\n").filter((l) => l !== "");
+    return readFileSync(path, "utf8")
+      .split("\n")
+      .filter((l) => l !== "");
   }
 
   // ---- Settings -------------------------------------------------------------
@@ -723,16 +754,24 @@ export class Session {
   // for a monitor going away.
   async lock(): Promise<void> {
     await this.eval(`Main.sessionMode.pushMode("unlock-dialog"); 0`);
-    await this.waitFor(() => this.eval<boolean>("Main.sessionMode.isLocked"), (v) => v === true, {
-      what: "the session to lock",
-    });
+    await this.waitFor(
+      () => this.eval<boolean>("Main.sessionMode.isLocked"),
+      (v) => v === true,
+      {
+        what: "the session to lock",
+      },
+    );
   }
 
   async unlock(): Promise<void> {
     await this.eval(`Main.sessionMode.popMode("unlock-dialog"); 0`);
-    await this.waitFor(() => this.eval<boolean>("Main.sessionMode.isLocked"), (v) => v === false, {
-      what: "the session to unlock",
-    });
+    await this.waitFor(
+      () => this.eval<boolean>("Main.sessionMode.isLocked"),
+      (v) => v === false,
+      {
+        what: "the session to unlock",
+      },
+    );
   }
 
   // The extension's state as the shell's extension manager reports it:
@@ -759,16 +798,22 @@ export class Session {
   }
 
   async focusedId(): Promise<number | null> {
-    return this.eval<number | null>("global.display.focus_window ? Number(global.display.focus_window.get_id()) : null");
+    return this.eval<number | null>(
+      "global.display.focus_window ? Number(global.display.focus_window.get_id()) : null",
+    );
   }
 
   // Closes the window with this id (as its close button would).
   async closeWindow(id: number): Promise<void> {
     await this.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${id})?.delete(global.get_current_time()); 0`);
-    await this.waitFor(() => this.windows(), (ws) => !ws.some((w) => w.id === id), {
-      what: `window ${id} to close`,
-    });
+    await this.waitFor(
+      () => this.windows(),
+      (ws) => !ws.some((w) => w.id === id),
+      {
+        what: `window ${id} to close`,
+      },
+    );
   }
 
   // ---- Monitors (Mutter's DisplayConfig, called by the shell itself) --------
@@ -808,7 +853,11 @@ export class Session {
     const state = await this.displayState();
     const mode = new Map(state.monitors.map((m) => [m.connector, m.currentMode]));
     const lm = logical.map((l) => [
-      l.x, l.y, l.scale ?? 1, 0, l.primary,
+      l.x,
+      l.y,
+      l.scale ?? 1,
+      0,
+      l.primary,
       [[l.connector, mode.get(l.connector) ?? "1920x1080@60.000", {}]],
     ]);
     await this.evalAsync(`

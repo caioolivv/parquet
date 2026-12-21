@@ -3,7 +3,12 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
-import { computeStackLayout, STACK_TAB_GAP, stripSlots, type StripSlotsInputs } from "../src/model/StripLayout.js";
+import {
+  computeStackLayout,
+  STACK_TAB_GAP,
+  stripSlots,
+  type StripSlotsInputs,
+} from "../src/model/StripLayout.js";
 import { schemeFor, tabBackground, tabPalette } from "../src/model/TabStyle.js";
 
 describe("stripSlots", () => {
@@ -42,7 +47,11 @@ describe("computeStackLayout", () => {
   function assertTiled(slots: Array<{ x: number; width: number }>, from: number, to: number): void {
     assert.equal(slots[0].x, from);
     for (let i = 1; i < slots.length; i += 1) {
-      assert.equal(slots[i].x, slots[i - 1].x + slots[i - 1].width + STACK_TAB_GAP, `tab ${i} follows tab ${i - 1}`);
+      assert.equal(
+        slots[i].x,
+        slots[i - 1].x + slots[i - 1].width + STACK_TAB_GAP,
+        `tab ${i} follows tab ${i - 1}`,
+      );
     }
     const last = slots[slots.length - 1];
     assert.equal(last.x + last.width, to);

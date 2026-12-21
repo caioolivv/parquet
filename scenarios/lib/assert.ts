@@ -54,8 +54,7 @@ export function leafCounts(snap: Snapshot): Map<number, number> {
     if ("leaf" in n) {
       // Every window of a stack, the one shown among them.
       for (const id of n.stack ? n.stack.map((w) => w.id) : [n.id]) out.set(id, (out.get(id) ?? 0) + 1);
-    }
-    else {
+    } else {
       visit(n.first);
       visit(n.second);
     }
@@ -96,7 +95,8 @@ export function assertNoOverlap(windows: WindowState[]): void {
   const pairs: string[] = [];
   for (let i = 0; i < windows.length; i++) {
     for (let j = i + 1; j < windows.length; j++) {
-      const a = windows[i], b = windows[j];
+      const a = windows[i],
+        b = windows[j];
       if (a.minimized || b.minimized || a.workspace !== b.workspace) continue;
       if (overlap(a.frame, b.frame) > 0) {
         pairs.push(`${a.title} ${rect(a.frame)} overlaps ${b.title} ${rect(b.frame)}`);

@@ -26,7 +26,11 @@ test("smoke: enable, spawn three, close, disable", async (t) => {
 
     await client.close();
     await s.waitForWindows(0);
-    await s.waitFor(() => s.snapshot(), (sn) => sn.tiles.length === 0, { what: "the model to empty" });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => sn.tiles.length === 0,
+      { what: "the model to empty" },
+    );
 
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
     await s.waitFor(

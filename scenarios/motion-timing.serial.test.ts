@@ -36,7 +36,11 @@ test("motion timing: a keyboard move eases for 220ms", async (t) => {
     await s.keys(...RIGHT);
     await s.settled();
     // The record is written when the ease stops.
-    const records = await s.waitFor(() => s.animations(mark), (r) => r.length > 0, { what: "the move's animation" });
+    const records = await s.waitFor(
+      () => s.animations(mark),
+      (r) => r.length > 0,
+      { what: "the move's animation" },
+    );
     const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
     assert.ok(times.length > 0, "an animation ran");
     for (const ms of times) {
@@ -55,9 +59,13 @@ test("motion timing: a neighbour growing into a closed window's tile eases for 1
     const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
     await s.closeWindow(ws[1].id);
     await s.settled();
-    const records = await s.waitFor(() => s.animations(mark), (r) => r.some((x) => x.kind === "crossfade"), {
-      what: "the crossfade's record",
-    });
+    const records = await s.waitFor(
+      () => s.animations(mark),
+      (r) => r.some((x) => x.kind === "crossfade"),
+      {
+        what: "the crossfade's record",
+      },
+    );
     const times = ran(records, "crossfade");
     assert.ok(times.length > 0, "a crossfade ran");
     for (const ms of times) {
@@ -77,9 +85,13 @@ test("motion timing: neighbours making room for a new window ease for 150ms", as
     s.spawn("1", "0", "1");
     await s.waitForWindows(3);
     await s.settled();
-    const records = await s.waitFor(() => s.animations(mark), (r) => r.some((x) => x.frames !== null), {
-      what: "the neighbours' animations",
-    });
+    const records = await s.waitFor(
+      () => s.animations(mark),
+      (r) => r.some((x) => x.frames !== null),
+      {
+        what: "the neighbours' animations",
+      },
+    );
     const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
     assert.ok(times.length > 0, "a neighbour moved");
     for (const ms of times) {
@@ -94,7 +106,11 @@ test("motion timing: a maximized window makes room for a new one in 150ms", asyn
   await withSession(t, {}, async (s) => {
     s.spawn("--dialog", "toplevel", "--maximize-at", "500", "--dialog-at", "2500");
     const [parent] = await s.waitForWindows(1, "test-dialog parent");
-    await s.waitFor(() => s.window(parent.title), (w) => w.maximized, { what: "the first window to maximize" });
+    await s.waitFor(
+      () => s.window(parent.title),
+      (w) => w.maximized,
+      { what: "the first window to maximize" },
+    );
     const mark = (await s.animations()).reduce((m, r) => Math.max(m, r.seq), 0);
     await s.waitForWindows(2, "test-dialog");
     await s.settled();

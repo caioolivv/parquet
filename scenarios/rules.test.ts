@@ -50,11 +50,19 @@ test("rules: adding a rule releases a tiled window", async (t) => {
     const w1 = before.find((w) => w.title === "test-window r1 w1")!;
 
     await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
-    await s.waitFor(() => tiledIds(s), (ids) => ids.length === 1 && ids[0] === w1.id, { what: "w2 released" });
+    await s.waitFor(
+      () => tiledIds(s),
+      (ids) => ids.length === 1 && ids[0] === w1.id,
+      { what: "w2 released" },
+    );
     const [{ workArea }] = await s.monitors();
-    await s.waitFor(() => s.window(w1.title), (w) => w.frame.width === workArea.width - 16, {
-      what: "w1 to take the monitor",
-    });
+    await s.waitFor(
+      () => s.window(w1.title),
+      (w) => w.frame.width === workArea.width - 16,
+      {
+        what: "w1 to take the monitor",
+      },
+    );
   });
 });
 
@@ -62,7 +70,8 @@ test("rules: adding a rule releases a tiled window", async (t) => {
 async function assertHalves(s: Session): Promise<void> {
   const [{ workArea }] = await s.monitors();
   const ws = await s.settled();
-  for (const w of ws) assert.equal(w.frame.width, Math.round((workArea.width - 24) / 2), `${w.title} at half width`);
+  for (const w of ws)
+    assert.equal(w.frame.width, Math.round((workArea.width - 24) / 2), `${w.title} at half width`);
 }
 
 test("rules: removing a rule tiles the windows it had released", async (t) => {
@@ -71,11 +80,19 @@ test("rules: removing a rule tiles the windows it had released", async (t) => {
     await s.waitForWindows(2);
     const w2 = (await s.settled()).find((w) => w.title === "test-window r1 w2")!;
     await s.setSetting("blacklist-wm-classes", "as", ["gjs:test-window r1 w2"]);
-    await s.waitFor(() => tiledIds(s), (ids) => !ids.includes(w2.id), { what: "w2 released" });
+    await s.waitFor(
+      () => tiledIds(s),
+      (ids) => !ids.includes(w2.id),
+      { what: "w2 released" },
+    );
     await s.settled();
 
     await s.setSetting("blacklist-wm-classes", "as", []);
-    await s.waitFor(() => tiledIds(s), (ids) => ids.length === 2, { what: "w2 tiled again" });
+    await s.waitFor(
+      () => tiledIds(s),
+      (ids) => ids.length === 2,
+      { what: "w2 tiled again" },
+    );
     await assertHalves(s);
   });
 });
@@ -89,7 +106,11 @@ test("rules: removing a rule tiles a window that opened blacklisted", async (t) 
     assert.equal((await tiledIds(s)).length, 1, "only w1 tiled");
 
     await s.setSetting("blacklist-wm-classes", "as", []);
-    await s.waitFor(() => tiledIds(s), (ids) => ids.length === 2, { what: "w2 tiled" });
+    await s.waitFor(
+      () => tiledIds(s),
+      (ids) => ids.length === 2,
+      { what: "w2 tiled" },
+    );
     await assertHalves(s);
   });
 });

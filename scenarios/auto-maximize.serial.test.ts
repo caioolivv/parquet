@@ -15,8 +15,10 @@ import { type Rect, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";
 
 const inside = (a: Rect, b: Rect, tol = 2): boolean =>
-  a.x >= b.x - tol && a.y >= b.y - tol &&
-  a.x + a.width <= b.x + b.width + tol && a.y + a.height <= b.y + b.height + tol;
+  a.x >= b.x - tol &&
+  a.y >= b.y - tol &&
+  a.x + a.width <= b.x + b.width + tol &&
+  a.y + a.height <= b.y + b.height + tol;
 
 test("auto-maximize: a window auto-maximized at creation is tiled without a long flash", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -61,9 +63,6 @@ test("auto-maximize: a window auto-maximized at creation is tiled without a long
     assert.deepEqual(await checkInvariants(s), []);
     const autoMaximized = await s.eval<boolean>(`global.display.disconnect(global._autoMaximizeProbe);
       global._autoMaximized`);
-    assert.ok(
-      autoMaximized,
-      "Mutter did not auto-maximize the window: the case under test did not happen",
-    );
+    assert.ok(autoMaximized, "Mutter did not auto-maximize the window: the case under test did not happen");
   });
 });

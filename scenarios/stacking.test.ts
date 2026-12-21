@@ -36,8 +36,12 @@ function assertStack(ws: WindowState[], shown: WindowState, hidden: WindowState[
 }
 
 function inside(inner: Rect, outer: Rect): boolean {
-  return inner.x >= outer.x && inner.y >= outer.y &&
-    inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
 }
 
 test("stacking: the stack keys stack a window onto its neighbour, and Super+] and Super+[ cycle it", async (t) => {
@@ -57,7 +61,11 @@ test("stacking: the stack keys stack a window onto its neighbour, and Super+] an
     // The tile is the whole work area now, its strip along the top.
     const frame = byTitle(ws, "w1").frame;
     assert.ok(frame.width > mon.workArea.width * 0.9, "the stack takes the whole monitor");
-    const tabs = await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2, { what: "two stack tabs" });
+    const tabs = await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2,
+      { what: "two stack tabs" },
+    );
     for (const tab of tabs) {
       assert.ok(tab.visible, "tab shown");
       assert.ok(tab.rect.y + tab.rect.height <= frame.y, "the strip is above the windows");
@@ -69,11 +77,19 @@ test("stacking: the stack keys stack a window onto its neighbour, and Super+] an
     // bar's padding (BAR_PADDING_PX in src/model/TabStyle.ts).
     const padding = 3;
     assert.equal(left.x, frame.x + padding, "the first tab starts at the tile's left edge");
-    assert.equal(right.x + right.width, frame.x + frame.width - padding, "the last tab ends at its right edge");
+    assert.equal(
+      right.x + right.width,
+      frame.x + frame.width - padding,
+      "the last tab ends at its right edge",
+    );
     assert.ok(Math.abs(left.width - right.width) <= 1, "the tabs are equally wide");
 
     await s.keys("Super_L", "bracketright");
-    await s.waitFor(() => s.focusedId(), (id) => id === w2.id, { what: "w2 focused" });
+    await s.waitFor(
+      () => s.focusedId(),
+      (id) => id === w2.id,
+      { what: "w2 focused" },
+    );
     await waitForShape(s, "S(*w2, w1)");
     ws = await s.settled();
     assertStack(ws, w2, [w1]);
@@ -149,7 +165,11 @@ test("stacking: directional focus from a neighbour lands on the window a stack s
     await waitForShape(s, "V(w1, S(*w2, w3))");
     await s.focus(w1.title);
     await s.keys("Super_L", "l");
-    await s.waitFor(() => s.focusedId(), (id) => id === w2.id, { what: "the shown window focused" });
+    await s.waitFor(
+      () => s.focusedId(),
+      (id) => id === w2.id,
+      { what: "the shown window focused" },
+    );
     assert.ok((await s.window(w2.title)).actor?.visible);
   });
 });
@@ -225,9 +245,17 @@ test("stacking: hidden windows stay hidden across a workspace switch, and its st
     await s.settled();
 
     await s.eval("global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time()); 0");
-    await s.waitFor(() => s.stackThumbnails(), (th) => th.every((x) => !x.visible), { what: "the strip hidden" });
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.every((x) => !x.visible),
+      { what: "the strip hidden" },
+    );
     await s.eval("global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 0");
-    await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2 && th.every((x) => x.visible), { what: "the strip back" });
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2 && th.every((x) => x.visible),
+      { what: "the strip back" },
+    );
     assertStack(await s.settled(), w1, [w2]);
   });
 });
@@ -244,10 +272,18 @@ test("stacking: a stack survives a lock/unlock cycle, its hidden window still hi
 
     await s.lock();
     const locked = await s.windows();
-    assert.equal(locked.find((w) => w.id === w2.id)?.actor?.visible, false, "the hidden window stays hidden while locked");
+    assert.equal(
+      locked.find((w) => w.id === w2.id)?.actor?.visible,
+      false,
+      "the hidden window stays hidden while locked",
+    );
     await s.unlock();
     await waitForShape(s, "S(w2, *w1)");
-    await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2 && th.every((x) => x.visible), { what: "the strip back" });
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2 && th.every((x) => x.visible),
+      { what: "the strip back" },
+    );
     assertStack(await s.settled(), w1, [w2]);
     assert.deepEqual(await checkInvariants(s), []);
   });
@@ -277,10 +313,18 @@ test("stacking: focus mode with a stack leaves its hidden windows alone, and dis
     await waitForMode(s, false);
     await waitForShape(s, "V(w1, S(w2, *w3))");
     assertStack(await s.settled(), w3, [w2]);
-    await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2, { what: "the strip back" });
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2,
+      { what: "the strip back" },
+    );
 
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
-    await s.waitFor(() => s.extensionState(), (st) => st !== 1, { what: "the extension disabled" });
+    await s.waitFor(
+      () => s.extensionState(),
+      (st) => st !== 1,
+      { what: "the extension disabled" },
+    );
     for (const w of await s.settled()) assert.ok(w.actor?.visible, `${w.title} shown after disable`);
     assert.deepEqual(await s.stackThumbnails(), [], "no strip after disable");
   });
@@ -305,13 +349,25 @@ test("stacking: cycling a stack in focus mode centres the next window straight a
     await toggle(s);
     await waitForMode(s, true);
     await s.settled();
-    assert.deepEqual((await s.thumbnails()).map((th) => th.id), [w1.id], "w1 is the only thumbnail");
+    assert.deepEqual(
+      (await s.thumbnails()).map((th) => th.id),
+      [w1.id],
+      "w1 is the only thumbnail",
+    );
 
     const mark = s.logMark();
     await s.keys("Super_L", "bracketright");
-    await s.waitFor(() => s.focusedId(), (id) => id === w2.id, { what: "w2 focused" });
+    await s.waitFor(
+      () => s.focusedId(),
+      (id) => id === w2.id,
+      { what: "w2 focused" },
+    );
     await s.settled();
-    assert.deepEqual((await s.thumbnails()).map((th) => th.id), [w1.id], "w1 is still the only thumbnail");
+    assert.deepEqual(
+      (await s.thumbnails()).map((th) => th.id),
+      [w1.id],
+      "w1 is still the only thumbnail",
+    );
     const churn = s.logSince(mark).filter((l) => /\[FocusMode\] (thumbnail for|promote) /.test(l));
     assert.deepEqual(churn, [], "no window became a thumbnail or was promoted");
     assert.deepEqual(await checkInvariants(s), []);
@@ -323,7 +379,9 @@ test("stacking: cycling a stack in focus mode centres the next window straight a
 // and, refusing it, be drawn over its neighbor.
 test("stacking: stacking a window onto a tile too small for it makes room for it", async (t) => {
   await withSession(t, {}, async (s) => {
-    const ws = (await openInTurn(s, 3, [], ["--min-width", "1200"])).sort((a, b) => a.title.localeCompare(b.title));
+    const ws = (await openInTurn(s, 3, [], ["--min-width", "1200"])).sort((a, b) =>
+      a.title.localeCompare(b.title),
+    );
     const [w1, , w3] = ws;
     await s.focus(w3.title);
     const mark = s.logMark();
@@ -333,7 +391,11 @@ test("stacking: stacking a window onto a tile too small for it makes room for it
     const f3 = after.find((w) => w.id === w3.id)!.frame;
     const f1 = after.find((w) => w.id === w1.id)!.frame;
     assert.ok(f3.width >= 1200, `w3 keeps its minimum width: ${f3.width}`);
-    assert.deepEqual(await checkInvariants(s), [], `no window drawn over another (w1 ${JSON.stringify(f1)}, w3 ${JSON.stringify(f3)})`);
+    assert.deepEqual(
+      await checkInvariants(s),
+      [],
+      `no window drawn over another (w1 ${JSON.stringify(f1)}, w3 ${JSON.stringify(f3)})`,
+    );
   });
 });
 
@@ -352,7 +414,10 @@ test("stacking: stacking is refused, with nothing changed, when the window canno
     const mark = s.logMark();
     await s.keys("Super_L", "Shift_L", "Alt_L", "h");
     await s.waitForLog(/joins .* stack|refused stack/, mark);
-    assert.ok(s.logSince(mark).some((l) => /refused stack left/.test(l)), "the stack was refused");
+    assert.ok(
+      s.logSince(mark).some((l) => /refused stack left/.test(l)),
+      "the stack was refused",
+    );
     await waitForShape(s, shape);
     const after = await s.settled();
     for (const w of before) {
@@ -375,7 +440,11 @@ test("stacking: floating a stack's window and un-floating it puts it back in its
     const before = await s.settled();
 
     await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === w3.id), { what: "w3 floating" });
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => snap.floating.some((f) => f.id === w3.id),
+      { what: "w3 floating" },
+    );
     await waitForShape(s, "V(w1, w2)");
     await s.settled();
     await s.focus(w3.title);
@@ -383,7 +452,11 @@ test("stacking: floating a stack's window and un-floating it puts it back in its
     await waitForShape(s, "V(w1, S(w2, *w3))");
     const after = await s.settled();
     assertStack(after, w3, [w2]);
-    assert.deepEqual(after.find((w) => w.id === w3.id)?.frame, before.find((w) => w.id === w3.id)?.frame, "w3 back at its frame");
+    assert.deepEqual(
+      after.find((w) => w.id === w3.id)?.frame,
+      before.find((w) => w.id === w3.id)?.frame,
+      "w3 back at its frame",
+    );
     assert.deepEqual(await checkInvariants(s), []);
   });
 });
@@ -408,10 +481,14 @@ test("stacking: dragging a stack's top edge leaves its window where the pointer 
     await s.waitForLog(/resize end/, mark);
     const after = await s.settled();
     const top = byTitle(after, "w4").frame.y;
-    assert.ok(Math.abs(top - (before.y - 150)) <= 12,
-      `the window's top edge stays near the pointer: ${top}, expected about ${before.y - 150}`);
-    assert.ok(byTitle(after, "w2").frame.y + byTitle(after, "w2").frame.height < top - 28,
-      "the window above gave way to the strip too");
+    assert.ok(
+      Math.abs(top - (before.y - 150)) <= 12,
+      `the window's top edge stays near the pointer: ${top}, expected about ${before.y - 150}`,
+    );
+    assert.ok(
+      byTitle(after, "w2").frame.y + byTitle(after, "w2").frame.height < top - 28,
+      "the window above gave way to the strip too",
+    );
     assertStack(after, byTitle(after, "w4"), [byTitle(after, "w3")]);
     assert.deepEqual(await checkInvariants(s), []);
   });
@@ -422,7 +499,9 @@ test("stacking: a stack's tile keeps room for its tab bar above a window's minim
     // w4 cannot be under 400px tall. Stacked, its tile needs 400px plus the
     // bar: without counting the bar, w2 grows until w4 is asked for less
     // than its minimum, and w4, refusing, runs off the bottom of the monitor.
-    const ws = (await openInTurn(s, 4, [], ["--min-height", "400"])).sort((a, b) => a.title.localeCompare(b.title));
+    const ws = (await openInTurn(s, 4, [], ["--min-height", "400"])).sort((a, b) =>
+      a.title.localeCompare(b.title),
+    );
     const [, w2, , w4] = ws;
     await waitForShape(s, "V(w1, H(w2, V(w3, w4)))");
     await s.focus(w4.title);
@@ -435,11 +514,14 @@ test("stacking: a stack's tile keeps room for its tab bar above a window's minim
     await s.focus(w2.title);
     for (let i = 0; i < 12; i++) await s.keys("Super_L", "Control_L", "j");
     const after = await s.settled();
-    const f4 = frameOf(after, w4), f2 = frameOf(after, w2);
+    const f4 = frameOf(after, w4),
+      f2 = frameOf(after, w2);
     assert.ok(f2.height > stacked.height, `w2 grew: ${stacked.height} -> ${f2.height}`);
     assert.ok(f4.height >= 400, `w4 keeps its minimum height: ${f4.height}`);
-    assert.ok(f4.y + f4.height <= mon.workArea.y + mon.workArea.height,
-      `w4 stays on the work area: bottom ${f4.y + f4.height}, work area ends at ${mon.workArea.y + mon.workArea.height}`);
+    assert.ok(
+      f4.y + f4.height <= mon.workArea.y + mon.workArea.height,
+      `w4 stays on the work area: bottom ${f4.y + f4.height}, work area ends at ${mon.workArea.y + mon.workArea.height}`,
+    );
     const tabs = await s.stackThumbnails();
     for (const tab of tabs.filter((x) => x.visible)) {
       assert.ok(tab.rect.y >= f2.y + f2.height, "the tab bar stays below w2");
@@ -450,7 +532,12 @@ test("stacking: a stack's tile keeps room for its tab bar above a window's minim
 });
 
 // One wheel notch (UP, DOWN) or sideways scroll (LEFT, RIGHT) at (x, y).
-async function scroll(s: Session, x: number, y: number, direction: "UP" | "DOWN" | "LEFT" | "RIGHT"): Promise<void> {
+async function scroll(
+  s: Session,
+  x: number,
+  y: number,
+  direction: "UP" | "DOWN" | "LEFT" | "RIGHT",
+): Promise<void> {
   await s.pointTo(x, y);
   await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
     global._testPtr.notify_discrete_scroll(G.get_monotonic_time(), C.ScrollDirection.${direction}, C.ScrollSource.WHEEL);
@@ -488,11 +575,18 @@ test("stacking: a stack's tabs past their minimum width scroll, wheel and sidewa
     await s.waitFor(stack, (x) => x.includes("S(w1, w2, *w3)"), { what: "w1, w2 and w3 stacked, w3 shown" });
 
     // One tab fits, the shown window's, with the other two counted before it.
-    const one = await s.waitFor(() => s.stackThumbnails(), (x) => x.length === 1, { what: "a single tab" });
+    const one = await s.waitFor(
+      () => s.stackThumbnails(),
+      (x) => x.length === 1,
+      { what: "a single tab" },
+    );
     assert.equal(one[0].id, w3.id, "the shown window's tab is in sight");
     assert.equal(await markLabel(s, "before"), "+2");
     assert.equal(await markLabel(s, "after"), "");
-    const [x, y] = [one[0].rect.x + Math.round(one[0].rect.width / 2), one[0].rect.y + Math.round(one[0].rect.height / 2)];
+    const [x, y] = [
+      one[0].rect.x + Math.round(one[0].rect.width / 2),
+      one[0].rect.y + Math.round(one[0].rect.height / 2),
+    ];
     // The only tab left: one fading out after a scroll is still on the stage
     // for a moment, and takes no clicks.
     const inSight = (id: number) => async (): Promise<boolean> => {
@@ -514,8 +608,15 @@ test("stacking: a stack's tabs past their minimum width scroll, wheel and sidewa
     assert.ok((await stack()).includes("S(w1, w2, *w3)"), "scrolling changed nothing shown");
     await s.click(x, y);
     await s.waitFor(stack, (shape) => shape.includes("S(w1, *w2, w3)"), { what: "w2 shown" });
-    await s.waitFor(() => s.focusedId(), (id) => id === w2.id, { what: "w2 focused" });
-    assertStack(await s.settled(), byTitle(await s.settled(), "w2"), [byTitle(now, "w1"), byTitle(now, "w3")]);
+    await s.waitFor(
+      () => s.focusedId(),
+      (id) => id === w2.id,
+      { what: "w2 focused" },
+    );
+    assertStack(await s.settled(), byTitle(await s.settled(), "w2"), [
+      byTitle(now, "w1"),
+      byTitle(now, "w3"),
+    ]);
     assert.deepEqual(await checkInvariants(s), []);
   });
 });
@@ -529,13 +630,22 @@ test("stacking: a new tab bar height applies to a stack at once", async (t) => {
     await s.keys("Super_L", "Shift_L", "Alt_L", "l");
     await waitForShape(s, "S(w2, *w1)");
     await s.settled();
-    const [tab] = await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2, { what: "two stack tabs" });
+    const [tab] = await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2,
+      { what: "two stack tabs" },
+    );
     const before = byTitle(await s.settled(), "w1").frame;
 
     await s.setSetting("stack-tab-height", "i", 48);
-    await s.waitFor(() => s.stackThumbnails(), (th) => th.length === 2 && th[0].rect.height > tab.rect.height, {
-      what: `tabs taller than ${tab.rect.height}px`, timeoutMs: 4000,
-    });
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (th) => th.length === 2 && th[0].rect.height > tab.rect.height,
+      {
+        what: `tabs taller than ${tab.rect.height}px`,
+        timeoutMs: 4000,
+      },
+    );
     const after = byTitle(await s.settled(), "w1").frame;
     assert.ok(after.y > before.y && after.height < before.height, "the windows moved down to make room");
   });

@@ -226,9 +226,14 @@ describe("LayoutTree", () => {
 
   describe("exchangeChildren", () => {
     // Each window's tile size, on the split's axis, keyed by name.
-    const spans = (root: TreeNode, wa: WorkAreaRect, axis: "vertical" | "horizontal"): Record<string, number> => {
+    const spans = (
+      root: TreeNode,
+      wa: WorkAreaRect,
+      axis: "vertical" | "horizontal",
+    ): Record<string, number> => {
       const out: Record<string, number> = {};
-      for (const f of flattenToFrames(root, wa)) out[nameOf(f.window) ?? "?"] = axis === "vertical" ? f.width : f.height;
+      for (const f of flattenToFrames(root, wa))
+        out[nameOf(f.window) ?? "?"] = axis === "vertical" ? f.width : f.height;
       return out;
     };
 

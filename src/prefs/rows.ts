@@ -19,7 +19,11 @@ export type PrefsContext = {
   illustration(name: string): string;
 };
 
-export function makeContext(settings: Gio.Settings, window: Adw.PreferencesWindow, dir: string): PrefsContext {
+export function makeContext(
+  settings: Gio.Settings,
+  window: Adw.PreferencesWindow,
+  dir: string,
+): PrefsContext {
   const ids: number[] = [];
   // The extension's own icons, its own (parquet) among them, by name.
   const display = Gdk.Display.get_default();
@@ -45,7 +49,10 @@ export function makeContext(settings: Gio.Settings, window: Adw.PreferencesWindo
 }
 
 export function spinRow(
-  ctx: PrefsContext, key: string, title: string, subtitle: string,
+  ctx: PrefsContext,
+  key: string,
+  title: string,
+  subtitle: string,
   range: { min: number; max: number; step: number; digits?: number },
 ): Adw.SpinRow {
   const row = Adw.SpinRow.new_with_range(range.min, range.max, range.step);
@@ -64,7 +71,10 @@ export function switchRow(ctx: PrefsContext, key: string, title: string, subtitl
 
 // A combo for a string key with choices, in the order given.
 export function choiceRow(
-  ctx: PrefsContext, key: string, title: string, subtitle: string,
+  ctx: PrefsContext,
+  key: string,
+  title: string,
+  subtitle: string,
   choices: ReadonlyArray<readonly [value: string, label: string]>,
 ): Adw.ComboRow {
   const row = new Adw.ComboRow({
@@ -85,7 +95,11 @@ export function choiceRow(
   return row;
 }
 
-export function iconButton(icon: string, tooltip: string, onClick: () => void): ReturnType<typeof flatButton> {
+export function iconButton(
+  icon: string,
+  tooltip: string,
+  onClick: () => void,
+): ReturnType<typeof flatButton> {
   return flatButton({ icon_name: icon, tooltip_text: tooltip }, onClick);
 }
 

@@ -36,7 +36,9 @@ const FLIPS = Array.from({ length: 4 }, () => ["Super_L", "e"]);
 // windows came to rest (a superseded target that landed after all, say).
 async function traceChords(s: Session, c: Case): Promise<string[]> {
   s.spawn(
-    "2", "100", "1",
+    "2",
+    "100",
+    "1",
     ...(c.minWidth ? ["--min-width", String(c.minWidth)] : []),
     ...(c.slowCommit ? ["--slow-commit", String(c.slowCommit)] : []),
   );
@@ -57,7 +59,7 @@ async function traceChords(s: Session, c: Case): Promise<string[]> {
   await s.keySequence(c.chords, c.gapMs);
   await s.settled({ timeoutMs: 20000 });
   const jumps = movesAwayFromTarget(await s.traceStop());
-  return [...(c.restOnly ? [] : jumps), ...await checkInvariants(s)];
+  return [...(c.restOnly ? [] : jumps), ...(await checkInvariants(s))];
 }
 
 const controls: Array<[string, Case]> = [
@@ -75,7 +77,10 @@ for (const [label, c] of controls) {
 // 120ms apart: each lands halfway through the previous 250ms animation.
 const cases: Array<[string, Case]> = [
   ["a swap landing mid-cascade", { chords: SWAPS, gapMs: 120 }],
-  ["a swap landing mid-cascade, with a window near its minimum width", { chords: SWAPS, gapMs: 120, minWidth: 900 }],
+  [
+    "a swap landing mid-cascade, with a window near its minimum width",
+    { chords: SWAPS, gapMs: 120, minWidth: 900 },
+  ],
   ["a size-changing swap landing mid-transition", { chords: SWAPS, gapMs: 120, unequal: true }],
   ["a flip landing mid-transition", { chords: FLIPS, gapMs: 120 }],
   // The client commits 70ms late, so each swap, 60ms after the last, lands

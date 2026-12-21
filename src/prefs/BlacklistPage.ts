@@ -12,14 +12,30 @@ import { iconButton, type PrefsContext } from "./rows.js";
 
 export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("Window Rules"), icon_name: "view-list-symbolic" });
-  const syntax = _("An app id (org.gnome.Nautilus) or window class, or an app and a window title " +
-    "separated by a colon (firefox:Picture-in-Picture). A rule starting with a colon " +
-    "matches that title in any app. Matching ignores case but is otherwise exact.");
-  page.add(ruleGroup(ctx, "blacklist-wm-classes", _("Never tile"),
-    `${_("These windows are left alone, as if the extension were off.")} ${syntax}`));
-  page.add(ruleGroup(ctx, "float-list-wm-classes", _("Open floating"),
-    _("These windows open floating at their own size, and the float shortcut still tiles them. " +
-      "A change here applies to windows opened afterward.")));
+  const syntax = _(
+    "An app id (org.gnome.Nautilus) or window class, or an app and a window title " +
+      "separated by a colon (firefox:Picture-in-Picture). A rule starting with a colon " +
+      "matches that title in any app. Matching ignores case but is otherwise exact.",
+  );
+  page.add(
+    ruleGroup(
+      ctx,
+      "blacklist-wm-classes",
+      _("Never tile"),
+      `${_("These windows are left alone, as if the extension were off.")} ${syntax}`,
+    ),
+  );
+  page.add(
+    ruleGroup(
+      ctx,
+      "float-list-wm-classes",
+      _("Open floating"),
+      _(
+        "These windows open floating at their own size, and the float shortcut still tiles them. " +
+          "A change here applies to windows opened afterward.",
+      ),
+    ),
+  );
 
   const builtin = new Adw.PreferencesGroup({
     title: _("Always left alone"),
@@ -82,13 +98,18 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
       ctx.settings.set_strv(key, list);
       setText(row, item.rule);
     });
-    row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
-      const index = items.indexOf(item);
-      // To a neighbor first: focus falling back to the top of the group would
-      // scroll the page there.
-      ((items[index + 1] ?? items[index - 1])?.row ?? adder).grab_focus();
-      ctx.settings.set_strv(key, rules().filter((_, i) => i !== index));
-    }));
+    row.add_suffix(
+      iconButton("user-trash-symbolic", _("Remove"), () => {
+        const index = items.indexOf(item);
+        // To a neighbor first: focus falling back to the top of the group would
+        // scroll the page there.
+        ((items[index + 1] ?? items[index - 1])?.row ?? adder).grab_focus();
+        ctx.settings.set_strv(
+          key,
+          rules().filter((_, i) => i !== index),
+        );
+      }),
+    );
     group.add(row);
     items.push(item);
   };

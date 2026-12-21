@@ -30,9 +30,17 @@ export type Timing = {
 
 export function newTiming(name: string): Timing {
   return {
-    file: basename(process.argv[1] ?? "", ".test.js"), name, failed: false,
-    startReady: 0, startOverview: 0, body: 0, teardown: 0,
-    script: {}, calls: {}, polls: 0, settled: [],
+    file: basename(process.argv[1] ?? "", ".test.js"),
+    name,
+    failed: false,
+    startReady: 0,
+    startOverview: 0,
+    body: 0,
+    teardown: 0,
+    script: {},
+    calls: {},
+    polls: 0,
+    settled: [],
   };
 }
 

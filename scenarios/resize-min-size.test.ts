@@ -28,7 +28,10 @@ test("min-size resize: keyboard resize stops at the neighbour's minimum width", 
       await s.keys("Super_L", "Control_L", "l");
       const ws = await s.settled();
       const r = ws.find((w) => w.id === right.id)!;
-      assert.ok(r.frame.x + r.frame.width <= 1920, `press ${press}: ${right.title} pushed off screen: ${rect(r.frame)}`);
+      assert.ok(
+        r.frame.x + r.frame.width <= 1920,
+        `press ${press}: ${right.title} pushed off screen: ${rect(r.frame)}`,
+      );
       assertNoOverlap(ws);
     }
     const r = await s.window(right.title);

@@ -15,13 +15,18 @@ import { needs, type Rect, type Session, type WindowState, withSession } from ".
 // "<title> monitor A -> B" for every cross-monitor move the tracker logged
 // since `mark`.
 function movesOf(s: Session, mark: number): string[] {
-  return s.logSince(mark)
+  return s
+    .logSince(mark)
     .map((l) => /\[WindowTracker\] moved: (.*? monitor \d+ -> \d+)/.exec(l)?.[1])
     .filter((m): m is string => m !== undefined);
 }
 
 async function monitorsBecome(s: Session, n: number): Promise<void> {
-  await s.waitFor(() => s.monitorCount(), (c) => c === n, { what: `${n} monitors` });
+  await s.waitFor(
+    () => s.monitorCount(),
+    (c) => c === n,
+    { what: `${n} monitors` },
+  );
 }
 
 // The windows stay merged on monitor 0 when monitor 1 comes back (see
@@ -35,16 +40,24 @@ test("monitor hot-plug: a monitor dropped and restored re-homes each window once
     const [, right] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
     await s.focus(right.title);
     await s.keys("Super_L", "Alt_L", "l");
-    await s.waitFor(() => s.window(right.title), (w) => w.monitor === 1, { what: "a window on monitor 1" });
+    await s.waitFor(
+      () => s.window(right.title),
+      (w) => w.monitor === 1,
+      { what: "a window on monitor 1" },
+    );
     await s.settled();
 
     // Monitor 1 goes away: its window is re-homed onto monitor 0, once.
     let mark = s.logMark();
     await s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-0" }]);
     await monitorsBecome(s, 1);
-    await s.waitFor(() => s.windows(), (ws) => ws.every((w) => w.monitor === 0), {
-      what: "every window on monitor 0",
-    });
+    await s.waitFor(
+      () => s.windows(),
+      (ws) => ws.every((w) => w.monitor === 0),
+      {
+        what: "every window on monitor 0",
+      },
+    );
     // At rest means no window still bouncing between monitors (a loop changes
     // frames on every relayout).
     const merged = await s.settled();
@@ -70,7 +83,10 @@ test("monitor hot-plug: a monitor dropped and restored re-homes each window once
     }
     const snap = await s.snapshotOrNull();
     if (snap) {
-      assert.ok([...leafCounts(snap).values()].every((n) => n === 1), "one leaf per window");
+      assert.ok(
+        [...leafCounts(snap).values()].every((n) => n === 1),
+        "one leaf per window",
+      );
     }
   });
 });
@@ -100,7 +116,8 @@ test("monitor hot-plug: Spotify reopening on monitor 1 gets one leaf and its own
       const mark = s.logMark();
       await s.app("spotify");
       const [again] = await s.waitFor(spotify, (ws) => ws.length === 1, {
-        what: "Spotify to reopen", timeoutMs: 60000,
+        what: "Spotify to reopen",
+        timeoutMs: 60000,
       });
       const ws = await s.settled({ timeoutMs: 30000 });
       const now = ws.find((w) => w.id === again.id)!;
@@ -113,9 +130,16 @@ test("monitor hot-plug: Spotify reopening on monitor 1 gets one leaf and its own
          ({ x: a.x, y: a.y, width: a.width, height: a.height })`,
       );
       const gap = 8;
-      assert.equal(rect(now.frame), rect({
-        x: area.x + gap, y: area.y + gap, width: area.width - 2 * gap, height: area.height - 2 * gap,
-      }), "Spotify fills monitor 1");
+      assert.equal(
+        rect(now.frame),
+        rect({
+          x: area.x + gap,
+          y: area.y + gap,
+          width: area.width - 2 * gap,
+          height: area.height - 2 * gap,
+        }),
+        "Spotify fills monitor 1",
+      );
       // Last, so that a failure of the layout above shows first: this checks
       // that the run did exercise the case, Spotify moving itself before it
       // was added.

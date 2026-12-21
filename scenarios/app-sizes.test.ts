@@ -16,16 +16,28 @@ const size = (r: Rect): string => `${r.width}x${r.height}`;
 async function openOne(s: Session, ...args: string[]): Promise<WindowState> {
   const before = new Set((await s.windows()).map((w) => w.id));
   s.spawn("1", "0", "1", ...args);
-  await s.waitFor(() => s.windows(), (ws) => ws.length > before.size, { what: "the new window" });
+  await s.waitFor(
+    () => s.windows(),
+    (ws) => ws.length > before.size,
+    { what: "the new window" },
+  );
   return (await s.settled()).find((w) => !before.has(w.id))!;
 }
 
 async function float(s: Session, win: WindowState): Promise<Rect> {
   await s.eval(`global.get_window_actors().map(a => a.meta_window)
     .find(w => w.get_id() === ${win.id}).activate(global.get_current_time()); 0`);
-  await s.waitFor(() => s.focusedId(), (id) => id === win.id, { what: "the window to have focus" });
+  await s.waitFor(
+    () => s.focusedId(),
+    (id) => id === win.id,
+    { what: "the window to have focus" },
+  );
   await s.keys("Super_L", "BackSpace");
-  await s.waitFor(() => s.snapshot(), (sn) => sn.floating.some((f) => f.id === win.id), { what: "it to float" });
+  await s.waitFor(
+    () => s.snapshot(),
+    (sn) => sn.floating.some((f) => f.id === win.id),
+    { what: "it to float" },
+  );
   return (await s.settled()).find((w) => w.id === win.id)!.frame;
 }
 
@@ -40,20 +52,34 @@ test("app sizes: a pre-sized window floats at the size its app picks, after disa
     let mark = s.logMark();
     const second = await openOne(s, ...app);
     assert.equal(size(await float(s, second)), "700x500");
-    assert.ok(s.logSince(mark).some((l) => presized("org.parquet.Sized").test(l)), "the second was pre-sized");
+    assert.ok(
+      s.logSince(mark).some((l) => presized("org.parquet.Sized").test(l)),
+      "the second was pre-sized",
+    );
     await s.closeWindow(second.id);
     await s.closeWindow(first.id);
     await s.settled();
 
     // What it knows is written down, and read back.
     await s.eval(`Main.extensionManager.disableExtension("${UUID}"); 0`);
-    await s.waitFor(() => s.extensionState(), (v) => v !== 1, { what: "the extension to stop" });
+    await s.waitFor(
+      () => s.extensionState(),
+      (v) => v !== 1,
+      { what: "the extension to stop" },
+    );
     await s.eval(`Main.extensionManager.enableExtension("${UUID}"); 0`);
-    await s.waitFor(() => s.extensionState(), (v) => v === 1, { what: "the extension to start" });
+    await s.waitFor(
+      () => s.extensionState(),
+      (v) => v === 1,
+      { what: "the extension to start" },
+    );
     mark = s.logMark();
     const third = await openOne(s, ...app);
     assert.equal(size(await float(s, third)), "700x500");
-    assert.ok(s.logSince(mark).some((l) => presized("org.parquet.Sized").test(l)), "the third was pre-sized");
+    assert.ok(
+      s.logSince(mark).some((l) => presized("org.parquet.Sized").test(l)),
+      "the third was pre-sized",
+    );
   });
 });
 
@@ -77,24 +103,43 @@ test("app sizes: a window that opens full screen does not change the size its ap
 // the size it picked, 480x300; a pre-sizing that ignores this leaves it at a tile.
 test("app sizes: a dialog whose parent is set late is not left at a tile", async (t) => {
   await withSession(t, {}, async (s) => {
-    const args = ["--dialog", "late", "--maximize-at", "0", "--dialog-at", "900", "--app-id", "org.parquet.Late"];
+    const args = [
+      "--dialog",
+      "late",
+      "--maximize-at",
+      "0",
+      "--dialog-at",
+      "900",
+      "--app-id",
+      "org.parquet.Late",
+    ];
     const client = s.spawn(...args);
     const [parent] = await s.waitForWindows(1, "test-dialog parent");
     await s.waitForWindows(1, "test-dialog child");
     const [child] = (await s.settled()).filter((w) => w.title.includes("child"));
     const [{ workArea }] = await s.monitors();
     assert.equal(child.transientFor, parent.id, "it is a dialog by now");
-    assert.ok(child.frame.width <= workArea.width * 0.45 && child.frame.height <= workArea.height * 0.45,
-      `left at ${rect(child.frame)}`);
+    assert.ok(
+      child.frame.width <= workArea.width * 0.45 && child.frame.height <= workArea.height * 0.45,
+      `left at ${rect(child.frame)}`,
+    );
     await client.close();
-    await s.waitFor(() => s.windows(), (ws) => ws.length === 0, { what: "the app to close" });
+    await s.waitFor(
+      () => s.windows(),
+      (ws) => ws.length === 0,
+      { what: "the app to close" },
+    );
 
     const mark = s.logMark();
     s.spawn(...args);
     await s.waitForWindows(1, "test-dialog child");
     const again = (await s.settled()).find((w) => w.title.includes("child"))!;
     assert.equal(size(again.frame), "480x300", "the next one opens at its own size");
-    assert.equal(s.logSince(mark).filter((l) => presized("org.parquet.Late").test(l)).length, 1, "only the main window is pre-sized");
+    assert.equal(
+      s.logSince(mark).filter((l) => presized("org.parquet.Late").test(l)).length,
+      1,
+      "only the main window is pre-sized",
+    );
   });
 });
 
@@ -111,7 +156,10 @@ test("app sizes: a window is pre-sized on the monitor it opens on", async (t) =>
       assert.equal(win.monitor, index, "it opens where the pointer is");
       const line = s.logSince(mark).find((l) => presized("org.parquet.Mon").test(l));
       const f = win.frame;
-      assert.ok(line?.includes(`${f.width}x${f.height}+${f.x}+${f.y}`), `given its final tile: ${line}, now ${rect(f)}`);
+      assert.ok(
+        line?.includes(`${f.width}x${f.height}+${f.x}+${f.y}`),
+        `given its final tile: ${line}, now ${rect(f)}`,
+      );
       assertFramesMatchTiles(await s.snapshot(), await s.settled());
     }
   });
@@ -136,7 +184,10 @@ test("app sizes: games open as they like", async (t) => {
       const mark = s.logMark();
       await openOne(s, "--app-id", app);
       await openOne(s, "--app-id", app);
-      assert.deepEqual(s.logSince(mark).filter((l) => presized(app).test(l)), []);
+      assert.deepEqual(
+        s.logSince(mark).filter((l) => presized(app).test(l)),
+        [],
+      );
     }
     assertFramesMatchTiles(await s.snapshot(), await s.settled());
   });

@@ -15,7 +15,8 @@ export function nextMode(current: LayoutMode, pressed: Exclude<LayoutMode, "tili
 // Where each workspace index went after workspaces were removed, added or
 // reordered: its new index, or null if that workspace is gone.
 export function renumbering<Workspace>(
-  before: readonly Workspace[], after: readonly Workspace[],
+  before: readonly Workspace[],
+  after: readonly Workspace[],
 ): (index: number) => number | null {
   return (index) => {
     const now = index < before.length ? after.indexOf(before[index]) : -1;
@@ -43,7 +44,7 @@ export class LayoutModes<Workspace> {
   setFocusWanted(workspace: Workspace, monitor: number, wanted: boolean): void {
     let monitors = this.focusWanted.get(workspace);
     if (wanted) {
-      if (!monitors) this.focusWanted.set(workspace, monitors = new Set());
+      if (!monitors) this.focusWanted.set(workspace, (monitors = new Set()));
       monitors.add(monitor);
       return;
     }
@@ -57,7 +58,7 @@ export class LayoutModes<Workspace> {
 
   turnTilingOff(workspace: Workspace, monitor: number): void {
     let monitors = this.off.get(workspace);
-    if (!monitors) this.off.set(workspace, monitors = new Map());
+    if (!monitors) this.off.set(workspace, (monitors = new Map()));
     monitors.set(monitor, true);
   }
 
@@ -102,7 +103,8 @@ export class LayoutModes<Workspace> {
 
   entries(): Array<{ workspace: Workspace; monitor: number }> {
     return [...this.off].flatMap(([workspace, monitors]) =>
-      [...monitors.keys()].map((monitor) => ({ workspace, monitor })));
+      [...monitors.keys()].map((monitor) => ({ workspace, monitor })),
+    );
   }
 
   clear(): void {
