@@ -19,14 +19,14 @@ import { Stacks } from "../ui/Stacks.js";
 import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
-import { FloatingState, restoreOrigin, type FloatOrigin } from "../model/FloatingState.js";
+import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
 import { isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
 import { tryInsertNextTo, trySwap, type EditScope } from "../model/LayoutEdits.js";
 import { LockGuard } from "../shell/LockGuard.js";
-import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, showMember, stackLeaves } from "../model/LayoutTree.js";
+import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, flattenToFrames, hiddenMembersOf, insertBesideFocused, membersOf, showMember, stackLeaves } from "../model/LayoutTree.js";
 import type { Direction, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
@@ -43,26 +43,6 @@ import { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import type { Settings } from "../shell/Settings.js";
 import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "../model/Stats.js";
 import { animationsEnabled, type MotionKind, withMotion } from "../placement/Animations.js";
-
-// Which side of `tile` the rect `frame` sits on, as a split to insert with.
-// Offsets are normalized by the tile's own extent so the comparison is about
-// which edge the window is nearer, not which axis happens to be longer in
-// pixels: a third of the way off-centre in a narrow tile beats the same
-// pixel offset in a wide one.
-function chooseSideOfTile(
-  frame: WorkAreaRect,
-  tile: WorkAreaRect,
-): { axis: SplitAxis; place: "before" | "after" } {
-  const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);
-  const dy = (frame.y + frame.height / 2) - (tile.y + tile.height / 2);
-  const nx = tile.width > 0 ? dx / tile.width : 0;
-  const ny = tile.height > 0 ? dy / tile.height : 0;
-
-  if (Math.abs(nx) >= Math.abs(ny)) {
-    return { axis: "vertical", place: nx < 0 ? "before" : "after" };
-  }
-  return { axis: "horizontal", place: ny < 0 ? "before" : "after" };
-}
 
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).
@@ -675,7 +655,7 @@ export class Coordinator {
       const restored = usePreFloat && origin !== null
         && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
       if (!restored) {
-        this.insertAtFrame(workspaceId, monitorIndex, window, floatFrame, workArea);
+        this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
         this.fitInserted("un-float", workspaceId, monitorIndex, window);
       }
       this.log.info(
@@ -714,9 +694,7 @@ export class Coordinator {
     window: MetaWindow,
     origin: FloatOrigin,
   ): boolean {
-    const tree = this.model.treeFor(workspaceId, monitorIndex);
-    const root = tree ? restoreOrigin(tree, origin, window) : null;
-    if (!root) return false;
+    if (!this.model.restoreOrigin(workspaceId, monitorIndex, window, origin)) return false;
     if (origin.kind === "stack") {
       this.log.debug(
         "float-geometry: restore %s into its stack at %d (%s)",
@@ -728,7 +706,6 @@ export class Coordinator {
         window.get_title() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
       );
     }
-    this.model.setTree(workspaceId, monitorIndex, root);
     return true;
   }
 
@@ -750,47 +727,6 @@ export class Coordinator {
   private readFrame(window: MetaWindow): WorkAreaRect {
     const rect = window.get_frame_rect();
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-  }
-
-  // Inserts `window` into the (workspace, monitor) tree at the position
-  // `frame` describes, splitting the tile that frame sits over on the side it
-  // sits on.
-  //
-  // model.insertWindow() cannot do this: it only takes an *anchor window* and
-  // splits that tile along its longer side, so an un-float always landed on
-  // whichever half that gave — a window dragged to the top-right
-  // corner re-tiled into the bottom-right one. This mirrors DragController's
-  // "split-insert" drop, which already resolves the same question from a
-  // pointer position.
-  private insertAtFrame(
-    workspaceId: number,
-    monitorIndex: number,
-    window: MetaWindow,
-    frame: WorkAreaRect,
-    workArea: WorkAreaRect,
-  ): void {
-    const tree = this.model.treeFor(workspaceId, monitorIndex);
-    const nearest = tree ? findNearestFrame(tree, frame, workArea) : null;
-    const targetLeaf = tree && nearest ? findLeaf(tree, nearest.window) : null;
-    if (!tree || !nearest || !targetLeaf) {
-      // Empty monitor, or the tile vanished under us: beside the nearest window.
-      const anchor = tree ? findNearestWindow(tree, frame, workArea) : null;
-      this.model.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);
-      return;
-    }
-
-    const { axis, place } = chooseSideOfTile(frame, nearest);
-    this.log.debug(
-      "insert %s at %s — nearest tile %s (%s) -> split %s/%s",
-      window.get_title() ?? "unknown", rectToString(frame),
-      rectToString(nearest), nearest.window.get_title() ?? "unknown",
-      axis, place,
-    );
-    this.model.setTree(
-      workspaceId,
-      monitorIndex,
-      insertNextTo(tree, targetLeaf, makeLeaf(window), axis, 0.5, place),
-    );
   }
 
   // Centres a just-floated window on its own monitor and gives it a sensible
@@ -1154,7 +1090,7 @@ export class Coordinator {
   //
   // Automatic means the layout chose the tile: a new window, the seed at
   // enable(), a re-home, an un-float. The re-home and the un-float pick a
-  // side from where the window is (insertAtFrame), and the flip may still
+  // side from where the window is (LayoutModel.insertAt), and the flip may still
   // stack it: nothing showed the user that side, and a window that fits
   // stacked beats one drawn over its neighbour. A drop or a keyboard move,
   // whose side the user chose, goes through tryInsertNextTo instead, which
@@ -1333,7 +1269,7 @@ export class Coordinator {
         ? findNearestFrame(tree, landed, workArea)
         : null;
       if (nearest && !isCentredOn(landed, nearest)) {
-        this.insertAtFrame(workspaceId, monitorIndex, window, landed, workArea);
+        this.model.insertAt(workspaceId, monitorIndex, window, landed, workArea);
       } else {
         const anchor = nearest?.window ?? focused;
         this.model.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);

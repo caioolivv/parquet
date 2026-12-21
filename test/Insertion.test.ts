@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chooseInsertion, emptyMonitorInDirection, isCentredOn, PERP_TOL } from "../src/model/Insertion.js";
+import { chooseInsertion, emptyMonitorInDirection, isCentredOn, PERP_TOL, sideOfTile } from "../src/model/Insertion.js";
 import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
 import { fakeWindow } from "./helpers.js";
 
@@ -198,5 +198,20 @@ describe("emptyMonitorInDirection", () => {
   it("takes the nearer of two monitors on that side", () => {
     const far = { monitorIndex: 4, area: area(4000, 0, 1920, 1080) };
     assert.equal(emptyMonitorInDirection(left, area(960, 0, 960, 1080), "right", [far, right]), 1);
+  });
+});
+
+describe("sideOfTile", () => {
+  const tile = area(0, 0, 1000, 400);
+
+  it("picks the edge the frame is nearer, relative to the tile's size", () => {
+    // 300px right of centre in a 1000px-wide tile beats 100px below in a 400px-tall one.
+    assert.deepEqual(sideOfTile(area(650, 150, 200, 200), tile), { axis: "vertical", place: "after" });
+    assert.deepEqual(sideOfTile(area(450, 250, 100, 100), tile), { axis: "horizontal", place: "after" });
+  });
+
+  it("puts a frame left of or above the centre before the tile", () => {
+    assert.deepEqual(sideOfTile(area(0, 100, 200, 200), tile), { axis: "vertical", place: "before" });
+    assert.deepEqual(sideOfTile(area(450, 0, 100, 50), tile), { axis: "horizontal", place: "before" });
   });
 });

@@ -56,9 +56,9 @@ function sameArea(a: WorkAreaRect, b: WorkAreaRect): boolean {
 // heights, a full-height window entering next to a tile covering the top
 // three quarters of a taller monitor is stacked, though both span the same
 // pixels, because that tile is only part of its monitor. Any directional
-// cross-monitor insertion (PR-12's send-to-monitor) should go through here.
-// A move with no direction (a window Mutter or its app moved, PR-35(b)) is
-// placed from where it landed instead (Coordinator's insertAtFrame).
+// cross-monitor insertion should go through here. A move with no direction
+// (a window Mutter or its app moved) is placed from where it landed instead
+// (LayoutModel.insertAt).
 export function chooseInsertion(
   direction: Direction,
   src: WindowFrame,
@@ -160,4 +160,21 @@ export function emptyMonitorInDirection(
     if (best === null || dist < best.dist) best = { monitorIndex, dist };
   }
   return best ? best.monitorIndex : null;
+}
+
+// Which side of `tile` the rect `frame` sits on, as a split to insert with.
+// Offsets are normalized by the tile's own extent so the comparison is about
+// which edge the window is nearer, not which axis happens to be longer in
+// pixels: a third of the way off-centre in a narrow tile beats the same
+// pixel offset in a wide one.
+export function sideOfTile(frame: WorkAreaRect, tile: WorkAreaRect): Insertion {
+  const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);
+  const dy = (frame.y + frame.height / 2) - (tile.y + tile.height / 2);
+  const nx = tile.width > 0 ? dx / tile.width : 0;
+  const ny = tile.height > 0 ? dy / tile.height : 0;
+
+  if (Math.abs(nx) >= Math.abs(ny)) {
+    return { axis: "vertical", place: nx < 0 ? "before" : "after" };
+  }
+  return { axis: "horizontal", place: ny < 0 ? "before" : "after" };
 }
