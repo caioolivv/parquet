@@ -12,7 +12,7 @@ import {
   leafRect,
   splitNodeRect,
 } from "../model/LayoutTree.js";
-import type { SplitNode, TreeNode } from "../model/LayoutTree.js";
+import type { LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
 import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "../model/MinSize.js";
 import type { RatioBounds } from "../model/MinSize.js";
 import type { FloatingState } from "../model/FloatingState.js";
@@ -214,6 +214,12 @@ function axisForEdge(edge: Edge): SplitAxis {
   return (edge === "e" || edge === "w") ? "vertical" : "horizontal";
 }
 
+// Whether the dragged edge is the line after the window's side of its split:
+// its right or bottom edge, the window being in the split's first child.
+function edgeOnFirst(edge: Edge): boolean {
+  return edge === "e" || edge === "s";
+}
+
 function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
   switch (edge) {
     case "n": return frame.y;
@@ -307,6 +313,56 @@ function splitInsertAt(
     place,
     previewRect,
   };
+}
+
+// The split whose line the dragged edge is, and the child of it that holds
+// the dragged window; null when no ancestor has that edge as its line.
+function splitForEdge(leaf: LeafNode, edge: Edge): { split: SplitNode; node: TreeNode } | null {
+  const wantedAxis = axisForEdge(edge);
+  // The dragged edge corresponds to a split line only when the focused leaf
+  // sits on the correct side of that split: e/s edges → leaf descended via
+  // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
+  // descended via `second` (split line is to the left/top). Without this
+  // check we'd lock onto the nearest matching-axis ancestor regardless of
+  // which side the leaf is on, which produces wrong ratios (the dragged
+  // edge would be at the SplitNode's outer boundary, not its split line).
+  const wantsFirst = edgeOnFirst(edge);
+
+  let node: TreeNode = leaf;
+  let split: SplitNode | null = leaf.parent;
+  while (split) {
+    if (split.axis === wantedAxis && (split.first === node) === wantsFirst) {
+      break;
+    }
+    node = split;
+    split = split.parent;
+  }
+  return split ? { split, node } : null;
+}
+
+type Companion = { split: SplitNode; farWidth: number };
+
+// If the subtree that contains the dragged window (node) is itself a
+// SplitNode on the same axis, track it as a "companion". When the outer
+// split ratio changes, the companion's ratio is also updated to keep the
+// far child (the window at the opposite end of the companion) stationary.
+// Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
+// onto Root; Inner is the companion and W3 is the far child that stays put.
+function companionOf(tree: TreeNode, node: TreeNode, edge: Edge, workArea: WorkAreaRect): Companion | null {
+  const wantedAxis = axisForEdge(edge);
+  const wantsFirst = edgeOnFirst(edge);
+  if (node.kind !== "split" || node.axis !== wantedAxis) return null;
+  const companionRect = splitNodeRect(tree, node, workArea);
+  if (!companionRect) return null;
+  const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
+  // Far child = opposite end from the dragged edge.
+  // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
+  // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
+  const firstSpan = Math.round(node.ratio * totalSpan);
+  const secondSpan = totalSpan - firstSpan;
+  const farSpan = wantsFirst ? firstSpan : secondSpan;
+  if (farSpan > 0 && farSpan < totalSpan) return { split: node, farWidth: farSpan };
+  return null;
 }
 
 export class DragController {
@@ -814,25 +870,9 @@ export class DragController {
     if (!focusedLeaf) return null;
 
     const wantedAxis = axisForEdge(edge);
-    // The dragged edge corresponds to a split line only when the focused leaf
-    // sits on the correct side of that split: e/s edges → leaf descended via
-    // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
-    // descended via `second` (split line is to the left/top). Without this
-    // check we'd lock onto the nearest matching-axis ancestor regardless of
-    // which side the leaf is on, which produces wrong ratios (the dragged
-    // edge would be at the SplitNode's outer boundary, not its split line).
-    const wantsFirst = edge === "e" || edge === "s";
-
-    let node: TreeNode = focusedLeaf;
-    let split: SplitNode | null = focusedLeaf.parent;
-    while (split) {
-      if (split.axis === wantedAxis && (split.first === node) === wantsFirst) {
-        break;
-      }
-      node = split;
-      split = split.parent;
-    }
-    if (!split) return null; // no ancestor where this edge is a split line — no-op
+    const found = splitForEdge(focusedLeaf, edge);
+    if (!found) return null; // no ancestor where this edge is a split line — no-op
+    const { split, node } = found;
 
     const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const splitRect = splitNodeRect(tree, split, workArea);
@@ -844,51 +884,10 @@ export class DragController {
     // the caller fall through to snap-back.
     if (splitLineTotal <= 0) return null;
 
-    // If the subtree that contains the dragged window (node) is itself a
-    // SplitNode on the same axis, track it as a "companion". When the outer
-    // split ratio changes, the companion's ratio is also updated to keep the
-    // far child (the window at the opposite end of the companion) stationary.
-    // Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
-    // onto Root; Inner is the companion and W3 is the far child that stays put.
-    let companionSplit: SplitNode | undefined;
-    let companionFarWidth: number | undefined;
-    if (node.kind === "split" && node.axis === wantedAxis) {
-      const companionRect = splitNodeRect(tree, node, workArea);
-      if (companionRect) {
-        const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
-        // Far child = opposite end from the dragged edge.
-        // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
-        // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
-        const firstSpan = Math.round(node.ratio * totalSpan);
-        const secondSpan = totalSpan - firstSpan;
-        const farSpan = wantsFirst ? firstSpan : secondSpan;
-        if (farSpan > 0 && farSpan < totalSpan) {
-          companionSplit = node;
-          companionFarWidth = farSpan;
-        }
-      }
-    }
-
-    const gapInner = this.hooks.settings?.gapInner ?? 0;
-    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
-    const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
-    // ratioBounds treats the companion's side as a split that keeps its ratio,
-    // but tickResize changes the companion's ratio on every tick so that its
-    // far child keeps a fixed pixel width. What bounds that side is the near
-    // child's minimum plus that fixed width. The share formula is badly off
-    // here: with the far child at its minimum it pins the bound to the
-    // current ratio, and the drag does nothing at all.
-    if (companionSplit !== undefined && companionFarWidth !== undefined) {
-      // The companion's child next to the dragged edge.
-      const near = wantsFirst ? companionSplit.second : companionSplit.first;
-      const sideMin =
-        subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
-        companionFarWidth;
-      // The companion is the side the dragged edge belongs to: split.first
-      // when the edge is e/s, split.second when it is w/n.
-      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
-      else bounds.hi = 1 - sideMin / splitLineTotal;
-    }
+    const companion = companionOf(tree, node, edge, workArea);
+    const companionSplit = companion?.split;
+    const companionFarWidth = companion?.farWidth;
+    const bounds = this.lockedBounds(split, splitLineTotal, edge, companion);
 
     return {
       kind: "locked",
@@ -907,30 +906,44 @@ export class DragController {
     };
   }
 
+  // How far a locked split's ratio may go before a window on either side is
+  // asked for less than its minimum size.
+  private lockedBounds(
+    split: SplitNode, splitLineTotal: number, edge: Edge, companion: Companion | null,
+  ): RatioBounds {
+    const wantedAxis = axisForEdge(edge);
+    const wantsFirst = edgeOnFirst(edge);
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
+    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
+    const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
+    // ratioBounds treats the companion's side as a split that keeps its ratio,
+    // but tickResize changes the companion's ratio on every tick so that its
+    // far child keeps a fixed pixel width. What bounds that side is the near
+    // child's minimum plus that fixed width. The share formula is badly off
+    // here: with the far child at its minimum it pins the bound to the
+    // current ratio, and the drag does nothing at all.
+    if (companion) {
+      // The companion's child next to the dragged edge.
+      const near = wantsFirst ? companion.split.second : companion.split.first;
+      const sideMin =
+        subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
+        companion.farWidth;
+      // The companion is the side the dragged edge belongs to: split.first
+      // when the edge is e/s, split.second when it is w/n.
+      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
+      else bounds.hi = 1 - sideMin / splitLineTotal;
+    }
+    return bounds;
+  }
+
   private tickResize(): void {
     const session = this.resizeSession;
     if (!session) return;
     if (session.kind === "snap-back") return; // no work until grab-op-end
 
     if (session.kind === "pending-corner") {
-      const [px, py] = global.get_pointer();
-      const dx = Math.abs(px - session.startX);
-      const dy = Math.abs(py - session.startY);
-      // Wait until one axis clearly dominates before locking.
-      if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
-      const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
-      const lockedEdge = edgeForCorner(session.corner, wantedAxis);
-      const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
-      if (!locked) {
-        // Locked axis has no matching ancestor — keep dragging marked so
-        // Mutter's free resize doesn't trigger relayout fights, and snap back
-        // on grab-op-end.
-        this.resizeSession = { kind: "snap-back", window: session.window };
-        this.stopTick();
-        return;
-      }
-      this.resizeSession = locked;
-      return; // next tick applies ratio with locked session
+      this.lockCorner(session);
+      return; // a locked session applies its ratio from the next tick
     }
 
     // Read the dragged window's actual frame — Mutter's truth — and derive the
@@ -947,7 +960,7 @@ export class DragController {
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const floorHalf = Math.floor(gapInner / 2);
     const ceilHalf = gapInner - floorHalf;
-    const wantsFirst = session.edge === "e" || session.edge === "s";
+    const wantsFirst = edgeOnFirst(session.edge);
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
     // At hard boundaries (RATIO_MIN, RATIO_MAX) and where a window on the shrinking side
@@ -963,24 +976,47 @@ export class DragController {
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
     session.targetSplit.ratio = ratio;
 
-    // Adjust companion split to keep its far child stationary. The companion's
-    // new total span is derived from the same integer-split formula that
-    // flattenToFrames will use, so companion.ratio stays in sync.
-    if (session.companionSplit !== undefined && session.companionFarWidth !== undefined) {
-      const firstSpan = Math.round(ratio * session.splitLineTotal);
-      const secondSpan = session.splitLineTotal - firstSpan;
-      const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
-      if (companionNewTotal > 0) {
-        // wantsFirst=true: far = companion.first → ratio = farWidth / total
-        // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
-        const raw = wantsFirst
-          ? session.companionFarWidth / companionNewTotal
-          : 1 - session.companionFarWidth / companionNewTotal;
-        session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
-      }
-    }
-
+    this.moveCompanion(session, ratio, wantsFirst);
     this.hooks.requestRelayout();
+  }
+
+  // A corner grab locks to the axis the pointer has clearly moved along.
+  private lockCorner(session: ResizePendingCorner): void {
+    const [px, py] = global.get_pointer();
+    const dx = Math.abs(px - session.startX);
+    const dy = Math.abs(py - session.startY);
+    // Wait until one axis clearly dominates before locking.
+    if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
+    const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
+    const lockedEdge = edgeForCorner(session.corner, wantedAxis);
+    const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
+    if (!locked) {
+      // Locked axis has no matching ancestor — keep dragging marked so
+      // Mutter's free resize doesn't trigger relayout fights, and snap back
+      // on grab-op-end.
+      this.resizeSession = { kind: "snap-back", window: session.window };
+      this.stopTick();
+      return;
+    }
+    this.resizeSession = locked;
+  }
+
+  // Adjust companion split to keep its far child stationary. The companion's
+  // new total span is derived from the same integer-split formula that
+  // flattenToFrames will use, so companion.ratio stays in sync.
+  private moveCompanion(session: ResizeLocked, ratio: number, wantsFirst: boolean): void {
+    if (session.companionSplit === undefined || session.companionFarWidth === undefined) return;
+    const firstSpan = Math.round(ratio * session.splitLineTotal);
+    const secondSpan = session.splitLineTotal - firstSpan;
+    const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
+    if (companionNewTotal > 0) {
+      // wantsFirst=true: far = companion.first → ratio = farWidth / total
+      // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
+      const raw = wantsFirst
+        ? session.companionFarWidth / companionNewTotal
+        : 1 - session.companionFarWidth / companionNewTotal;
+      session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
+    }
   }
 
   private finalizeResize(): void {
