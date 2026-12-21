@@ -7,7 +7,7 @@ import type { Size } from "../model/AppSizes.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
 import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
-import { FocusMode, iconOverhang, type FocusModeInfo } from "../ui/FocusMode.js";
+import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
 import { renumbering } from "../model/LayoutModes.js";
 import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
 import * as Commands from "./Commands.js";
@@ -83,9 +83,6 @@ export class Coordinator {
   // Idle activations of thumbnails that maximized or went fullscreen
   // (PR-57b), by window, cancelled on removal and disable.
   private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
-  // Focus mode as it was when the screen locked, restored on unlock (PR-57b).
-  // The windows are shown for the lock, so nothing hidden sits under it.
-  private focusModeBeforeLock: FocusModeInfo[] = [];
   private started = false;
   private readonly maximizePolicy: MaximizePolicy;
   private readonly dragController: DragController;
@@ -300,7 +297,7 @@ export class Coordinator {
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
         this.cancelThumbnailActivation(window);
-        this.forgetFromSavedFocusMode(window);
+        this.screenModes.forget(window);
         this.floating.forget(window);
         // Its thumbnail goes; a closed centred window is replaced, or the
         // mode ends, at the relayout below (see focusFrames).
@@ -514,17 +511,8 @@ export class Coordinator {
     // The top bar's button is gone while locked, with any pick it had going.
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.syncPanel()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.syncPanel()));
-    // Locking ends focus mode everywhere, so no window is left hidden behind
-    // the lock screen. The windows go back to their tiles on unlock, through
-    // the relayout the lock deferred.
-    this.unsubscribers.push(
-      this.lockGuard.onLocked(() => {
-        if (this.focusMode.isEmpty()) return;
-        this.focusModeBeforeLock = this.focusMode.describe();
-        this.focusMode.endAllNow("locked");
-        this.relayouts.deferUntilUnlock();
-      }),
-    );
+    // Nothing is left hidden behind the lock screen.
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
 
     this.dragController.start();
     this.applier.start();
@@ -544,7 +532,6 @@ export class Coordinator {
     // tiles at once. Left at the centred frame they share, they would all
     // overlap once the extension is off. Not while locked: no geometry is
     // written behind the lock screen, and locking already ended the mode.
-    this.focusModeBeforeLock = [];
     this.focusMode.clearSelection("disabled");
     this.selectionGrab.end();
     this.endFocusModeForDisable();
@@ -1606,10 +1593,7 @@ export class Coordinator {
     this.workspaces = workspaces;
     this.model.renumberWorkspaces(indexOf);
     this.focusMode.renumberWorkspaces(indexOf);
-    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
-      const workspaceId = indexOf(info.workspaceId);
-      return workspaceId === null ? [] : [{ ...info, workspaceId }];
-    });
+    this.screenModes.renumberWorkspaces(indexOf);
     this.screenModes.retain(workspaces);
     this.focusMode.onActiveWorkspaceChanged();
     // A new workspace takes its configured mode.
@@ -1740,40 +1724,11 @@ export class Coordinator {
   private handleUnlocked(): void {
     if (this.relayouts.takeDeferred()) {
       this.log.debug("unlocked - draining deferred layout work");
-      this.restoreFocusModeAfterUnlock();
+      this.screenModes.restoreFocusModeAfterUnlock();
       this.handleMonitorsChanged();
     }
     // After the restore, so a mode changed while locked has the last word.
     this.screenModes.applyHeldBack();
-  }
-
-  // A window closed while the screen is locked leaves the focus mode saved
-  // for unlock; a centred one is replaced by the first thumbnail.
-  private forgetFromSavedFocusMode(window: MetaWindow): void {
-    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
-      const thumbnails = info.thumbnails.filter((w) => w !== window);
-      if (info.centred !== window) return [{ ...info, thumbnails }];
-      const [centred, ...rest] = thumbnails;
-      return centred ? [{ ...info, centred, thumbnails: rest }] : [];
-    });
-  }
-
-  // Re-enters focus mode where it was on before the lock, with the same
-  // centred window and thumbnail order, minus windows that closed or moved
-  // away meanwhile. Before handleMonitorsChanged, whose re-home moves a
-  // state along with its windows if their monitor went away during the lock.
-  private restoreFocusModeAfterUnlock(): void {
-    const saved = this.focusModeBeforeLock;
-    this.focusModeBeforeLock = [];
-    for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
-      const tree = this.model.treeFor(workspaceId, monitorIndex);
-      const members = tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
-      if (!members.includes(centred) || members.length < 2) {
-        this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
-        continue;
-      }
-      this.focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
-    }
   }
 }
 

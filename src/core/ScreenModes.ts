@@ -9,7 +9,7 @@ import type { MetaWindow } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
-import type { FocusMode } from "../ui/FocusMode.js";
+import type { FocusMode, FocusModeInfo } from "../ui/FocusMode.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
@@ -41,6 +41,9 @@ export class ScreenModes {
   // The configured modes changed, or a screen appeared, while locked.
   private pendingConfiguredModes = false;
   private pendingConfigChanged = false;
+  // Focus mode as it was when the screen locked, restored on unlock. The
+  // windows are shown for the lock, so nothing hidden sits under it.
+  private focusModeBeforeLock: FocusModeInfo[] = [];
   private started = false;
 
   constructor(private readonly hooks: ScreenModesHooks) {}
@@ -53,10 +56,15 @@ export class ScreenModes {
 
   destroy(): void {
     this.started = false;
+    this.focusModeBeforeLock = [];
     this.modes.clear();
     this.configuredModes.clear();
     this.pendingConfiguredModes = false;
     this.pendingConfigChanged = false;
+  }
+
+  forget(window: MetaWindow): void {
+    this.forgetFromSavedFocusMode(window);
   }
 
   isNoTiling(workspaceId: number, monitorIndex: number): boolean {
@@ -98,6 +106,14 @@ export class ScreenModes {
   // Drops the modes of monitors that are gone.
   prune(monitorCount: number): void {
     this.modes.prune(monitorCount);
+  }
+
+  // Follows the workspaces' new indices in the focus mode saved for unlock.
+  renumberWorkspaces(indexOf: (index: number) => number | null): void {
+    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+      const workspaceId = indexOf(info.workspaceId);
+      return workspaceId === null ? [] : [{ ...info, workspaceId }];
+    });
   }
 
   // Drops the modes of workspaces that are gone.
@@ -329,5 +345,47 @@ export class ScreenModes {
     if (!this.isOnNoTilingKey(window)) return false;
     this.log.debug("%s: ignored, tiling is off", command);
     return true;
+  }
+
+  // Locking ends focus mode everywhere, so no window is left hidden behind
+  // the lock screen. The windows go back to their tiles on unlock, through
+  // the relayout the lock deferred.
+  endFocusModeForLock(): void {
+    const { focusMode } = this.hooks;
+    if (focusMode.isEmpty()) return;
+    this.focusModeBeforeLock = focusMode.describe();
+    focusMode.endAllNow("locked");
+    this.hooks.relayouts.deferUntilUnlock();
+  }
+
+  // Re-enters focus mode where it was on before the lock, with the same
+  // centred window and thumbnail order, minus windows that closed or moved
+  // away meanwhile. Before the monitors are re-checked, whose re-home moves
+  // a state along with its windows if their monitor went away during the
+  // lock.
+  restoreFocusModeAfterUnlock(): void {
+    const { model, tracker, focusMode } = this.hooks;
+    const saved = this.focusModeBeforeLock;
+    this.focusModeBeforeLock = [];
+    for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
+      const tree = model.treeFor(workspaceId, monitorIndex);
+      const members = tree ? extractVisibleWindows(tree).filter((w) => tracker.isManaged(w)) : [];
+      if (!members.includes(centred) || members.length < 2) {
+        this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
+        continue;
+      }
+      focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
+    }
+  }
+
+  // A window closed while the screen is locked leaves the focus mode saved
+  // for unlock; a centred one is replaced by the first thumbnail.
+  private forgetFromSavedFocusMode(window: MetaWindow): void {
+    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+      const thumbnails = info.thumbnails.filter((w) => w !== window);
+      if (info.centred !== window) return [{ ...info, thumbnails }];
+      const [centred, ...rest] = thumbnails;
+      return centred ? [{ ...info, centred, thumbnails: rest }] : [];
+    });
   }
 }
