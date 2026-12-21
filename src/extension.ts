@@ -37,6 +37,8 @@ export default class ParquetExtension extends Extension {
     return this.coordinator?.debugAnimations(since) ?? null;
   }
 
+  // metadata.json lists unlock-dialog so that locking does not disable the
+  // extension and lose its modes and layouts; see LockGuard.onLocked.
   disable(): void {
     this.coordinator?.destroy();
     this.coordinator = null;
