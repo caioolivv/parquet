@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 
+import type { LayoutModel } from "../src/model/LayoutModel.js";
 import type { LeafNode, SplitNode, TreeNode } from "../src/model/LayoutTree.js";
 import type { MetaWindow, SplitAxis, WindowFrame } from "../src/model/types.js";
 
@@ -32,6 +33,15 @@ export function split(axis: SplitAxis, ratio: number, first: TreeNode, second: T
   first.parent = node;
   second.parent = node;
   return node;
+}
+
+// Installs `root` as a screen's tree, the shape a test starts from. Only
+// LayoutModel's own methods install trees, so this reaches its private
+// setTree rather than build every shape through the user's edits.
+export function seedTree(
+  model: LayoutModel, workspaceId: number, monitorIndex: number, root: TreeNode | null,
+): void {
+  model["setTree"](workspaceId, monitorIndex, root);
 }
 
 // A readable rendering of a tree's shape, e.g. "V(a, H(b, c))", so tests can

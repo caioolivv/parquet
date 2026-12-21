@@ -21,13 +21,13 @@ import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
-import { tryInsertNextTo, trySwap, type EditScope } from "../model/LayoutEdits.js";
+import type { EditScope } from "../model/LayoutEdits.js";
 import { LockGuard } from "../shell/LockGuard.js";
-import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, flattenToFrames, hiddenMembersOf, insertBesideFocused, membersOf, showMember, stackLeaves } from "../model/LayoutTree.js";
-import type { Direction, TreeNode } from "../model/LayoutTree.js";
+import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, flattenToFrames, hiddenMembersOf, insertBesideFocused, membersOf, stackLeaves } from "../model/LayoutTree.js";
+import type { Direction, LeafNode, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
-import { fitInsertion, type FitEnv } from "../model/Refit.js";
+import { fitInsertion, type FitEnv, type InsertionFit } from "../model/Refit.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { rectToString } from "../model/Rect.js";
@@ -175,11 +175,12 @@ export class Coordinator {
       forgetFloatOrigin: (w: MetaWindow): void => this.floating.forgetOrigin(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
-        trySwap(this.editScope(workspaceId), "drag swap", a, b),
+        this.model.trySwap(this.editScope(workspaceId), "drag swap", a, b),
       tryInsertNextTo: (
         workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
         axis: SplitAxis, place: "before" | "after",
-      ): boolean => tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
+      ): boolean =>
+        this.model.tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean => Commands.stackOnto(this.commands, window, target, "drop"),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
@@ -754,8 +755,7 @@ export class Coordinator {
   // focus mode it is also the centred window. The caller requests the
   // relayout that shows it. Returns whether anything changed.
   private showInStack(window: MetaWindow, why: string): boolean {
-    const leaf = this.model.leafOf(window);
-    if (!leaf || !showMember(leaf, window)) return false;
+    if (!this.model.showInStack(window)) return false;
     this.log.debug("stack: shows %s (%s)", window.get_title() ?? "unknown", why);
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
@@ -766,7 +766,6 @@ export class Coordinator {
   // The trees of `workspaceId`, for an edit the user asked for.
   private editScope(workspaceId: number): EditScope {
     return {
-      model: this.model,
       workspaceId,
       monitorCount: this.workspaceManager.getMonitorCount(),
       workAreaFor: (m) => this.workspaceManager.getWorkAreaForMonitor(workspaceId, m),
@@ -796,17 +795,26 @@ export class Coordinator {
   // never flips and refuses what cannot fit.
   private fitInserted(what: string, workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const root = this.model.treeFor(workspaceId, monitorIndex);
-    if (root) this.fitInsertedInto(what, root, workspaceId, monitorIndex, window);
+    const leaf = root ? findLeaf(root, window) : null;
+    if (!leaf) return;
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const result = this.model.fitInserted(workspaceId, monitorIndex, leaf, workArea, this.fitEnv());
+    this.logFit(what, window, monitorIndex, leaf, result);
   }
 
-  // fitInserted on a given tree, which need not be the layout's (PR-81).
+  // fitInserted on a copy of a tree, which the layout does not hold.
   private fitInsertedInto(
     what: string, root: TreeNode, workspaceId: number, monitorIndex: number, window: MetaWindow,
   ): void {
     const leaf = findLeaf(root, window);
     if (!leaf) return;
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const result = fitInsertion(root, leaf, workArea, this.fitEnv());
+    this.logFit(what, window, monitorIndex, leaf, fitInsertion(root, leaf, workArea, this.fitEnv()));
+  }
+
+  private logFit(
+    what: string, window: MetaWindow, monitorIndex: number, leaf: LeafNode, result: InsertionFit,
+  ): void {
     if (result === "fits") return;
     const parent = leaf.parent;
     const outcome = {

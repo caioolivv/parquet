@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { LayoutModel } from "./LayoutModel.js";
 import {
   findLeaf,
   insertNextTo,
@@ -23,20 +22,27 @@ import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 const log = new Logger("LayoutEdits");
 
-// The trees of one workspace, and what fitting them needs.
+// What fitting one workspace's trees needs.
 export interface EditScope {
-  model: LayoutModel;
   workspaceId: number;
   monitorCount: number;
   workAreaFor: (monitorIndex: number) => WorkAreaRect;
   fit: FitEnv;
 }
 
+// The trees of the scope's workspace, by monitor. LayoutModel, which owns
+// them, is the only caller of these edits and hands its own trees in.
+export interface EditTrees {
+  treeFor: (monitorIndex: number) => TreeNode | null;
+  setTree: (monitorIndex: number, root: TreeNode | null) => void;
+  removeWindow: (window: MetaWindow) => void;
+}
+
 // The trees of `monitors`, read when called: an edit can replace a root.
-function treesOf(scope: EditScope, monitors: number[]): () => FitTree[] {
+function treesOf(held: EditTrees, scope: EditScope, monitors: number[]): () => FitTree[] {
   return () =>
     [...new Set(monitors)].flatMap((m) => {
-      const root = scope.model.treeFor(scope.workspaceId, m);
+      const root = held.treeFor(m);
       return root ? [{ root, workArea: scope.workAreaFor(m) }] : [];
     });
 }
@@ -67,9 +73,11 @@ function overflowing(before: ReturnType<typeof measureOverflow>, after: FitTree[
 }
 
 // Where `window` is tiled on the workspace; nulls for a floating window.
-function sourceOf(scope: EditScope, window: MetaWindow): { monitor: number | null; leaf: LeafNode | null } {
+function sourceOf(
+  held: EditTrees, scope: EditScope, window: MetaWindow,
+): { monitor: number | null; leaf: LeafNode | null } {
   for (let m = 0; m < scope.monitorCount; m += 1) {
-    const tree = scope.model.treeFor(scope.workspaceId, m);
+    const tree = held.treeFor(m);
     const leaf = tree ? findLeaf(tree, window) : null;
     if (leaf) return { monitor: m, leaf };
   }
@@ -82,13 +90,14 @@ function sourceOf(scope: EditScope, window: MetaWindow): { monitor: number | nul
 // `revert` and false is returned. `monitors` are those whose trees the
 // change touches; it must not replace their roots.
 export function tryLayoutChange(
+  held: EditTrees,
   scope: EditScope,
   what: string,
   monitors: number[],
   change: () => SplitNode[],
   revert: () => void,
 ): boolean {
-  const trees = treesOf(scope, monitors);
+  const trees = treesOf(held, scope, monitors);
   const before = measureOverflow(trees(), scope.fit);
   const splits = [...new Set(change())];
   const after = trees();
@@ -104,16 +113,19 @@ export function tryLayoutChange(
 // Swaps two windows' tiles, which may be on different monitors, each tree
 // refit against its own work area. False, with nothing changed, when either
 // window is not in a tree or the swap is refused.
-export function trySwap(scope: EditScope, what: string, a: MetaWindow, b: MetaWindow): boolean {
+export function trySwap(
+  held: EditTrees, scope: EditScope, what: string, a: MetaWindow, b: MetaWindow,
+): boolean {
   const trees: Array<TreeNode | null> = [];
   const monitors: number[] = [];
   for (let m = 0; m < scope.monitorCount; m += 1) {
-    const tree = scope.model.treeFor(scope.workspaceId, m);
+    const tree = held.treeFor(m);
     trees.push(tree);
     if (tree && (findLeaf(tree, a) || findLeaf(tree, b))) monitors.push(m);
   }
   let leaves: TreeNode[] = [];
   return tryLayoutChange(
+    held,
     scope,
     what,
     monitors,
@@ -137,6 +149,7 @@ export function trySwap(scope: EditScope, what: string, a: MetaWindow, b: MetaWi
 // the side, and a drop's preview showed it. When nothing fits, the window's
 // old place is put back, ratios and all, and false is returned.
 export function tryInsertNextTo(
+  held: EditTrees,
   scope: EditScope,
   what: string,
   window: MetaWindow,
@@ -147,21 +160,21 @@ export function tryInsertNextTo(
 ): boolean {
   // The target's leaf survives the window's removal, even from the same
   // tree, so it is found first: a target gone meanwhile changes nothing.
-  const targetTreeBefore = scope.model.treeFor(scope.workspaceId, targetMon);
+  const targetTreeBefore = held.treeFor(targetMon);
   const targetLeaf = targetTreeBefore ? findLeaf(targetTreeBefore, target) : null;
   if (!targetLeaf) return false;
 
-  const source = sourceOf(scope, window);
+  const source = sourceOf(held, scope, window);
   const sourceLeaf = source.leaf;
   const oldParent = sourceLeaf?.parent ?? null;
   // A window leaving a stack leaves the stack's leaf in place: undone by
   // putting it back in the stack as it was.
   const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
-  const trees = treesOf(scope, source.monitor === null ? [targetMon] : [source.monitor, targetMon]);
+  const trees = treesOf(held, scope, source.monitor === null ? [targetMon] : [source.monitor, targetMon]);
   const before = measureOverflow(trees(), scope.fit);
 
-  scope.model.removeWindow(window);
-  const targetTree = scope.model.treeFor(scope.workspaceId, targetMon);
+  held.removeWindow(window);
+  const targetTree = held.treeFor(targetMon);
   const undoRemove = (): void => {
     if (source.monitor === null || !sourceLeaf) return;
     if (oldStack) {
@@ -169,19 +182,19 @@ export function tryInsertNextTo(
       sourceLeaf.window = oldStack.shown;
       return;
     }
-    scope.model.setTree(scope.workspaceId, source.monitor, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
+    held.setTree(source.monitor, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
   };
   if (!targetTree) {
     undoRemove();
     return false;
   }
   const newLeaf = makeLeaf(window);
-  scope.model.setTree(scope.workspaceId, targetMon, insertNextTo(targetTree, targetLeaf, newLeaf, axis, 0.5, place));
+  held.setTree(targetMon, insertNextTo(targetTree, targetLeaf, newLeaf, axis, 0.5, place));
 
   const after = trees();
   if (refitAfter(what, after, ancestorSplits(newLeaf), scope, before)) return true;
   const names = overflowing(before, after, scope);
-  scope.model.removeWindow(window);
+  held.removeWindow(window);
   undoRemove();
   log.debug(
     "refused %s: no room for %s %s %s (would overflow: %s)",
@@ -197,27 +210,28 @@ export function tryInsertNextTo(
 // leaf, or null, with nothing changed, when nothing fits or the two already
 // share a tile.
 export function tryStackOnto(
+  held: EditTrees,
   scope: EditScope,
   what: string,
   window: MetaWindow,
   targetMon: number,
   target: MetaWindow,
 ): LeafNode | null {
-  const targetTree = scope.model.treeFor(scope.workspaceId, targetMon);
+  const targetTree = held.treeFor(targetMon);
   // Resolved before the removal, which leaves the target's leaf in place.
   const targetLeaf = targetTree ? findLeaf(targetTree, target) : null;
   if (!targetLeaf || targetLeaf === (targetTree && findLeaf(targetTree, window))) return null;
 
   // Where the window comes from, to put it back if it does not fit: a
   // floating window is in no tree.
-  const { monitor: sourceMon, leaf: sourceLeaf } = sourceOf(scope, window);
+  const { monitor: sourceMon, leaf: sourceLeaf } = sourceOf(held, scope, window);
   const oldParent = sourceLeaf?.parent ?? null;
   const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
   const oldTarget = { stack: targetLeaf.stack ? [...targetLeaf.stack] : undefined, shown: targetLeaf.window };
-  const trees = treesOf(scope, sourceMon === null ? [targetMon] : [sourceMon, targetMon]);
+  const trees = treesOf(held, scope, sourceMon === null ? [targetMon] : [sourceMon, targetMon]);
   const before = measureOverflow(trees(), scope.fit);
 
-  scope.model.removeWindow(window);
+  held.removeWindow(window);
   stackInto(targetLeaf, window);
 
   const after = trees();
@@ -231,7 +245,7 @@ export function tryStackOnto(
       sourceLeaf.stack = oldStack.members;
       sourceLeaf.window = oldStack.shown;
     } else {
-      scope.model.setTree(scope.workspaceId, sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
+      held.setTree(sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
     }
   }
   log.debug(

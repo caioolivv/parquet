@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
-import { tryInsertNextTo, tryLayoutChange, tryStackOnto, trySwap, type EditScope } from "../model/LayoutEdits.js";
+import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import {
-  cycleStack,
   directionAxis,
-  exchangeChildren,
   extractWindows,
   findLeaf,
   findWindowInDirection,
   flattenToFrames,
   membersOf,
-  rotateClockwise,
   splitNodeRect,
   type Direction,
   type LeafNode,
@@ -23,7 +20,6 @@ import { Logger } from "../model/Logger.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN, type MinFrameSize } from "../model/MinSize.js";
 import { rectToString } from "../model/Rect.js";
-import { ancestorSplits, splitsAround } from "../model/Refit.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
@@ -34,7 +30,7 @@ import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 // What the user's commands do to the focused window: focus, swap, stack,
 // move and resize in a direction, cycle a stack, rotate. They own no state:
 // each reads the layout and the screens' modes, changes the layout through
-// LayoutEdits, and requests the relayout that shows it.
+// LayoutModel, and requests the relayout that shows it.
 
 const log = new Logger("Commands");
 
@@ -108,7 +104,7 @@ export function swapInDirection(h: CommandHooks, direction: Direction): void {
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
   const target = findWindowInDirection(tiledFrames(h, workspaceId), focused, direction);
   if (!target) return;
-  if (!trySwap(h.editScope(workspaceId), `swap ${direction}`, focused, target)) return;
+  if (!h.model.trySwap(h.editScope(workspaceId), `swap ${direction}`, focused, target)) return;
   h.relayouts.request();
 }
 
@@ -131,7 +127,7 @@ export function stackInDirection(h: CommandHooks, direction: Direction): void {
 export function stackOnto(h: CommandHooks, window: MetaWindow, target: MetaWindow, what: string): boolean {
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(target);
   const targetMon = h.workspaceManager.getMonitorIndexForWindow(target);
-  const stack = tryStackOnto(h.editScope(workspaceId), what, window, targetMon, target);
+  const stack = h.model.tryStackOnto(h.editScope(workspaceId), what, window, targetMon, target);
   if (!stack) return false;
   log.info(
     "%s: %s joins %s's stack (%d windows)",
@@ -151,7 +147,7 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   const tree = h.model.treeFor(workspaceId, monitorIndex);
   const leaf = tree ? findLeaf(tree, focused) : null;
   if (!leaf?.stack) return;
-  const next = cycleStack(leaf, steps);
+  const next = h.model.cycleStack(leaf, steps);
   if (!next || next === focused) return;
   log.debug("stack: %s -> %s", focused.get_title() ?? "unknown", next.get_title() ?? "unknown");
   // In focus mode the stack's window is the centred one, so the new one
@@ -217,7 +213,8 @@ function moveOutOfStack(h: CommandHooks, window: MetaWindow, workspaceId: number
   const other = leaf ? membersOf(leaf).find((w) => w !== window) : undefined;
   if (!other) return;
   const place = direction === "left" || direction === "up" ? "before" : "after";
-  if (!tryInsertNextTo(h.editScope(workspaceId), `unstack ${direction}`, window, monitorIndex, other, directionAxis(direction), place)) {
+  const scope = h.editScope(workspaceId);
+  if (!h.model.tryInsertNextTo(scope, `unstack ${direction}`, window, monitorIndex, other, directionAxis(direction), place)) {
     return;
   }
   h.relayouts.request();
@@ -237,23 +234,10 @@ function moveAtEdge(h: CommandHooks, move: Move, frames: WindowFrame[], focusedL
   const parent = focusedLeaf.parent;
   const wantedAxis = directionAxis(direction);
   const wantsFirst = direction === "left" || direction === "up";
-  const sibling = parent.first === focusedLeaf ? parent.second : parent.first;
   const alreadyOnTargetSide = wantsFirst ? parent.first === focusedLeaf : parent.second === focusedLeaf;
   if (parent.axis === wantedAxis && alreadyOnTargetSide) return false;
-  const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
-  return tryLayoutChange(
-    h.editScope(workspaceId),
-    `move ${direction}`,
-    [sourceMon],
-    () => {
-      parent.axis = wantedAxis;
-      parent.ratio = 0.5;
-      parent.first = wantsFirst ? focusedLeaf : sibling;
-      parent.second = wantsFirst ? sibling : focusedLeaf;
-      return splitsAround(parent);
-    },
-    () => Object.assign(parent, was),
-  );
+  const scope = h.editScope(workspaceId);
+  return h.model.tryMoveRound(scope, `move ${direction}`, sourceMon, focusedLeaf, wantedAxis, wantsFirst);
 }
 
 // The split along the move's axis whose two leaves are the focused window
@@ -283,17 +267,8 @@ function exchangeSiblings(h: CommandHooks, move: Move, tree: TreeNode, parent: S
   const workArea = h.workspaceManager.getWorkAreaForMonitor(move.workspaceId, move.sourceMon);
   const rect = splitNodeRect(tree, parent, workArea);
   const span = rect ? (parent.axis === "vertical" ? rect.width : rect.height) : undefined;
-  const was = { ratio: parent.ratio, first: parent.first, second: parent.second };
-  return tryLayoutChange(
-    h.editScope(move.workspaceId),
-    `move ${move.direction}`,
-    [move.sourceMon],
-    () => {
-      exchangeChildren(parent, span);
-      return [parent, ...ancestorSplits(parent)];
-    },
-    () => Object.assign(parent, was),
-  );
+  const scope = h.editScope(move.workspaceId);
+  return h.model.tryExchange(scope, `move ${move.direction}`, move.sourceMon, parent, span);
 }
 
 // Inserts the focused window beside the target, on the side its frame and
@@ -321,7 +296,8 @@ function insertBeside(h: CommandHooks, move: Move, frames: WindowFrame[], target
     crossMonitor ? `, relative to work areas ${rectToString(srcArea)} / ${rectToString(tgtArea)}` : "",
     axis, place,
   );
-  return tryInsertNextTo(h.editScope(workspaceId), `move ${direction}`, focused, targetMon, target, axis, place);
+  const scope = h.editScope(workspaceId);
+  return h.model.tryInsertNextTo(scope, `move ${direction}`, focused, targetMon, target, axis, place);
 }
 
 // The nearest monitor in `direction` with no windows and tiling on, that the
@@ -391,7 +367,7 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): void {
     next = bounded;
   }
   if (Math.abs(next - split.ratio) < 1e-9) return;
-  split.ratio = next;
+  h.model.moveSplit(split, next);
   h.relayouts.request();
 }
 
@@ -412,17 +388,7 @@ export function rotateFocused(h: CommandHooks): void {
   const parent = focusedLeaf.parent;
   const workArea = h.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
   const span = splitNodeRect(sourceTree, parent, workArea)?.width;
-  const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
-  const rotated = tryLayoutChange(
-    h.editScope(workspaceId),
-    "rotate",
-    [sourceMon],
-    () => {
-      rotateClockwise(focusedLeaf, span);
-      return splitsAround(parent);
-    },
-    () => Object.assign(parent, was),
-  );
+  const rotated = h.model.tryRotate(h.editScope(workspaceId), sourceMon, focusedLeaf, span);
   if (!rotated) return;
   const isFirst = parent.first === focusedLeaf;
   log.debug(
