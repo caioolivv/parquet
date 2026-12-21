@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
+import { animateCascade, animationsEnabled, motionOf, type MotionKind } from "./Animations.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
@@ -49,7 +49,11 @@ export class LayoutApplier {
   private readonly placedWindows = new Set<MetaWindow>();
   // Owns every in-flight size-change animation. Placements that only move a
   // window never reach it.
-  private readonly transitions = new WindowTransitions();
+  private readonly transitions = new WindowTransitions(() => motionOf(this.motion));
+  // How windows move in the placement under way: the relayout's motion, the
+  // maximize policy's, or deliberate. Read by every animation that starts
+  // meanwhile, including those started from a signal Mutter emits inside it.
+  private motion: MotionKind = "deliberate";
   // New windows kept hidden until their client redraws at their tile (PR-54).
   private readonly spawnHold = new SpawnHold({
     atTarget: (window): boolean => this.isAtLastTarget(window),
@@ -107,7 +111,7 @@ export class LayoutApplier {
     const skipAnimation = options?.skipAnimation ?? false;
     const animationsOn = !skipAnimation && animationsEnabled();
 
-    withMotion(options?.motion ?? "deliberate", () => {
+    this.withMotion(options?.motion ?? "deliberate", () => {
       for (const frame of frames) {
         if (this.hooks.floating.isFloating(frame.window)) {
           continue;
@@ -431,7 +435,7 @@ export class LayoutApplier {
 
     work.cascades += 1;
 
-    animateCascade(window, actor, from.x, from.y, x, y);
+    animateCascade(window, actor, from.x, from.y, x, y, motionOf(this.motion));
   }
 
   // The next placement of `window` puts it at its tile unanimated, and
@@ -492,9 +496,22 @@ export class LayoutApplier {
   }
 
   // Un-maximizes a kept-maximized window for the maximize policy (see
-  // UnmaximizeSettles.unmaximizeForRetile).
-  unmaximizeForRetile(window: MetaWindow): void {
-    this.settles.unmaximizeForRetile(window);
+  // UnmaximizeSettles.unmaximizeForRetile), moving as `motion` or, without
+  // one, as the placement under way.
+  unmaximizeForRetile(window: MetaWindow, motion?: MotionKind): void {
+    this.withMotion(motion ?? this.motion, () => this.settles.unmaximizeForRetile(window));
+  }
+
+  // Runs `fn` with what it moves taking `motion`, and the motion before it
+  // back after.
+  private withMotion(motion: MotionKind, fn: () => void): void {
+    const was = this.motion;
+    this.motion = motion;
+    try {
+      fn();
+    } finally {
+      this.motion = was;
+    }
   }
 
   // Call on extension disable so no settle fires after teardown.

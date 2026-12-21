@@ -123,7 +123,7 @@ export class Coordinator {
       isLocked: (): boolean => this.lockGuard.isLocked(),
       isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
       isFocusMode: (workspaceId, monitorIndex): boolean => this.focusMode.isActive(workspaceId, monitorIndex),
-      unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
+      unmaximize: (window, motion): void => this.applier.unmaximizeForRetile(window, motion),
       isAnimating: (window): boolean => this.applier.isAnimating(window),
     });
     this.screenModes = new ScreenModes({

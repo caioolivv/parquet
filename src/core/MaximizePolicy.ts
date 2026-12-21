@@ -5,7 +5,7 @@ import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow } from "../model/types.js";
-import { type MotionKind, withMotion } from "../placement/Animations.js";
+import type { MotionKind } from "../placement/Animations.js";
 import { DeferredRaise } from "../shell/DeferredRaise.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
@@ -20,8 +20,9 @@ export interface MaximizePolicyHooks {
   isLocked: () => boolean;
   isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
-  // Un-maximizes a window as one transition from full screen to its tile.
-  unmaximize: (window: MetaWindow) => void;
+  // Un-maximizes a window as one transition from full screen to its tile,
+  // moving as `motion`.
+  unmaximize: (window: MetaWindow, motion: MotionKind) => void;
   isAnimating: (window: MetaWindow) => boolean;
 }
 
@@ -237,7 +238,7 @@ export class MaximizePolicy {
       // maximize-cleared, which requests the re-tile. Nothing to do here.
       this.issuing = motion;
       try {
-        withMotion(motion, () => this.hooks.unmaximize(km));
+        this.hooks.unmaximize(km, motion);
       } finally {
         this.issuing = null;
       }

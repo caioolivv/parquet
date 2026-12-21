@@ -39,23 +39,8 @@ const MOTIONS: Record<MotionKind, Motion> = {
   deliberate: { name: "deliberate", ms: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
 };
 
-let motionKind: MotionKind = "deliberate";
-
-// Runs `fn` with the windows it moves taking the motion of `kind`: what a
-// transition or cascade started inside it keeps for its whole run.
-export function withMotion<T>(kind: MotionKind, fn: () => T): T {
-  const was = motionKind;
-  motionKind = kind;
-  try {
-    return fn();
-  } finally {
-    motionKind = was;
-  }
-}
-
-// The motion for a window starting to move now.
-export function currentMotion(): Motion {
-  return MOTIONS[motionKind];
+export function motionOf(kind: MotionKind): Motion {
+  return MOTIONS[kind];
 }
 
 // Whether to animate. Only the desktop decides (PR-67): animating is part of
@@ -143,8 +128,8 @@ export function animateCascade(
   fromY: number,
   toX: number,
   toY: number,
+  motion: Motion,
 ): void {
-  const motion = currentMotion();
   const dx = fromX - toX;
   const dy = fromY - toY;
   if (dx === 0 && dy === 0) return;

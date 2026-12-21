@@ -81,7 +81,8 @@ size, and that change goes through step 2 like any other.
 - **No module-level mutable state.** The exceptions are the log level, the
   `Stats` counters, and caches of platform objects that live as long as the
   process, such as a registered GObject class or a shader snippet. Anything
-  else, like the motion of the current relayout, is passed as a parameter.
+  else, like the motion of the current relayout, belongs to an instance
+  and is passed on as a parameter.
 
 ## Lifecycle
 
