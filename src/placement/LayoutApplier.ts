@@ -1019,9 +1019,9 @@ export class LayoutApplier {
     return started;
   }
 
-  // Un-maximizes a kept-maximized window for the maximize policy
-  // (Coordinator.scheduleUnmaximize), so that the relayout re-tiling it lands
-  // through a settle, with one transition from full screen to the tile.
+  // Un-maximizes a kept-maximized window for MaximizePolicy, so that the
+  // relayout re-tiling it lands through a settle, with one transition from
+  // full screen to the tile.
   //
   // The shell's own size-change effect would stretch the window toward the
   // frame the client restores to. That is the tile only when the layout did
@@ -1032,9 +1032,8 @@ export class LayoutApplier {
   // the relayout places the window. Its target is not known yet: the
   // relayout this un-maximize triggers supplies it (see place()).
   //
-  // Must still be called on its own main-loop turn, outside any relayout, as
-  // scheduleUnmaximize does: un-maximizing from inside apply() is what PR-42
-  // moved away from.
+  // Must be called on its own main-loop turn, outside any relayout, as the
+  // maximize policy does.
   unmaximizeForRetile(window: MetaWindow): void {
     this.endSettle(window);
     const settle = this.newSettle(window, null, false, false);
