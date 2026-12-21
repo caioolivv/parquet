@@ -462,6 +462,12 @@ export class ScreenModes {
   // screen.
   blockedByMode(window: MetaWindow, command: string): boolean {
     if (this.blockedByFocusMode(window, command)) return true;
+    return this.blockedByNoTiling(window, command);
+  }
+
+  // Floating is the one layout command focus mode allows: the window leaves
+  // the suspended tree and the strip, and comes back to it the same way.
+  blockedByNoTiling(window: MetaWindow, command: string): boolean {
     if (!this.isOnNoTilingKey(window)) return false;
     this.log.debug("%s: ignored, tiling is off", command);
     return true;
