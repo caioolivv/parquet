@@ -59,6 +59,10 @@ author's laptop; they show an order of magnitude, not a guarantee.
   X11 client reports 800x600 for an 800x639 frame (a title bar, which the
   conversion adds).
 
+- A libadwaita window's corners are rounded by 15px, all four of them; a plain
+  GTK 4 window's by 8px, the top two only (measured on GNOME Shell 51).
+  Nothing tells them apart from the compositor.
+
 ## First frame and spawn
 
 - A window Mutter has not placed yet reports monitor 0. Mutter places it on
@@ -222,6 +226,13 @@ author's laptop; they show an order of magnitude, not a guarantee.
   it (dialogs, floating windows) and takes their clicks. To keep one covered by
   what covers a given window, place it directly below that window's actor and
   redo that on the display `restacked` signal.
+- An actor in the window group whose `x`, `y`, `width`, `height`,
+  `translation-x`, `translation-y`, `scale-x`, `scale-y`, `pivot-point` and
+  `visible` are bound (`bind_property`) to a window actor's is drawn on that
+  window at every paint: through Mutter's moves and resizes, a cascade's
+  translation, a crossfade's scale and the shell's open animation (sampled at
+  `after-paint` on GNOME Shell 51). A `Clutter.BindConstraint` copies only the
+  allocation, so it misses the translation and scale.
 - `actor.paint_to_content(clip)` paints the actor's own content, unscaled
   whatever the actor's transform, and throws in the GIR (the shell does not
   guard it).
@@ -248,9 +259,9 @@ author's laptop; they show an order of magnitude, not a guarantee.
   so the pointer has to be taken below the bar first.
 - GNOME does not draw windows of workspaces other than the active one, so an
   animation started there does not advance and plays when the user comes back.
-- During a workspace switch the shell reparents window actors into
-  per-workspace groups; stacking a child against the wrong parent is a Clutter
-  critical.
+- Window actors stay in the window group during a workspace switch: the
+  slide draws `Clutter.Clone`s of them (see "Workspace-switch slide").
+  Stacking a child against a sibling with another parent is a Clutter critical.
 
 ## Workspace-switch slide
 

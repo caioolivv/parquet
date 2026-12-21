@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #82 Focused-window border.** The focused window has a 3px border in GNOME's accent colour that moves with it through every animation; none on a maximized or full-screen window, and a switch on the Appearance page turns it off.
 - **2026-12-21 — #78 Hidden windows stay hidden in the workspace slide.** Switching workspaces no longer draws a stack's hidden windows, or the windows behind focus mode's thumbnails, over the shown ones while the workspaces slide.
 
 ## 0.2.0 — 2026-12-21

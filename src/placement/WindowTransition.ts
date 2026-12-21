@@ -672,9 +672,7 @@ export class WindowTransitions {
 
     // Directly above this window's own actor, in whatever group it lives in, not
     // Main.uiGroup: that sits above every window, so with several clones the
-    // focused window would seem to sink beneath its neighbors. The actor's
-    // parent also covers a workspace switch (see docs/mutter.md, "Workspaces and
-    // monitors").
+    // focused window would seem to sink beneath its neighbors.
     const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(clone);
     parent.set_child_above_sibling(clone, actor);

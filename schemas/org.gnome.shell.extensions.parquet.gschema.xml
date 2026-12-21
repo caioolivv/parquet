@@ -257,6 +257,13 @@
       <description>Height of the bar of tabs along the top of a tile holding a stack of windows, one tab per window with its icon and title, drawn like libadwaita's tabs. The tabs share the bar's length; when there are too many to fit, the bar scrolls. The bar never takes more than a third of the tile's height.</description>
     </key>
 
+    <!-- Focused window -->
+    <key type="b" name="show-focus-border">
+      <default>true</default>
+      <summary>Border around the focused window</summary>
+      <description>Draws a border in the system accent color around the focused window when Parquet manages it on a screen it tiles, unless it is maximized or full screen.</description>
+    </key>
+
     <!-- Logging -->
     <key type="s" name="log-level">
       <choices>

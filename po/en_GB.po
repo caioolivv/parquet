@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 03:19-0300\n"
+"POT-Creation-Date: 2026-12-21 06:34-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -46,72 +46,86 @@ msgstr ""
 msgid "Around the screen's edge"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:24 src/prefs/KeybindingsPage.ts:54
-msgid "Stacks"
+#: src/prefs/AppearancePage.ts:24
+msgid "Focused window"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:29
-msgid "Tab bar height"
+msgid "Border"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:30
+msgid ""
+"Outline the focused window in the accent color, unless it is maximized or "
+"full screen"
+msgstr "Outline the focused window in the accent colour, unless it is maximised or full screen"
+
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:40
+msgid "Tab bar height"
+msgstr ""
+
+#: src/prefs/AppearancePage.ts:41
 msgid "Height of the tabs over a tile holding several windows, in pixels"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:36 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
 #: src/prefs/ModesPage.ts:29
 msgid "Focus mode"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:41
+#: src/prefs/AppearancePage.ts:52
 msgid "Size of the centered window"
 msgstr "Size of the centred window"
 
-#: src/prefs/AppearancePage.ts:42
+#: src/prefs/AppearancePage.ts:53
 msgid "Share of the space beside the thumbnails"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:47
+#: src/prefs/AppearancePage.ts:58
 msgid "Thumbnails"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:47
+#: src/prefs/AppearancePage.ts:58
 msgid "Edge of the screen the thumbnails run along"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:48 src/prefs/GeneralPage.ts:86
+#: src/prefs/AppearancePage.ts:59 src/prefs/GeneralPage.ts:86
 msgid "Right"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:60
 msgid "Bottom"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:50 src/prefs/GeneralPage.ts:84
+#: src/prefs/AppearancePage.ts:61 src/prefs/GeneralPage.ts:84
 msgid "Left"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:51
+#: src/prefs/AppearancePage.ts:62
 msgid "Top"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:55
+#: src/prefs/AppearancePage.ts:66
 msgid "Thumbnail size"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:55
+#: src/prefs/AppearancePage.ts:66
 msgid "Side of each thumbnail, in pixels"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:63
+#: src/prefs/AppearancePage.ts:74
 msgid "Dragging"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:68
+#: src/prefs/AppearancePage.ts:79
 msgid "Drop preview opacity"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:69
+#: src/prefs/AppearancePage.ts:80
 msgid "How opaque the preview of where a dragged window lands is"
 msgstr ""
 
