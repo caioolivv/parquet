@@ -3,7 +3,7 @@
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { LeafNode, TreeNode } from "./LayoutTree.js";
-import { extractWindows, findLeaf, insertBesideFocused, removeWindow } from "./LayoutTree.js";
+import { extractWindows, findLeaf, insertBesideFocused, makeLeaf, removeWindow } from "./LayoutTree.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
@@ -54,6 +54,13 @@ export class LayoutModel {
       }
       if (root !== start) this.trees.set(key, root);
     }
+  }
+
+  // Moves `window` out of whatever tile it has, alone onto a screen with no
+  // windows: a keyboard move or a drop onto an empty monitor.
+  placeAlone(window: MetaWindow, workspaceId: number, monitorIndex: number): void {
+    this.removeWindow(window);
+    this.setTree(workspaceId, monitorIndex, makeLeaf(window));
   }
 
   private findKey(window: MetaWindow): string | null {

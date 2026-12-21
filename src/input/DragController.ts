@@ -10,7 +10,6 @@ import {
   findLeaf,
   flattenToFrames,
   leafRect,
-  makeLeaf,
   splitNodeRect,
 } from "../model/LayoutTree.js";
 import type { SplitNode, TreeNode } from "../model/LayoutTree.js";
@@ -470,12 +469,7 @@ export class DragController {
         }
         // Also for one dragged as floating from a tree (PR-15); a floating
         // window has no leaf to remove.
-        this.hooks.model.removeWindow(session.window);
-        this.hooks.model.setTree(
-          session.workspaceId,
-          resolved.targetMon,
-          makeLeaf(session.window),
-        );
+        this.hooks.model.placeAlone(session.window, session.workspaceId, resolved.targetMon);
         this.hooks.requestRelayout();
         return;
       }

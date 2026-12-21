@@ -1367,8 +1367,7 @@ export class Coordinator {
         ? this.findEmptyMonitorInDirection(workspaceId, sourceMon, srcTile, direction)
         : null;
       if (emptyMon !== null) {
-        this.model.removeWindow(focused);
-        this.model.setTree(workspaceId, emptyMon, makeLeaf(focused));
+        this.model.placeAlone(focused, workspaceId, emptyMon);
         this.relayouts.request();
         return;
       }
