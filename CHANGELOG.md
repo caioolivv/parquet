@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #160 A window dragged out of floating forgets where it was centered.** Floated again later and moved there, it now re-tiles from where it is rather than from where it was dropped.
+
 ## 0.1.0 — 2026-12-19
 
 - **2026-12-19 — PR-81 New windows open at their tile.** They play GNOME's open animation there at once, without waiting for their app to redraw; a maximized window also makes room for a new one at the quicker pace, and neighbours of a window that opens or closes ease more gently in the same 150ms.

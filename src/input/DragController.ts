@@ -47,7 +47,6 @@ export interface DragHooks {
   // Ends an animation of ours that follows the window's frame, which
   // would otherwise go on drawing it toward a tile while the grab moves it.
   endFollowingAnimation: (w: MetaWindow) => void;
-  forgetFloatOrigin: (w: MetaWindow) => void;
   minFrameSize: (w: MetaWindow) => { width: number; height: number };
   trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
   // Moves a window beside a target tile, or refuses with nothing changed
@@ -630,18 +629,12 @@ export class DragController {
           this.hooks.requestRelayout();
           return;
         }
-        if (session.wasFloating) {
-          this.hooks.floating.restore(session.window);
-          this.hooks.forgetFloatOrigin(session.window);
-        }
+        if (session.wasFloating) this.hooks.floating.unfloat(session.window);
         return;
       }
 
       case "empty-monitor": {
-        if (session.wasFloating) {
-          this.hooks.floating.restore(session.window);
-          this.hooks.forgetFloatOrigin(session.window);
-        }
+        if (session.wasFloating) this.hooks.floating.unfloat(session.window);
         // Also for one dragged as floating from a tree; a floating
         // window has no leaf to remove.
         this.hooks.model.placeAlone(session.window, session.workspaceId, resolved.targetMon);
@@ -667,10 +660,7 @@ export class DragController {
           this.hooks.requestRelayout();
           return;
         }
-        if (session.wasFloating) {
-          this.hooks.floating.restore(session.window);
-          this.hooks.forgetFloatOrigin(session.window);
-        }
+        if (session.wasFloating) this.hooks.floating.unfloat(session.window);
         this.hooks.requestRelayout();
         return;
       }

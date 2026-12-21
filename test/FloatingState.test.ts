@@ -46,29 +46,65 @@ describe("float origins", () => {
 });
 
 describe("FloatingState.forget", () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+
   it("drops every origin whose subtree holds the window that went", () => {
     const floating = new FloatingState();
+    floating.save(a, rect);
     floating.rememberOrigin(a, split("vertical", 0.5, leaf(a), split("horizontal", 0.5, leaf(b), leaf(c))));
     floating.forget(c);
-    assert.equal(floating.takeOrigin(a), null);
+    assert.equal(floating.unfloat(a)?.origin, null);
   });
 
   it("keeps an origin that does not hold the window", () => {
     const floating = new FloatingState();
+    floating.save(a, rect);
     floating.rememberOrigin(a, split("vertical", 0.5, leaf(a), leaf(b)));
     floating.forget(c);
-    assert.notEqual(floating.takeOrigin(a), null);
+    assert.notEqual(floating.unfloat(a)?.origin ?? null, null);
   });
 
   it("drops the window's saved frame, size and placement", () => {
     const floating = new FloatingState();
-    const rect = { x: 1, y: 2, width: 3, height: 4 };
     floating.save(a, rect);
     floating.setNaturalSize(a, rect);
     floating.setPlacement(a, rect);
     floating.forget(a);
     assert.equal(floating.isFloating(a), false);
     assert.equal(floating.naturalSize(a), null);
-    assert.equal(floating.takePlacement(a), null);
+    floating.save(a, rect);
+    assert.equal(floating.unfloat(a)?.placement, null);
+  });
+});
+
+describe("FloatingState.unfloat", () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+
+  it("returns the saved frame, placement and origin, and forgets all three", () => {
+    const floating = new FloatingState();
+    floating.save(a, rect);
+    floating.setPlacement(a, rect);
+    floating.rememberOrigin(a, split("vertical", 0.5, leaf(a), leaf(b)));
+    const unfloated = floating.unfloat(a);
+    assert.deepEqual(unfloated?.frame, rect);
+    assert.deepEqual(unfloated?.placement, rect);
+    assert.equal(unfloated?.origin?.kind, "split");
+    assert.equal(floating.isFloating(a), false);
+    // Floated again with nothing centering it, as by a drag off a monitor
+    // with tiling off: no placement or origin from the first float is left.
+    floating.save(a, rect);
+    assert.deepEqual(floating.unfloat(a), { frame: rect, placement: null, origin: null });
+  });
+
+  it("keeps the size the app opened the window at", () => {
+    const floating = new FloatingState();
+    floating.save(a, rect);
+    floating.setNaturalSize(a, rect);
+    floating.unfloat(a);
+    assert.deepEqual(floating.naturalSize(a), rect);
+  });
+
+  it("returns null for a window not floating", () => {
+    assert.equal(new FloatingState().unfloat(a), null);
   });
 });
