@@ -562,40 +562,12 @@ export class UnmaximizeSettles {
       return;
     }
 
-    const title = window.get_title() ?? "unknown";
     const current = readFrame(window);
     if (this.hasLanded(settle, current, target)) {
-      if (!settle.moved) {
-        // Already home: a window we tiled and the user then maximized has the
-        // tile as its *pre-maximize* geometry, so unmaximize() restores it
-        // right back to this frame on its own. Touching it here is worse than
-        // useless: the shell's un-maximize animation has just started, and
-        // the cascade's remove_all_transitions would cut it short, turning a
-        // smooth un-maximize into a snap.
-        this.log.debug(
-          "deferred resize skipped for %s (already at tile; %s)",
-          title,
-          settle.viaTransition ? "our transition animates it" : "the shell's un-maximize animation owns it",
-        );
-      } else {
-        this.log.debug(
-          "deferred resize for %s landed (%s%s)",
-          title, reason, withinPixel(current, target) ? "" : ", clamped to its minimum size",
-        );
-      }
-      // A transition the settle handed off is waiting for the window to reach
-      // the target it was given. Where the client clamped the size, Mutter
-      // also shifted the window to keep it on screen, so that target is never
-      // reached: point the transition at where the window really is, which
-      // starts its crossfade. A transition already animating ignores this.
-      if (settle.viaTransition) this.transitions.retarget(window, current);
-      this.endSettle(window);
-      // Landed allows 1px, and the restored frame can be that far off a tile
-      // that changed while the window was maximized (PR-62). After endSettle:
-      // a pure move emits position-changed from inside move_resize_frame.
-      if (withinPixel(current, target)) this.hooks.correctPixels(window, current, target);
+      this.landed(settle, current, target, reason);
       return;
     }
+    const title = window.get_title() ?? "unknown";
 
     if (settle.moved) {
       // Our move is still on its way (this commit was an intermediate one);
@@ -647,6 +619,41 @@ export class UnmaximizeSettles {
     }
     // At the cap there is no later point to check from, as before PR-43.
     if (reason === "cap") this.endSettle(window);
+  }
+
+  // The window has taken the settle's target, as far as its client allows.
+  private landed(settle: Settle, current: WorkAreaRect, target: WorkAreaRect, reason: "commit" | "cap"): void {
+    const { window } = settle;
+    const title = window.get_title() ?? "unknown";
+    if (!settle.moved) {
+      // Already home: a window we tiled and the user then maximized has the
+      // tile as its *pre-maximize* geometry, so unmaximize() restores it
+      // right back to this frame on its own. Touching it here is worse than
+      // useless: the shell's un-maximize animation has just started, and
+      // the cascade's remove_all_transitions would cut it short, turning a
+      // smooth un-maximize into a snap.
+      this.log.debug(
+        "deferred resize skipped for %s (already at tile; %s)",
+        title,
+        settle.viaTransition ? "our transition animates it" : "the shell's un-maximize animation owns it",
+      );
+    } else {
+      this.log.debug(
+        "deferred resize for %s landed (%s%s)",
+        title, reason, withinPixel(current, target) ? "" : ", clamped to its minimum size",
+      );
+    }
+    // A transition the settle handed off is waiting for the window to reach
+    // the target it was given. Where the client clamped the size, Mutter
+    // also shifted the window to keep it on screen, so that target is never
+    // reached: point the transition at where the window really is, which
+    // starts its crossfade. A transition already animating ignores this.
+    if (settle.viaTransition) this.transitions.retarget(window, current);
+    this.endSettle(window);
+    // Landed allows 1px, and the restored frame can be that far off a tile
+    // that changed while the window was maximized (PR-62). After endSettle:
+    // a pure move emits position-changed from inside move_resize_frame.
+    if (withinPixel(current, target)) this.hooks.correctPixels(window, current, target);
   }
 
   // The single teardown for a settle: landing, the cap, supersession, the

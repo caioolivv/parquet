@@ -141,144 +141,166 @@ export class LayoutApplier {
 
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
   // guards — the caller has already decided this floating window should move.
-  private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
+  // What runs here, before the steps, runs for every placement.
+  private place(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     work.placements += 1;
-    const animate = animationsOn;
+    const window = frame.window;
     const wanted = truncRect(frame);
-    const previous = this.lastTarget.get(frame.window);
-    this.lastTarget.set(frame.window, wanted);
-    const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
-    if (previous && !sameRect(previous, wanted)) this.spawnGuards.superseded(frame.window, previous);
+    const previous = this.lastTarget.get(window);
+    this.lastTarget.set(window, wanted);
+    const arriving = !this.placedWindows.has(window) && this.arriving.delete(window);
+    const superseding = !!previous && !sameRect(previous, wanted);
+    if (superseding) this.spawnGuards.superseded(window, previous);
     // Armed before anything below writes geometry: a pure move emits its
     // position-changed from inside move_resize_frame.
-    if (!this.placedWindows.has(frame.window) && !allowFloating && !isMaximized(frame.window)) {
-      this.spawnGuards.arm(frame.window);
+    if (!this.placedWindows.has(window) && !allowFloating && !isMaximized(window)) {
+      this.spawnGuards.arm(window);
     }
-    if (isMaximized(frame.window)) {
-      // Any transition in flight is superseded by this placement, and its
-      // actor is mid-counter-scale: cancel it or the window animates out of
-      // its tile under a stale clone. Same below on every path that writes
-      // geometry without starting a new transition. (The withinPixel branch is
-      // deliberately not one of them: a transition still waiting for its
-      // commit is handled before it, and one past its commit is animating
-      // toward this very frame. It writes only to supersede a request in
-      // flight, or to correct a pixel (correctPixels), which may land under a
-      // crossfade or cascade still running: a 1px shift, left to ease on.)
-      this.transitions.cancel(frame.window);
-      // Mark placed even though the resize itself is deferred: once this
-      // window's frame does land, it should animate like any other move,
-      // not be treated as a fresh first placement. A window that spawns
-      // maximized *is* a first placement though — let the native open
-      // animation handle it, same as the non-maximized branch below.
-      const isFirstPlacement = !this.placedWindows.has(frame.window);
-      this.placedWindows.add(frame.window);
-      this.settles.unmaximize(
-        frame,
-        animate && !isFirstPlacement,
-        isFirstPlacement,
-        allowFloating,
-      );
+    if (isMaximized(window)) {
+      this.placeMaximized(frame, animate, allowFloating);
       return;
     }
 
     // An un-maximize is still being answered: its settle takes the
     // placement, unless it is done and this one takes the ordinary path.
-    if (this.settles.has(frame.window)) {
-      const isFirstPlacement = !this.placedWindows.has(frame.window);
-      this.placedWindows.add(frame.window);
-      if (this.settles.retarget(frame.window, truncRect(frame), animate && !isFirstPlacement, allowFloating)) return;
+    if (this.settles.has(window)) {
+      const isFirstPlacement = !this.placedWindows.has(window);
+      this.placedWindows.add(window);
+      if (this.settles.retarget(window, wanted, animate && !isFirstPlacement, allowFloating)) return;
     }
 
-    const current = readFrame(frame.window);
-    const newX = Math.trunc(frame.x);
-    const newY = Math.trunc(frame.y);
-    const newW = Math.max(1, Math.trunc(frame.width));
-    const newH = Math.max(1, Math.trunc(frame.height));
-
-    const target = { x: newX, y: newY, width: newW, height: newH };
+    const current = readFrame(window);
+    const target = wanted;
     const applyGeometry = (): void =>
-      frame.window.move_resize_frame(false, newX, newY, newW, newH);
+      window.move_resize_frame(false, target.x, target.y, target.width, target.height);
 
-    // A cascade is following this window's frame (PR-79): point it at this
-    // target, sent even when it is where the frame is, so that it overrides
-    // the request in flight. The ease carries on from where the window is
-    // drawn. Not for a size change, which needs a snapshot transition.
-    if (this.transitions.isFollowingCascade(frame.window)) {
-      if (
-        animate &&
-        !isSizeChange(current, clampToMinSize(frame.window, target)) &&
-        this.transitions.retargetCascade(frame.window, target, applyGeometry)
-      ) {
-        this.logPlacement(frame.window, current, target, target, "cascade (following its frame)");
-        return;
-      }
-      if (animate) this.transitions.supersede(frame.window);
-      else this.transitions.cancel(frame.window);
-    }
-
-    // A transition is still waiting for this window's client to commit an
-    // earlier target (PR-48). Its snapshot stays where it is and the
-    // transition is pointed here instead: anything else would make the
-    // window jump, either to a fresh snapshot or (through the cascade) from
-    // a hidden actor. Ahead of withinPixel on purpose: until the commit,
-    // Mutter's frame is still the one the window is leaving, so a target
-    // equal to it is a swap straight back, which must still be sent to
-    // override the configure in flight.
-    if (this.transitions.isPending(frame.window)) {
-      const reachable = clampToMinSize(frame.window, target);
-      if (animate && this.transitions.supersedePending(frame.window, reachable, applyGeometry)) {
-        this.logPlacement(frame.window, current, target, reachable, "transition (waiting for its commit)");
-        return;
-      }
-      this.transitions.cancel(frame.window);
-      applyGeometry();
-      this.logPlacement(frame.window, current, target, reachable, "none (animations off)");
-      return;
-    }
-
+    if (this.retargetFollowingCascade(window, current, target, animate, applyGeometry)) return;
+    if (this.supersedePendingTransition(window, current, target, animate, applyGeometry)) return;
     if (withinPixel(current, frame)) {
-      // Even if the frame is unchanged, mark the window as placed so that
-      // if it later moves we use the cascade animation (not the skip path).
-      this.placedWindows.add(frame.window);
-      // The frame already matches, but our last request was for somewhere
-      // else: Mutter moves a resized window's frame only when the client
-      // commits, so that request can still be in flight, and its commit
-      // would land the window on the tile it was just asked to leave, for
-      // good (a swap and a swap straight back, on a client slower than the
-      // transition's commit wait). Send this one anyway, to supersede it.
-      // Harmless when there is nothing in flight: the window is already
-      // there. No animation: as far as the frame shows, nothing moves.
-      if (previous && !sameRect(previous, wanted)) {
-        applyGeometry();
-        this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
-      } else {
-        // Same target as last time, and the window may still be a pixel off
-        // it: Mutter nudges one as a monitor comes back (PR-62).
-        this.correctPixels(frame.window, current, target);
-      }
+      this.placeUnmoved(window, current, target, superseding, applyGeometry);
       return;
     }
+    this.move(window, current, target, animate, arriving, applyGeometry);
+  }
 
-    // A real move: whatever was corrected before is history.
-    this.pixelCorrections.delete(frame.window);
-
+  private placeMaximized(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
+    // Any transition in flight is superseded by this placement, and its
+    // actor is mid-counter-scale: cancel it or the window animates out of
+    // its tile under a stale clone. Same below on every path that writes
+    // geometry without starting a new transition. (placeUnmoved is
+    // deliberately not one of them: a transition still waiting for its
+    // commit is handled before it, and one past its commit is animating
+    // toward this very frame. It writes only to supersede a request in
+    // flight, or to correct a pixel (correctPixels), which may land under a
+    // crossfade or cascade still running: a 1px shift, left to ease on.)
+    this.transitions.cancel(frame.window);
+    // Mark placed even though the resize itself is deferred: once this
+    // window's frame does land, it should animate like any other move,
+    // not be treated as a fresh first placement. A window that spawns
+    // maximized *is* a first placement though — let the native open
+    // animation handle it, same as a first placement in move().
     const isFirstPlacement = !this.placedWindows.has(frame.window);
     this.placedWindows.add(frame.window);
+    this.settles.unmaximize(
+      frame,
+      animate && !isFirstPlacement,
+      isFirstPlacement,
+      allowFloating,
+    );
+  }
+
+  // A cascade is following this window's frame (PR-79): point it at this
+  // target, sent even when it is where the frame is, so that it overrides
+  // the request in flight. The ease carries on from where the window is
+  // drawn. Not for a size change, which needs a snapshot transition.
+  // Returns whether the placement is done.
+  private retargetFollowingCascade(
+    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
+  ): boolean {
+    if (!this.transitions.isFollowingCascade(window)) return false;
+    if (
+      animate &&
+      !isSizeChange(current, clampToMinSize(window, target)) &&
+      this.transitions.retargetCascade(window, target, applyGeometry)
+    ) {
+      this.logPlacement(window, current, target, target, "cascade (following its frame)");
+      return true;
+    }
+    if (animate) this.transitions.supersede(window);
+    else this.transitions.cancel(window);
+    return false;
+  }
+
+  // A transition is still waiting for this window's client to commit an
+  // earlier target (PR-48). Its snapshot stays where it is and the
+  // transition is pointed here instead: anything else would make the
+  // window jump, either to a fresh snapshot or (through the cascade) from
+  // a hidden actor. Ahead of placeUnmoved on purpose: until the commit,
+  // Mutter's frame is still the one the window is leaving, so a target
+  // equal to it is a swap straight back, which must still be sent to
+  // override the configure in flight. Returns whether the placement is done.
+  private supersedePendingTransition(
+    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
+  ): boolean {
+    if (!this.transitions.isPending(window)) return false;
+    const reachable = clampToMinSize(window, target);
+    if (animate && this.transitions.supersedePending(window, reachable, applyGeometry)) {
+      this.logPlacement(window, current, target, reachable, "transition (waiting for its commit)");
+      return true;
+    }
+    this.transitions.cancel(window);
+    applyGeometry();
+    this.logPlacement(window, current, target, reachable, "none (animations off)");
+    return true;
+  }
+
+  // The window's frame is already within a pixel of its target.
+  // `superseding`: our last request for it was somewhere else.
+  private placeUnmoved(
+    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, superseding: boolean, applyGeometry: () => void,
+  ): void {
+    // Even if the frame is unchanged, mark the window as placed so that
+    // if it later moves we use the cascade animation (not the skip path).
+    this.placedWindows.add(window);
+    // The frame already matches, but our last request was for somewhere
+    // else: Mutter moves a resized window's frame only when the client
+    // commits, so that request can still be in flight, and its commit
+    // would land the window on the tile it was just asked to leave, for
+    // good (a swap and a swap straight back, on a client slower than the
+    // transition's commit wait). Send this one anyway, to supersede it.
+    // Harmless when there is nothing in flight: the window is already
+    // there. No animation: as far as the frame shows, nothing moves.
+    if (superseding) {
+      applyGeometry();
+      this.logPlacement(window, current, target, target, "none (superseding a request in flight)");
+    } else {
+      // Same target as last time, and the window may still be a pixel off
+      // it: Mutter nudges one as a monitor comes back (PR-62).
+      this.correctPixels(window, current, target);
+    }
+  }
+
+  // A real move: a transition for a size change, a cascade otherwise, or no
+  // animation at all.
+  private move(
+    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, arriving: boolean,
+    applyGeometry: () => void,
+  ): void {
+    // Whatever was corrected before is history.
+    this.pixelCorrections.delete(window);
+
+    const isFirstPlacement = !this.placedWindows.has(window);
+    this.placedWindows.add(window);
 
     // What the window will actually end up at. A client that has declared a
     // minimum size will refuse anything smaller, so asking for it produces no
     // size change at all — and treating that as a resize means waiting for a
     // commit that never comes, then crossfading a window that never changed.
     // Deciding on the clamped rect instead turns those into what they really
-    // are: plain moves, which the cascade animates without a snapshot.
-    //
-    // The real move_resize_frame keeps the unclamped rect; Mutter applies the
-    // same limit itself, and the layout should keep asking for the tile it
-    // computed rather than quietly recording a different one.
-    //
-    // clampToMinSize converts the client's minimum to frame coordinates, so
-    // `reachable` is the frame Mutter will actually settle on.
-    const reachable = clampToMinSize(frame.window, target);
+    // are: plain moves, which the cascade animates without a snapshot. The
+    // move_resize_frame keeps the unclamped rect: Mutter applies the same
+    // limit itself, and the layout keeps asking for the tile it computed.
+    const reachable = clampToMinSize(window, target);
 
     // A size change of any size needs the two-layer transition: the actor
     // cannot be animated across one on its own without showing the wrong
@@ -286,77 +308,77 @@ export class LayoutApplier {
     // A pure move has no such problem — the pixels stay valid — so it keeps
     // the cheaper cascade, which is also what spares the common relayout a
     // snapshot per window.
-    //
-    // A window the shell is still fading in gets neither animation, exactly
-    // like a first placement: it *is* still arriving. The transition would
-    // restore a mid-fade opacity for good (PR-51), and the cascade's
-    // remove_all_transitions would cut the fade-in short. Checked here, before
-    // either, so a transition already running for this window (which holds the
-    // actor at 0 itself) is not mistaken for the shell's.
-    const mapping =
-      animate && !isFirstPlacement && this.transitions.isMapping(frame.window);
-    if (mapping) {
-      // The only evidence the guard fired: start()'s own skip line is never
-      // reached from here, since this check runs first.
-      this.log.debug(
-        "placing %s without animation: shell map animation in flight",
-        frame.window.get_title() ?? "unknown",
-      );
-    }
+    const mapping = animate && !isFirstPlacement && this.isMapping(window);
     const animatable = animate && !isFirstPlacement && !mapping;
-
-    // Where the window is drawn, which is not its frame while an animation of
-    // ours is still running: the next one starts from there, or the window
-    // jumps back to its frame for a frame first (PR-48). Read before anything
-    // below resets the actor. The size counts too: a window caught
-    // mid-crossfade is drawn at an in-between size, which only a transition
-    // can carry to the target, even when its frame already has that size.
-    const hint = this.animateFromHints.get(frame.window);
-    this.animateFromHints.delete(frame.window);
-    const hinted = hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
-    const drawn = animatable ? hinted ?? this.transitions.drawnFrame(frame.window) : null;
+    const drawn = this.drawnFrame(window, animatable);
     const from = drawn ?? current;
     const sizeChange = isSizeChange(from, reachable);
-    if (
-      animatable &&
-      sizeChange &&
-      this.transitions.start(frame.window, from, reachable, applyGeometry)
-    ) {
-      this.logPlacement(frame.window, current, target, reachable, drawn ? "transition (from mid-flight)" : "transition");
+    if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry)) {
+      this.logPlacement(window, current, target, reachable, drawn ? "transition (from mid-flight)" : "transition");
       return;
     }
 
     // Animated, a running transition hands over to the cascade and its
     // snapshot fades out under it. Not animated, nothing should fade:
     // cancel it, as before PR-48.
-    if (animatable) this.transitions.supersede(frame.window);
-    else this.transitions.cancel(frame.window);
+    if (animatable) this.transitions.supersede(window);
+    else this.transitions.cancel(window);
     // A first buffer that is not the tile's size stays hidden until the
     // client redraws at the tile (PR-54). Not when the client's maximum size
     // already keeps it at the size it has: no commit would ever end the hold.
-    if (arriving && isFirstPlacement && sizeChange &&
-      isSizeChange(from, clampToMaxSize(frame.window, reachable))) {
-      this.spawnHold.hold(frame.window, animate);
+    if (arriving && isFirstPlacement && sizeChange && isSizeChange(from, clampToMaxSize(window, reachable))) {
+      this.spawnHold.hold(window, animate);
     }
     applyGeometry();
 
     if (animatable) {
       const path = sizeChange ? "cascade (transition refused)" : "cascade";
-      this.logPlacement(frame.window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
+      this.logPlacement(window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
       // A window the client has still to answer (a resize of a few pixels,
       // below isSizeChange's threshold) is moved by Mutter only at its commit:
       // a translation set now would come on top of the old position, and draw
       // the window a whole tile off its way until then. Its cascade follows
       // the frame instead (PR-79).
-      const after = readFrame(frame.window);
-      const moved = Math.abs(after.x - newX) <= 1 && Math.abs(after.y - newY) <= 1;
-      if (moved || !this.followCascade(frame.window, from, target)) this.animateTo(frame.window, from, newX, newY);
+      const after = readFrame(window);
+      const moved = Math.abs(after.x - target.x) <= 1 && Math.abs(after.y - target.y) <= 1;
+      if (moved || !this.followCascade(window, from, target)) this.animateTo(window, from, target.x, target.y);
     } else {
       this.logPlacement(
-        frame.window, current, target, reachable,
+        window, current, target, reachable,
         isFirstPlacement ? "none (first placement)" : mapping ? "none (mapping)" : "none (animations off)",
       );
     }
+  }
+
+  // Whether the shell is still fading the window in. Such a window gets
+  // neither animation, exactly like a first placement: it *is* still
+  // arriving. A transition would restore a mid-fade opacity for good
+  // (PR-51), and the cascade's remove_all_transitions would cut the fade-in
+  // short. Checked before either, so a transition already running for this
+  // window (which holds the actor at 0 itself) is not mistaken for the
+  // shell's.
+  private isMapping(window: MetaWindow): boolean {
+    if (!this.transitions.isMapping(window)) return false;
+    // The only evidence the guard fired: the transition's own skip line is
+    // never reached from here, since this check runs first.
+    this.log.debug("placing %s without animation: shell map animation in flight", window.get_title() ?? "unknown");
+    return true;
+  }
+
+  // Where the window is drawn, when that is not its frame: an animation of
+  // ours is still running, or a hint says where it is shown. The next
+  // animation starts from there, or the window jumps back to its frame for a
+  // frame first (PR-48). Read before anything resets the actor. The size
+  // counts too: a window caught mid-crossfade is drawn at an in-between size,
+  // which only a transition can carry to the target, even when its frame
+  // already has that size. Null when the move is not animated. Consumes the
+  // hint either way.
+  private drawnFrame(window: MetaWindow, animatable: boolean): WorkAreaRect | null {
+    const hint = this.animateFromHints.get(window);
+    this.animateFromHints.delete(window);
+    if (!animatable) return null;
+    const hinted = hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
+    return hinted ?? this.transitions.drawnFrame(window);
   }
 
   // Debug-only: one line per placement that writes geometry, with the frame
