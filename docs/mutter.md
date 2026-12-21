@@ -233,6 +233,9 @@ author's laptop; they show an order of magnitude, not a guarantee.
   translation, a crossfade's scale and the shell's open animation (sampled at
   `after-paint` on GNOME Shell 51). A `Clutter.BindConstraint` copies only the
   allocation, so it misses the translation and scale.
+- The overview draws its own copies of the windows and leaves the window group
+  unmapped, its actors and anything of ours in it, until it has closed: the
+  group is drawn again in the turn `Main.overview` emits `hidden`.
 - `actor.paint_to_content(clip)` paints the actor's own content, unscaled
   whatever the actor's transform, and throws in the GIR (the shell does not
   guard it).
