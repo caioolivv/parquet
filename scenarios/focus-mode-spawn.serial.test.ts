@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { rect } from "./lib/assert.js";
 import { assertFocusMode, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 import { parseTrace } from "./lib/trace.js";
 
 function inside(a: { x: number; y: number; width: number; height: number }, b: typeof a, tol = 2): boolean {
@@ -24,9 +25,7 @@ function inside(a: { x: number; y: number; width: number; height: number }, b: t
 // takes the first slot of the strip.
 test("focus mode: a new window opens centred, and the old centred window takes the first slot", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     const first = ws.find((w) => w.title.endsWith("w1"))!;
     await s.focus(first.title);
     await toggle(s);

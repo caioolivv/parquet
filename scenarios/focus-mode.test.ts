@@ -16,12 +16,11 @@ import { test } from "node:test";
 import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { UUID, withSession, type Rect } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 test("focus mode: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const before = await s.settled();
+    const before = await openInTurn(s, 3);
     const treesBefore = (await s.snapshot()).trees;
     const focused = before.find((w) => w.title.endsWith("w2"))!;
     await s.focus(focused.title);
@@ -56,9 +55,7 @@ test("focus mode: focus mode centres the focused window, thumbnails the rest, an
 
 test("focus mode: a clicked thumbnail swaps with the centred window, and so does focusing it", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("4", "100", "1");
-    const ws = await s.waitForWindows(4);
-    await s.settled();
+    const ws = await openInTurn(s, 4);
     const first = ws.find((w) => w.title.endsWith("w1"))!;
     await s.focus(first.title);
     await toggle(s);
@@ -100,9 +97,7 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
 // with the window back on its centred frame.
 test("focus mode: the centred window snaps back after a move or resize drag", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -131,9 +126,7 @@ test("focus mode: the centred window snaps back after a move or resize drag", as
 // with the rest.
 test("focus mode: a hovered thumbnail shows a close button that closes its window", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -172,9 +165,7 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
 
 test("focus mode: closing the centred window centres another, and the mode ends with one window left", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -197,9 +188,7 @@ test("focus mode: closing the centred window centres another, and the mode ends 
 
 test("focus mode: disabling or locking with focus mode on leaves no window hidden", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    await s.settled();
+    await openInTurn(s, 3);
     await toggle(s);
     await waitForMode(s, true);
     await s.settled();
@@ -282,9 +271,7 @@ test("focus mode: layout commands do nothing in focus mode", async (t) => {
 // draws windows itself and must leave them hidden too.
 test("focus mode: thumbnail windows stay hidden across a workspace switch and the overview", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -322,9 +309,7 @@ test("focus mode: thumbnail windows stay hidden across a workspace switch and th
 
 test("focus mode: the thumbnails go along the side chosen in the settings", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    await s.settled();
+    await openInTurn(s, 3);
     await toggle(s);
     await waitForMode(s, true);
     await s.settled();

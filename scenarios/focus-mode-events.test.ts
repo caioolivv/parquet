@@ -15,6 +15,7 @@ import type { Snapshot } from "../src/model/DebugSnapshot.js";
 import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 
 // Runs `method` on the MetaWindow with this id, in the shell.
@@ -30,9 +31,7 @@ async function onWindow(s: Session, id: number, method: string): Promise<void> {
 // without it joins the strip. The mode stays on.
 test("focus mode: a window moved in is centred if focused, and a thumbnail if not", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("5", "100", "1");
-    const ws = await s.waitForWindows(5);
-    await s.settled();
+    const ws = await openInTurn(s, 5);
     const [a, b, c, d, e] = ws.sort((x, y) => x.id - y.id);
     for (const w of [d, e]) {
       await onWindow(s, w.id, "move_to_monitor(1)");
@@ -66,9 +65,7 @@ test("focus mode: a window moved in is centred if focused, and a thumbnail if no
 // shown there; the mode stays on with the rest.
 test("focus mode: a thumbnail moved to another workspace leaves the strip and is shown there", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     const [a, b, c] = ws.sort((x, y) => x.id - y.id);
     await s.focus(a.title);
     await toggle(s);
@@ -97,9 +94,7 @@ test("focus mode: a thumbnail moved to another workspace leaves the strip and is
 // the way back.
 test("focus mode: the centred window sent to another workspace is replaced in the state it left", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     const [a, b, c] = ws.sort((x, y) => x.id - y.id);
     await s.focus(a.title);
     await toggle(s);
@@ -142,9 +137,7 @@ async function maximize(s: Session, id: number, title: string): Promise<void> {
 // (PR-57a refused it).
 test("focus mode: focus mode on a maximized window un-maximizes it into the centred frame", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await maximize(s, ws[0].id, ws[0].title);
     await s.settled();
@@ -162,9 +155,7 @@ test("focus mode: focus mode on a maximized window un-maximizes it into the cent
 // guards the rule, it does not reproduce a bug.
 test("focus mode: the centred window maximizes and un-maximizes with the mode on", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -187,9 +178,7 @@ test("focus mode: the centred window maximizes and un-maximizes with the mode on
 // promoted and stays maximized, with focus.
 test("focus mode: a thumbnail that maximizes is promoted and stays maximized", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -214,9 +203,7 @@ test("focus mode: a thumbnail that maximizes is promoted and stays maximized", a
 // back at the hidden square it went full screen from (review of PR-57b).
 test("focus mode: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -250,9 +237,7 @@ test("focus mode: a thumbnail that goes full screen is promoted and stays full s
 // thumbnail is drawn (relative to the monitor), below the centred window.
 test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const ws = await s.waitForWindows(3);
-    await s.settled();
+    const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
@@ -300,9 +285,7 @@ test("focus mode: thumbnails are drawn in the workspace-switch slide", async (t)
 // throughout.
 test("focus mode: focus mode follows its windows when their monitor goes away, and re-fits to a new scale", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("4", "100", "1");
-    const ws = await s.waitForWindows(4);
-    await s.settled();
+    const ws = await openInTurn(s, 4);
     const [a, b, c, d] = ws.sort((x, y) => x.id - y.id);
     for (const w of [b, c, d]) {
       await onWindow(s, w.id, "move_to_monitor(1)");
@@ -340,9 +323,7 @@ test("focus mode: focus mode follows its windows when their monitor goes away, a
 // brings focus mode back as it was, minus a window closed meanwhile.
 test("focus mode: unlock restores focus mode, without a window closed during the lock", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("4", "100", "1");
-    const ws = await s.waitForWindows(4);
-    await s.settled();
+    const ws = await openInTurn(s, 4);
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);

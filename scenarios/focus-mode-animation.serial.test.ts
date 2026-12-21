@@ -27,6 +27,7 @@ import { test } from "node:test";
 
 import { centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { withSession, type Session } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 interface Samples {
   // The largest scale a thumbnail's box was drawn at.
@@ -108,9 +109,7 @@ async function landed(s: Session): Promise<void> {
 
 test("focus mode: entering, swapping and leaving focus mode draw nothing magnified", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("4", "100", "1");
-    const ws = await s.waitForWindows(4);
-    await s.settled();
+    const ws = await openInTurn(s, 4);
     // A quarter tile: centring it grows it past LARGE_AREA_RATIO.
     const quarter = ws.reduce((a, b) => (a.frame.width * a.frame.height <= b.frame.width * b.frame.height ? a : b));
     await s.focus(quarter.title);
