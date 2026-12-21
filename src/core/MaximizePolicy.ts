@@ -27,18 +27,13 @@ export interface MaximizePolicyHooks {
 }
 
 // When a window the user maximized is un-maximized. Maximize is tied to
-// window identity, not workspace or monitor, and any number of windows may be
-// kept maximized at once (one per workspace and monitor in practice). A kept
-// window un-maximizes if and only if focus moves to a *different* window on
-// its own workspace AND monitor. A workspace switch, a switch to another
-// monitor of the same workspace, and a round trip refocusing the same window
-// all keep it maximized.
-//
-// The policy owns the un-maximizes it has scheduled, and the raise of a
-// window that directional focus moved to while one plays.
+// window identity, not workspace or monitor: a kept window un-maximizes if
+// and only if focus moves to a different window on its own workspace and
+// monitor. The policy owns the un-maximizes it schedules and the raise of a
+// window directional focus moved to meanwhile.
 export class MaximizePolicy {
   private readonly log = new Logger("MaximizePolicy");
-  // One in-flight deferred un-maximize per window (see schedule), cancelled
+  // One in-flight deferred un-maximize per window (see schedule), canceled
   // on removal and on destroy so no idle fires after teardown.
   private readonly pending = new Map<MetaWindow, number>();
   // The motion of the un-maximize being issued right now.
@@ -59,14 +54,10 @@ export class MaximizePolicy {
     this.deferredRaise.forget(window);
   }
 
-  // Schedules an un-maximize for every kept window the policy no longer
-  // holds for, with `focus` focused.
-  //
-  // A state predicate, not an event handler: it can become true without any
-  // focus change. The focused window can be *moved* onto a kept window's
-  // monitor (keyboard move, drag, cross-monitor swap), or a monitor hot-plug
-  // can merge the two onto one monitor, which is why every relayout re-runs
-  // it rather than relying on the focus signal alone.
+  // Schedules an un-maximize for every kept window the policy no longer holds
+  // for, with `focus` focused. A state predicate, not an event handler: a move
+  // or hot-plug merge can bring focus onto a kept window's monitor without a
+  // focus change, so every relayout re-runs it.
   reconcile(focus: MetaWindow | null): void {
     const kept = this.hooks.tracker.getKeptMaximized();
     if (kept.size === 0 || !focus) return;
@@ -131,13 +122,10 @@ export class MaximizePolicy {
     return this.pending.size + this.deferredRaise.pendingSources();
   }
 
-  // The policy for one kept window, also re-checked when its un-maximize
-  // fires: focus may have moved back, or the window moved, meanwhile.
-  //
-  // The workspace and monitor are read strictly, with no fallback to the
-  // active ones: a window whose place can't be read is kept maximized rather
-  // than risk an indeterminate read comparing equal to the focused window's
-  // and wrongly un-maximizing it.
+  // The policy for one kept window, re-checked when its un-maximize fires.
+  // Read strictly, with no fallback to the active workspace: a window whose
+  // place can't be read stays maximized rather than compare equal to the
+  // focused window's.
   private shouldUnmaximize(km: MetaWindow, newFocus: MetaWindow): boolean {
     const { workspaceManager, floating } = this.hooks;
     if (km === newFocus) return false;
@@ -195,11 +183,10 @@ export class MaximizePolicy {
   }
 
   // Un-maximizes a kept window on its own main-loop turn: never inside a
-  // relayout, nor inside notify::focus-window, where it could re-enter
-  // Mutter. It stays in the kept set until Mutter's falling edge, which
-  // re-tiles it as a manual un-maximize does;
-  // UnmaximizeSettles.unmaximizeForRetile says how it animates. `motion` is
-  // quick when the window makes room for one that has just opened.
+  // relayout or notify::focus-window, where it could re-enter Mutter. It
+  // stays in the kept set until Mutter's falling edge, which re-tiles it as a
+  // manual un-maximize does. `motion` is quick when it makes room for a new
+  // window.
   private schedule(km: MetaWindow, motion: MotionKind): void {
     if (this.pending.has(km)) return;
     const { tracker, relayouts } = this.hooks;

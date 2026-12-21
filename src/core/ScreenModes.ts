@@ -54,7 +54,7 @@ export class ScreenModes {
   // windows are shown for the lock, so nothing hidden sits under it.
   private focusModeBeforeLock: FocusModeInfo[] = [];
   // Idle activations of hidden windows that maximized or went fullscreen,
-  // by window, cancelled on removal and destroy.
+  // by window, canceled on removal and destroy.
   private readonly pendingActivations = new Map<MetaWindow, number>();
   // The top bar's button, while shown.
   private panel: PanelIndicator | null = null;
@@ -333,7 +333,7 @@ export class ScreenModes {
   private enterFocus(workspaceId: number, monitorIndex: number, focused: MetaWindow): void {
     this.modes.turnTilingOn(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
     this.hooks.focusMode.enter(workspaceId, monitorIndex, focused);
-    // A maximized window is un-maximized into the centred frame: the retile
+    // A maximized window is un-maximized into the centered frame: the retile
     // transition opened here takes the frame the relayout gives it as its
     // target. Never from inside apply().
     if (focused.maximized_horizontally || focused.maximized_vertically) {
@@ -345,7 +345,7 @@ export class ScreenModes {
   }
 
   // A window has just joined the tree of a key (it opened there, or moved
-  // there). In focus mode it is centred if it has focus, so focus never sits
+  // there). In focus mode it is centered if it has focus, so focus never sits
   // on a window hidden behind a thumbnail; otherwise the next sync makes it a
   // thumbnail, at the end of the strip.
   joinFocusMode(window: MetaWindow, workspaceId: number, monitorIndex: number, how: string): void {
@@ -393,7 +393,7 @@ export class ScreenModes {
   }
 
   // Re-enters focus mode where it was on before the lock, with the same
-  // centred window and thumbnail order, minus windows that closed or moved
+  // centered window and thumbnail order, minus windows that closed or moved
   // away meanwhile. Before the monitors are re-checked, whose re-home moves
   // a state along with its windows if their monitor went away during the
   // lock.
@@ -413,7 +413,7 @@ export class ScreenModes {
   }
 
   // A window closed while the screen is locked leaves the focus mode saved
-  // for unlock; a centred one is replaced by the first thumbnail.
+  // for unlock; a centered one is replaced by the first thumbnail.
   private forgetFromSavedFocusMode(window: MetaWindow): void {
     this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
       const thumbnails = info.thumbnails.filter((w) => w !== window);
@@ -435,7 +435,7 @@ export class ScreenModes {
   }
 
   // The focus key pointing at the strip selects the thumbnail nearest the
-  // centred window, and holds the keyboard until the selection ends.
+  // centered window, and holds the keyboard until the selection ends.
   // Returns whether it did.
   startSelection(focused: MetaWindow, direction: Direction): boolean {
     const { workspaceManager, focusMode } = this.hooks;
@@ -488,7 +488,7 @@ export class ScreenModes {
       else if (next.kind === "select") focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
       return;
     }
-    // The swap shortcut aimed at the centred window swaps the selected
+    // The swap shortcut aimed at the centered window swaps the selected
     // thumbnail with it, as Return does.
     if (command === "swap" && direction === awayFromStrip(side)) {
       this.promoteSelection();
