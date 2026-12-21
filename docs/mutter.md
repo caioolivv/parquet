@@ -259,9 +259,9 @@ author's laptop; they show an order of magnitude, not a guarantee.
   so the pointer has to be taken below the bar first.
 - GNOME does not draw windows of workspaces other than the active one, so an
   animation started there does not advance and plays when the user comes back.
-- During a workspace switch the shell reparents window actors into
-  per-workspace groups; stacking a child against the wrong parent is a Clutter
-  critical.
+- Window actors stay in the window group during a workspace switch: the
+  slide draws `Clutter.Clone`s of them (see "Workspace-switch slide").
+  Stacking a child against a sibling with another parent is a Clutter critical.
 
 ## Workspace-switch slide
 
