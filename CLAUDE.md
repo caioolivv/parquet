@@ -96,7 +96,7 @@ adding a class or module or moving state between them. In short:
   (`build/pack/`) of the checkout, in the sandboxed shell (see Testing); it runs
   `./scripts/pack.sh` first, so it never touches the installed extension
 - **While iterating, run only the scenarios the change can affect**
-  (`SCENARIO_FILES=…`, see the table under Testing); **run the full suite
+  (`SCENARIO_FILES=…`, table in `docs/scenarios.md`); **run the full suite
   before committing.**
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
   allowed, then `prettier --check` over the same folders
@@ -144,36 +144,8 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   times anything goes in a `*.serial.test.ts` file, since load skews it
   (details in `docs/scenarios.md`).
 - **While iterating**, run what the change can affect, and the full suite
-  before committing:
-
-  | Changed | `SCENARIO_FILES=` |
-  |---|---|
-  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
-  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random,never-tile,stack-hidden-switch` |
-  | `WindowHider` | `focus-mode,stacking,never-tile,stack-hidden-switch` |
-  | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
-  | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
-  | `LayoutEdits` | `min-size,refit,stacking,random` |
-  | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
-  | `MaximizePolicy`, `DeferredRaise` | `maximized,unmaximize,auto-maximize,float,directional-focus,focus-mode,lock-unlock,idle-work` |
-  | `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
-  | `FrameFit` | `min-size,refit,serial,random` |
-  | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
-  | `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
-  | `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
-  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
-  | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
-  | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
-  | `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |
-  | `PanelIndicator`, `WindowPick` | `panel,rules` |
-  | `FocusBorder` | `focus-border,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
-  | `ShellPrivate` | `serial,random,panel,focus-mode,stacking` |
-  | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
-  | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
-  | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
-  | `LockGuard`, `extension.ts` | `lock-unlock,enable-disable,smoke` |
-
-  `Coordinator` and `RelayoutSchedule` touch everything: run the full suite.
+  before committing: the table of `SCENARIO_FILES=` rows per module is in
+  `docs/scenarios.md`, under "What to run".
 - **More in `docs/scenarios.md`:** read it before writing a scenario or
   using the environment variables (filters, timing, fuzzing, the cost and
   power measurements). In short: every scenario also fails on any warning or

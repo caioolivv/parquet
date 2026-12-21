@@ -1,6 +1,41 @@
 # Scenario tests in depth
 
-Read with CLAUDE.md's Testing section, which has the commands, the serial group and the table of what to run for each change. This file covers the rest: environment variables, failures, writing a scenario, and what stays manual.
+Read with CLAUDE.md's Testing section, which has the commands and the serial group. This file covers the rest: what to run for each change, environment variables, failures, writing a scenario, and what stays manual.
+
+## What to run
+
+While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run test:scenarios`); run the full suite once before committing.
+
+| Changed | `SCENARIO_FILES=` |
+|---|---|
+| `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
+| `Stacks`, `StackStrip`, `StackTab` | `stacking,random,never-tile,stack-hidden-switch` |
+| `WindowHider` | `focus-mode,stacking,never-tile,stack-hidden-switch` |
+| `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
+| `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
+| `LayoutEdits` | `min-size,refit,stacking,random` |
+| `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
+| `MaximizePolicy`, `DeferredRaise` | `maximized,unmaximize,auto-maximize,float,directional-focus,focus-mode,lock-unlock,idle-work` |
+| `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
+| `FrameFit` | `min-size,refit,serial,random` |
+| `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
+| `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
+| `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
+| `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
+| `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
+| `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
+| `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |
+| `PanelIndicator`, `WindowPick` | `panel,rules` |
+| `FocusBorder` | `focus-border,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
+| `ShellPrivate` | `serial,random,panel,focus-mode,stacking` |
+| `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
+| `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
+| `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
+| `LockGuard`, `extension.ts` | `lock-unlock,enable-disable,smoke` |
+
+`Coordinator` and `RelayoutSchedule` touch everything: run the full suite.
+
+## In depth
 
 - **Serial group.** A scenario that traces frames, samples at every paint or
   times anything in milliseconds goes in a `*.serial.test.ts` file: load from
