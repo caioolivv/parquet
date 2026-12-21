@@ -8,12 +8,12 @@ import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../
 import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "../ui/FocusMode.js";
-import { LayoutModes, nextMode, renumbering, type LayoutMode } from "../model/LayoutModes.js";
-import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
+import { renumbering } from "../model/LayoutModes.js";
 import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
 import * as Commands from "./Commands.js";
 import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
+import { ScreenModes } from "./ScreenModes.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { Stacks } from "../ui/Stacks.js";
 import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
@@ -94,10 +94,8 @@ export class Coordinator {
   // Per-(workspace, monitor) focus mode (PR-57). Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
-  // The keys with tiling turned off (PR-15), by Meta workspace.
-  private readonly modes = new LayoutModes<unknown>();
-  // The mode last applied to each screen from the configuration (PR-23).
-  private readonly configuredModes = new ConfiguredModes<unknown>();
+  // Each screen's mode: tiling, tiling off or focus mode.
+  private readonly screenModes: ScreenModes;
   // The workspaces by index, as the model and focus mode know them.
   private workspaces: unknown[] = [];
   // Every window actor the extension hides (focus mode, stacks).
@@ -112,9 +110,6 @@ export class Coordinator {
   });
   // Holds the keyboard while a thumbnail is selected (PR-57c).
   private readonly selectionGrab: FocusSelectionGrab;
-  // The configured modes changed, or a screen appeared, while locked.
-  private pendingConfiguredModes = false;
-  private pendingConfigChanged = false;
   // The top bar's button (PR-70), while shown.
   private panel: PanelIndicator | null = null;
 
@@ -128,7 +123,7 @@ export class Coordinator {
       {
         requestRelayout: (): void => this.relayouts.request(),
         isDragging: (window): boolean => this.dragController.isDragging(window),
-        isLaidOut: (window): boolean => !this.isOnNoTilingKey(window),
+        isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
       },
     );
     this.focusMode = new FocusMode({
@@ -156,10 +151,22 @@ export class Coordinator {
       floating: this.floating,
       relayouts: this.relayouts,
       isLocked: (): boolean => this.lockGuard.isLocked(),
-      isNoTiling: (workspaceId, monitorIndex): boolean => this.isNoTiling(workspaceId, monitorIndex),
+      isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
       isFocusMode: (workspaceId, monitorIndex): boolean => this.focusMode.isActive(workspaceId, monitorIndex),
       unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
       isAnimating: (window): boolean => this.applier.isAnimating(window),
+    });
+    this.screenModes = new ScreenModes({
+      tracker: this.tracker,
+      workspaceManager: this.workspaceManager,
+      model: this.model,
+      focusMode: this.focusMode,
+      relayouts: this.relayouts,
+      maximizePolicy: this.maximizePolicy,
+      settings: this.settings,
+      isLocked: (): boolean => this.lockGuard.isLocked(),
+      workspaceAt: (workspaceId): unknown => this.workspaceAt(workspaceId),
+      unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
     });
     this.commands = {
       model: this.model,
@@ -172,11 +179,11 @@ export class Coordinator {
       editScope: (workspaceId): EditScope => this.editScope(workspaceId),
       tileMinSize: (window): MinFrame => this.tileMinSize(window),
       readFrame: (window): WorkAreaRect => this.readFrame(window),
-      isNoTiling: (workspaceId, monitorIndex): boolean => this.isNoTiling(workspaceId, monitorIndex),
-      isSuspended: (workspaceId, monitorIndex): boolean => this.isSuspended(workspaceId, monitorIndex),
-      isOnNoTilingKey: (window): boolean => this.isOnNoTilingKey(window),
-      blockedByMode: (window, command): boolean => this.blockedByMode(window, command),
-      blockedByFocusMode: (window, command): boolean => this.blockedByFocusMode(window, command),
+      isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
+      isSuspended: (workspaceId, monitorIndex): boolean => this.screenModes.isSuspended(workspaceId, monitorIndex),
+      isOnNoTilingKey: (window): boolean => this.screenModes.isOnNoTilingKey(window),
+      blockedByMode: (window, command): boolean => this.screenModes.blockedByMode(window, command),
+      blockedByFocusMode: (window, command): boolean => this.screenModes.blockedByFocusMode(window, command),
       startSelection: (focused, direction): boolean => this.startSelection(focused, direction),
       raise: (window): void => this.maximizePolicy.raise(window),
     };
@@ -205,7 +212,7 @@ export class Coordinator {
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
       isNoTiling: (workspaceId: number, monitorIndex: number): boolean =>
-        this.isNoTiling(workspaceId, monitorIndex),
+        this.screenModes.isNoTiling(workspaceId, monitorIndex),
       rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
       dropFree: (w: MetaWindow): void => this.dropFree(w),
     });
@@ -269,10 +276,10 @@ export class Coordinator {
         this.fitInserted("open", workspaceId, monitorIndex, window);
         // With tiling off it stays where Mutter put it, on screen already as
         // far as the layout is concerned: tiling it later is an ordinary move.
-        if (this.isNoTiling(workspaceId, monitorIndex)) this.applier.noteShown(window);
+        if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) this.applier.noteShown(window);
         // In focus mode, the new window becomes the centred one, so its first
         // frame is the centred frame (PR-57b).
-        this.joinFocusMode(window, workspaceId, monitorIndex, "opened");
+        this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "opened");
         // Apply synchronously (not via idle): we're inside the first-frame
         // handler, and the idle path runs *after* the compositor redraw, so the
         // window would paint at its native size for a frame before snapping to
@@ -384,7 +391,7 @@ export class Coordinator {
         // Likewise a hidden window of a stack: it is the one shown (PR-39).
         if (this.showInStack(newFocus, "focused")) this.relayouts.request();
         // A screen waiting for focus mode may now have what it needs (PR-23).
-        if (this.awaitsFocus(newFocus)) this.relayouts.request();
+        if (this.screenModes.awaitsFocus(newFocus)) this.relayouts.request();
         this.maximizePolicy.reconcile(newFocus);
         this.panel?.refresh();
       }),
@@ -490,7 +497,7 @@ export class Coordinator {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.relayouts.request()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
-        this.unsubscribers.push(this.settings.onChanged(k, () => this.applyConfiguredModes("settings changed", true)));
+        this.unsubscribers.push(this.settings.onChanged(k, () => this.screenModes.applyConfigured("settings changed", true)));
       }
       this.unsubscribers.push(this.settings.onChanged("show-panel-indicator", () => this.syncPanel()));
       for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
@@ -522,8 +529,7 @@ export class Coordinator {
     this.dragController.start();
     this.applier.start();
 
-    // Every screen takes its configured mode (PR-23).
-    this.applyConfiguredModes("enabled");
+    this.screenModes.start();
     this.syncPanel();
     this.relayouts.request();
   }
@@ -544,10 +550,7 @@ export class Coordinator {
     this.endFocusModeForDisable();
     this.panel?.destroy();
     this.panel = null;
-    this.modes.clear();
-    this.configuredModes.clear();
-    this.pendingConfiguredModes = false;
-    this.pendingConfigChanged = false;
+    this.screenModes.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
     this.stackStrips.destroy();
@@ -617,7 +620,7 @@ export class Coordinator {
   // marked floating, or kept floating after it was dropped.
   toggleFloat(window: MetaWindow): void {
     if (!this.tracker.isAdded(window)) return;
-    if (this.blockedByMode(window, "float")) return;
+    if (this.screenModes.blockedByMode(window, "float")) return;
     if (this.floating.isFloating(window)) this.unfloat(window);
     else this.float(window);
     this.relayouts.request();
@@ -771,8 +774,8 @@ export class Coordinator {
   private bindings(): Record<string, () => void> {
     const c = this.commands;
     const bindings: Record<string, () => void> = {
-      "toggle-focus-mode": () => this.toggleFocusMode(),
-      "toggle-no-tiling": () => this.toggleNoTiling(),
+      "toggle-focus-mode": () => this.screenModes.toggleFocusMode(),
+      "toggle-no-tiling": () => this.screenModes.toggleNoTiling(),
       "toggle-float": () => {
         const focused = this.tracker.getFocusedManaged();
         if (focused) this.toggleFloat(focused);
@@ -879,7 +882,7 @@ export class Coordinator {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.openingMonitor(window);
     if (workspaceId !== this.workspaceManager.getActiveWorkspaceId()) return null;
-    if (this.isSuspended(workspaceId, monitorIndex)) return null;
+    if (this.screenModes.isSuspended(workspaceId, monitorIndex)) return null;
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const current = this.model.treeFor(workspaceId, monitorIndex);
     let tree = current ? copyTree(current) : null;
@@ -958,7 +961,7 @@ export class Coordinator {
 
   // Whether the window's frame is the tile the layout has for it.
   private isAtTile(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
-    if (this.isSuspended(workspaceId, monitorIndex)) return false;
+    if (this.screenModes.isSuspended(workspaceId, monitorIndex)) return false;
     const tree = this.model.treeFor(workspaceId, monitorIndex);
     const tile = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
     const frame = this.readFrame(window);
@@ -976,7 +979,7 @@ export class Coordinator {
   private dropFree(window: MetaWindow): void {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (this.isSuspended(workspaceId, monitorIndex)) {
+    if (this.screenModes.isSuspended(workspaceId, monitorIndex)) {
       this.rehomeIfMoved(window);
       return;
     }
@@ -1023,7 +1026,7 @@ export class Coordinator {
       // Joining a key in focus mode (PR-57b): centred if it has focus, a
       // thumbnail otherwise. The key it left drops its thumbnail, or
       // centres another window, at the relayout.
-      this.joinFocusMode(window, workspaceId, monitorIndex, "moved in");
+      this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "moved in");
     }
   }
 
@@ -1058,7 +1061,7 @@ export class Coordinator {
       return tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
     });
 
-    if (this.modes.hasFocusWanted()) this.enterWantedFocus(workspaceId);
+    this.screenModes.enterWantedFocus(workspaceId);
 
     const allFrames: WindowFrame[] = [];
     const scattered: MetaWindow[] = [];
@@ -1109,8 +1112,8 @@ export class Coordinator {
     // Tiling off (PR-15): the windows are scattered once, then left alone.
     // Once also with nothing to scatter, or the next window to open there
     // would be moved.
-    if (this.isNoTiling(workspaceId, monitorIndex)) {
-      if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
+    if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) {
+      if (this.screenModes.takePendingScatter(workspaceId, monitorIndex) && tree) {
         const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
         return { frames, raised: frames.length > 0 ? frames[0].window : null };
       }
@@ -1156,7 +1159,7 @@ export class Coordinator {
     const frames: WindowFrame[] = [];
     for (const { workspaceId, monitorIndex } of this.model.keys()) {
       if (workspaceId === activeWorkspaceId || monitorIndex >= monitorCount) continue;
-      if (this.isSuspended(workspaceId, monitorIndex)) continue;
+      if (this.screenModes.isSuspended(workspaceId, monitorIndex)) continue;
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       if (!tree) continue;
       frames.push(...this.tileFrames(tree, workspaceId, monitorIndex).filter((f) =>
@@ -1232,7 +1235,7 @@ export class Coordinator {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const leaves = stackLeaves(tree);
       // With tiling off, a stack's members are all on screen.
-      if (!tree || leaves.length === 0 || this.isNoTiling(workspaceId, monitorIndex)) continue;
+      if (!tree || leaves.length === 0 || this.screenModes.isNoTiling(workspaceId, monitorIndex)) continue;
       for (const leaf of leaves) {
         for (const window of hiddenMembersOf(leaf)) hidden.add(window);
       }
@@ -1337,99 +1340,6 @@ export class Coordinator {
     return global.workspace_manager.get_workspace_by_index(workspaceId);
   }
 
-  private isNoTiling(workspaceId: number, monitorIndex: number): boolean {
-    return this.modes.isNoTiling(this.workspaceAt(workspaceId), monitorIndex);
-  }
-
-  private isOnNoTilingKey(window: MetaWindow): boolean {
-    return this.isNoTiling(
-      this.workspaceManager.getWorkspaceIdForWindow(window),
-      this.workspaceManager.getMonitorIndexForWindow(window),
-    );
-  }
-
-  // Whether a key's tiles are not on screen.
-  private isSuspended(workspaceId: number, monitorIndex: number): boolean {
-    return this.focusMode.isActive(workspaceId, monitorIndex) || this.isNoTiling(workspaceId, monitorIndex);
-  }
-
-  private modeOf(workspaceId: number, monitorIndex: number): LayoutMode {
-    if (this.focusMode.isActive(workspaceId, monitorIndex)) return "focus";
-    return this.isNoTiling(workspaceId, monitorIndex) ? "none" : "tiling";
-  }
-
-  // Turns tiling off, or back on, on the focused window's workspace and
-  // monitor (PR-15). The tree is left as it is, so the layout comes back.
-  private toggleNoTiling(): void {
-    const focused = this.tracker.getFocusedManaged();
-    if (!focused) return;
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
-    this.setScreenMode(workspaceId, monitorIndex, nextMode(this.modeOf(workspaceId, monitorIndex), "none"), "toggled");
-  }
-
-  // Puts a screen in a mode, as its shortcut does (PR-15), the top bar's
-  // button (PR-70) or the configuration (PR-23). A screen put in focus mode
-  // wants it until another mode is chosen: it enters at once if it can, and
-  // otherwise tiles until it holds two tiled windows and one is focused, each
-  // time it does.
-  private setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
-    const workspace = this.workspaceAt(workspaceId);
-    this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
-    const current = this.modeOf(workspaceId, monitorIndex);
-    if (mode === current) return;
-    this.log.debug("mode %s -> %s: workspace %d monitor %d (%s)", current, mode, workspaceId, monitorIndex, reason);
-    if (current === "focus") this.focusMode.exit(workspaceId, monitorIndex, mode === "none" ? "tiling off" : reason);
-    if (mode === "none") {
-      this.turnTilingOff(workspaceId, monitorIndex);
-    } else {
-      this.modes.turnTilingOn(workspace, monitorIndex);
-    }
-    if (mode === "focus") {
-      const focused = this.tracker.getFocusedManaged();
-      if (focused && this.focusRefusal(workspaceId, monitorIndex, focused) === null) {
-        this.enterFocus(workspaceId, monitorIndex, focused);
-      } else {
-        this.log.debug("focus mode wanted: workspace %d monitor %d", workspaceId, monitorIndex);
-      }
-    }
-    this.relayouts.request();
-  }
-
-  private turnTilingOff(workspaceId: number, monitorIndex: number): void {
-    this.modes.turnTilingOff(this.workspaceAt(workspaceId), monitorIndex);
-    // A kept-maximized window is scattered with the rest, un-maximized.
-    for (const window of extractWindows(this.model.treeFor(workspaceId, monitorIndex))) {
-      this.maximizePolicy.release(window);
-    }
-  }
-
-  // Whether the window's screen wants focus mode and is not in it.
-  private awaitsFocus(window: MetaWindow | null): boolean {
-    if (!window || !this.modes.hasFocusWanted() || !this.tracker.isManaged(window)) return false;
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    return this.modes.wantsFocus(this.workspaceAt(workspaceId), monitorIndex) &&
-      this.modeOf(workspaceId, monitorIndex) === "tiling";
-  }
-
-  // A screen that wants focus mode enters it as soon as it can, again after
-  // it ended for want of windows (PR-23): checked at each relayout of the
-  // active workspace, which follows
-  // every window opening, moving or taking focus there.
-  private enterWantedFocus(workspaceId: number): void {
-    const focused = this.tracker.getFocusedManaged();
-    if (!focused || this.workspaceManager.getWorkspaceIdForWindow(focused) !== workspaceId) return;
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
-    const workspace = this.workspaceAt(workspaceId);
-    if (!this.modes.wantsFocus(workspace, monitorIndex)) return;
-    // Already in it, or turned off: nothing to do.
-    if (this.modeOf(workspaceId, monitorIndex) !== "tiling") return;
-    if (this.focusRefusal(workspaceId, monitorIndex, focused) !== null) return;
-    this.log.debug("focus mode: entering the wanted mode on workspace %d monitor %d", workspaceId, monitorIndex);
-    this.enterFocus(workspaceId, monitorIndex, focused);
-  }
-
   // Shows the top bar's button (PR-70) when its setting asks for it and the
   // screen is not locked, and takes it away otherwise.
   private syncPanel(): void {
@@ -1443,9 +1353,9 @@ export class Coordinator {
     const settings = this.settings;
     const host: PanelHost = {
       currentScreen: () => this.panelScreen(),
-      modeOf: (workspaceId, monitorIndex) => this.modeOf(workspaceId, monitorIndex),
-      wantsFocus: (workspaceId, monitorIndex) => this.modes.wantsFocus(this.workspaceAt(workspaceId), monitorIndex),
-      setMode: (workspaceId, monitorIndex, mode) => this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
+      modeOf: (workspaceId, monitorIndex) => this.screenModes.modeOf(workspaceId, monitorIndex),
+      wantsFocus: (workspaceId, monitorIndex) => this.screenModes.wantsFocus(workspaceId, monitorIndex),
+      setMode: (workspaceId, monitorIndex, mode) => this.screenModes.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
       thumbnails: () => this.focusMode.shownThumbnails(),
       blacklist: () => settings.blacklist,
       setBlacklist: (entries) => { settings.blacklist = entries; },
@@ -1473,48 +1383,6 @@ export class Coordinator {
     };
   }
 
-  // Applies the configured modes (PR-23) to the screens that are new or whose
-  // configuration changed. A screen keeps a mode set by shortcut otherwise.
-  // A screen is also new when its monitor moved to another index, taking its
-  // focus mode along: plain tiling, which nobody chose for it, leaves that on.
-  private applyConfiguredModes(reason: string, configChanged = false): void {
-    if (!this.started || !this.settings) return;
-    if (this.lockGuard.isLocked()) {
-      this.pendingConfiguredModes = true;
-      this.pendingConfigChanged ||= configChanged;
-      return;
-    }
-    // What changed while locked is applied by the first pass that runs: a
-    // pass without it would record the new modes and never apply them.
-    configChanged ||= this.pendingConfigChanged;
-    this.pendingConfiguredModes = false;
-    this.pendingConfigChanged = false;
-    const connectors = this.monitorConnectors();
-    const screens = this.workspaceManager.getWorkspaces().flatMap((workspace, workspaceIndex) =>
-      connectors.map((c, monitorIndex) => ({ workspace, workspaceIndex, monitorIndex, connectors: c })));
-    const changes = this.configuredModes.sync(screens, this.settings.modeConfig, configChanged);
-    for (const { screen, mode, isNew } of changes) {
-      if (isNew && mode === "tiling" && this.modeOf(screen.workspaceIndex, screen.monitorIndex) === "focus") {
-        // The flag under this index is of whichever monitor had it before.
-        this.modes.setFocusWanted(screen.workspace, screen.monitorIndex, false);
-        continue;
-      }
-      this.setScreenMode(screen.workspaceIndex, screen.monitorIndex, mode, `configured, ${reason}`);
-    }
-  }
-
-  // Each monitor's connectors, by index: one, or several when mirrored.
-  private monitorConnectors(): string[][] {
-    const connectors: string[][] = Array.from({ length: this.workspaceManager.getMonitorCount() }, () => []);
-    for (const logical of global.backend.get_monitor_manager().get_logical_monitors() ?? []) {
-      const index = logical.get_number();
-      if (index >= 0 && index < connectors.length) {
-        connectors[index] = logical.get_monitors().map((m) => m.get_connector());
-      }
-    }
-    return connectors;
-  }
-
   // Where each window of a key goes as tiling is turned off: the app's own
   // size, as a float takes it (PR-44), the focused one first and in the
   // middle, the rest around it, most recently used first.
@@ -1534,72 +1402,6 @@ export class Coordinator {
       this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
       (window) => this.applier.minFrameSize(window),
     );
-  }
-
-  // Toggles focus mode on the focused window's workspace and monitor.
-  private toggleFocusMode(): void {
-    const focused = this.tracker.getFocusedManaged();
-    if (!focused) return;
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
-    if (nextMode(this.modeOf(workspaceId, monitorIndex), "focus") === "tiling") {
-      // Turned off by hand, the screen no longer wants it.
-      this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, false);
-      this.focusMode.exit(workspaceId, monitorIndex, "toggled");
-      this.relayouts.request();
-      return;
-    }
-    const refusal = this.focusRefusal(workspaceId, monitorIndex, focused);
-    if (refusal !== null) {
-      this.log.debug("focus mode: %s", refusal);
-      return;
-    }
-    // On a screen configured for focus mode, turning it back on by hand makes
-    // it want it again.
-    if (this.isConfiguredForFocus(workspaceId, monitorIndex)) {
-      this.modes.setFocusWanted(this.workspaceAt(workspaceId), monitorIndex, true);
-    }
-    this.enterFocus(workspaceId, monitorIndex, focused);
-  }
-
-  private isConfiguredForFocus(workspaceId: number, monitorIndex: number): boolean {
-    const config = this.settings?.modeConfig;
-    const connectors = this.monitorConnectors()[monitorIndex] ?? [];
-    return config !== undefined && configuredMode(config, workspaceId, connectors) === "focus";
-  }
-
-  // Why focus mode cannot be entered on a screen around `window`, or null.
-  private focusRefusal(workspaceId: number, monitorIndex: number, window: MetaWindow): string | null {
-    const tree = this.model.treeFor(workspaceId, monitorIndex);
-    if (!tree || !findLeaf(tree, window)) {
-      return `${window.get_title() ?? "unknown"} is not tiled`;
-    }
-    // A fullscreen window stays over the whole monitor, out of the
-    // relayout's reach, and would cover the thumbnails: the mode would be on,
-    // with nothing of it on screen and the tiling shortcuts blocked.
-    if (window.is_fullscreen()) {
-      return `${window.get_title() ?? "unknown"} is fullscreen`;
-    }
-    // Counted as focusFrames counts them, so the mode is not entered only to
-    // end again in its first relayout.
-    if (extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)).length < 2) {
-      return `nothing to show as a thumbnail on monitor ${monitorIndex}`;
-    }
-    return null;
-  }
-
-  private enterFocus(workspaceId: number, monitorIndex: number, focused: MetaWindow): void {
-    this.modes.turnTilingOn(this.workspaceAt(workspaceId), monitorIndex);
-    this.focusMode.enter(workspaceId, monitorIndex, focused);
-    // A maximized window is un-maximized into the centred frame (PR-57b):
-    // the retile transition opened here takes the frame the relayout gives
-    // it as its target. Never from inside apply().
-    if (focused.maximized_horizontally || focused.maximized_vertically) {
-      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title() ?? "unknown");
-      this.maximizePolicy.cancel(focused);
-      this.applier.unmaximizeForRetile(focused);
-    }
-    this.relayouts.request();
   }
 
   // A window became maximized or fullscreen. A thumbnail that does is
@@ -1628,20 +1430,6 @@ export class Coordinator {
     if (sourceId === undefined) return;
     GLib.source_remove(sourceId);
     this.pendingThumbnailActivations.delete(window);
-  }
-
-  // A window has just joined the tree of a key (it opened there, or moved
-  // there). In focus mode it is centred if it has focus, so focus never sits
-  // on a window hidden behind a thumbnail; otherwise the next sync makes it a
-  // thumbnail, at the end of the strip.
-  private joinFocusMode(window: MetaWindow, workspaceId: number, monitorIndex: number, how: string): void {
-    if (!this.focusMode.isActive(workspaceId, monitorIndex)) return;
-    const focused = global.display.focus_window === window;
-    if (focused) this.focusMode.setCentred(workspaceId, monitorIndex, window);
-    this.log.debug(
-      "focus mode: %s %s on monitor %d, %s",
-      window.get_title() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
-    );
   }
 
   // The focus key pointing at the strip selects the thumbnail nearest the
@@ -1681,7 +1469,7 @@ export class Coordinator {
     const [command, direction] = name.split("-") as [string, Direction | undefined];
     if (name === "toggle-focus-mode") {
       this.focusMode.clearSelection("toggle");
-      this.toggleFocusMode();
+      this.screenModes.toggleFocusMode();
       return;
     }
     if (command === "focus" && direction) {
@@ -1729,27 +1517,6 @@ export class Coordinator {
     window?.activate(global.get_current_time());
   }
 
-  // Layout commands do nothing on a key in focus mode: its tree is
-  // suspended, and changing it would show on exit as a layout the user never
-  // saw being made.
-  private blockedByFocusMode(window: MetaWindow, command: string): boolean {
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (!this.focusMode.isActive(workspaceId, monitorIndex)) return false;
-    this.log.debug("%s: ignored, monitor %d is in focus mode", command, monitorIndex);
-    return true;
-  }
-
-  // The commands that change the layout, or a window's place in it, do
-  // nothing with tiling off either: the tiles they would change are not on
-  // screen.
-  private blockedByMode(window: MetaWindow, command: string): boolean {
-    if (this.blockedByFocusMode(window, command)) return true;
-    if (!this.isOnNoTilingKey(window)) return false;
-    this.log.debug("%s: ignored, tiling is off", command);
-    return true;
-  }
-
   private isExcludedFromRelayout(window: MetaWindow): boolean {
     return (
       this.dragController.isDragging(window) ||
@@ -1790,7 +1557,7 @@ export class Coordinator {
       trees.push({ workspace: workspaceId, monitor: monitorIndex, tree: describeTree(tree, identify) });
       // With tiling off there are no target tiles.
       if (!tree || monitorIndex >= this.workspaceManager.getMonitorCount()) continue;
-      if (this.isNoTiling(workspaceId, monitorIndex)) continue;
+      if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) continue;
       const frames = (this.focusMode.isActive(workspaceId, monitorIndex)
         ? this.focusFrames(tree, workspaceId, monitorIndex, false)
         : null) ?? this.tileFrames(tree, workspaceId, monitorIndex);
@@ -1804,7 +1571,7 @@ export class Coordinator {
       tiles,
       floating: [...this.floating.getFloatingWindows().keys()].map(identify),
       focusMode: describeFocusMode(this.focusMode.describe(), identify),
-      noTiling: this.modes.entries().map(({ workspace, monitor }) => ({
+      noTiling: this.screenModes.noTilingScreens().map(({ workspace, monitor }) => ({
         workspace: this.workspaces.indexOf(workspace), monitor,
       })),
     };
@@ -1843,10 +1610,10 @@ export class Coordinator {
       const workspaceId = indexOf(info.workspaceId);
       return workspaceId === null ? [] : [{ ...info, workspaceId }];
     });
-    this.modes.retain(workspaces);
+    this.screenModes.retain(workspaces);
     this.focusMode.onActiveWorkspaceChanged();
-    // A new workspace takes its configured mode (PR-23).
-    this.applyConfiguredModes("workspaces changed");
+    // A new workspace takes its configured mode.
+    this.screenModes.applyConfigured("workspaces changed");
     this.relayouts.request();
   }
 
@@ -1865,7 +1632,7 @@ export class Coordinator {
     const monitorCount = this.workspaceManager.getMonitorCount();
     this.log.info("monitors-changed: %d monitors", monitorCount);
     this.focusMode.clearSelection("monitors changed");
-    this.modes.prune(monitorCount);
+    this.screenModes.prune(monitorCount);
     // Phase 1: collect orphan windows from trees keyed to removed monitors,
     // preserving the depth-first order they appeared in within each dying tree
     // so the merge can place them in a stable, predictable sequence.
@@ -1946,8 +1713,8 @@ export class Coordinator {
       monitorIndex: this.workspaceManager.getMonitorIndexForWindow(window),
     }));
 
-    // A monitor plugged in takes its configured mode (PR-23).
-    this.applyConfiguredModes("monitors changed");
+    // A monitor plugged in takes its configured mode.
+    this.screenModes.applyConfigured("monitors changed");
     this.relayouts.request();
   }
 
@@ -1977,7 +1744,7 @@ export class Coordinator {
       this.handleMonitorsChanged();
     }
     // After the restore, so a mode changed while locked has the last word.
-    if (this.pendingConfiguredModes) this.applyConfiguredModes("unlocked");
+    this.screenModes.applyHeldBack();
   }
 
   // A window closed while the screen is locked leaves the focus mode saved
