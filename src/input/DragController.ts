@@ -974,7 +974,7 @@ export class DragController {
     const proposed = Math.min(RATIO_MAX, Math.max(RATIO_MIN, computed));
     const ratio = constrainRatio(session.targetSplit.ratio, proposed, session.bounds);
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
-    session.targetSplit.ratio = ratio;
+    this.hooks.model.moveSplit(session.targetSplit, ratio);
 
     this.moveCompanion(session, ratio, wantsFirst);
     this.hooks.requestRelayout();
@@ -1015,7 +1015,7 @@ export class DragController {
       const raw = wantsFirst
         ? session.companionFarWidth / companionNewTotal
         : 1 - session.companionFarWidth / companionNewTotal;
-      session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
+      this.hooks.model.moveSplit(session.companionSplit, Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw)));
     }
   }
 
