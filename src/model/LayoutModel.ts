@@ -3,7 +3,8 @@
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { LeafNode, TreeNode } from "./LayoutTree.js";
-import { extractWindows, findLeaf, findNearestFrame, findNearestWindow, insertBesideFocused, insertNextTo, makeLeaf, removeWindow } from "./LayoutTree.js";
+import { extractWindows, findLeaf, findNearestFrame, findNearestWindow, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, removeWindow, stackLeaves } from "./LayoutTree.js";
+import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { restoreOrigin, type FloatOrigin } from "./FloatingState.js";
 import { sideOfTile } from "./Insertion.js";
 import { rectToString } from "./Rect.js";
@@ -165,12 +166,68 @@ export class LayoutModel {
     for (const [key, root] of moved) this.trees.set(key, root);
   }
 
-  pruneMonitors(monitorCount: number): void {
-    for (const key of Array.from(this.trees.keys())) {
-      const parsed = this.parseKey(key);
-      if (parsed && parsed.monitorIndex >= monitorCount) {
-        this.trees.delete(key);
+  // After the monitors changed, moves each window that lost its tree, or is
+  // not in the tree of where it now is, into the tree of where it is.
+  // `laidOut` are the windows the layout holds: one of them elsewhere in
+  // the model has drifted, as signals around a hot-plug can leave it.
+  rehome(
+    monitorCount: number,
+    laidOut: readonly MetaWindow[],
+    locate: (window: MetaWindow) => MonitorKey,
+    workAreaOf: (workspaceId: number, monitorIndex: number) => WorkAreaRect,
+  ): void {
+    // The windows of trees whose monitor is gone, in each tree's depth-first
+    // order, so the merge places them in a stable sequence.
+    const orphans: MetaWindow[] = [];
+    const orphanSet = new Set<MetaWindow>();
+    // A stack moves whole with the window it shows, its hidden members
+    // following it rather than placed one by one.
+    const stackOf = new Map<MetaWindow, MetaWindow[]>();
+    const followers = new Set<MetaWindow>();
+    for (const k of this.keys()) {
+      if (k.monitorIndex < monitorCount) continue;
+      const tree = this.treeFor(k.workspaceId, k.monitorIndex);
+      for (const leaf of stackLeaves(tree)) {
+        stackOf.set(leaf.window, membersOf(leaf));
+        for (const w of hiddenMembersOf(leaf)) followers.add(w);
       }
+      if (tree) {
+        for (const w of extractWindows(tree)) {
+          orphans.push(w);
+          orphanSet.add(w);
+        }
+      }
+      this.deleteTree(k.workspaceId, k.monitorIndex);
+    }
+
+    // Then the windows that drifted.
+    for (const window of laidOut) {
+      const { workspaceId, monitorIndex } = locate(window);
+      if (this.contains(window, workspaceId, monitorIndex)) continue;
+      if (orphanSet.has(window)) continue;
+      this.removeWindow(window);
+      orphans.push(window);
+      orphanSet.add(window);
+    }
+
+    // Grouped by where Mutter put them, each group merged into its tree.
+    const groups = new Map<string, { key: MonitorKey; windows: MetaWindow[] }>();
+    for (const window of orphans) {
+      if (followers.has(window)) continue;
+      const key = locate(window);
+      const id = this.key(key.workspaceId, key.monitorIndex);
+      let group = groups.get(id);
+      if (!group) {
+        group = { key, windows: [] };
+        groups.set(id, group);
+      }
+      group.windows.push(window);
+    }
+    for (const { key: { workspaceId, monitorIndex }, windows } of groups.values()) {
+      const target = this.treeFor(workspaceId, monitorIndex);
+      const workArea = workAreaOf(workspaceId, monitorIndex);
+      this.setTree(workspaceId, monitorIndex, mergeOrphansIntoTree(target, windows, workArea, stackOf));
+      this.log.debug("merged %d orphans into workspace %d monitor %d", windows.length, workspaceId, monitorIndex);
     }
   }
 

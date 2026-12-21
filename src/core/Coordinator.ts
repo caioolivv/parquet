@@ -26,7 +26,6 @@ import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestF
 import type { Direction, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
-import { mergeOrphansIntoTree } from "../model/MonitorMerge.js";
 import { fitInsertion, type FitEnv } from "../model/Refit.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
@@ -299,9 +298,9 @@ export class Coordinator {
         // fire spurious monitor/position events, and this handler destroys
         // kept-maximized state and re-inserts into a different tree -- not
         // safe to run against a state the user cannot see. handleUnlocked()
-        // repairs any real drift via handleMonitorsChanged()'s Phase 2 once
-        // the session unlocks, via Phase 2's model.contains() drift check,
-        // which re-homes the window into its new (workspace, monitor) tree.
+        // repairs any real drift via handleMonitorsChanged() once the session
+        // unlocks: LayoutModel.rehome re-homes the window into the tree of
+        // its new workspace and monitor.
         // Deliberate side effect: because this handler (and its
         // release() call below) never ran, a window actually moved to
         // another monitor while locked keeps its kept-maximized membership
@@ -1407,7 +1406,7 @@ export class Coordinator {
     if (!this.started) return;
 
     // Defer rather than drop: a long lock can let DPMS blank outputs, firing
-    // a genuine monitors-changed whose orphan collection below would collapse
+    // a genuine monitors-changed whose re-home below would collapse
     // every tree onto monitor 0 while the user cannot see it happen.
     // handleUnlocked() re-runs this once on the locked -> unlocked edge.
     if (this.lockGuard.isLocked()) {
@@ -1419,85 +1418,29 @@ export class Coordinator {
     this.log.info("monitors-changed: %d monitors", monitorCount);
     this.focusMode.clearSelection("monitors changed");
     this.screenModes.prune(monitorCount);
-    // Phase 1: collect orphan windows from trees keyed to removed monitors,
-    // preserving the depth-first order they appeared in within each dying tree
-    // so the merge can place them in a stable, predictable sequence.
-    const orphans: MetaWindow[] = [];
-    const orphanSet = new Set<MetaWindow>();
-    // A stack moves whole with the window it shows, its hidden members
-    // following it rather than placed one by one (PR-39).
-    const stackOf = new Map<MetaWindow, MetaWindow[]>();
-    const followers = new Set<MetaWindow>();
-    for (const k of this.model.keys()) {
-      if (k.monitorIndex < monitorCount) continue;
-      const tree = this.model.treeFor(k.workspaceId, k.monitorIndex);
-      for (const leaf of stackLeaves(tree)) {
-        stackOf.set(leaf.window, membersOf(leaf));
-        for (const w of hiddenMembersOf(leaf)) followers.add(w);
-      }
-      if (tree) {
-        for (const w of extractWindows(tree)) {
-          orphans.push(w);
-          orphanSet.add(w);
-        }
-      }
-      this.model.deleteTree(k.workspaceId, k.monitorIndex);
-    }
-
-    // Phase 2: catch any other drift — windows whose current (ws, mon) no
-    // longer matches the model entry they're stored in (e.g. signal ordering
-    // around hot-plug). Treat them as orphans too. Skip floating windows —
-    // they are intentionally absent from the model and must not be re-inserted.
-    for (const window of this.tracker.getManagedWindows()) {
-      // Not past first-frame: not in the model by design, not drift. onAdded
-      // inserts it, and merging it here as well would give it two leaves.
-      if (!this.tracker.isAdded(window)) continue;
-      if (this.floating.isFloating(window)) continue;
-      const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
-      const mon = this.workspaceManager.getMonitorIndexForWindow(window);
-      if (this.model.contains(window, ws, mon)) continue;
-      if (orphanSet.has(window)) continue;
-      this.model.removeWindow(window);
-      orphans.push(window);
-      orphanSet.add(window);
-    }
-
-    // Phase 3: group orphans by their new (workspace, monitor), as assigned
-    // by Mutter's reparenting, then merge each group into the target tree.
-    const groups = new Map<string, { ws: number; mon: number; windows: MetaWindow[] }>();
-    for (const window of orphans) {
-      if (followers.has(window)) continue;
-      const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
-      const mon = this.workspaceManager.getMonitorIndexForWindow(window);
-      const key = `${ws}:${mon}`;
-      let group = groups.get(key);
-      if (!group) {
-        group = { ws, mon, windows: [] };
-        groups.set(key, group);
-      }
-      group.windows.push(window);
-    }
-
-    for (const { ws, mon, windows } of groups.values()) {
-      const target = this.model.treeFor(ws, mon);
-      const workArea = this.workspaceManager.getWorkAreaForMonitor(ws, mon);
-      const merged = mergeOrphansIntoTree(target, windows, workArea, stackOf);
-      this.model.setTree(ws, mon, merged);
-      this.log.debug(
-        "merged %d orphans into workspace %d monitor %d",
-        windows.length, ws, mon,
-      );
-    }
+    // Windows of a monitor that is gone, or that are not in the tree of
+    // where they now are, join the tree of where Mutter put them.
+    const locate = (window: MetaWindow): { workspaceId: number; monitorIndex: number } => ({
+      workspaceId: this.workspaceManager.getWorkspaceIdForWindow(window),
+      monitorIndex: this.workspaceManager.getMonitorIndexForWindow(window),
+    });
+    // Not past first-frame: not in the model by design, not drift. onAdded
+    // inserts it, and merging it here as well would give it two leaves.
+    // Floating windows are not in the model either.
+    const laidOut = this.tracker.getManagedWindows().filter(
+      (w) => this.tracker.isAdded(w) && !this.floating.isFloating(w),
+    );
+    this.model.rehome(
+      monitorCount, laidOut, locate,
+      (ws, mon) => this.workspaceManager.getWorkAreaForMonitor(ws, mon),
+    );
 
     // Focus mode follows its windows (PR-57b): a state whose monitor is gone
     // moves to where its centred window was merged. Windows that left a
     // state's tree leave its strip at the relayout (prune, sync), and a
     // state left with fewer than two windows ends there; the slots re-fit to
     // the new work areas on their own.
-    this.focusMode.rehome(monitorCount, (window) => ({
-      workspaceId: this.workspaceManager.getWorkspaceIdForWindow(window),
-      monitorIndex: this.workspaceManager.getMonitorIndexForWindow(window),
-    }));
+    this.focusMode.rehome(monitorCount, locate);
 
     // A monitor plugged in takes its configured mode.
     this.screenModes.applyConfigured("monitors changed");
@@ -1508,16 +1451,15 @@ export class Coordinator {
   // whatever was suppressed while locked. Always routes through
   // handleMonitorsChanged() rather than a bare relayout request: the
   // suppressed onMoved handler above can leave the model disagreeing with a
-  // window's actual (workspace, monitor), and handleMonitorsChanged()'s
-  // Phase 2 drift catch-all is what repairs that. Phase 1 is a no-op when no
-  // monitor was actually removed, and the function already ends in a
-  // relayout request.
+  // window's actual (workspace, monitor), and LayoutModel.rehome's drift
+  // check is what repairs that. Nothing else moves when no monitor was
+  // actually removed, and the function already ends in a relayout request.
   //
   // No re-check of the monitor count against the monitors-changed the lock
   // held back: the read here is live, taken *after* the unlock
   // edge fires, so it already reflects reality at drain time -- there's
   // nothing stale to re-check. The remaining risk is a race between this
-  // drain and DPMS restoring the outputs: if the drain ran first, Phase 1
+  // drain and DPMS restoring the outputs: if the drain ran first, rehome
   // would collapse trees onto monitor 0 with the later "outputs restored"
   // monitors-changed having nothing left to un-merge. In practice DPMS wakes
   // on first input, well before the password is typed, so the restore lands

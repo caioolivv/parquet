@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 
 import { originIn } from "../src/model/FloatingState.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
-import { fakeWindow, leaf, shape, split, windows } from "./helpers.js";
+import { extractWindows, type TreeNode } from "../src/model/LayoutTree.js";
+import { fakeWindow, leaf, nameOf, shape, split, windows, type FakeWindow } from "./helpers.js";
 
 describe("LayoutModel.placeAlone", () => {
   it("moves a window out of its tile, alone onto another screen", () => {
@@ -66,5 +67,58 @@ describe("LayoutModel.restoreOrigin", () => {
     model.setTree(0, 1, leaf(c));
     assert.equal(model.restoreOrigin(0, 1, a, origin), false);
     assert.equal(shape(model.treeFor(0, 1)), "c");
+  });
+});
+
+describe("LayoutModel.rehome", () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const workAreaOf = (): typeof workArea => workArea;
+  // Titled: the merge logs each group.
+  const titled = (...names: string[]): FakeWindow[] =>
+    names.map((name) => fakeWindow(name, { get_title: () => name }));
+
+  it("moves the windows of a monitor that is gone to where Mutter put them", () => {
+    const [a, b, c] = titled("a", "b", "c");
+    const model = new LayoutModel();
+    model.setTree(0, 0, leaf(a));
+    model.setTree(0, 1, split("vertical", 0.5, leaf(b), leaf(c)));
+    model.rehome(1, [a, b, c], () => ({ workspaceId: 0, monitorIndex: 0 }), workAreaOf);
+    assert.deepEqual(model.keys(), [{ workspaceId: 0, monitorIndex: 0 }]);
+    assert.deepEqual(extractWindows(model.treeFor(0, 0)).map(nameOf).sort(), ["a", "b", "c"]);
+  });
+
+  it("moves a window whose tree is not where it now is", () => {
+    const [a, b, c] = titled("a", "b", "c");
+    const model = new LayoutModel();
+    model.setTree(0, 0, split("vertical", 0.5, leaf(a), leaf(b)));
+    model.setTree(0, 1, leaf(c));
+    const where = new Map([[a, 0], [b, 1], [c, 1]]);
+    model.rehome(2, [a, b, c], (w) => ({ workspaceId: 0, monitorIndex: where.get(w as FakeWindow) ?? 0 }), workAreaOf);
+    assert.equal(shape(model.treeFor(0, 0)), "a");
+    // c's tree kept: only b, which drifted, joins it.
+    assert.equal(shape(model.treeFor(0, 1)), "V(c, b)");
+  });
+
+  it("merges a gone monitor's windows in their tree's depth-first order", () => {
+    const [b, c, d] = titled("b", "c", "d");
+    const merged = (tree: TreeNode): string => {
+      const model = new LayoutModel();
+      model.setTree(0, 1, tree);
+      model.rehome(1, [], () => ({ workspaceId: 0, monitorIndex: 0 }), workAreaOf);
+      return shape(model.treeFor(0, 0));
+    };
+    assert.equal(merged(split("vertical", 0.5, leaf(b), split("horizontal", 0.5, leaf(c), leaf(d)))), "V(b, H(c, d))");
+    assert.equal(merged(split("vertical", 0.5, split("horizontal", 0.5, leaf(d), leaf(c)), leaf(b))), "V(d, H(c, b))");
+  });
+
+  it("moves a stack whole, with the window it shows", () => {
+    const [a, b, c] = titled("a", "b", "c");
+    const model = new LayoutModel();
+    model.setTree(0, 0, leaf(a));
+    model.setTree(0, 1, { ...leaf(b), stack: [b, c] });
+    model.rehome(1, [a, b, c], () => ({ workspaceId: 0, monitorIndex: 0 }), workAreaOf);
+    const moved = model.leafOf(b);
+    assert.deepEqual(moved?.stack?.map(nameOf), ["b", "c"]);
+    assert.deepEqual(extractWindows(model.treeFor(0, 0)).map(nameOf).sort(), ["a", "b", "c"]);
   });
 });
