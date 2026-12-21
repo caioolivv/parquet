@@ -77,11 +77,11 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   (`snapshot()`, from `Coordinator.debugSnapshot()`) for the tree's shape
   and target tiles, through `snapshotOrNull()` when the scenario should still
   run against commits from before the snapshot existed. Before adding a bug's scenario,
-  install the fix's parent and check that the scenario **fails** there; a
+  pack the fix's parent (`./scripts/pack.sh` in a worktree of it) and check that the scenario **fails** there; a
   scenario that passes on both proves nothing. If it cannot fail there, say
   so in its header (as `maximized.serial` and `spawn-flash` do).
   A parent older than GNOME 51 support refuses to load: add `"51"` to its
-  `metadata.json` `shell-version` in a worktree before installing it, and
+  `metadata.json` `shell-version` in a worktree before packing it, and
   make sure the scenario fails on the bug itself, not on a log line or helper
   the parent lacks (assert the outcome first, the precondition last).
 - **Drags, locks and auto-maximize.** `drag(id, from, to, { op })` presses a

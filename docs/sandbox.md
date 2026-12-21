@@ -66,8 +66,10 @@ Gotchas:
   testing directional focus:
   `$T eval $D 'new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.wm.keybindings"}).set_strv("minimize", []); "ok"'`
 - **Code changes need a session restart.** A Wayland shell cannot reload an
-  extension's modules, so run `./scripts/install.sh`, then stop and start the
-  session.
+  extension's modules, so run `./scripts/pack.sh`, then stop and start the
+  session. The session mounts the checkout's `build/pack/<uuid>`, not the
+  installed extension, so a worktree tests its own build and the user's
+  installed copy is never touched.
 - **While the overview is open, the shell skips the window-open animation.**
   While it is *closing* (as when an app is launched from it), the animation
   holds the window at opacity 0 until the close finishes. `start` hides the

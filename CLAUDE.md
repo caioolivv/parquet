@@ -91,8 +91,9 @@ adding a class or module or moving state between them. In short:
 - `npm run type-check` — no-emit typecheck of `src/`, `test/` and
   `scenarios/`; must pass before committing
 - `npm test` — unit tests for the pure modules, under Node (`node:test`)
-- `npm run test:scenarios` — scenario tests against the *installed* extension
-  in the sandboxed shell (see Testing); run `./scripts/install.sh` first
+- `npm run test:scenarios` — scenario tests against the packed build
+  (`build/pack/`) of the checkout, in the sandboxed shell (see Testing); it runs
+  `./scripts/pack.sh` first, so it never touches the installed extension
 - **While iterating, run only the scenarios the change can affect**
   (`SCENARIO_FILES=…`, see the table under Testing); **run the full suite
   before committing.**
@@ -101,7 +102,9 @@ adding a class or module or moving state between them. In short:
 - `./scripts/pack.sh` — build, compile gschema and translations into
   `build/pack/`, and zip it to `build/parquet-<version>.zip`, the file for EGO
 - `./scripts/install.sh` — pack, then install what was packed to
-  `~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io`
+  `~/.local/share/gnome-shell/extensions/parquet@caioolivv.github.io`, for
+  the user's own nested sessions; scenarios and Claude's test sessions don't
+  use it
 - `./scripts/update-po.sh` — after adding or changing a user-visible string:
   re-extracts `po/*.pot` and merges it into each `po/*.po`. Wrap strings in
   `_()`; a module-level constant uses `N_()` and is translated where shown,
@@ -131,8 +134,7 @@ CI for them (#37), so run them before committing a change to
 anything the shell executes.
 
 ```bash
-./scripts/install.sh                     # scenarios test the installed build
-npm run test:scenarios                   # all of them, about four minutes
+npm run test:scenarios                   # packs, then all of them, about four minutes
 SCENARIO='refit' npm run test:scenarios  # those whose name matches a regex
 SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name contains one
 ```
