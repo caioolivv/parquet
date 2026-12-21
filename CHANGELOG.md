@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #105 Stack bar fades in after the overview.** Coming back from the overview, a stack's tab bar fades in instead of appearing all at once.
+
 - **2026-12-21 — #105 Stack bar fits its window while it resizes.** While a window waits for its app to take a new size, its tab bar is as wide as the window is, not as the new tile, so it no longer sticks out past it.
 
 - **2026-12-21 — #145 Focus mode fills the space beside the thumbnails.** The focused window now takes all the room the thumbnail strip leaves, inset by the outer gap like a window alone in its tile; the "Size of the centered window" setting is gone.

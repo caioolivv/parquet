@@ -6,7 +6,8 @@
 // snapshot at its old size, the bar is as wide as that and not as the new
 // tile. Serial: it samples every paint. On the parent commit the bar jumps to
 // the final tile while the window animates there, and a slow client leaves it
-// that wide for the whole wait.
+// that wide for the whole wait. Coming back from the overview, the bar fades
+// in rather than appearing at once.
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -93,4 +94,39 @@ test("stack bar: as wide as its window while a slow client has not committed a r
   assertOnWindow(
     await resizes(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 90 }),
   );
+});
+
+test("stack bar: fades in when the overview has closed instead of popping in", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const ws = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(ws[0].title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "l");
+    await s.settled();
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (v) => v,
+      { what: "the overview to open" },
+    );
+    // The holder's opacity at each paint it is on screen.
+    await s.eval(`(() => {
+      globalThis.__parquetBarFade = [];
+      globalThis.__parquetBarFadeId = global.stage.connect("after-paint", () => {
+        const h = global.window_group.get_children().find(c => c.name === "parquet-stack-strip");
+        if (h && h.is_mapped()) __parquetBarFade.push(h.opacity);
+      });
+      return 0;
+    })()`);
+    await s.eval("Main.overview.hide(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible || Main.overview.animationInProgress"),
+      (v) => !v,
+      { what: "the overview to close" },
+    );
+    await s.settled();
+    const opacities = await s.eval<number[]>("global.stage.disconnect(__parquetBarFadeId); __parquetBarFade");
+    assert.ok(opacities.length > 0, "the bar was drawn after the overview");
+    assert.ok(opacities[0] < 255, `the bar starts transparent, not at ${opacities[0]}`);
+    assert.equal(opacities.at(-1), 255, "and ends opaque");
+  });
 });

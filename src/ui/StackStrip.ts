@@ -33,6 +33,7 @@ import {
   scrollSteps,
   styleMarks,
 } from "./StripChrome.js";
+import { FADE_MS } from "./Thumbnail.js";
 
 // The bar of tabs along the top of a stack's tile, drawn as libadwaita's tab
 // bar, one tab per window, the shown one tinted. Clicking a tab focuses its
@@ -104,6 +105,7 @@ export class StackStrips {
   private restackedId: number | null = null;
   private uiGroupChildAddedId: number | null = null;
   private focusId: number | null = null;
+  private overviewId: number | null = null;
   private desktop: Gio.Settings | null = null;
   private schemeId: number | null = null;
   private palette: TabPalette = tabPalette("light");
@@ -484,6 +486,7 @@ export class StackStrips {
     if (this.restackedId !== null) return;
     this.restackedId = global.display.connect("restacked", () => this.restack());
     this.focusId = global.display.connect("notify::focus-window", () => this.restyleAll());
+    this.overviewId = Main.overview.connect("hidden", () => this.fadeIn());
     this.uiGroupChildAddedId = Main.uiGroup.connect(
       "child-added",
       (_group: Clutter.Actor, child: Clutter.Actor) => {
@@ -515,11 +518,24 @@ export class StackStrips {
     this.restackedId = null;
     if (this.focusId !== null) global.display.disconnect(this.focusId);
     this.focusId = null;
+    if (this.overviewId !== null) Main.overview.disconnect(this.overviewId);
+    this.overviewId = null;
     if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
     this.uiGroupChildAddedId = null;
     if (this.desktop && this.schemeId !== null) this.desktop.disconnect(this.schemeId);
     this.desktop = null;
     this.schemeId = null;
+  }
+
+  // The overview draws its own copies of the windows and keeps the window
+  // group, bars included, off screen until it is gone, when the windows are
+  // simply there. The bars fade in instead of popping in.
+  private fadeIn(): void {
+    if (!this.hooks.animationsEnabled()) return;
+    for (const { holder } of this.strips.values()) {
+      holder.opacity = 0;
+      holder.ease({ opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    }
   }
 
   // The workspace-switch slide draws window clones only: each bar is copied
