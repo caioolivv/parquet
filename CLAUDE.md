@@ -6,7 +6,9 @@
   filed under the `1.0` or `Post-1.0` milestone with `area:*` labels and
   `bug` or `enhancement`, and placed on the
   [Parquet 1.0 project](https://github.com/users/caioolivv/projects/2), whose
-  order and `Next` status are the plan. Keep issue titles and bodies to the
+  priority, order and `Next` status are the plan. Each issue also gets an
+  `Effort` estimate (Low, Medium, High); it moves to `In Progress` when work on
+  it starts, and to `Done` when its PR merges. Keep issue titles and bodies to the
   idea; how it was built goes in the PR and its commits.
 - Never commit directly to `main`. Branch first, named after the issue:
   `NN-short-slug` (e.g. `105-stack-bar-follows-window`).
