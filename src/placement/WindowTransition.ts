@@ -7,6 +7,7 @@ import {
   animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
 import { Logger } from "../model/Logger.js";
+import { sameRect } from "../model/Rect.js";
 import { FrameMeter, work } from "../model/Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
@@ -61,7 +62,7 @@ const LARGE_AREA_RATIO = 2.5;
 const SHRINKING_FADE_SHARE = 0.2;
 
 // Minimum size delta, per axis, that counts as the client having committed the
-// resize. Matches LayoutApplier's threshold for taking this path at all.
+// resize. Matches isSizeChange's threshold for taking this path at all.
 const SIZE_LANDED_EPSILON_PX = 8;
 
 // What let the crossfade start, for logging: a scale of (1.00, 1.00) against a
@@ -987,8 +988,4 @@ function restorableOpacity(recorded: number): number {
 // the animation rather than failing.
 function copyRect(rect: WorkAreaRect): WorkAreaRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-}
-
-function sameRect(a: WorkAreaRect, b: WorkAreaRect): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

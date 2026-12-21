@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { splitRect, wholeRect } from "../src/model/Rect.js";
+import { isSizeChange, sameRect, splitRect, truncRect, wholeRect, withinPixel } from "../src/model/Rect.js";
 
 describe("Rect", () => {
   it("truncates fractional input and clamps negative sizes to 0", () => {
@@ -51,5 +51,41 @@ describe("Rect", () => {
       assert.equal(a.width, 0);
       assert.equal(b.width, 0);
     });
+  });
+});
+
+describe("truncRect", () => {
+  it("drops the fractions and keeps at least a pixel each way", () => {
+    assert.deepEqual(truncRect({ x: 10.9, y: -3.5, width: 0.4, height: 99.9 }), { x: 10, y: -3, width: 1, height: 99 });
+  });
+});
+
+describe("sameRect", () => {
+  it("is exact, and false against no rect", () => {
+    const r = { x: 1, y: 2, width: 3, height: 4 };
+    assert.equal(sameRect(r, { ...r }), true);
+    assert.equal(sameRect(r, { ...r, height: 5 }), false);
+    assert.equal(sameRect(null, r), false);
+  });
+});
+
+describe("withinPixel", () => {
+  const frame = { x: 100, y: 100, width: 800, height: 600 };
+  it("allows one pixel each way, on every side", () => {
+    assert.equal(withinPixel(frame, { x: 101, y: 99, width: 801, height: 599 }), true);
+    assert.equal(withinPixel(frame, { ...frame, x: 102 }), false);
+    assert.equal(withinPixel(frame, { ...frame, height: 598 }), false);
+  });
+  it("truncates only the frame asked for, not the one Mutter reports", () => {
+    assert.equal(withinPixel(frame, { ...frame, width: 801.9 }), true);
+    assert.equal(withinPixel(frame, { ...frame, width: 802.5 }), false);
+  });
+});
+
+describe("isSizeChange", () => {
+  it("needs more than eight pixels on one axis", () => {
+    assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 808, height: 592 }), false);
+    assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 809, height: 600 }), true);
+    assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 800, height: 591 }), true);
   });
 });

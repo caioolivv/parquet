@@ -2,7 +2,6 @@
 
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
-import Mtk from "gi://Mtk";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
 import type { FloatingState } from "../model/FloatingState.js";
@@ -11,6 +10,8 @@ import type { Settings } from "../shell/Settings.js";
 import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "../shell/ShellPrivate.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { SpawnHold } from "./SpawnHold.js";
+import { isSizeChange, rectToString, sameRect, truncRect, withinPixel } from "../model/Rect.js";
+import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
 import { decideUnmaximizeTakeover, type SizeChangeKind } from "../model/UnmaximizeTakeover.js";
 import { work } from "../model/Stats.js";
 import { WindowTransitions } from "./WindowTransition.js";
@@ -31,15 +32,6 @@ const ANIMATE_FROM_TTL_US = 500_000;
 // window to reach its target: the settle cap, plus room for the second commit.
 const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 
-// Minimum size change, in pixels on either axis, worth animating with a
-// snapshot transition rather than a plain slide.
-const TRANSITION_MIN_DELTA_PX = 8;
-
-// Slack, per axis, when a settle compares a window's size with its target or
-// with its client's minimum (see hasLanded): absorbs rounding in the
-// client-to-frame conversion and a client that settles a few pixels off.
-// Matches WindowTransition's own landing tolerance.
-const CLAMPED_LANDED_EPSILON_PX = 8;
 // How often the same 1px miss is corrected (see correctPixels).
 const MAX_PIXEL_CORRECTIONS = 3;
 
@@ -264,25 +256,25 @@ export class LayoutApplier {
   private place(frame: WindowFrame, animationsOn: boolean, allowFloating: boolean): void {
     work.placements += 1;
     const animate = animationsOn;
-    const wanted = this.truncRect(frame);
+    const wanted = truncRect(frame);
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
     const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
     const guard = this.spawnGuards.get(frame.window);
-    if (guard && previous && !this.sameRect(previous, wanted)) {
+    if (guard && previous && !sameRect(previous, wanted)) {
       guard.issued.push(previous);
       if (guard.issued.length > SPAWN_GUARD_MAX_ISSUED) guard.issued.shift();
     }
     // Armed before anything below writes geometry: a pure move emits its
     // position-changed from inside move_resize_frame.
-    if (!this.placedWindows.has(frame.window) && !allowFloating && !this.isMaximized(frame.window)) {
+    if (!this.placedWindows.has(frame.window) && !allowFloating && !isMaximized(frame.window)) {
       this.armSpawnGuard(frame.window);
     }
-    if (this.isMaximized(frame.window)) {
+    if (isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
       // actor is mid-counter-scale: cancel it or the window animates out of
       // its tile under a stale clone. Same below on every path that writes
-      // geometry without starting a new transition. (The isEqual branch is
+      // geometry without starting a new transition. (The withinPixel branch is
       // deliberately not one of them: a transition still waiting for its
       // commit is handled before it, and one past its commit is animating
       // toward this very frame. It writes only to supersede a request in
@@ -314,20 +306,20 @@ export class LayoutApplier {
     const settle = this.settles.get(frame.window);
     if (settle) {
       const window = frame.window;
-      const target = this.truncRect(frame);
+      const target = truncRect(frame);
       const isFirstPlacement = !this.placedWindows.has(window);
       this.placedWindows.add(window);
       // A transition is waiting for this window to arrive: point it at the
       // newest target. (It may have ended or been cancelled meanwhile, in
       // which case the landing falls back to the plain animation.)
       if (settle.viaTransition && this.transitions.isActive(window)) {
-        if (!this.sameRect(settle.target, target)) {
-          this.transitions.retarget(window, this.clampToMinSize(window, target));
+        if (!sameRect(settle.target, target)) {
+          this.transitions.retarget(window, clampToMinSize(window, target));
         }
       } else {
         settle.viaTransition = false;
       }
-      const retargeted = !this.sameRect(settle.target, target);
+      const retargeted = !sameRect(settle.target, target);
       settle.target = target;
       settle.animate = animate && !isFirstPlacement && !settle.viaTransition && !settle.still;
       settle.allowFloating = allowFloating;
@@ -358,7 +350,7 @@ export class LayoutApplier {
       this.endSettle(window);
     }
 
-    const current = this.readFrame(frame.window);
+    const current = readFrame(frame.window);
     const newX = Math.trunc(frame.x);
     const newY = Math.trunc(frame.y);
     const newW = Math.max(1, Math.trunc(frame.width));
@@ -375,7 +367,7 @@ export class LayoutApplier {
     if (this.transitions.isFollowingCascade(frame.window)) {
       if (
         animate &&
-        !this.isSizeChange(current, this.clampToMinSize(frame.window, target)) &&
+        !isSizeChange(current, clampToMinSize(frame.window, target)) &&
         this.transitions.retargetCascade(frame.window, target, applyGeometry)
       ) {
         this.logPlacement(frame.window, current, target, target, "cascade (following its frame)");
@@ -389,12 +381,12 @@ export class LayoutApplier {
     // earlier target (PR-48). Its snapshot stays where it is and the
     // transition is pointed here instead: anything else would make the
     // window jump, either to a fresh snapshot or (through the cascade) from
-    // a hidden actor. Ahead of isEqual on purpose: until the commit,
+    // a hidden actor. Ahead of withinPixel on purpose: until the commit,
     // Mutter's frame is still the one the window is leaving, so a target
     // equal to it is a swap straight back, which must still be sent to
     // override the configure in flight.
     if (this.transitions.isPending(frame.window)) {
-      const reachable = this.clampToMinSize(frame.window, target);
+      const reachable = clampToMinSize(frame.window, target);
       if (animate && this.transitions.supersedePending(frame.window, reachable, applyGeometry)) {
         this.logPlacement(frame.window, current, target, reachable, "transition (waiting for its commit)");
         return;
@@ -405,7 +397,7 @@ export class LayoutApplier {
       return;
     }
 
-    if (this.isEqual(current, frame)) {
+    if (withinPixel(current, frame)) {
       // Even if the frame is unchanged, mark the window as placed so that
       // if it later moves we use the cascade animation (not the skip path).
       this.placedWindows.add(frame.window);
@@ -417,7 +409,7 @@ export class LayoutApplier {
       // transition's commit wait). Send this one anyway, to supersede it.
       // Harmless when there is nothing in flight: the window is already
       // there. No animation: as far as the frame shows, nothing moves.
-      if (previous && !this.sameRect(previous, wanted)) {
+      if (previous && !sameRect(previous, wanted)) {
         applyGeometry();
         this.logPlacement(frame.window, current, target, target, "none (superseding a request in flight)");
       } else {
@@ -447,7 +439,7 @@ export class LayoutApplier {
     //
     // clampToMinSize converts the client's minimum to frame coordinates, so
     // `reachable` is the frame Mutter will actually settle on.
-    const reachable = this.clampToMinSize(frame.window, target);
+    const reachable = clampToMinSize(frame.window, target);
 
     // A size change of any size needs the two-layer transition: the actor
     // cannot be animated across one on its own without showing the wrong
@@ -485,7 +477,7 @@ export class LayoutApplier {
     const hinted = hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
     const drawn = animatable ? hinted ?? this.transitions.drawnFrame(frame.window) : null;
     const from = drawn ?? current;
-    const sizeChange = this.isSizeChange(from, reachable);
+    const sizeChange = isSizeChange(from, reachable);
     if (
       animatable &&
       sizeChange &&
@@ -504,7 +496,7 @@ export class LayoutApplier {
     // client redraws at the tile (PR-54). Not when the client's maximum size
     // already keeps it at the size it has: no commit would ever end the hold.
     if (arriving && isFirstPlacement && sizeChange &&
-      this.isSizeChange(from, this.clampToMaxSize(frame.window, reachable))) {
+      isSizeChange(from, clampToMaxSize(frame.window, reachable))) {
       this.spawnHold.hold(frame.window, animate);
     }
     applyGeometry();
@@ -513,11 +505,11 @@ export class LayoutApplier {
       const path = sizeChange ? "cascade (transition refused)" : "cascade";
       this.logPlacement(frame.window, current, target, reachable, drawn ? `${path} (from mid-flight)` : path);
       // A window the client has still to answer (a resize of a few pixels,
-      // below TRANSITION_MIN_DELTA_PX) is moved by Mutter only at its commit:
+      // below isSizeChange's threshold) is moved by Mutter only at its commit:
       // a translation set now would come on top of the old position, and draw
       // the window a whole tile off its way until then. Its cascade follows
       // the frame instead (PR-79).
-      const after = this.readFrame(frame.window);
+      const after = readFrame(frame.window);
       const moved = Math.abs(after.x - newX) <= 1 && Math.abs(after.y - newY) <= 1;
       if (moved || !this.followCascade(frame.window, from, target)) this.animateTo(frame.window, from, newX, newY);
     } else {
@@ -540,80 +532,11 @@ export class LayoutApplier {
     path: string,
   ): void {
     if (!this.log.debugEnabled) return;
-    const r = (rect: WorkAreaRect): string => `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
     this.log.debug(
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
       window.get_title() ?? "unknown",
       window.get_monitor(),
-      r(current), r(target), r(reachable), path,
-    );
-  }
-
-  // `target` with its width and height raised to whatever minimum the client
-  // has declared, so callers reason about the geometry the window can actually
-  // take. Returns the target unchanged when Mutter has no minimum on record.
-  //
-  // get_min_size is in client coordinates, while everything here works in
-  // frame ones, so the minimum goes through client_rect_to_frame_rect first.
-  // Measured on GNOME Shell 51.2: a GTK client on Wayland reports a 1228x86
-  // minimum for a 1200px-wide frame (shadow margins, which the conversion
-  // removes), and a server-side-decorated X11 client reports 800x600 for an
-  // 800x639 frame (title bar, which it adds). Without the conversion a
-  // height-clamped X11 window never matches and its settle runs to the cap.
-  private clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
-    const min = this.minFrameSize(window);
-    return {
-      x: target.x,
-      y: target.y,
-      width: Math.max(target.width, min.width),
-      height: Math.max(target.height, min.height),
-    };
-  }
-
-  // The target as far as the client's maximum size lets the window grow
-  // towards it. Only the spawn hold reads it: elsewhere Mutter's own clamp is
-  // left to show up as a commit (no max-limited client was seen fighting it).
-  private clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
-    const [known, maxWidth, maxHeight] = window.get_max_size();
-    if (!known) return target;
-    if (maxWidth <= 0 && maxHeight <= 0) return target;
-    const max = window.client_rect_to_frame_rect(
-      new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
-    );
-    return {
-      x: target.x,
-      y: target.y,
-      width: maxWidth > 0 ? Math.min(target.width, max.width) : target.width,
-      height: maxHeight > 0 ? Math.min(target.height, max.height) : target.height,
-    };
-  }
-
-  // The smallest frame the window's client accepts, in frame coordinates, 0 on
-  // an axis without a declared minimum. See clampToMinSize for the conversion.
-  // Also read by the resize paths, which bound split ratios by it (PR-36).
-  minFrameSize(window: MetaWindow): { width: number; height: number } {
-    const [known, ...min] = window.get_min_size();
-    if (!known) return { width: 0, height: 0 };
-    let [minWidth, minHeight] = min;
-    if (minWidth > 0 || minHeight > 0) {
-      // An axis without a minimum (0) stays 0 rather than picking up the
-      // decoration size.
-      const frame = window.client_rect_to_frame_rect(
-        new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, minWidth), height: Math.max(1, minHeight) }),
-      );
-      if (minWidth > 0) minWidth = frame.width;
-      if (minHeight > 0) minHeight = frame.height;
-    }
-    return { width: Math.max(0, minWidth), height: Math.max(0, minHeight) };
-  }
-
-  // Whether the size change is worth a snapshot. isEqual already discards
-  // anything within 1px, but every relayout reaches here, and a few pixels of
-  // gap rounding should not buy a GPU snapshot for every window on the monitor.
-  private isSizeChange(current: WorkAreaRect, next: { width: number; height: number }): boolean {
-    return (
-      Math.abs(current.width - next.width) > TRANSITION_MIN_DELTA_PX ||
-      Math.abs(current.height - next.height) > TRANSITION_MIN_DELTA_PX
+      rectToString(current), rectToString(target), rectToString(reachable), path,
     );
   }
 
@@ -789,7 +712,7 @@ export class LayoutApplier {
     // No longer a tiled window: its geometry is not ours to defend. A
     // maximized window is re-tiled through a settle when it un-maximizes.
     if (
-      this.isMaximized(window) ||
+      isMaximized(window) ||
       this.floating?.isFloating(window) ||
       (this.isManaged && !this.isManaged(window)) ||
       !this.isLaidOut(window)
@@ -810,15 +733,15 @@ export class LayoutApplier {
       return;
     }
 
-    const current = this.readFrame(window);
-    if (this.matchesTarget(window, current, target, true)) return;
+    const current = readFrame(window);
+    if (matchesTarget(window, current, target, true)) return;
 
     // One of our own earlier targets, committed after we sent a newer one.
     // Mutter has the newer configure out; the client's commit of it will
     // bring the next check. Not counted, so late commits of our own cannot
     // spend the re-applies a real override needs. The entry is dropped, so
     // if the window is still sitting there at the re-check, it counts.
-    const late = guard.issued.findIndex((rect) => this.matchesTarget(window, current, rect, true));
+    const late = guard.issued.findIndex((rect) => matchesTarget(window, current, rect, true));
     if (late >= 0) {
       guard.issued.splice(late, 1);
       this.log.debug(
@@ -898,7 +821,7 @@ export class LayoutApplier {
   // otherwise wait out the whole cap for a signal that already came.
   awaitUnmaximizeCommit(window: MetaWindow, maximizedRect: WorkAreaRect): void {
     if (this.settles.has(window)) return;
-    if (!this.isEqual(this.readFrame(window), maximizedRect)) return;
+    if (!withinPixel(readFrame(window), maximizedRect)) return;
     const settle = this.newSettle(window, null, false, false);
     this.settles.set(window, settle);
     this.armSettle(settle);
@@ -986,7 +909,7 @@ export class LayoutApplier {
 
     // The frame the shell's snapshot was taken from: still the maximized one,
     // since the client has not committed yet.
-    const from = rectFrom(oldFrame) ?? this.readFrame(window);
+    const from = rectFrom(oldFrame) ?? readFrame(window);
     endSizeChange(actor);
     const settle = this.newSettle(window, null, false, false);
     this.settles.set(window, settle);
@@ -1050,7 +973,7 @@ export class LayoutApplier {
       if (!this.placedWindows.has(window)) fallback = "never placed";
       else if (this.transitions.isMapping(window)) fallback = "map animation in flight";
       else if (!this.skipShellEffect(settle)) fallback = "shell effect cannot be skipped";
-      else if (this.startRetileTransition(settle, this.readFrame(window), unmaximize)) {
+      else if (this.startRetileTransition(settle, readFrame(window), unmaximize)) {
         this.log.debug("policy un-maximize for %s: own transition", title);
         return;
       } else {
@@ -1104,7 +1027,7 @@ export class LayoutApplier {
     // Re-maximized while an earlier settle was open: that one is stale.
     this.endSettle(window);
 
-    const target = this.truncRect(frame);
+    const target = truncRect(frame);
     this.log.debug(
       "deferred resize for %s -> %dx%d+%d+%d (was maximized)",
       window.get_title() ?? "unknown",
@@ -1146,11 +1069,11 @@ export class LayoutApplier {
     if (this.transitions.isMapping(window)) return false;
     if (!this.skipShellEffect(settle)) return false;
 
-    const from = this.readFrame(window);
+    const from = readFrame(window);
     const started = this.transitions.start(
       window,
       from,
-      this.clampToMinSize(window, target),
+      clampToMinSize(window, target),
       unmaximize,
       { awaitArrival: true, commitTimeoutMs: SETTLE_TRANSITION_TIMEOUT_MS },
     );
@@ -1248,7 +1171,7 @@ export class LayoutApplier {
     }
 
     const title = window.get_title() ?? "unknown";
-    const current = this.readFrame(window);
+    const current = readFrame(window);
     if (this.hasLanded(settle, current, target)) {
       if (!settle.moved) {
         // Already home: a window we tiled and the user then maximized has the
@@ -1265,7 +1188,7 @@ export class LayoutApplier {
       } else {
         this.log.debug(
           "deferred resize for %s landed (%s%s)",
-          title, reason, this.isEqual(current, target) ? "" : ", clamped to its minimum size",
+          title, reason, withinPixel(current, target) ? "" : ", clamped to its minimum size",
         );
       }
       // A transition the settle handed off is waiting for the window to reach
@@ -1278,7 +1201,7 @@ export class LayoutApplier {
       // Landed allows 1px, and the restored frame can be that far off a tile
       // that changed while the window was maximized (PR-62). After endSettle:
       // a pure move emits position-changed from inside move_resize_frame.
-      if (this.isEqual(current, target)) this.correctPixels(window, current, target);
+      if (withinPixel(current, target)) this.correctPixels(window, current, target);
       return;
     }
 
@@ -1317,7 +1240,7 @@ export class LayoutApplier {
           "deferred resize for %s lands without animation: shell map animation in flight",
           title,
         );
-      } else if (this.isSizeChange(current, target)) {
+      } else if (isSizeChange(current, target)) {
         // A cascade only translates: its offset applies at once, while the
         // window is still drawn at the size it is leaving until the client
         // commits the new one, so it would be drawn off its tile, even off
@@ -1385,30 +1308,7 @@ export class LayoutApplier {
   // larger than its minimum frame size (clampToMinSize converts it from
   // client coordinates); on any other axis it must match the target.
   private hasLanded(settle: Settle, current: WorkAreaRect, target: WorkAreaRect): boolean {
-    return this.matchesTarget(settle.window, current, target, settle.moved);
-  }
-
-  // Whether `current` is `target`, or (with `allowClamped`) as close to it as
-  // the client's minimum size lets the window get. See hasLanded for why the
-  // clamped form needs our move to be out first.
-  private matchesTarget(
-    window: MetaWindow,
-    current: WorkAreaRect,
-    target: WorkAreaRect,
-    allowClamped: boolean,
-  ): boolean {
-    if (this.isEqual(current, target)) return true;
-    if (!allowClamped) return false;
-    const reachable = this.clampToMinSize(window, target);
-    if (reachable.width <= target.width && reachable.height <= target.height) return false;
-    const axisLanded = (now: number, wanted: number, minimum: number): boolean =>
-      minimum > wanted
-        ? now > wanted && now <= minimum + CLAMPED_LANDED_EPSILON_PX
-        : Math.abs(now - wanted) <= CLAMPED_LANDED_EPSILON_PX;
-    return (
-      axisLanded(current.width, target.width, reachable.width) &&
-      axisLanded(current.height, target.height, reachable.height)
-    );
+    return matchesTarget(settle.window, current, target, settle.moved);
   }
 
   // Whether the window is at the tile it was last given, or as close as its
@@ -1416,70 +1316,26 @@ export class LayoutApplier {
   private isAtLastTarget(window: MetaWindow): boolean {
     const target = this.lastTarget.get(window);
     return !!target &&
-      this.matchesTarget(window, this.readFrame(window), this.clampToMaxSize(window, target), true);
+      matchesTarget(window, readFrame(window), clampToMaxSize(window, target), true);
   }
 
-  private truncRect(frame: WorkAreaRect): WorkAreaRect {
-    return {
-      x: Math.trunc(frame.x),
-      y: Math.trunc(frame.y),
-      width: Math.max(1, Math.trunc(frame.width)),
-      height: Math.max(1, Math.trunc(frame.height)),
-    };
-  }
-
-  private sameRect(a: WorkAreaRect | null, b: WorkAreaRect): boolean {
-    return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-  }
-
-  private isMaximized(window: MetaWindow): boolean {
-    return Boolean(window.maximized_horizontally || window.maximized_vertically);
-  }
-
-  // Always returns a plain object, never the Mtk.Rectangle Mutter hands back.
-  // That rectangle's x/y/width/height are GObject property getters on the
-  // prototype, so anything that copies it structurally — `{ ...rect }`, and
-  // every helper that does so downstream — silently produces an empty object.
-  // Copying here keeps that trap at the boundary instead of at each caller.
-  private readFrame(window: MetaWindow): WorkAreaRect {
-    const rect = window.get_frame_rect();
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-  }
-
-  // Sends `target` to a window that is within isEqual's tolerance of it but
+  // Sends `target` to a window that is within withinPixel's tolerance of it but
   // not on it, unanimated. Nothing is sent when the window is as close as its
   // client's minimum and maximum sizes let it get. A client that rounds its
   // own size in a way no hint declares would be asked again on every
   // relayout, so the same miss is only retried MAX_PIXEL_CORRECTIONS times.
   private correctPixels(window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect): void {
-    const reachable = this.clampToMaxSize(window, this.clampToMinSize(window, target));
-    if (this.sameRect(current, reachable)) {
+    const reachable = clampToMaxSize(window, clampToMinSize(window, target));
+    if (sameRect(current, reachable)) {
       this.pixelCorrections.delete(window);
       return;
     }
-    const miss = [current, target].map((r) => `${r.width}x${r.height}+${r.x}+${r.y}`).join(" ");
+    const miss = `${rectToString(current)} ${rectToString(target)}`;
     const last = this.pixelCorrections.get(window);
     const sent = last?.miss === miss ? last.sent : 0;
     if (sent >= MAX_PIXEL_CORRECTIONS) return;
     this.pixelCorrections.set(window, { miss, sent: sent + 1 });
     window.move_resize_frame(false, target.x, target.y, target.width, target.height);
     this.logPlacement(window, current, target, reachable, "none (1px correction)");
-  }
-
-  private isEqual(current: WorkAreaRect, next: WorkAreaRect): boolean {
-    // Whether a change is too small to animate, or to wait for. It does not
-    // decide whether the frame is sent: see correctPixels.
-    //
-    // Allow ±1px tolerance: Mutter's get_frame_rect occasionally reports a
-    // value 1px off from what we set via move_resize_frame (client min/max
-    // size clamping, decoration insets, gap-rounding asymmetry). Without this
-    // slack, every relayout triggers an animation on every window with a
-    // ~1px ratio — visible as a subtle whole-grid pulse on open/close events.
-    return (
-      Math.abs(current.x - Math.trunc(next.x)) <= 1 &&
-      Math.abs(current.y - Math.trunc(next.y)) <= 1 &&
-      Math.abs(current.width - Math.trunc(next.width)) <= 1 &&
-      Math.abs(current.height - Math.trunc(next.height)) <= 1
-    );
   }
 }

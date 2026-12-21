@@ -12,7 +12,7 @@ const MIN_FLOAT_SIZE_PX = 200;
 // size, and centering it would be a no-op.
 const NATURAL_MAX_FRACTION = 0.9;
 
-// ±2px: the same kind of slack as LayoutApplier.isEqual, one pixel wider
+// ±2px: the same kind of slack as Rect.withinPixel, one pixel wider
 // because a float's geometry survives a round trip through the client (which
 // may round to a cell/character grid) rather than being re-read immediately.
 const MOVED_TOLERANCE_PX = 2;
