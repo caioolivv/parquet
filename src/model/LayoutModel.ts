@@ -12,6 +12,7 @@ import {
 } from "./LayoutEdits.js";
 import type { LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import {
+  cycleStack,
   exchangeChildren,
   extractWindows,
   findLeaf,
@@ -215,6 +216,17 @@ export class LayoutModel {
       },
       () => Object.assign(parent, was),
     );
+  }
+
+  // Moves `split` to `ratio`, which the caller has already bounded: a resize
+  // from the keyboard, or a drag's, which calls this on every frame.
+  moveSplit(split: SplitNode, ratio: number): void {
+    split.ratio = ratio;
+  }
+
+  // Shows the member `steps` places along the stack `leaf`: see cycleStack.
+  cycleStack(leaf: LeafNode, steps: number): MetaWindow | null {
+    return cycleStack(leaf, steps);
   }
 
   private editTrees(scope: EditScope): EditTrees {

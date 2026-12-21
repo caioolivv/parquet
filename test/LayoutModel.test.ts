@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 
 import { originIn } from "../src/model/FloatingState.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
-import { extractWindows, type TreeNode } from "../src/model/LayoutTree.js";
+import { extractWindows, type LeafNode, type TreeNode } from "../src/model/LayoutTree.js";
 import { fakeWindow, leaf, nameOf, shape, split, windows, type FakeWindow } from "./helpers.js";
 
 describe("LayoutModel.placeAlone", () => {
@@ -67,6 +67,37 @@ describe("LayoutModel.restoreOrigin", () => {
     model.setTree(0, 1, leaf(c));
     assert.equal(model.restoreOrigin(0, 1, a, origin), false);
     assert.equal(shape(model.treeFor(0, 1)), "c");
+  });
+});
+
+describe("LayoutModel.moveSplit", () => {
+  it("moves the split to the ratio given, in the tree the model holds", () => {
+    const [a, b] = windows("a", "b");
+    const model = new LayoutModel();
+    const root = split("vertical", 0.5, leaf(a), leaf(b));
+    model.setTree(0, 0, root);
+    model.moveSplit(root, 0.3);
+    assert.equal(shape(model.treeFor(0, 0)), "V@0.3(a, b)");
+  });
+});
+
+describe("LayoutModel.cycleStack", () => {
+  it("shows the member that many places along, wrapping, and returns it", () => {
+    const [a, b, c] = windows("a", "b", "c");
+    const model = new LayoutModel();
+    const stack: LeafNode = { ...leaf(a), stack: [a, b, c] };
+    model.setTree(0, 0, stack);
+    assert.equal(nameOf(model.cycleStack(stack, -1)), "c");
+    assert.equal(nameOf(model.leafOf(a)?.window), "c");
+  });
+
+  it("changes nothing outside a stack", () => {
+    const [a] = windows("a");
+    const model = new LayoutModel();
+    const alone = leaf(a);
+    model.setTree(0, 0, alone);
+    assert.equal(model.cycleStack(alone, 1), null);
+    assert.equal(nameOf(alone.window), "a");
   });
 });
 

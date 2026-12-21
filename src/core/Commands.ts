@@ -4,7 +4,6 @@ import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js"
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import {
-  cycleStack,
   directionAxis,
   extractWindows,
   findLeaf,
@@ -148,7 +147,7 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   const tree = h.model.treeFor(workspaceId, monitorIndex);
   const leaf = tree ? findLeaf(tree, focused) : null;
   if (!leaf?.stack) return;
-  const next = cycleStack(leaf, steps);
+  const next = h.model.cycleStack(leaf, steps);
   if (!next || next === focused) return;
   log.debug("stack: %s -> %s", focused.get_title() ?? "unknown", next.get_title() ?? "unknown");
   // In focus mode the stack's window is the centred one, so the new one
@@ -368,7 +367,7 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): void {
     next = bounded;
   }
   if (Math.abs(next - split.ratio) < 1e-9) return;
-  split.ratio = next;
+  h.model.moveSplit(split, next);
   h.relayouts.request();
 }
 
