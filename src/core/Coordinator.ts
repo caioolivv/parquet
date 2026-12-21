@@ -8,7 +8,6 @@ import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../
 import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
-import { renumbering } from "../model/LayoutModes.js";
 import * as Commands from "./Commands.js";
 import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
@@ -87,8 +86,6 @@ export class Coordinator {
   private readonly focusMode: FocusMode;
   // Each screen's mode: tiling, tiling off or focus mode.
   private readonly screenModes: ScreenModes;
-  // The workspaces by index, as the model and focus mode know them.
-  private workspaces: unknown[] = [];
   // Every window actor the extension hides (focus mode, stacks).
   private readonly hider = new WindowHider();
   // Keeps the hidden members of every stack hidden (PR-39).
@@ -141,7 +138,6 @@ export class Coordinator {
       maximizePolicy: this.maximizePolicy,
       settings: this.settings,
       isLocked: (): boolean => this.lockGuard.isLocked(),
-      workspaceAt: (workspaceId): unknown => this.workspaceAt(workspaceId),
       unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
       nameOfAction: (action): string | null => this.keybindings.nameOfAction(action),
       focusLayout: (workspaceId, monitorIndex, thumbnails): FocusLayout =>
@@ -209,8 +205,6 @@ export class Coordinator {
     if (this.settings) {
       this.keybindings.start(this.settings, this.bindings());
     }
-
-    this.workspaces = this.workspaceManager.getWorkspaces();
 
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
@@ -444,7 +438,7 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.workspaceManager.onWorkspacesRenumbered(() => this.handleWorkspacesRenumbered()),
+      this.workspaceManager.onWorkspacesRenumbered((indexOf, workspaces) => this.handleWorkspacesRenumbered(indexOf, workspaces)),
     );
 
     this.unsubscribers.push(
@@ -1295,10 +1289,6 @@ export class Coordinator {
     this.applier.apply(frames, { skipAnimation: true });
   }
 
-  private workspaceAt(workspaceId: number): unknown {
-    return global.workspace_manager.get_workspace_by_index(workspaceId);
-  }
-
   // Where each window of a key goes as tiling is turned off: the app's own
   // size, as a float takes it (PR-44), the focused one first and in the
   // middle, the rest around it, most recently used first.
@@ -1375,7 +1365,7 @@ export class Coordinator {
       floating: [...this.floating.getFloatingWindows().keys()].map(identify),
       focusMode: describeFocusMode(this.focusMode.describe(), identify),
       noTiling: this.screenModes.noTilingScreens().map(({ workspace, monitor }) => ({
-        workspace: this.workspaces.indexOf(workspace), monitor,
+        workspace: this.workspaceManager.indexOfWorkspace(workspace), monitor,
       })),
     };
   }
@@ -1403,14 +1393,10 @@ export class Coordinator {
   // earlier workspace goes or workspaces are reordered. Mutter has moved a
   // removed workspace's windows elsewhere by then (onMoved). Bookkeeping
   // only, so it runs on the lock screen too.
-  private handleWorkspacesRenumbered(): void {
-    const workspaces = this.workspaceManager.getWorkspaces();
-    const indexOf = renumbering(this.workspaces, workspaces);
-    this.workspaces = workspaces;
+  private handleWorkspacesRenumbered(indexOf: (index: number) => number | null, workspaces: unknown[]): void {
     this.model.renumberWorkspaces(indexOf);
     this.focusMode.renumberWorkspaces(indexOf);
-    this.screenModes.renumberWorkspaces(indexOf);
-    this.screenModes.retain(workspaces);
+    this.screenModes.renumberWorkspaces(indexOf, workspaces);
     this.focusMode.onActiveWorkspaceChanged();
     // A new workspace takes its configured mode.
     this.screenModes.applyConfigured("workspaces changed");

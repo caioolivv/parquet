@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import { renumbering } from "../model/LayoutModes.js";
 import { wholeRect } from "../model/Rect.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "../model/types.js";
 
 type VoidCallback = () => void;
+// Where each workspace index went: its new index, or null if it is gone.
+type Renumbering = (index: number) => number | null;
 
 export class WorkspaceManager {
   private readonly workspaceManagerSignalIds: number[] = [];
@@ -29,10 +32,18 @@ export class WorkspaceManager {
     };
   }
 
-  // The signals after which a workspace may have a new index.
-  onWorkspacesRenumbered(callback: VoidCallback): () => void {
+  // Calls back after a workspace may have a new index, with where each index
+  // went since the last call and the workspaces now.
+  onWorkspacesRenumbered(callback: (indexOf: Renumbering, workspaces: unknown[]) => void): () => void {
+    let known = this.getWorkspaces();
+    const renumbered = (): void => {
+      const workspaces = this.getWorkspaces();
+      const indexOf = renumbering(known, workspaces);
+      known = workspaces;
+      callback(indexOf, workspaces);
+    };
     const ids = (["workspace-added", "workspace-removed", "workspaces-reordered"] as const).map(
-      (signal) => global.workspace_manager.connect(signal, () => callback()),
+      (signal) => global.workspace_manager.connect(signal, renumbered),
     );
     this.workspaceManagerSignalIds.push(...ids);
 
@@ -52,6 +63,17 @@ export class WorkspaceManager {
       { length: global.workspace_manager.get_n_workspaces() },
       (_, i) => global.workspace_manager.get_workspace_by_index(i),
     );
+  }
+
+  // The Meta workspace at an index, which keys state that must follow a
+  // workspace rather than its index.
+  workspaceAt(index: number): unknown {
+    return global.workspace_manager.get_workspace_by_index(index);
+  }
+
+  // A workspace's index, or -1 when it is gone.
+  indexOfWorkspace(workspace: unknown): number {
+    return this.getWorkspaces().indexOf(workspace);
   }
 
   onMonitorsChanged(callback: VoidCallback): () => void {
