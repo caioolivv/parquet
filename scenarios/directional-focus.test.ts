@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type WindowState, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 const KEYS = { left: "h", down: "j", up: "k", right: "l" } as const;
 type Dir = keyof typeof KEYS;
@@ -40,9 +41,7 @@ test("focus: Super+H/J/K/L reaches the nearest window in each direction", async 
     await s.clearMinimizeBinding();
     // Three windows on monitor 0, then the rightmost moved to monitor 1, then
     // a fourth opened next to it there: two per monitor.
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const rightmost = (await s.settled()).sort((a, b) => b.frame.x - a.frame.x)[0];
+    const rightmost = (await openInTurn(s, 3)).sort((a, b) => b.frame.x - a.frame.x)[0];
     await s.focus(rightmost.title);
     await s.keys("Super_L", "Alt_L", "l");
     await s.waitFor(() => s.window(rightmost.title), (w) => w.monitor === 1, { what: "a window on monitor 1" });

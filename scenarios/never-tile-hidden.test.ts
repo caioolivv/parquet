@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { withSession, type Session } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 const todo = "known failure, tracked by #77";
 
@@ -19,9 +20,7 @@ const neverTile = async (s: Session): Promise<void> => {
 
 test("rules: a never-tile rule shows focus mode's thumbnail windows", { todo }, async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    await s.settled();
+    await openInTurn(s, 3);
     await s.keys("Super_L", "Shift_L", "f");
     await s.waitFor(() => s.thumbnails(), (l) => l.length === 2);
 
@@ -32,9 +31,7 @@ test("rules: a never-tile rule shows focus mode's thumbnail windows", { todo }, 
 
 test("rules: a never-tile rule shows a stack's covered window", { todo }, async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    const windows = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.focus(windows[2].title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
     await s.waitFor(() => invisible(s), (n) => n === 1);

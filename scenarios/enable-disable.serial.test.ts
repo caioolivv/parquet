@@ -9,13 +9,12 @@ import { test } from "node:test";
 
 import { checkInvariants } from "./lib/invariants.js";
 import { UUID, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 import { parseTrace } from "./lib/trace.js";
 
 test("enable/disable: windows survive a disable and are re-tiled on enable", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const tiled = await s.settled();
+    const tiled = await openInTurn(s, 3);
 
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
     await s.waitFor(() => s.eval<number>(`Main.extensionManager.lookup("${UUID}").state`), (st) => st !== 1, {

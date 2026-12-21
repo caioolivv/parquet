@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { leafCounts } from "./lib/assert.js";
 import { type Session, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 async function activate(s: Session, index: number): Promise<void> {
   await s.eval(`global.workspace_manager.get_workspace_by_index(${index}).activate(global.get_current_time()); 0`);
@@ -61,9 +62,7 @@ test("workspaces: layouts are per workspace, and a sent window re-tiles both", a
 // when the user came back. They are placed at once instead.
 test("workspaces: the workspace left behind re-tiles without animating", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const before = await s.settled();
+    const before = await openInTurn(s, 3);
     // The window with a whole side to itself: both others grow into it.
     const moved = [...before].sort((x, y) => y.frame.height * y.frame.width - x.frame.height * x.frame.width)[0];
     const stay = before.filter((w) => w.id !== moved.id);

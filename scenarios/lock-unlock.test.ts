@@ -17,13 +17,11 @@ import { test } from "node:test";
 import { rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { withSession } from "./lib/session.js";
-import { resizeUntil } from "./lib/steps.js";
+import { openInTurn, resizeUntil } from "./lib/steps.js";
 
 test("lock: the layout survives a lock/unlock cycle", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "200", "1");
-    await s.waitForWindows(3);
-    const start = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
+    const start = (await openInTurn(s, 3)).sort((a, b) => a.frame.x - b.frame.x);
 
     // Something only the user could have made: a skewed split and a float.
     await resizeUntil(s, start[0].title, ["Super_L", "Control_L", "l"], (w) => w.frame.width >= 1300);

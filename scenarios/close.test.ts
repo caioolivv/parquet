@@ -9,6 +9,7 @@ import { test } from "node:test";
 import type { SnapshotNode } from "../src/model/DebugSnapshot.js";
 import { rect, treeOn } from "./lib/assert.js";
 import { type Rect, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 // A split whose two children are both windows.
 function leafPair(n: SnapshotNode | null): [number, number] | null {
@@ -28,9 +29,7 @@ const union = (a: Rect, b: Rect): Rect => {
 
 test("close: the sibling takes the closed window's space, nothing else moves", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("4", "100", "1");
-    await s.waitForWindows(4);
-    const before = await s.settled();
+    const before = await openInTurn(s, 4);
     const pair = leafPair(treeOn(await s.snapshot(), 0));
     assert.ok(pair, "a split of two windows");
     const [gone, kept] = pair;
