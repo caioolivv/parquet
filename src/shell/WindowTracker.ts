@@ -235,6 +235,15 @@ export class WindowTracker {
     return this.maximizedWindows;
   }
 
+  // Keeps `windows` maximized again after the extension was turned off and
+  // on in one go, those still added and maximized: an adopted window shows
+  // no rising edge, and would be tiled.
+  restoreKeptMaximized(windows: readonly MetaWindow[]): void {
+    for (const window of windows) {
+      if (this.addedWindows.has(window) && this.isWindowMaximized(window)) this.maximizedWindows.add(window);
+    }
+  }
+
   release(window: MetaWindow): void {
     this.untrackWindow(window, "released");
   }

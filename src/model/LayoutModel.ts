@@ -11,6 +11,7 @@ import {
   trySwap,
 } from "./LayoutEdits.js";
 import {
+  containsNode,
   cycleStack,
   exchangeChildren,
   extractWindows,
@@ -34,9 +35,12 @@ import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { rectToString } from "./Rect.js";
 import { ancestorSplits, type FitEnv, fitInsertion, type InsertionFit, splitsAround } from "./Refit.js";
-import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
+import { loadTree, nodeHolding, type SavedNode, saveTree } from "./SavedTree.js";
+import type { MetaWindow, SplitAxis, WindowId, WorkAreaRect } from "./types.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
+
+export type SavedScreenTree = MonitorKey & { root: SavedNode };
 
 // What audit() found wrong with the model. Each window should own exactly one
 // leaf across all trees, and only windows the tracker manages should own any.
@@ -409,6 +413,41 @@ export class LayoutModel {
         monitorIndex,
       );
     }
+  }
+
+  // Every tree as plain data, to be restored after the extension is turned
+  // off and on again in one go.
+  snapshot(idOf: (window: MetaWindow) => WindowId): SavedScreenTree[] {
+    return this.keys().flatMap(({ workspaceId, monitorIndex }) => {
+      const root = this.treeFor(workspaceId, monitorIndex);
+      return root ? [{ workspaceId, monitorIndex, root: saveTree(root, idOf) }] : [];
+    });
+  }
+
+  // Replaces every tree with the saved ones, holding only the windows
+  // `windowOf` still gives (see loadTree).
+  restore(saved: readonly SavedScreenTree[], windowOf: (id: WindowId) => MetaWindow | null): void {
+    this.trees.clear();
+    for (const { workspaceId, monitorIndex, root } of saved) {
+      this.setTree(workspaceId, monitorIndex, loadTree(root, windowOf));
+    }
+  }
+
+  // The node holding exactly `windows`, in any tree: see nodeHolding.
+  nodeHolding(windows: readonly MetaWindow[]): TreeNode | null {
+    for (const root of this.trees.values()) {
+      const node = root ? nodeHolding(root, windows) : null;
+      if (node) return node;
+    }
+    return null;
+  }
+
+  // Whether `node` is in one of the trees, not left behind by a removal.
+  holdsNode(node: TreeNode): boolean {
+    for (const root of this.trees.values()) {
+      if (root && containsNode(root, node)) return true;
+    }
+    return false;
   }
 
   keys(): MonitorKey[] {

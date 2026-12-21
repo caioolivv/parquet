@@ -3,22 +3,34 @@
 import GLib from "gi://GLib";
 
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+import { ExtensionState } from "resource:///org/gnome/shell/misc/extensionUtils.js";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
-import { Coordinator } from "./core/Coordinator.js";
+import { Coordinator, type SavedState } from "./core/Coordinator.js";
 import type { Snapshot } from "./model/DebugSnapshot.js";
 import { pinLogLevel } from "./model/Logger.js";
 import type { AnimationRecord, WorkReport } from "./model/Stats.js";
 import { Settings } from "./shell/Settings.js";
 
+// How long what disable() kept stays good for. The shell enables the
+// extension again in the same call, within milliseconds; this only stops a
+// snapshot whose enable() never came from being taken up by a later one.
+const RESUME_WITHIN_US = 2_000_000;
+
 export default class ParquetExtension extends Extension {
   private coordinator: Coordinator | null = null;
   private settings: Settings | null = null;
+  // The state disable() kept for the enable() that follows, and when.
+  private saved: { state: SavedState; at: number } | null = null;
 
   enable(): void {
+    const saved = this.saved;
+    this.saved = null;
+    const fresh = saved !== null && GLib.get_monotonic_time() - saved.at < RESUME_WITHIN_US;
     pinLogLevel(GLib.getenv("PARQUET_LOG_LEVEL"));
     this.settings = new Settings(this.getSettings());
     this.coordinator = new Coordinator(this.settings);
-    this.coordinator.start();
+    this.coordinator.start(fresh ? saved.state : null);
   }
 
   // For the scenario tests: read through Shell Eval as
@@ -39,8 +51,20 @@ export default class ParquetExtension extends Extension {
 
   // metadata.json lists unlock-dialog so that locking does not disable the
   // extension and lose its modes and layouts; see LockGuard.onLocked.
+  // Still active to the shell, it is off only while another extension goes,
+  // and is enabled again in the same call: what the user set up is kept for
+  // that enable(). See docs/mutter.md, "Shell internals".
   disable(): void {
-    this.coordinator?.destroy();
+    const resuming = Main.extensionManager.lookup(this.uuid).state === ExtensionState.ACTIVE;
+    this.saved = null;
+    try {
+      if (this.coordinator && resuming) {
+        this.saved = { state: this.coordinator.snapshot(), at: GLib.get_monotonic_time() };
+      }
+    } finally {
+      // Without a snapshot to come back to, the windows go back to their tiles.
+      this.coordinator?.destroy(this.saved !== null);
+    }
     this.coordinator = null;
     this.settings?.destroy();
     this.settings = null;

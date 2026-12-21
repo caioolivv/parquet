@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #107 Layouts survive another extension being turned off.** When GNOME briefly turns Parquet off and on because an extension enabled before it was disabled or uninstalled, or the screen locked with one there, each screen keeps its mode, splits, stacks, floating windows, focus mode and maximized windows. Turning Parquet itself off and on still starts afresh.
 - **2026-12-21 — #77 A never-tile rule shows the windows focus mode or a stack had hidden.** Windows behind a focus-mode thumbnail or under a stack's tab are shown again when a rule stops tiling them, and windows released from focus mode return to the size and place their tiles had.
 - **2026-12-21 — #150 The window picker shows a crosshair.** The pointer turns into a crosshair while the top bar button waits for a click, and back to the arrow when the pick ends.
 - **2026-12-21 — #160 A window dragged out of floating forgets where it was centered.** Floated again later and moved there, it now re-tiles from where it is rather than from where it was dropped.

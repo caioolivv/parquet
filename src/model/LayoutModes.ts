@@ -24,6 +24,12 @@ export function renumbering<Workspace>(
   };
 }
 
+// LayoutModes as plain data, workspaces by index.
+export type SavedModes = {
+  off: Array<{ workspace: number; monitor: number; scatterPending: boolean }>;
+  focusWanted: Array<{ workspace: number; monitor: number }>;
+};
+
 export class LayoutModes<Workspace> {
   // Per workspace, the monitors with tiling off; the value is whether their
   // windows are still to be scattered.
@@ -98,6 +104,38 @@ export class LayoutModes<Workspace> {
     }
     for (const workspace of [...this.focusWanted.keys()]) {
       if (!workspaces.includes(workspace)) this.focusWanted.delete(workspace);
+    }
+  }
+
+  // Everything as plain data, each workspace by its index (`indexOf`, null
+  // for one that is gone).
+  snapshot(indexOf: (workspace: Workspace) => number | null): SavedModes {
+    const off = [...this.off].flatMap(([workspace, monitors]) => {
+      const index = indexOf(workspace);
+      return index === null
+        ? []
+        : [...monitors].map(([monitor, scatterPending]) => ({ workspace: index, monitor, scatterPending }));
+    });
+    const focusWanted = [...this.focusWanted].flatMap(([workspace, monitors]) => {
+      const index = indexOf(workspace);
+      return index === null ? [] : [...monitors].map((monitor) => ({ workspace: index, monitor }));
+    });
+    return { off, focusWanted };
+  }
+
+  // Replaces everything with `saved`, on the workspaces `workspaceAt` still
+  // finds.
+  restore(saved: SavedModes, workspaceAt: (index: number) => Workspace | null): void {
+    this.clear();
+    for (const { workspace: index, monitor, scatterPending } of saved.off) {
+      const workspace = workspaceAt(index);
+      if (workspace === null) continue;
+      this.turnTilingOff(workspace, monitor);
+      if (!scatterPending) this.takePendingScatter(workspace, monitor);
+    }
+    for (const { workspace: index, monitor } of saved.focusWanted) {
+      const workspace = workspaceAt(index);
+      if (workspace !== null) this.setFocusWanted(workspace, monitor, true);
     }
   }
 

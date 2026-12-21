@@ -5,6 +5,8 @@ import { describe, it } from "node:test";
 
 import { FloatingState, originIn, restoreOrigin } from "../src/model/FloatingState.js";
 import { type LeafNode, membersOf, removeWindow, unstackMember } from "../src/model/LayoutTree.js";
+import { nodeHolding } from "../src/model/SavedTree.js";
+import type { MetaWindow, WindowId } from "../src/model/types.js";
 import { assertTreeConsistent, fakeWindow, leaf, nameOf, shape, split } from "./helpers.js";
 
 const [a, b, c] = ["a", "b", "c"].map((name) => fakeWindow(name, { get_title: () => name }));
@@ -106,5 +108,56 @@ describe("FloatingState.unfloat", () => {
 
   it("returns null for a window not floating", () => {
     assert.equal(new FloatingState().unfloat(a), null);
+  });
+});
+
+describe("a floating state snapshot", () => {
+  const all = [a, b, c];
+  const idOf = (w: MetaWindow): WindowId => all.indexOf(w as (typeof all)[number]);
+  const windowOf = (id: WindowId): MetaWindow | null => all[id] ?? null;
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+
+  it("comes back with its frames, placement, natural sizes and origin, found in the restored tree", () => {
+    const tree = split("horizontal", 0.3, leaf(a), split("vertical", 0.5, leaf(b), leaf(c)));
+    const floating = new FloatingState();
+    floating.save(a, rect);
+    floating.setPlacement(a, rect);
+    floating.setNaturalSize(b, rect);
+    floating.rememberOrigin(a, tree);
+    const rest = removeWindow(tree, a);
+    assert.ok(rest);
+    const saved = floating.snapshot(idOf, () => true);
+
+    // A copy of the tree, as the layout's restore builds one.
+    const copy = split("vertical", 0.5, leaf(b), leaf(c));
+    const restored = new FloatingState();
+    restored.restore(saved, windowOf, (ws) => nodeHolding(copy, ws));
+    assert.equal(restored.isFloating(a), true);
+    assert.deepEqual(restored.naturalSize(b), rect);
+    const unfloated = restored.unfloat(a);
+    assert.deepEqual(unfloated?.placement, rect);
+    assert.equal(unfloated?.origin?.kind, "split");
+    assert.equal(shape(restoreOrigin(copy, unfloated!.origin!, a)), "H@0.3(a, V(b, c))");
+  });
+
+  it("drops an origin whose node is gone, and a window that is gone", () => {
+    const floating = new FloatingState();
+    floating.save(a, rect);
+    floating.rememberOrigin(a, split("vertical", 0.5, leaf(a), leaf(b)));
+    floating.save(c, rect);
+    const saved = floating.snapshot(idOf, () => true);
+    const restored = new FloatingState();
+    restored.restore(
+      saved,
+      (id) => (id === 2 ? null : windowOf(id)),
+      () => null,
+    );
+    assert.equal(restored.isFloating(c), false);
+    assert.equal(restored.unfloat(a)?.origin, null);
+    assert.equal(
+      floating.snapshot(idOf, () => false).floats[0].origin,
+      null,
+      "a detached origin is not saved",
+    );
   });
 });

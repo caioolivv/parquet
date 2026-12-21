@@ -6,11 +6,11 @@ import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
 import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
-import { type LayoutMode, LayoutModes, nextMode } from "../model/LayoutModes.js";
+import { type LayoutMode, LayoutModes, nextMode, type SavedModes } from "../model/LayoutModes.js";
 import { type Direction, extractVisibleWindows, extractWindows, findLeaf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
-import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
-import type { MetaWindow } from "../model/types.js";
+import { configuredMode, ConfiguredModes, type SavedConfiguredMode } from "../model/ModeOverrides.js";
+import type { MetaWindow, WindowId } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
@@ -18,6 +18,14 @@ import type { FocusMode, FocusModeInfo } from "../ui/FocusMode.js";
 import { type PanelHost, PanelIndicator } from "../ui/PanelIndicator.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
+
+// ScreenModes as plain data, windows by id and workspaces by index.
+export type SavedScreenModes = {
+  modes: SavedModes;
+  configured: SavedConfiguredMode[];
+  configChangedWhileLocked: boolean;
+  focusMode: Array<{ workspaceId: number; monitorIndex: number; centered: WindowId; thumbnails: WindowId[] }>;
+};
 
 export interface ScreenModesHooks {
   tracker: WindowTracker;
@@ -52,8 +60,9 @@ export class ScreenModes {
   private pendingConfiguredModes = false;
   private pendingConfigChanged = false;
   // Focus mode as it was when the screen locked, restored on unlock. The
-  // windows are shown for the lock, so nothing hidden sits under it.
-  private focusModeBeforeLock: FocusModeInfo[] = [];
+  // windows are shown for the lock, so nothing hidden sits under it. Also
+  // what restore() was handed while locked, until the unlock.
+  private savedFocusMode: FocusModeInfo[] = [];
   // Idle activations of hidden windows that maximized or went fullscreen,
   // by window, canceled on removal and destroy.
   private readonly pendingActivations = new Map<MetaWindow, number>();
@@ -75,11 +84,56 @@ export class ScreenModes {
     });
   }
 
-  // Every screen takes its configured mode.
+  // Every screen takes its configured mode, unless restore() gave it the one
+  // it had.
   start(): void {
     this.started = true;
     this.applyConfigured("enabled");
     this.syncPanel();
+  }
+
+  // Every screen's mode as plain data, with focus mode's centered window and
+  // thumbnails, live or saved across a lock.
+  snapshot(idOf: (window: MetaWindow) => WindowId): SavedScreenModes {
+    const { workspaceManager } = this.hooks;
+    const indexOf = (workspace: unknown): number | null => {
+      const index = workspaceManager.indexOfWorkspace(workspace);
+      return index < 0 ? null : index;
+    };
+    const focusMode = [...this.hooks.focusMode.describe(), ...this.savedFocusMode].map(
+      ({ workspaceId, monitorIndex, centered, thumbnails }) => ({
+        workspaceId,
+        monitorIndex,
+        centered: idOf(centered),
+        thumbnails: thumbnails.map(idOf),
+      }),
+    );
+    return {
+      modes: this.modes.snapshot(indexOf),
+      configured: this.configuredModes.snapshot(indexOf),
+      configChangedWhileLocked: this.pendingConfigChanged,
+      focusMode,
+    };
+  }
+
+  // Puts back the modes of snapshot(), before start(), whose configuration
+  // then applies only to screens new since. Focus mode is entered again at
+  // once, or on unlock while locked, as if the extension had stayed on.
+  restore(saved: SavedScreenModes, windowOf: (id: WindowId) => MetaWindow | null): void {
+    const { workspaceManager } = this.hooks;
+    const workspaceAt = (index: number): unknown =>
+      index < workspaceManager.getWorkspaces().length ? workspaceManager.workspaceAt(index) : null;
+    this.modes.restore(saved.modes, workspaceAt);
+    this.modes.prune(workspaceManager.getMonitorCount());
+    this.configuredModes.restore(saved.configured, workspaceAt);
+    this.pendingConfigChanged = saved.configChangedWhileLocked;
+    this.savedFocusMode = saved.focusMode.flatMap(({ workspaceId, monitorIndex, centered, thumbnails }) => {
+      const window = windowOf(centered);
+      if (!window) return [];
+      const order = thumbnails.flatMap((id) => windowOf(id) ?? []);
+      return [{ workspaceId, monitorIndex, centered: window, thumbnails: order }];
+    });
+    if (!this.hooks.isLocked()) this.restoreSavedFocusMode();
   }
 
   destroy(): void {
@@ -89,7 +143,7 @@ export class ScreenModes {
     for (const sourceId of this.pendingActivations.values()) GLib.source_remove(sourceId);
     this.pendingActivations.clear();
     this.started = false;
-    this.focusModeBeforeLock = [];
+    this.savedFocusMode = [];
     this.modes.clear();
     this.configuredModes.clear();
     this.pendingConfiguredModes = false;
@@ -151,7 +205,7 @@ export class ScreenModes {
   // Follows the workspaces' new indices in the focus mode saved for unlock,
   // and drops the modes of workspaces that are gone.
   renumberWorkspaces(indexOf: (index: number) => number | null, workspaces: readonly unknown[]): void {
-    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+    this.savedFocusMode = this.savedFocusMode.flatMap((info) => {
       const workspaceId = indexOf(info.workspaceId);
       return workspaceId === null ? [] : [{ ...info, workspaceId }];
     });
@@ -419,20 +473,20 @@ export class ScreenModes {
   endFocusModeForLock(): void {
     const { focusMode } = this.hooks;
     if (focusMode.isEmpty()) return;
-    this.focusModeBeforeLock = focusMode.describe();
+    this.savedFocusMode = focusMode.describe();
     focusMode.endAllNow("locked");
     this.hooks.relayouts.deferUntilUnlock();
   }
 
-  // Re-enters focus mode where it was on before the lock, with the same
-  // centered window and thumbnail order, minus windows that closed or moved
-  // away meanwhile. Before the monitors are re-checked, whose re-home moves
-  // a state along with its windows if their monitor went away during the
-  // lock.
-  restoreFocusModeAfterUnlock(): void {
+  // Re-enters focus mode where it was on before the lock or the re-enable,
+  // with the same centered window and thumbnail order, minus windows that
+  // closed or moved away meanwhile. Before the monitors are re-checked,
+  // whose re-home moves a state along with its windows if their monitor went
+  // away during the lock.
+  restoreSavedFocusMode(): void {
     const { model, tracker, focusMode } = this.hooks;
-    const saved = this.focusModeBeforeLock;
-    this.focusModeBeforeLock = [];
+    const saved = this.savedFocusMode;
+    this.savedFocusMode = [];
     for (const { workspaceId, monitorIndex, centered, thumbnails } of saved) {
       const tree = model.treeFor(workspaceId, monitorIndex);
       const members = tree ? extractVisibleWindows(tree).filter((w) => tracker.isManaged(w)) : [];
@@ -452,7 +506,7 @@ export class ScreenModes {
   // A window closed while the screen is locked leaves the focus mode saved
   // for unlock; a centered one is replaced by the first thumbnail.
   private forgetFromSavedFocusMode(window: MetaWindow): void {
-    this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
+    this.savedFocusMode = this.savedFocusMode.flatMap((info) => {
       const thumbnails = info.thumbnails.filter((w) => w !== window);
       if (info.centered !== window) return [{ ...info, thumbnails }];
       const [centered, ...rest] = thumbnails;

@@ -14,12 +14,12 @@ import {
   type WindowRef,
 } from "../model/DebugSnapshot.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
-import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
+import { FloatingState, type FloatOrigin, type SavedFloating } from "../model/FloatingState.js";
 import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
 import { isCenteredOn } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
-import { LayoutModel } from "../model/LayoutModel.js";
+import { LayoutModel, type SavedScreenTree } from "../model/LayoutModel.js";
 import {
   copyTree,
   type Direction,
@@ -46,7 +46,7 @@ import {
   type WorkReport,
 } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
-import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 import { minFrameSize } from "../placement/FrameFit.js";
@@ -65,7 +65,7 @@ import { type StackStripEntry, StackStrips } from "../ui/StackStrip.js";
 import * as Commands from "./Commands.js";
 import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
-import { ScreenModes } from "./ScreenModes.js";
+import { type SavedScreenModes, ScreenModes } from "./ScreenModes.js";
 
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).
@@ -77,6 +77,14 @@ const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 const DEFAULT_STACK_TAB_HEIGHT = 34;
 
 type MinFrame = { width: number; height: number };
+
+// The Coordinator's owners' state as plain data: see snapshot().
+export type SavedState = {
+  trees: SavedScreenTree[];
+  floating: SavedFloating;
+  screenModes: SavedScreenModes;
+  keptMaximized: WindowId[];
+};
 
 const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
 
@@ -232,7 +240,9 @@ export class Coordinator {
     });
   }
 
-  start(): void {
+  // `saved` is what snapshot() kept when the extension was last turned off,
+  // to pick up from; without it, every window is tiled afresh.
+  start(saved: SavedState | null): void {
     if (this.started) {
       return;
     }
@@ -248,11 +258,14 @@ export class Coordinator {
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
     this.presize.start();
+    if (saved) this.restore(saved);
 
     // Each window is inserted after the previous one on its monitor, so the
-    // dwindle algorithm gives a sensible initial layout.
+    // dwindle algorithm gives a sensible initial layout. Those restored
+    // already have their place.
     const prevByKey = new Map<string, MetaWindow>();
     for (const window of this.tracker.getManagedWindows()) {
+      if (this.model.leafOf(window) || this.floating.isFloating(window)) continue;
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const key = `${workspaceId}:${monitorIndex}`;
@@ -510,10 +523,63 @@ export class Coordinator {
     this.applier.start();
 
     this.screenModes.start();
-    this.relayouts.request();
+    // Restored, at once: disable() showed every hidden window (stacks, focus
+    // mode), which would otherwise be drawn for a frame before an idle one.
+    this.relayouts.request({ immediate: saved !== null });
   }
 
-  destroy(): void {
+  // The state a user would notice losing, as plain data, for start() to pick
+  // up when the shell turns the extension off and straight back on (see
+  // docs/mutter.md, "Shell internals"). Taken before destroy(), which ends
+  // focus mode.
+  snapshot(): SavedState {
+    const idOf = (window: MetaWindow): WindowId => window.get_stable_sequence();
+    return {
+      trees: this.model.snapshot(idOf),
+      floating: this.floating.snapshot(idOf, (node) => this.model.holdsNode(node)),
+      screenModes: this.screenModes.snapshot(idOf),
+      keptMaximized: [...this.tracker.getKeptMaximized()].map(idOf),
+    };
+  }
+
+  // Each owner takes back its part of `saved`, for the windows still
+  // managed. A tree of a workspace or monitor that is gone is dropped, its
+  // windows tiled afresh by start().
+  private restore(saved: SavedState): void {
+    const byId = new Map<WindowId, MetaWindow>();
+    for (const window of this.tracker.getManagedWindows()) {
+      if (this.tracker.isAdded(window)) byId.set(window.get_stable_sequence(), window);
+    }
+    const windowOf = (id: WindowId): MetaWindow | null => byId.get(id) ?? null;
+    const monitorCount = this.workspaceManager.getMonitorCount();
+    const workspaceCount = this.workspaceManager.getWorkspaces().length;
+    this.model.restore(
+      saved.trees.filter((t) => t.workspaceId < workspaceCount && t.monitorIndex < monitorCount),
+      windowOf,
+    );
+    this.floating.restore(saved.floating, windowOf, (windows) => this.model.nodeHolding(windows));
+    this.tracker.restoreKeptMaximized(saved.keptMaximized.flatMap((id) => windowOf(id) ?? []));
+    // A window no longer where its tree is joins the tree of where it is.
+    this.model.rehome(
+      monitorCount,
+      [...byId.values()].filter((w) => this.model.leafOf(w) !== null),
+      (window) => ({
+        workspaceId: this.workspaceManager.getWorkspaceIdForWindow(window),
+        monitorIndex: this.workspaceManager.getMonitorIndexForWindow(window),
+      }),
+      (ws, mon) => this.workspaceManager.getWorkAreaForMonitor(ws, mon),
+    );
+    this.screenModes.restore(saved.screenModes, windowOf);
+    this.log.info(
+      "restored %d trees and %d floating windows",
+      this.model.keys().length,
+      this.floating.getFloatingWindows().size,
+    );
+  }
+
+  // `resuming`: the extension is enabled again in the same turn, with a
+  // snapshot() taken just before.
+  destroy(resuming: boolean): void {
     if (!this.started) {
       return;
     }
@@ -522,9 +588,11 @@ export class Coordinator {
     // hidden windows, destroys its clones, and its windows go back to their
     // tiles at once. Left at the centered frame they share, they would all
     // overlap once the extension is off. Not while locked: no geometry is
-    // written behind the lock screen, and locking already ended the mode.
+    // written behind the lock screen, and locking already ended the mode. Not
+    // when resuming either: the windows would be drawn at their tiles before
+    // focus mode, restored, brought them back.
     this.screenModes.endSelection("disabled");
-    this.endFocusModeForDisable();
+    this.endFocusModeForDisable(resuming);
     this.screenModes.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
@@ -1372,10 +1440,10 @@ export class Coordinator {
     });
   }
 
-  private endFocusModeForDisable(): void {
+  private endFocusModeForDisable(resuming: boolean): void {
     const keys = this.focusMode.describe();
     this.focusMode.endAllNow("disabled");
-    if (keys.length === 0 || this.lockGuard.isLocked()) return;
+    if (keys.length === 0 || this.lockGuard.isLocked() || resuming) return;
     const monitorCount = this.workspaceManager.getMonitorCount();
     const frames = keys.flatMap(({ workspaceId, monitorIndex }) => {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
@@ -1558,7 +1626,7 @@ export class Coordinator {
   private handleUnlocked(): void {
     if (this.relayouts.takeDeferred()) {
       this.log.debug("unlocked - draining deferred layout work");
-      this.screenModes.restoreFocusModeAfterUnlock();
+      this.screenModes.restoreSavedFocusMode();
       this.handleMonitorsChanged();
     }
     // After the restore, so a mode changed while locked has the last word.

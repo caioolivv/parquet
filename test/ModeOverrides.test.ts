@@ -149,3 +149,20 @@ test("a workspace renumbered onto an index with an entry keeps its mode until th
     [["a", "focus"]],
   );
 });
+
+test("restored applied modes count as known: only a screen new since is applied", () => {
+  const modes = new ConfiguredModes<string>();
+  const config: ModeConfig = { defaultMode: "focus", overrides: [] };
+  const a0 = screen("a", 0, 0, "Meta-0");
+  const b0 = screen("b", 1, 0, "Meta-0");
+  modes.sync([a0, b0], config, false);
+  const saved = modes.snapshot((w) => ["a", "b"].indexOf(w));
+
+  const restored = new ConfiguredModes<string>();
+  restored.restore(saved, (index) => ["a", "b"][index] ?? null);
+  const c0 = screen("c", 2, 0, "Meta-0");
+  assert.deepEqual(
+    restored.sync([a0, b0, c0], config, false).map((c) => c.screen.workspace),
+    ["c"],
+  );
+});

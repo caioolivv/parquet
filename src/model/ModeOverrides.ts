@@ -108,10 +108,38 @@ export class ConfiguredModes<Workspace> {
     return out;
   }
 
+  // What has been applied, as plain data, each workspace by its index
+  // (`indexOf`, null for one that is gone).
+  snapshot(indexOf: (workspace: Workspace) => number | null): SavedConfiguredMode[] {
+    return [...this.applied].flatMap(([workspace, monitors]) => {
+      const index = indexOf(workspace);
+      return index === null
+        ? []
+        : [...monitors].map(([screen, mode]) => ({ workspace: index, screen, mode }));
+    });
+  }
+
+  // Replaces what has been applied with `saved`, on the workspaces
+  // `workspaceAt` still finds, so the next sync treats those screens as known.
+  restore(saved: readonly SavedConfiguredMode[], workspaceAt: (index: number) => Workspace | null): void {
+    this.applied.clear();
+    for (const { workspace: index, screen, mode } of saved) {
+      const workspace = workspaceAt(index);
+      if (workspace === null) continue;
+      let monitors = this.applied.get(workspace);
+      if (!monitors) this.applied.set(workspace, (monitors = new Map()));
+      monitors.set(screen, mode);
+    }
+  }
+
   clear(): void {
     this.applied.clear();
   }
 }
+
+// One screen's applied mode, as plain data: `screen` is the key screenId
+// gives it.
+export type SavedConfiguredMode = { workspace: number; screen: string; mode: LayoutMode };
 
 // A monitor at an index: what the mode's state is kept under, and which
 // monitor it is, by its connectors when Mutter reports them.

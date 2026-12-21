@@ -28,6 +28,16 @@ changelog is [CHANGELOG.md](CHANGELOG.md).
   a time, and synchronously once when the extension is disabled, to save what
   changed since the last write
   ([src/placement/SpawnPresize.ts](src/placement/SpawnPresize.ts)).
+- **State kept across a re-enable.** When an extension enabled before Parquet
+  is disabled or uninstalled, or the screen locks with a `user`-only one
+  there, the shell turns Parquet off and straight back on in the same call.
+  During that `disable()` the shell still reports Parquet `ACTIVE`; a disable
+  for good reads `DEACTIVATING`. Only then, `disable()` keeps a plain-data copy
+  of the layout on the `Extension` object: window stable-sequence numbers,
+  workspace and monitor indices, rects and mode names, with no GObject,
+  window or actor reference. It still tears down everything else. The next
+  `enable()` takes the copy and clears it, and ignores it if it is over 2
+  seconds old ([src/extension.ts](src/extension.ts)).
 - **Shell privates.** Each is read only in
   [src/shell/ShellPrivate.ts](src/shell/ShellPrivate.ts). All but the panel
   boxes are guarded, so a shell without them leaves the extension working:
