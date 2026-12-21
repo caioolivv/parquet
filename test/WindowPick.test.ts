@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { pickWindowAt } from "../src/model/WindowPick.js";
 
-test("a pick takes the topmost window under the point (PR-70)", () => {
+test("a pick takes the topmost window under the point", () => {
   const candidates = [
     { window: "bottom", rect: { x: 0, y: 0, width: 100, height: 100 } },
     { window: "top", rect: { x: 50, y: 50, width: 100, height: 100 } },

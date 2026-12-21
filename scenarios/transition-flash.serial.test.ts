@@ -65,7 +65,7 @@ const controls: Array<[string, Case]> = [
   ["size-changing swaps that do not overlap", { chords: SWAPS, gapMs: 600, unequal: true }],
 ];
 for (const [label, c] of controls) {
-  test(`PR-48 control: ${label} never jump`, async (t) => {
+  test(`transition control: ${label} never jump`, async (t) => {
     await withSession(t, {}, async (s) => {
       assert.deepEqual(await traceChords(s, c), [], "windows drawn moving away from their frames");
     });
@@ -87,7 +87,7 @@ const cases: Array<[string, Case]> = [
   ],
 ];
 for (const [label, c] of cases) {
-  test(`PR-48: ${label} never jumps`, async (t) => {
+  test(`transition: ${label} never jumps`, async (t) => {
     await withSession(t, {}, async (s) => {
       assert.deepEqual(await traceChords(s, c), [], "windows drawn moving away from their frames");
     });

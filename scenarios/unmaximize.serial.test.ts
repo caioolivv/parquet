@@ -171,7 +171,7 @@ test("un-maximize: a Wayland window un-maximized after its tile changed is one m
 // An X11 client commits inside unmaximize(), so no settle opens: without the
 // takeover the window jumps from full screen to its restore frame, then grows.
 test(
-  "PR-65 (b): an X11 window un-maximized after its tile changed is one motion",
+  "un-maximize: an X11 window un-maximized after its tile changed is one motion",
   async (t) => {
     await withSession(
       t,

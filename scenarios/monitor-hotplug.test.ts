@@ -121,7 +121,7 @@ test("monitor hot-plug: Spotify reopening on monitor 1 gets one leaf and its own
       // was added.
       assert.ok(
         s.logSince(mark).some((l) => /moved: Spotify monitor 0 -> 1 .*added=false/.test(l)),
-        "Spotify did not place itself before its first frame; the scenario no longer tests PR-52",
+        "Spotify did not place itself before its first frame; the scenario no longer tests this case",
       );
     },
   );

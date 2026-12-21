@@ -94,7 +94,7 @@ async function actions(s: Session, client: string): Promise<void> {
 for (const slow of [0, 40, 80, 120]) {
   const client = slow === 0 ? "fast" : `slow${slow}`;
   const extra = slow === 0 ? [] : ["--slow-commit", String(slow)];
-  test(`PR-68 measure: ${client}`, { timeout: 60000 + REPEAT * 30000 }, async (t) => {
+  test(`power: measure ${client}`, { timeout: 60000 + REPEAT * 30000 }, async (t) => {
     await withSession(t, { flags: [`size=${SIZE}`], requires: [measure] }, async (s) => {
       await setUp(s, async () => {
         s.spawn("2", "300", "1", ...extra);

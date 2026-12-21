@@ -292,7 +292,7 @@ describe("fitInsertion", () => {
   });
 });
 
-describe("overflow of a stack (PR-39)", () => {
+describe("overflow of a stack", () => {
   it("measures every member against the stack's tile, the hidden ones too", () => {
     const e = env({ b: { width: 1200 } });
     const left = leaf(a);

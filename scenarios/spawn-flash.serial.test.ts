@@ -29,18 +29,18 @@ const cases: Array<{
   // Without the hold, intermittently (about 1 run in 15), the second window
   // is drawn during the shell's fade-in at its spawn geometry, centered
   // (450x295+735+478 at opacity 170), before its tile placement lands.
-  { label: "PR-54: a second window", args: ["1", "0", "1"], ownSize: true, beside: true },
-  { label: "PR-54: a second window of the same app", args: ["2", "300", "1"], ownSize: true },
+  { label: "spawn: a second window", args: ["1", "0", "1"], ownSize: true, beside: true },
+  { label: "spawn: a second window of the same app", args: ["2", "300", "1"], ownSize: true },
   // The same with a client 100ms slow to commit each size: deterministic
   // where the plain case is intermittent. A client over the hold's 400ms cap
   // would still be shown at its own size.
-  { label: "PR-54: a second window from a slow client", args: ["1", "0", "1", "--slow-commit", "100"], ownSize: true, beside: true },
+  { label: "spawn: a second window from a slow client", args: ["1", "0", "1", "--slow-commit", "100"], ownSize: true, beside: true },
   // Three windows in a burst from a client 45ms slow to commit: a guard only.
   // The first two are each given a second tile while held, so the last commit
   // waits behind up to four others; past the hold's 400ms cap it would be shown
   // at its own size, the cap's accepted limit.
   {
-    label: "PR-54: windows opened in a burst from a slow client",
+    label: "spawn: windows opened in a burst from a slow client",
     args: ["3", "30", "1", "--slow-commit", "45"],
     ownSize: true,
     every: true,
@@ -49,12 +49,12 @@ const cases: Array<{
   // docs/mutter.md, "Maximize and fullscreen"), so a window maximized at
   // creation would be drawn past the screen's edges (2004x1124, then
   // 2210x1184) on its way into its tile. Fails without the un-maximize settle.
-  { label: "PR-43: a window maximized at creation", args: ["1", "0", "1", "--maximized"] },
+  { label: "spawn: a window maximized at creation", args: ["1", "0", "1", "--maximized"] },
   // A second window maximized at creation is drawn for a frame at its natural
   // size, centered, outside its half-tile (668x429+626+344 against
   // 976x1061+950+28): see docs/mutter.md, "Maximize and fullscreen".
   {
-    label: "PR-54: a second window maximized at creation",
+    label: "spawn: a second window maximized at creation",
     args: ["2", "300", "1", "--maximized"],
     todo: "known failure, tracked by #98",
   },
@@ -172,7 +172,7 @@ test("spawn flash: a held window given a new tile is first shown at the new one"
 // soon after it is first traced, not only at the hold's cap.
 // Of the same app as the window beside it, it is pre-sized, and has
 // to come out the same.
-for (const known of [false, true]) test(`PR-54: a window kept from its tile by its maximum size is not held to the cap${known ? ", of a known app" : ""}`, async (t) => {
+for (const known of [false, true]) test(`spawn: a window kept from its tile by its maximum size is not held to the cap${known ? ", of a known app" : ""}`, async (t) => {
   await withSession(t, {}, async (s) => {
     await s.traceStart();
     if (known) {

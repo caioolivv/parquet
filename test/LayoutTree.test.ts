@@ -466,7 +466,7 @@ describe("LayoutTree", () => {
       assert.equal(go(b, "down"), "c");
     });
 
-    it("rejects a tile that only touches the source's edge (PR-07 overlap gate)", () => {
+    it("rejects a tile that only touches the source's edge", () => {
       // In a 2x2 grid, w's real neighbors are x (right) and y (below).
       const [w, x, y, z] = windows("w", "x", "y", "z");
       const grid: WindowFrame[] = [

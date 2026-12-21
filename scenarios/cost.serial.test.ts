@@ -81,7 +81,7 @@ for (const [label, extra, focusMode] of [
   ["focus mode, animating", ["--animate"], true],
 ] as const) {
   // Four idle windows add up to more than the runner's default timeout.
-  test(`PR-67 cost: idle, ${label}`, { timeout: (IDLE_S + 30) * 4000 + 60000 }, async (t) => {
+  test(`cost: idle, ${label}`, { timeout: (IDLE_S + 30) * 4000 + 60000 }, async (t) => {
     await withSession(t, { flags, requires: [measure] }, async (s) => {
       await scaled(s);
       s.spawn("3", "300", "1", ...extra);

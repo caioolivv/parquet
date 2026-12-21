@@ -25,7 +25,7 @@ describe("parseRule", () => {
     assert.deepEqual(parseRule("firefox"), { identifier: "firefox", title: null });
   });
 
-  it("splits on the first colon only, since titles contain colons (PR-49)", () => {
+  it("splits on the first colon only, since titles contain colons", () => {
     assert.deepEqual(parseRule("firefox:iPhone Duo: What We Missed! - YouTube"), {
       identifier: "firefox",
       title: "iPhone Duo: What We Missed! - YouTube",
@@ -141,7 +141,7 @@ describe("titleOf", () => {
   });
 });
 
-test("a rule the parser would ignore, or one already listed, is refused (PR-24)", () => {
+test("a rule the parser would ignore, or one already listed, is refused", () => {
   assert.equal(ruleProblem("firefox", []), null);
   assert.equal(ruleProblem("firefox:Picture-in-Picture", ["firefox"]), null);
   assert.equal(ruleProblem("  ", []), "An empty entry.");
@@ -153,7 +153,7 @@ test("a rule the parser would ignore, or one already listed, is refused (PR-24)"
   assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
 });
 
-test("a picked window is built in, listed by every matching entry, or offered both rules (PR-70)", () => {
+test("a picked window is built in, listed by every matching entry, or offered both rules", () => {
   assert.deepEqual(blacklistState([], ["xdg-desktop-portal-gnome"], "Open File"), { kind: "builtin" });
   assert.deepEqual(
     blacklistState(["firefox", "firefox:Picture-in-Picture", "gimp"], ["org.mozilla.firefox", "firefox"], "Picture-in-Picture"),

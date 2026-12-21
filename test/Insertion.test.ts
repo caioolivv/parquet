@@ -66,7 +66,7 @@ describe("chooseInsertion", () => {
   });
 
   describe("across monitors (each frame against its own work area)", () => {
-    it("puts a window filling one monitor beside one filling the other, despite the top bar (the PR-61 repro)", () => {
+    it("puts a window filling one monitor beside one filling the other, despite the top bar", () => {
       const back = frame(1920, 0, 1920, 1080);
       const stayed = frame(0, 32, 1920, 1048);
       // Absolute pixels disagree by the bar's 32px: comparing them would stack it.
@@ -161,7 +161,7 @@ describe("isCentredOn", () => {
     assert.equal(isCentredOn({ x: 8, y: 40, width: 600, height: 1392 }, tile), false);
   });
 
-  it("is false for a half-width window moved across monitors (PR-35(b)'s repro)", () => {
+  it("is false for a half-width window moved across monitors", () => {
     // Its center is a quarter of the way into monitor 1's full-width tile.
     assert.equal(isCentredOn({ x: 1928, y: 24, width: 948, height: 1032 }, { x: 1920, y: 0, width: 1920, height: 1080 }), false);
   });

@@ -23,7 +23,7 @@ async function children(s: Session): Promise<WindowState[]> {
 }
 
 for (const mode of ["modal", "nested", "late", "filechooser"]) {
-  test(`PR-45: a ${mode} child keeps its parent maximized`, async (t) => {
+  test(`child windows: a ${mode} child keeps its parent maximized`, async (t) => {
     await withSession(t, {}, async (s) => {
       s.spawn("--dialog", mode, "--close-after", "1500");
       await parentMaximized(s);

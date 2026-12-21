@@ -85,7 +85,7 @@ const cases: Array<[string, Case]> = [
   ["control: a move between equal tiles", { unequal: false, chords: [RIGHT, LEFT], gapMs: 600 }],
 ];
 for (const [label, c] of cases) {
-  test(`PR-79: ${label} is never drawn off its way`, async (t) => {
+  test(`move: ${label} is never drawn off its way`, async (t) => {
     await withSession(t, {}, async (s) => {
       assert.deepEqual(await trace(s, c), []);
     });

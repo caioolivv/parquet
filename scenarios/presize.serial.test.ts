@@ -50,7 +50,7 @@ async function traced(s: Session, open: () => Promise<void> | void): Promise<{ l
 }
 
 for (const slow of [[], ["--slow-commit", "100"]]) {
-  test(`PR-81: a known app's window opens at its tile${slow.length > 0 ? ", from a slow client too" : ""}`, async (t) => {
+  test(`presize: a known app's window opens at its tile${slow.length > 0 ? ", from a slow client too" : ""}`, async (t) => {
     await withSession(t, {}, async (s) => {
       await teach(s);
       const { lines, win } = await traced(s, () => void s.spawn("1", "0", "1", ...APP, ...slow));
@@ -115,7 +115,7 @@ test("presize: windows opened in a burst are only ever at tiles they were given"
 // The shell skips its open animation with the overview open, and holds the
 // window back while the overview closes, as when an app is launched from it.
 for (const closing of [false, true]) {
-  test(`PR-81: a window opened ${closing ? "as the overview closes" : "in the overview"} is at its tile`, async (t) => {
+  test(`presize: a window opened ${closing ? "as the overview closes" : "in the overview"} is at its tile`, async (t) => {
     await withSession(t, {}, async (s) => {
       await teach(s);
       await s.eval("Main.overview.show(); 0");
