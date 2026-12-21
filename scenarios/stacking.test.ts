@@ -18,6 +18,7 @@ import { shapeOf, short, treeOn } from "./lib/assert.js";
 import { toggle, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { UUID, withSession, type Rect, type Session, type WindowState } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 async function waitForShape(s: Session, shape: string): Promise<void> {
   await s.waitFor(
@@ -28,18 +29,6 @@ async function waitForShape(s: Session, shape: string): Promise<void> {
 }
 
 const byTitle = (ws: WindowState[], suffix: string): WindowState => ws.find((w) => w.title.endsWith(suffix))!;
-
-// Opens test windows w1 to wN one at a time, each once the last has settled
-// and holds the focus, so each opens beside the one before it. Opened 100ms
-// apart under load, a window could take its tile before the previous one had
-// the focus, and the layout the test expects would depend on timing.
-async function openInTurn(s: Session, count: number): Promise<void> {
-  for (let i = 1; i <= count; i++) {
-    s.spawn("1", "0", "1", "--first-index", String(i));
-    await s.waitForWindows(i);
-    await s.settled();
-  }
-}
 
 // Every member of a stack sits at the shown one's frame, only that one drawn.
 function assertStack(ws: WindowState[], shown: WindowState, hidden: WindowState[]): void {
@@ -106,9 +95,7 @@ test("stacking: the stack keys stack a window onto its neighbour, and Super+] an
 
 test("stacking: focusing a hidden window of a stack shows it, and closing the shown one shows another", async (t) => {
   await withSession(t, {}, async (s) => {
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     // w1 | (w2 / w3): stack w3 onto w2, then w1 onto that stack.
     await s.focus(w3.title);
@@ -157,9 +144,7 @@ test("stacking: directional focus from a neighbour lands on the window a stack s
   // frame per tile, the shown window's, by construction (flattenToFrames).
   await withSession(t, {}, async (s) => {
     await s.clearMinimizeBinding();
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     await s.focus(w3.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
@@ -175,9 +160,8 @@ test("stacking: directional focus from a neighbour lands on the window a stack s
 
 test("stacking: a Ctrl drop in a tile's centre stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
   await withSession(t, {}, async (s) => {
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    const at = await s.settled();
+    const at = await openInTurn(s, 3);
+    const ws = [...at].sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     await waitForShape(s, "V(w1, H(w2, w3))");
     const grip = (w: WindowState): [number, number] => {
@@ -275,9 +259,7 @@ test("stacking: a stack survives a lock/unlock cycle, its hidden window still hi
 
 test("stacking: focus mode with a stack leaves its hidden windows alone, and disable shows every window", async (t) => {
   await withSession(t, {}, async (s) => {
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     await s.focus(w3.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
@@ -314,9 +296,7 @@ test("stacking: focus mode with a stack leaves its hidden windows alone, and dis
 // other window's thumbnail on the way.
 test("stacking: cycling a stack in focus mode centres the next window straight away", async (t) => {
   await withSession(t, {}, async (s) => {
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     await s.focus(w3.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
@@ -347,9 +327,7 @@ test("stacking: cycling a stack in focus mode centres the next window straight a
 // Joining a stack now refits the splits as a move does, or is refused.
 test("stacking: stacking a window onto a tile too small for it makes room for it", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "300", "1", "--min-width", "1200");
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3, [], ["--min-width", "1200"])).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, , w3] = ws;
     await s.focus(w3.title);
     const mark = s.logMark();
@@ -393,9 +371,7 @@ test("stacking: stacking is refused, with nothing changed, when the window canno
 // went back beside the stack, split from its neighbour, instead of into it.
 test("stacking: floating a stack's window and un-floating it puts it back in its stack", async (t) => {
   await withSession(t, {}, async (s) => {
-    await openInTurn(s, 3);
-    const ws = (await s.waitForWindows(3)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [, w2, w3] = ws;
     await s.focus(w3.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
@@ -421,9 +397,7 @@ test("stacking: floating a stack's window and un-floating it puts it back in its
 // were the tile's, so on release the window jumped back down by the strip.
 test("stacking: dragging a stack's top edge leaves its window where the pointer left it", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("4", "100", "1");
-    const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 4)).sort((a, b) => a.title.localeCompare(b.title));
     const [, , , w4] = ws;
     await waitForShape(s, "V(w1, H(w2, V(w3, w4)))");
     await s.focus(w4.title);
@@ -452,9 +426,7 @@ test("stacking: a stack's tile keeps room for its tab bar above a window's minim
     // w4 cannot be under 400px tall. Stacked, its tile needs 400px plus the
     // bar: without counting the bar, w2 grows until w4 is asked for less
     // than its minimum, and w4, refusing, runs off the bottom of the monitor.
-    s.spawn("4", "100", "1", "--min-height", "400");
-    const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
+    const ws = (await openInTurn(s, 4, [], ["--min-height", "400"])).sort((a, b) => a.title.localeCompare(b.title));
     const [, w2, , w4] = ws;
     await waitForShape(s, "V(w1, H(w2, V(w3, w4)))");
     await s.focus(w4.title);
@@ -498,8 +470,7 @@ function markLabel(s: Session, which: "before" | "after"): Promise<string> {
 
 test("stacking: a stack's tabs past their minimum width scroll, wheel and sideways, and a click shows a window", async (t) => {
   await withSession(t, { flags: ["size=640x480"] }, async (s) => {
-    await openInTurn(s, 4);
-    const ws = (await s.waitForWindows(4)).sort((a, b) => a.title.localeCompare(b.title));
+    const ws = (await openInTurn(s, 4)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
     let now = await s.settled();
     // w2 then w3 dropped with Ctrl on the middle of w1, which keeps the left
