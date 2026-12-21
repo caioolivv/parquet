@@ -146,6 +146,15 @@ export class FocusBorder {
     this.detach();
     const holder = this.holder!;
     const bindings = followActor(actor, holder);
+    // A new window whose client redraws late is held by hiding its surface
+    // container, under an actor that is opaque and shown: the ring waits
+    // for the container too. It multiplies with the holder's opacity.
+    const surface = actor.get_first_child();
+    if (surface) {
+      bindings.push(
+        surface.bind_property("opacity", this.ring!, "opacity", GObject.BindingFlags.SYNC_CREATE),
+      );
+    }
     const resync = (): void => this.sync();
     this.attached = {
       window,
