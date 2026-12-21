@@ -90,8 +90,10 @@ change flows, and who owns what.
 
 ## Formatting and names
 
-- Match the surrounding code: two-space indent, double quotes, trailing
-  commas, lines up to about 110 columns.
+- Prettier formats `src/`, `test/` and `scenarios/` (`.prettierrc.json`:
+  two-space indent, double quotes, trailing commas, 110 columns), and
+  `npm run lint` fails on a file it would change. Run
+  `npx prettier --write src test scenarios` before committing.
 - Imports: `gi://` first, then `resource://`, then local modules, each
   group sorted; `import type` for types only.
 - American spelling in identifiers and comments (`center`, `color`), as in UI
