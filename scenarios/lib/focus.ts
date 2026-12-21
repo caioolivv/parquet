@@ -16,7 +16,7 @@ export function overlaps(a: Rect, b: Rect): boolean {
 
 // Whole pixels: the pointer goes to whole pixels, and a drag waits for it
 // to be exactly there.
-export function centre(r: Rect): [number, number] {
+export function center(r: Rect): [number, number] {
   return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
 }
 
@@ -30,12 +30,12 @@ export async function waitForMode(s: Session, on: boolean): Promise<Snapshot> {
   );
 }
 
-export async function waitForCentred(s: Session, id: number): Promise<Snapshot> {
+export async function waitForCentered(s: Session, id: number): Promise<Snapshot> {
   return s.waitFor(
     () => s.snapshot(),
-    (sn) => sn.focusMode?.[0]?.centred.id === id,
+    (sn) => sn.focusMode?.[0]?.centered.id === id,
     {
-      what: `window ${id} to be centred`,
+      what: `window ${id} to be centered`,
     },
   );
 }
@@ -44,15 +44,15 @@ export async function waitForCentred(s: Session, id: number): Promise<Snapshot> 
 // the centered window is shown, every other one hidden, behind a thumbnail
 // unless the strip is scrolled past it (the thumbnails shown are a run of
 // the strip), and the thumbnails sit around it, inside the monitor.
-export async function assertFocusMode(s: Session, centredId: number): Promise<WindowState[]> {
+export async function assertFocusMode(s: Session, centeredId: number): Promise<WindowState[]> {
   assert.deepEqual(await checkInvariants(s), [], "invariants");
   const ws = await s.settled();
   const snap = await s.snapshot();
   const mode = snap.focusMode?.[0];
   assert.ok(mode, "focus mode is on");
-  assert.equal(mode.centred.id, centredId, "the expected window is centred");
-  const centred = ws.find((w) => w.id === centredId)!;
-  assert.ok(centred.actor?.visible, "the centred window is shown");
+  assert.equal(mode.centered.id, centeredId, "the expected window is centered");
+  const centered = ws.find((w) => w.id === centeredId)!;
+  assert.ok(centered.actor?.visible, "the centered window is shown");
   const mon = (await s.monitors())[mode.monitor];
   const thumbs = await s.thumbnails();
   const strip = mode.thumbnails.map((t) => t.id);
@@ -72,13 +72,13 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
     const w = ws.find((x) => x.id === t.id)!;
     assert.equal(w.actor?.visible, false, `${w.title} hidden`);
     assert.ok(t.visible, `${w.title}'s thumbnail shown`);
-    const [cx, cy] = centre(t.rect);
+    const [cx, cy] = center(t.rect);
     assert.ok(
-      !overlaps({ x: cx, y: cy, width: 1, height: 1 }, centred.frame),
-      `${w.title}'s thumbnail clear of the centred window`,
+      !overlaps({ x: cx, y: cy, width: 1, height: 1 }, centered.frame),
+      `${w.title}'s thumbnail clear of the centered window`,
     );
     assert.ok(overlaps(t.rect, mon.workArea), `${w.title}'s thumbnail on the monitor`);
-    assert.ok(t.rect.width < centred.frame.width / 2, `${w.title}'s thumbnail is small`);
+    assert.ok(t.rect.width < centered.frame.width / 2, `${w.title}'s thumbnail is small`);
     assert.ok(Math.abs(t.rect.width - t.rect.height) <= 1, `${w.title}'s thumbnail is square`);
     assert.ok(Math.abs(w.frame.width - w.frame.height) <= 1, `${w.title} has a square frame`);
   }
@@ -87,10 +87,10 @@ export async function assertFocusMode(s: Session, centredId: number): Promise<Wi
   // itself covers them once it maximizes.
   const order = await s.eval<string[]>(`global.window_group.get_children()
     .map(c => c.meta_window ? "w" + Number(c.meta_window.get_id()) : (c.name ?? ""))`);
-  const at = order.indexOf(`w${centredId}`);
+  const at = order.indexOf(`w${centeredId}`);
   for (const t of thumbs) {
     const i = order.indexOf(`parquet-thumb:${t.id}`);
-    assert.ok(i >= 0 && i < at, `thumbnail ${t.id} below the centred window (${i} vs ${at})`);
+    assert.ok(i >= 0 && i < at, `thumbnail ${t.id} below the centered window (${i} vs ${at})`);
   }
   return ws;
 }

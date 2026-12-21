@@ -123,13 +123,13 @@ test("panel: a picked window stops tiling, and tiles again", async (t) => {
     s.spawn("2", "100", "1");
     const [a] = await s.waitForWindows(2);
     const target = (await s.settled()).find((w) => w.id === a.id)!;
-    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
+    const center = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
       r.x + Math.round(r.width / 2),
       r.y + Math.round(r.height / 2),
     ];
 
     await s.eval(`${BUTTON}.menu.close(); 0`);
-    await pick(s, ...centre(target.frame));
+    await pick(s, ...center(target.frame));
     await press(s, "This Window");
     await s.waitFor(
       () => tiled(s, a.id),
@@ -146,7 +146,7 @@ test("panel: a picked window stops tiling, and tiles again", async (t) => {
     await s.focus(target.title);
     const left = (await s.settled()).find((w) => w.id === a.id)!;
     await s.eval(`${BUTTON}.menu.close(); 0`);
-    await pick(s, ...centre(left.frame));
+    await pick(s, ...center(left.frame));
     await press(s, "Tile Again");
     await s.waitFor(
       () => tiled(s, a.id),
@@ -222,7 +222,7 @@ test("panel: while picking, the window under the pointer is outlined", async (t)
     })()`);
     const rect = (r: { x: number; y: number; width: number; height: number }): string =>
       [r.x, r.y, r.width, r.height].join(",");
-    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
+    const center = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
       r.x + Math.round(r.width / 2),
       r.y + Math.round(r.height / 2),
     ];
@@ -231,9 +231,9 @@ test("panel: while picking, the window under the pointer is outlined", async (t)
     const mark = s.logMark();
     await choose(s, "Pick a Window…");
     await s.waitForLog(/picking a window/, mark);
-    await s.pointTo(...centre(frameOf(a.id)));
+    await s.pointTo(...center(frameOf(a.id)));
     await s.waitFor(outline, (o) => o === rect(frameOf(a.id)), { what: "the first window outlined" });
-    await s.pointTo(...centre(frameOf(b.id)));
+    await s.pointTo(...center(frameOf(b.id)));
     await s.waitFor(outline, (o) => o === rect(frameOf(b.id)), { what: "the outline following the pointer" });
 
     await s.keys("Escape");

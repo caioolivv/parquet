@@ -58,19 +58,19 @@ export class StackTab {
     spacer.y_align = Clutter.ActorAlign.CENTER;
     box.add_child(spacer);
 
-    const centre = new St.BoxLayout({ x_expand: true, x_align: Clutter.ActorAlign.CENTER });
-    centre.y_align = Clutter.ActorAlign.CENTER;
-    centre.set_style("spacing: 6px;");
+    const center = new St.BoxLayout({ x_expand: true, x_align: Clutter.ActorAlign.CENTER });
+    center.y_align = Clutter.ActorAlign.CENTER;
+    center.set_style("spacing: 6px;");
     const icon = makeIcon(window, log);
     if (icon) {
       icon.y_align = Clutter.ActorAlign.CENTER;
-      centre.add_child(icon);
+      center.add_child(icon);
     }
     const label = new St.Label({ text: window.get_title() ?? "", y_align: Clutter.ActorAlign.CENTER });
     label.clutter_text.single_line_mode = true;
     label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-    centre.add_child(label);
-    box.add_child(centre);
+    center.add_child(label);
+    box.add_child(center);
     this.label = label;
 
     const close = new St.Button({ reactive: true, can_focus: false, track_hover: true });

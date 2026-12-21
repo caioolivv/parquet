@@ -49,7 +49,7 @@ test("motion timing: a keyboard move eases for 220ms", async (t) => {
   });
 });
 
-test("motion timing: a neighbour growing into a closed window's tile eases for 150ms", async (t) => {
+test("motion timing: a neighbor growing into a closed window's tile eases for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "20");
     await s.waitForWindows(2);
@@ -69,12 +69,12 @@ test("motion timing: a neighbour growing into a closed window's tile eases for 1
     const times = ran(records, "crossfade");
     assert.ok(times.length > 0, "a crossfade ran");
     for (const ms of times) {
-      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `the neighbour eased for ${ms}ms, not about 150`);
+      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `the neighbor eased for ${ms}ms, not about 150`);
     }
   });
 });
 
-test("motion timing: neighbours making room for a new window ease for 150ms", async (t) => {
+test("motion timing: neighbors making room for a new window ease for 150ms", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -89,13 +89,13 @@ test("motion timing: neighbours making room for a new window ease for 150ms", as
       () => s.animations(mark),
       (r) => r.some((x) => x.frames !== null),
       {
-        what: "the neighbours' animations",
+        what: "the neighbors' animations",
       },
     );
     const times = [...ran(records, "cascade"), ...ran(records, "crossfade")];
-    assert.ok(times.length > 0, "a neighbour moved");
+    assert.ok(times.length > 0, "a neighbor moved");
     for (const ms of times) {
-      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `a neighbour eased for ${ms}ms, not about 150`);
+      assert.ok(ms >= QUICK.min && ms <= QUICK.max, `a neighbor eased for ${ms}ms, not about 150`);
     }
   });
 });

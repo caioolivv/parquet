@@ -65,14 +65,14 @@ describe("describeTiles", () => {
 });
 
 describe("describeFocusMode", () => {
-  it("names each mode's centred window and its thumbnails, in order", () => {
+  it("names each mode's centered window and its thumbnails, in order", () => {
     assert.deepEqual(
-      describeFocusMode([{ workspaceId: 0, monitorIndex: 1, centred: b, thumbnails: [c, a] }], identify),
+      describeFocusMode([{ workspaceId: 0, monitorIndex: 1, centered: b, thumbnails: [c, a] }], identify),
       [
         {
           workspace: 0,
           monitor: 1,
-          centred: { id: 2, title: "b" },
+          centered: { id: 2, title: "b" },
           thumbnails: [
             { id: 3, title: "c" },
             { id: 1, title: "a" },
@@ -85,7 +85,7 @@ describe("describeFocusMode", () => {
 
   it("names the thumbnail selected from the keyboard", () => {
     const [mode] = describeFocusMode(
-      [{ workspaceId: 0, monitorIndex: 0, centred: b, thumbnails: [c, a], selected: a }],
+      [{ workspaceId: 0, monitorIndex: 0, centered: b, thumbnails: [c, a], selected: a }],
       identify,
     );
     assert.deepEqual(mode.selected, { id: 1, title: "a" });

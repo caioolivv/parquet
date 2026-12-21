@@ -44,7 +44,7 @@ function inside(inner: Rect, outer: Rect): boolean {
   );
 }
 
-test("stacking: the stack keys stack a window onto its neighbour, and Super+] and Super+[ cycle it", async (t) => {
+test("stacking: the stack keys stack a window onto its neighbor, and Super+] and Super+[ cycle it", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1, w2] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -151,7 +151,7 @@ test("stacking: a move key takes the shown window out of its stack, beside it", 
   });
 });
 
-test("stacking: directional focus from a neighbour lands on the window a stack shows", async (t) => {
+test("stacking: directional focus from a neighbor lands on the window a stack shows", async (t) => {
   // Without stacks it fails only through the missing keys; the lookup itself sees one
   // frame per tile, the shown window's, by construction (flattenToFrames).
   await withSession(t, {}, async (s) => {
@@ -174,7 +174,7 @@ test("stacking: directional focus from a neighbour lands on the window a stack s
   });
 });
 
-test("stacking: a Ctrl drop in a tile's centre stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
+test("stacking: a Ctrl drop in a tile's center stacks the window, a plain drop still swaps, and a floating window stacks too", async (t) => {
   await withSession(t, {}, async (s) => {
     const at = await openInTurn(s, 3);
     const ws = [...at].sort((a, b) => a.title.localeCompare(b.title));
@@ -334,7 +334,7 @@ test("stacking: focus mode with a stack leaves its hidden windows alone, and dis
 // focus mode knows of the new window would center another window for a
 // moment, make the new one a thumbnail and promote it back, rebuilding the
 // other window's thumbnail on the way.
-test("stacking: cycling a stack in focus mode centres the next window straight away", async (t) => {
+test("stacking: cycling a stack in focus mode centers the next window straight away", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;

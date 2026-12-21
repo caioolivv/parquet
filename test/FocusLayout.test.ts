@@ -37,7 +37,7 @@ describe("computeFocusLayout", () => {
     const l = computeFocusLayout(BASE, 3);
     assert.deepEqual(l.strip, { x: 8 + 1904 - 200, y: 40, width: 200, height: 1032 });
     // 90% of the 1696x1032 left of the strip and its gap, centered there.
-    assert.deepEqual(l.centred, {
+    assert.deepEqual(l.centered, {
       x: 8 + Math.trunc((1696 - 1526) / 2),
       y: 40 + Math.trunc((1032 - 928) / 2),
       width: 1526,
@@ -51,8 +51,8 @@ describe("computeFocusLayout", () => {
         const l = computeFocusLayout({ ...BASE, side }, count);
         assert.equal(l.slots.length, count);
         assert.ok(inside(l.strip, AREA), "strip inside the area");
-        assert.ok(inside(l.centred, AREA), "window inside the area");
-        assert.ok(!overlaps(l.strip, l.centred), "strip clear of the window");
+        assert.ok(inside(l.centered, AREA), "window inside the area");
+        assert.ok(!overlaps(l.strip, l.centered), "strip clear of the window");
         for (const [i, slot] of l.slots.entries()) {
           assert.equal(slot.width, slot.height, `slot ${i} square`);
           assert.ok(inside(slot, l.strip), `slot ${i} in the strip ${JSON.stringify(slot)}`);
@@ -64,7 +64,7 @@ describe("computeFocusLayout", () => {
     }
   }
 
-  it("keeps squares at the thumbnail size while they fit, centred along the strip", () => {
+  it("keeps squares at the thumbnail size while they fit, centered along the strip", () => {
     const l = computeFocusLayout(BASE, 2);
     for (const s of l.slots) assert.equal(s.width, 200);
     const top = l.slots[0].y - AREA.y;
@@ -122,11 +122,11 @@ describe("computeFocusLayout", () => {
     assert.equal(l.slots.length, 1);
   });
 
-  it("gives hidden windows a square frame centred on the window", () => {
+  it("gives hidden windows a square frame centered on the window", () => {
     const l = computeFocusLayout(BASE, 1);
     assert.equal(l.hidden.width, l.hidden.height);
-    assert.equal(l.hidden.width, Math.min(l.centred.width, l.centred.height));
-    assert.ok(inside(l.hidden, l.centred));
+    assert.equal(l.hidden.width, Math.min(l.centered.width, l.centered.height));
+    assert.ok(inside(l.hidden, l.centered));
   });
 
   it("caps the strip at a third of the area across it", () => {
@@ -136,7 +136,7 @@ describe("computeFocusLayout", () => {
 
   it("never makes the window smaller than half the rest of the area", () => {
     const l = computeFocusLayout({ ...BASE, fraction: 0.1 }, 1);
-    assert.equal(l.centred.width, Math.trunc(1696 / 2));
+    assert.equal(l.centered.width, Math.trunc(1696 / 2));
   });
 
   it("leaves room for each icon below its square, on every side", () => {

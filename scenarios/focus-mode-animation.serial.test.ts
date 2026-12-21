@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
+import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { type Session, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
@@ -111,8 +111,8 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
 
     // A click on a thumbnail swaps it with the centered window.
     const thumb = (await s.thumbnails())[0];
-    await s.click(...centre(thumb.rect));
-    await waitForCentred(s, thumb.id);
+    await s.click(...center(thumb.rect));
+    await waitForCentered(s, thumb.id);
     await s.settled();
     await landed(s);
 

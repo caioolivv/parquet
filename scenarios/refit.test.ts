@@ -72,12 +72,12 @@ test("refit: a drag swap into a too-narrow tile refits the split", async (t) => 
     await resizeUntil(s, narrow.title, ["Super_L", "Control_L", "h"], (w) => w.frame.width <= 400);
     const small = await s.window(narrow.title);
 
-    const centre = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
+    const center = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
       r.x + Math.floor(r.width / 2),
       r.y + Math.floor(r.height / 2),
     ];
     const mark = s.logMark();
-    await s.drag(wide.id, centre((await s.window(wide.title)).frame), centre(small.frame));
+    await s.drag(wide.id, center((await s.window(wide.title)).frame), center(small.frame));
     await s.waitForLog(/drag end: .* -> swap/, mark);
     const after = await s.waitFor(
       () => s.settled(),

@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { assertNoOverlap, rect } from "./lib/assert.js";
 import { withSession } from "./lib/session.js";
 
-test("cross-monitor: a window moved to monitor 1 and back returns beside its neighbour", async (t) => {
+test("cross-monitor: a window moved to monitor 1 and back returns beside its neighbor", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);

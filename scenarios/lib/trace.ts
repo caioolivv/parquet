@@ -73,7 +73,7 @@ export function parseTrace(lines: string[]): TraceEntry[] {
   });
 }
 
-const centre = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
+const center = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // Paints where a window was drawn further from where it is going than on its
@@ -134,11 +134,11 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
         steps.delete(id);
         continue;
       }
-      const pos = centre(now.at ?? now.drawn);
+      const pos = center(now.at ?? now.drawn);
       const last = shown.get(id);
       if (last) {
         const was = last.pos;
-        const target = centre(targets.get(id) ?? now.frame);
+        const target = center(targets.get(id) ?? now.frame);
         const before = dist(was, target);
         const after = dist(pos, target);
         const step: [number, number] = [pos[0] - was[0], pos[1] - was[1]];

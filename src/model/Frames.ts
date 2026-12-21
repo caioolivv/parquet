@@ -141,21 +141,21 @@ export function focusLayout(
 }
 
 // Focus mode's frames for a screen's windows, in order: the centered frame for
-// `centred` (kept inside `inner` at its minimum) and a hidden square, placed
+// `centered` (kept inside `inner` at its minimum) and a hidden square, placed
 // without animation, for every other. A thumbnail scrolled out of sight
 // (`isParked`) keeps its frame and gets what `kept` gives it.
 export function focusFrames(
   members: MetaWindow[],
-  centred: MetaWindow,
+  centered: MetaWindow,
   layout: FocusLayout,
   inner: WorkAreaRect,
   minSize: MinFrameSize,
   isParked: (window: MetaWindow) => boolean,
   kept: (window: MetaWindow) => WindowFrame[],
 ): WindowFrame[] {
-  const centredFrame = containFrame(layout.centred, minSize(centred), inner);
+  const centeredFrame = containFrame(layout.centered, minSize(centered), inner);
   return members.flatMap((window): WindowFrame[] => {
-    if (window === centred) return [{ window, ...centredFrame }];
+    if (window === centered) return [{ window, ...centeredFrame }];
     if (!isParked(window)) return [{ window, ...layout.hidden, instant: true }];
     return kept(window);
   });

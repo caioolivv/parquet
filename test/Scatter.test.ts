@@ -8,7 +8,7 @@ import { scatterRects } from "../src/model/Scatter.js";
 const area = { x: 1920, y: 32, width: 1920, height: 1048 };
 const size = { width: 600, height: 400 };
 
-test("the first window is centred and keeps its size", () => {
+test("the first window is centered and keeps its size", () => {
   const [first] = scatterRects(area, [size, size]);
   assert.deepEqual(first, { x: 1920 + 660, y: 32 + 324, ...size });
 });

@@ -47,7 +47,7 @@ describe("nearestSlot", () => {
       it(`picks the middle slot of ${count} on the ${side}`, () => {
         const l = computeFocusLayout({ area: AREA, side, thumbnailSize: 200, fraction: 0.9, gap: 8 }, count);
         // The slots are centered along the strip, as the window is beside it.
-        assert.equal(nearestSlot(side, l.slots, l.centred), Math.floor((count - 1) / 2));
+        assert.equal(nearestSlot(side, l.slots, l.centered), Math.floor((count - 1) / 2));
       });
     }
   }
@@ -77,7 +77,7 @@ describe("step", () => {
     assert.deepEqual(step("top", 1, 2, "left"), { kind: "select", index: 0 });
   });
 
-  it("ends on the key pointing back at the centred window", () => {
+  it("ends on the key pointing back at the centered window", () => {
     assert.deepEqual(step("right", 1, 3, "left"), { kind: "end" });
     assert.deepEqual(step("left", 1, 3, "right"), { kind: "end" });
     assert.deepEqual(step("top", 1, 3, "down"), { kind: "end" });

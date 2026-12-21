@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { centre, toggle } from "./lib/focus.js";
+import { center, toggle } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, withSession } from "./lib/session.js";
 
@@ -86,7 +86,7 @@ function pickFocusAction(r: () => number, history: string[], label: string): Act
           return;
         }
         const thumb = thumbs[Math.floor(r() * thumbs.length)];
-        await s.click(...centre(thumb.rect));
+        await s.click(...center(thumb.rect));
       },
     };
   }
@@ -112,7 +112,7 @@ function pickStackAction(r: () => number, history: string[], label: string): Act
           return;
         }
         const tab = tabs[Math.floor(r() * tabs.length)];
-        await s.click(...centre(tab.rect));
+        await s.click(...center(tab.rect));
       },
     };
   }

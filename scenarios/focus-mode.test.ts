@@ -9,12 +9,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
+import { assertFocusMode, center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Rect, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
-test("focus mode: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {
+test("focus mode: focus mode centers the focused window, thumbnails the rest, and restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
     const before = await openInTurn(s, 3);
     const treesBefore = (await s.snapshot()).trees;
@@ -24,18 +24,18 @@ test("focus mode: focus mode centres the focused window, thumbnails the rest, an
     await toggle(s);
     await waitForMode(s, true);
     const on = await assertFocusMode(s, focused.id);
-    const centred = on.find((w) => w.id === focused.id)!;
+    const centered = on.find((w) => w.id === focused.id)!;
     const [mon] = await s.monitors();
-    assert.ok(centred.frame.width > mon.workArea.width / 2, "the centred window is large");
+    assert.ok(centered.frame.width > mon.workArea.width / 2, "the centered window is large");
     // Centered in the room left of the strip (the right side, by default):
     // as far from the work area's left edge as from the thumbnails, give or
     // take the gap before the strip.
     const stripX = Math.min(...(await s.thumbnails()).map((x) => x.rect.x));
-    const leftRoom = centred.frame.x - mon.workArea.x;
-    const rightRoom = stripX - (centred.frame.x + centred.frame.width);
+    const leftRoom = centered.frame.x - mon.workArea.x;
+    const rightRoom = stripX - (centered.frame.x + centered.frame.width);
     assert.ok(
       rightRoom > 0 && Math.abs(leftRoom - rightRoom) <= 24,
-      `centred beside the strip (${leftRoom} vs ${rightRoom})`,
+      `centered beside the strip (${leftRoom} vs ${rightRoom})`,
     );
     assert.deepEqual((await s.snapshot()).trees, treesBefore, "the tree is untouched");
 
@@ -52,7 +52,7 @@ test("focus mode: focus mode centres the focused window, thumbnails the rest, an
   });
 });
 
-test("focus mode: a clicked thumbnail swaps with the centred window, and so does focusing it", async (t) => {
+test("focus mode: a clicked thumbnail swaps with the centered window, and so does focusing it", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 4);
     const first = ws.find((w) => w.title.endsWith("w1"))!;
@@ -64,15 +64,15 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
     // The middle one of three, so a swap is told apart from a re-sort.
     const before = (await s.thumbnails()).sort((a, b) => a.rect.y - b.rect.y);
     const thumb = before[1];
-    await s.click(...centre(thumb.rect));
-    await waitForCentred(s, thumb.id);
+    await s.click(...center(thumb.rect));
+    await waitForCentered(s, thumb.id);
     await assertFocusMode(s, thumb.id);
     assert.equal(await s.focusedId(), thumb.id, "the clicked window has focus");
     // The old centered window takes the clicked thumbnail's slot, and the
     // others stay where they were.
     const after = await s.thumbnails();
     const slotOf = (id: number): Rect => after.find((x) => x.id === id)!.rect;
-    assert.deepEqual(slotOf(first.id), thumb.rect, "the old centred window took the clicked one's slot");
+    assert.deepEqual(slotOf(first.id), thumb.rect, "the old centered window took the clicked one's slot");
     for (const other of [before[0], before[2]]) {
       assert.deepEqual(slotOf(other.id), other.rect, `thumbnail ${other.id} stayed put`);
     }
@@ -82,7 +82,7 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
     const other = before[2];
     const otherWindow = ws.find((w) => w.id === other.id)!;
     await s.focus(otherWindow.title);
-    await waitForCentred(s, other.id);
+    await waitForCentered(s, other.id);
     await assertFocusMode(s, other.id);
     assert.deepEqual(
       (await s.thumbnails()).find((x) => x.id === thumb.id)!.rect,
@@ -94,7 +94,7 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
 
 // The centered window is held like a tile: a move or resize grab on it ends
 // with the window back on its centered frame.
-test("focus mode: the centred window snaps back after a move or resize drag", async (t) => {
+test("focus mode: the centered window snaps back after a move or resize drag", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
@@ -104,7 +104,7 @@ test("focus mode: the centred window snaps back after a move or resize drag", as
     const held = (await s.window(ws[0].title)).frame;
 
     let mark = s.logMark();
-    const [cx, cy] = centre(held);
+    const [cx, cy] = center(held);
     await s.drag(ws[0].id, [cx, cy], [cx - 300, cy + 150]);
     await s.waitForLog(/drag end in focus mode/, mark);
     await assertFocusMode(s, ws[0].id);
@@ -148,14 +148,14 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
           caption: { visible: caption.visible, text: caption.text } })`);
     assert.equal((await extras()).close.visible, false, "no close button before hovering");
 
-    await s.pointTo(...centre(thumb.rect));
+    await s.pointTo(...center(thumb.rect));
     const shown = await s.waitFor(extras, (e) => e.close.visible && e.caption.visible, {
       what: "the close button and caption on hover",
     });
     const title = ws.find((w) => w.id === thumb.id)!.title;
     assert.equal(shown.caption.text, title, "the caption is the window's title");
 
-    await s.click(...centre(shown.close));
+    await s.click(...center(shown.close));
     await s.waitFor(
       () => s.windows(),
       (list) => !list.some((w) => w.id === thumb.id),
@@ -163,13 +163,13 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
         what: "the window to close",
       },
     );
-    const snap = await waitForCentred(s, ws[0].id);
+    const snap = await waitForCentered(s, ws[0].id);
     assert.equal(snap.focusMode![0].thumbnails.length, 1, "one thumbnail left");
     await assertFocusMode(s, ws[0].id);
   });
 });
 
-test("focus mode: closing the centred window centres another, and the mode ends with one window left", async (t) => {
+test("focus mode: closing the centered window centers another, and the mode ends with one window left", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
     await s.focus(ws[0].title);
@@ -181,13 +181,13 @@ test("focus mode: closing the centred window centres another, and the mode ends 
       () => s.snapshot(),
       (sn) => {
         const m = sn.focusMode?.[0];
-        return m !== undefined && m.centred.id !== ws[0].id && m.thumbnails.length === 1;
+        return m !== undefined && m.centered.id !== ws[0].id && m.thumbnails.length === 1;
       },
-      { what: "another window centred" },
+      { what: "another window centered" },
     );
-    await assertFocusMode(s, next.focusMode![0].centred.id);
+    await assertFocusMode(s, next.focusMode![0].centered.id);
 
-    await s.closeWindow(next.focusMode![0].centred.id);
+    await s.closeWindow(next.focusMode![0].centered.id);
     await waitForMode(s, false);
     const [last] = await s.settled();
     assert.ok(last.actor?.visible, "the last window is shown");
@@ -250,7 +250,7 @@ test("focus mode: thumbnails are live", async (t) => {
     await waitForMode(s, true);
     await s.settled();
     const [thumb] = await s.thumbnails();
-    const [x, y] = centre(thumb.rect).map(Math.round);
+    const [x, y] = center(thumb.rect).map(Math.round);
     const pick = (): Promise<number[]> =>
       s.evalAsync<number[]>(`
       const sc = new imports.gi.Shell.Screenshot();
@@ -362,11 +362,11 @@ test("focus mode: the thumbnails go along the side chosen in the settings", asyn
     };
     for (const side of ["right", "bottom", "left", "top"]) {
       await s.setSetting("focus-mode-side", "s", side);
-      const centredId = (await s.snapshot()).focusMode![0].centred.id;
+      const centeredId = (await s.snapshot()).focusMode![0].centered.id;
       const thumbs = await s.waitFor(
         async () => {
           await s.settled();
-          const c = (await s.windows()).find((w) => w.id === centredId)!.frame;
+          const c = (await s.windows()).find((w) => w.id === centeredId)!.frame;
           return { c, th: await s.thumbnails() };
         },
         ({ c, th }) => th.length === 2 && th.every((x) => checks[side](x.rect, c)),

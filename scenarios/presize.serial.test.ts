@@ -71,7 +71,7 @@ for (const slow of [[], ["--slow-commit", "100"]]) {
 // smaller tile, shows solid black for a frame (see docs/mutter.md, "First
 // frame and spawn").
 test(
-  "presize: the neighbour is not drawn black as a window opens",
+  "presize: the neighbor is not drawn black as a window opens",
   {
     skip:
       ["ffmpeg", "pipewire", "wireplumber"].some((c) => !needs.command(c).ok()) &&
@@ -90,7 +90,7 @@ test(
       await s.recStop();
       // The brightness, over time, of a patch the neighbor covers throughout.
       const patch = `crop=200:200:${first.frame.x + 60}:${first.frame.y + 200},scale=1:1:flags=area`;
-      const grey = [
+      const gray = [
         ...execFileSync("ffmpeg", [
           "-v",
           "error",
@@ -105,12 +105,12 @@ test(
           "-",
         ]),
       ];
-      assert.ok(grey.length > 3, `only ${grey.length} frames recorded`);
-      assert.ok(grey[0] > 150, `the neighbour is light to begin with: ${grey[0]}`);
+      assert.ok(gray.length > 3, `only ${gray.length} frames recorded`);
+      assert.ok(gray[0] > 150, `the neighbor is light to begin with: ${gray[0]}`);
       assert.deepEqual(
-        grey.filter((v) => v < 60),
+        gray.filter((v) => v < 60),
         [],
-        `black frames, in ${grey.join(" ")}`,
+        `black frames, in ${gray.join(" ")}`,
       );
     });
   },

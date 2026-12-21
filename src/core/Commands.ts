@@ -159,9 +159,9 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   // until the focus below brought it back.
   if (
     h.focusMode.isActive(workspaceId, monitorIndex) &&
-    h.focusMode.centredFor(workspaceId, monitorIndex) === focused
+    h.focusMode.centeredFor(workspaceId, monitorIndex) === focused
   ) {
-    h.focusMode.setCentred(workspaceId, monitorIndex, next);
+    h.focusMode.setCentered(workspaceId, monitorIndex, next);
   }
   // Shown at once, before it takes focus, so focus never sits on a hidden
   // window.

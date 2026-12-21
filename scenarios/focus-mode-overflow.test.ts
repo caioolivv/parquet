@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertFocusMode, centre, selectedId, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
+import { assertFocusMode, center, selectedId, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { type Session, UUID, withSession } from "./lib/session.js";
 
 // Half the thumbnail size the scenarios set (200px).
@@ -85,7 +85,7 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
 
     // A wheel notch down over the strip scrolls it one thumbnail along, and
     // back up again.
-    const [x, y] = centre(thumbs[0].rect);
+    const [x, y] = center(thumbs[0].rect);
     await wheel(s, x, y, "DOWN");
     await s.waitFor(
       () => shown(s),
@@ -173,7 +173,7 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
     assert.ok(!(await shown(s)).includes(hidden), "the last window is out of sight");
     await s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${hidden}).activate(global.get_current_time()); 0`);
-    await waitForCentred(s, hidden);
+    await waitForCentered(s, hidden);
     await assertFocusMode(s, hidden);
     const after = await strip(s);
     assert.equal(after[12], ws[0].id, "the window replaced takes the promoted one's slot");
@@ -216,7 +216,7 @@ test("focus mode: a window out of sight that maximizes is not hidden when it un-
       s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${parked}).${method}(); 0`);
     await call("maximize");
-    await waitForCentred(s, parked);
+    await waitForCentered(s, parked);
     await s.waitFor(
       () => s.window(title),
       (w) => w.maximized,

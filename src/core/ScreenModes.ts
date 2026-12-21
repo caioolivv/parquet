@@ -363,7 +363,10 @@ export class ScreenModes {
     // transition opened here takes the frame the relayout gives it as its
     // target. Never from inside apply().
     if (focused.maximized_horizontally || focused.maximized_vertically) {
-      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title() ?? "unknown");
+      this.log.debug(
+        "focus mode: un-maximizing %s into the centered frame",
+        focused.get_title() ?? "unknown",
+      );
       this.hooks.maximizePolicy.cancel(focused);
       this.hooks.unmaximize(focused);
     }
@@ -378,13 +381,13 @@ export class ScreenModes {
     const { focusMode } = this.hooks;
     if (!focusMode.isActive(workspaceId, monitorIndex)) return;
     const focused = global.display.focus_window === window;
-    if (focused) focusMode.setCentred(workspaceId, monitorIndex, window);
+    if (focused) focusMode.setCentered(workspaceId, monitorIndex, window);
     this.log.debug(
       "focus mode: %s %s on monitor %d, %s",
       window.get_title() ?? "unknown",
       how,
       monitorIndex,
-      focused ? "centred" : "a thumbnail",
+      focused ? "centered" : "a thumbnail",
     );
   }
 
@@ -430,17 +433,17 @@ export class ScreenModes {
     const { model, tracker, focusMode } = this.hooks;
     const saved = this.focusModeBeforeLock;
     this.focusModeBeforeLock = [];
-    for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
+    for (const { workspaceId, monitorIndex, centered, thumbnails } of saved) {
       const tree = model.treeFor(workspaceId, monitorIndex);
       const members = tree ? extractVisibleWindows(tree).filter((w) => tracker.isManaged(w)) : [];
-      if (!members.includes(centred) || members.length < 2) {
+      if (!members.includes(centered) || members.length < 2) {
         this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
         continue;
       }
       focusMode.enter(
         workspaceId,
         monitorIndex,
-        centred,
+        centered,
         thumbnails.filter((w) => members.includes(w)),
       );
     }
@@ -451,9 +454,9 @@ export class ScreenModes {
   private forgetFromSavedFocusMode(window: MetaWindow): void {
     this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
       const thumbnails = info.thumbnails.filter((w) => w !== window);
-      if (info.centred !== window) return [{ ...info, thumbnails }];
-      const [centred, ...rest] = thumbnails;
-      return centred ? [{ ...info, centred, thumbnails: rest }] : [];
+      if (info.centered !== window) return [{ ...info, thumbnails }];
+      const [centered, ...rest] = thumbnails;
+      return centered ? [{ ...info, centered, thumbnails: rest }] : [];
     });
   }
 
@@ -484,7 +487,7 @@ export class ScreenModes {
     // closed leaves its slot until the next relayout.
     const layout = this.hooks.focusLayout(workspaceId, monitorIndex, windows.length);
     // Among the thumbnails shown: the strip may be scrolled.
-    const shown = nearestSlot(side, layout.slots, layout.centred);
+    const shown = nearestSlot(side, layout.slots, layout.centered);
     if (shown < 0) return false;
     const index = Math.min(windows.length - 1, focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
     if (!this.selectionGrab.begin()) return false;
@@ -518,7 +521,7 @@ export class ScreenModes {
         return;
       }
       const next = step(side, index, windows.length, direction);
-      if (next.kind === "end") focusMode.clearSelection("back to the centred window");
+      if (next.kind === "end") focusMode.clearSelection("back to the centered window");
       else if (next.kind === "select")
         focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
       return;

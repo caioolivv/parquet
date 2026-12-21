@@ -136,12 +136,12 @@ describe("focusLayout", () => {
 
 describe("focusFrames", () => {
   const layout = {
-    centred: { x: 100, y: 0, width: 800, height: 600 },
+    centered: { x: 100, y: 0, width: 800, height: 600 },
     hidden: { x: 400, y: 200, width: 120, height: 120 },
   } as FocusLayout;
   const inner: WorkAreaRect = { x: 0, y: 0, width: 1000, height: 700 };
 
-  it("gives the centred window the centred frame and every other the hidden square, without animation", () => {
+  it("gives the centered window the centered frame and every other the hidden square, without animation", () => {
     const [a, b, c] = windows("a", "b", "c");
     const frames = focusFrames(
       [a, b, c],
@@ -163,7 +163,7 @@ describe("focusFrames", () => {
     );
   });
 
-  it("keeps the centred window inside the area at its minimum", () => {
+  it("keeps the centered window inside the area at its minimum", () => {
     const [a, b] = windows("a", "b");
     const frames = focusFrames(
       [a, b],

@@ -16,8 +16,8 @@ const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
 export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
 
-  const behaviour = new Adw.PreferencesGroup({ title: _("Behavior") });
-  behaviour.add(
+  const behavior = new Adw.PreferencesGroup({ title: _("Behavior") });
+  behavior.add(
     spinRow(ctx, "resize-step", _("Resize step"), _("Share of a split each resize shortcut moves"), {
       min: 0.01,
       max: 0.5,
@@ -25,7 +25,7 @@ export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>
       digits: 2,
     }),
   );
-  behaviour.add(
+  behavior.add(
     spinRow(
       ctx,
       "drag-zone-edge-fraction",
@@ -34,7 +34,7 @@ export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>
       { min: 0.05, max: 0.49, step: 0.01, digits: 2 },
     ),
   );
-  page.add(behaviour);
+  page.add(behavior);
 
   const floating = new Adw.PreferencesGroup({ title: _("Floating windows") });
   floating.add(

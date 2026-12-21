@@ -17,7 +17,7 @@ import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../
 import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
 import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
-import { isCentredOn } from "../model/Insertion.js";
+import { isCenteredOn } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import { LayoutModel } from "../model/LayoutModel.js";
 import {
@@ -786,7 +786,7 @@ export class Coordinator {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     if (this.focusMode.isActive(workspaceId, monitorIndex))
-      this.focusMode.setCentred(workspaceId, monitorIndex, window);
+      this.focusMode.setCentered(workspaceId, monitorIndex, window);
     return true;
   }
 
@@ -960,7 +960,7 @@ export class Coordinator {
       fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
     });
     const parent = window.get_transient_for();
-    const at = parent ? centredOver(this.readFrame(parent), rect, workArea) : rect;
+    const at = parent ? centeredOver(this.readFrame(parent), rect, workArea) : rect;
     window.move_resize_frame(false, at.x, at.y, at.width, at.height);
   }
 
@@ -1030,7 +1030,7 @@ export class Coordinator {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const nearest =
         tree && landed.width > 0 && landed.height > 0 ? findNearestFrame(tree, landed, workArea) : null;
-      if (nearest && !isCentredOn(landed, nearest)) {
+      if (nearest && !isCenteredOn(landed, nearest)) {
         this.model.insertAt(workspaceId, monitorIndex, window, landed, workArea);
       } else {
         const anchor = nearest?.window ?? focused;
@@ -1319,13 +1319,13 @@ export class Coordinator {
       if (sync) this.focusMode.exit(workspaceId, monitorIndex, "fewer than two windows");
       return null;
     }
-    let centred = this.focusMode.centredFor(workspaceId, monitorIndex);
-    if (!centred || !members.includes(centred)) {
+    let centered = this.focusMode.centeredFor(workspaceId, monitorIndex);
+    if (!centered || !members.includes(centered)) {
       // The centered window closed or left: the focused window takes its
       // place if it is one of these, otherwise the most recently used.
       const focused = this.tracker.getFocused();
-      centred = focused && members.includes(focused) ? focused : this.focusMode.mostRecentFirst(members)[0];
-      if (sync) this.focusMode.setCentred(workspaceId, monitorIndex, centred);
+      centered = focused && members.includes(focused) ? focused : this.focusMode.mostRecentFirst(members)[0];
+      if (sync) this.focusMode.setCentered(workspaceId, monitorIndex, centered);
     }
     const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
@@ -1338,7 +1338,7 @@ export class Coordinator {
     return [
       ...Frames.focusFrames(
         members,
-        centred,
+        centered,
         layout,
         this.innerAreaOf(workspaceId, monitorIndex),
         (window) => minFrameSize(window),
@@ -1548,7 +1548,7 @@ export class Coordinator {
 }
 
 // `size` centered over `over`, kept inside `area`.
-function centredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
+function centeredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
   const within = (at: number, start: number, room: number): number =>
     Math.max(start, Math.min(at, start + room));
   return {

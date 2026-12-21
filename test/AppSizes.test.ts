@@ -69,7 +69,7 @@ test("the least recently used app is dropped past the cap", () => {
   assert.equal(sizes.sizeOf("app1"), null);
 });
 
-test("games are recognised by their id", () => {
+test("games are recognized by their id", () => {
   assert.equal(isGame(["steam_app_570"]), true);
   assert.equal(isGame(["", "gamescope"]), true);
   assert.equal(isGame(["steam"]), false);

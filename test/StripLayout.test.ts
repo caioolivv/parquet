@@ -25,14 +25,14 @@ describe("stripSlots", () => {
     markPx: 36,
   };
 
-  it("gives square slots, centred along the strip", () => {
+  it("gives square slots, centered along the strip", () => {
     const s = stripSlots(STRIP, 3);
     assert.equal(s.capacity, 3);
     assert.equal(s.marks, null);
     for (const slot of s.slots) assert.equal(slot.width, slot.height);
     const left = s.slots[0].x - STRIP.strip.x;
     const right = STRIP.strip.x + STRIP.strip.width - (s.slots[2].x + s.slots[2].width);
-    assert.ok(Math.abs(left - right) <= 1, `centred: ${left} vs ${right}`);
+    assert.ok(Math.abs(left - right) <= 1, `centered: ${left} vs ${right}`);
   });
 });
 

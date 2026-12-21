@@ -373,7 +373,7 @@ export class StackStrips {
       });
       this.desktop = desktop;
     } catch (e) {
-      this.log.debug("no colour scheme, light tabs: %s", String(e));
+      this.log.debug("no color scheme, light tabs: %s", String(e));
     }
   }
 

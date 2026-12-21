@@ -167,7 +167,7 @@ async function oneWidePerMonitor(s: Session): Promise<[WindowState, WindowState]
   return [all.find((w) => w.monitor === 0)!, all.find((w) => w.monitor === 1)!];
 }
 
-const centre = (r: Rect): [number, number] => [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
+const center = (r: Rect): [number, number] => [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
 // Inside the right-hand drop zone of a tile (the last quarter of its width).
 const rightZone = (r: Rect): [number, number] => [
   r.x + Math.floor(r.width * 0.9),
@@ -178,7 +178,7 @@ test("min-size placement: a drop beside a window it cannot fit next to snaps bac
   await withSession(t, { monitors: 2 }, async (s) => {
     const [host, dragged] = await oneWidePerMonitor(s);
     const mark = s.logMark();
-    await s.drag(dragged.id, centre(dragged.frame), rightZone(host.frame));
+    await s.drag(dragged.id, center(dragged.frame), rightZone(host.frame));
     await s.waitForLog(/drag end: .* -> split-insert/, mark);
     const after = await s.settled();
     for (const w of [host, dragged]) {
@@ -210,7 +210,7 @@ test("min-size placement: a floating window dropped where it cannot fit stays fl
 
     const mark = s.logMark();
     // A floating window tiles on drop only with Ctrl held.
-    await s.drag(dragged.id, centre(floated.frame), rightZone(host.frame), { ctrl: true });
+    await s.drag(dragged.id, center(floated.frame), rightZone(host.frame), { ctrl: true });
     await s.waitForLog(/drag end: .* -> split-insert/, mark);
     await s.settled();
     const snap = await s.snapshot();
@@ -240,7 +240,7 @@ test("min-size placement: a drop that fits is still placed where it was dropped"
       left.frame.x + Math.floor(left.frame.width / 2),
       left.frame.y + Math.floor(left.frame.height * 0.9),
     ];
-    await s.drag(right.id, centre(right.frame), bottom);
+    await s.drag(right.id, center(right.frame), bottom);
     await s.waitForLog(/drag end: .* -> split-insert/, mark);
     const after = await s.waitFor(
       () => s.settled(),

@@ -76,9 +76,9 @@ export function chooseInsertion(
     const fromFirstSide = direction === "right" || direction === "down";
     return { axis: horizontal ? "vertical" : "horizontal", place: fromFirstSide ? "before" : "after" };
   }
-  const srcCentre = (s.start + s.end) / 2;
-  const tgtCentre = (t.start + t.end) / 2;
-  return { axis: horizontal ? "horizontal" : "vertical", place: srcCentre < tgtCentre ? "before" : "after" };
+  const srcCenter = (s.start + s.end) / 2;
+  const tgtCenter = (t.start + t.end) / 2;
+  return { axis: horizontal ? "horizontal" : "vertical", place: srcCenter < tgtCenter ? "before" : "after" };
 }
 
 // Whether `frame`'s center lies in the middle of `tile`: within its middle
@@ -86,7 +86,7 @@ export function chooseInsertion(
 // says nothing about which side it wants, so the tile is split as for a new
 // window. Narrower than a drag drop's center zone: a half-width window moved
 // across monitors lands a quarter of the way in, and that is a side.
-export function isCentredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
+export function isCenteredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
   if (tile.width <= 0 || tile.height <= 0) return false;
   const dx = (frame.x + frame.width / 2 - tile.x) / tile.width;
   const dy = (frame.y + frame.height / 2 - tile.y) / tile.height;

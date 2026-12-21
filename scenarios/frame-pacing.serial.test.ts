@@ -26,7 +26,7 @@ function changes(entries: TraceEntry[], key: (e: TraceEntry) => string): TraceEn
   return entries.filter((e, i) => i > 0 && key(e) !== key(entries[i - 1]));
 }
 
-test("frame pacing: a drag-resize moves the neighbour on the same frame", async (t) => {
+test("frame pacing: a drag-resize moves the neighbor on the same frame", async (t) => {
   await withSession(t, OPTS, async (s) => {
     const [left, right] = await twoWindows(s);
     const x = left.frame.x + left.frame.width - 1;
@@ -42,7 +42,7 @@ test("frame pacing: a drag-resize moves the neighbour on the same frame", async 
     const onTime = sizes.filter((f) => moves.some((m) => m.monitorPaint === f.monitorPaint)).length;
     assert.ok(
       onTime >= 0.8 * sizes.length,
-      `the neighbour followed on the same frame ${onTime} times out of ${sizes.length}`,
+      `the neighbor followed on the same frame ${onTime} times out of ${sizes.length}`,
     );
   });
 });

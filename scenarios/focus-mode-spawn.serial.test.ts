@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
-import { assertFocusMode, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
+import { assertFocusMode, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 import { parseTrace } from "./lib/trace.js";
@@ -27,7 +27,7 @@ function inside(a: { x: number; y: number; width: number; height: number }, b: t
 // A new window becomes the centered one, drawn there from its first visible
 // frame (no flash at a square or at its own size), and the one it replaces
 // takes the first slot of the strip.
-test("focus mode: a new window opens centred, and the old centred window takes the first slot", async (t) => {
+test("focus mode: a new window opens centered, and the old centered window takes the first slot", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
     const first = ws.find((w) => w.title.endsWith("w1"))!;
@@ -40,12 +40,12 @@ test("focus mode: a new window opens centred, and the old centred window takes t
     s.spawn("1", "0", "1");
     const now = await s.waitForWindows(4);
     const added = now.find((w) => !ws.some((x) => x.id === w.id))!;
-    await waitForCentred(s, added.id);
+    await waitForCentered(s, added.id);
     await assertFocusMode(s, added.id);
     const lines = await s.traceStop();
 
     const mode = (await s.snapshot()).focusMode![0];
-    assert.equal(mode.thumbnails[0].id, first.id, "the old centred window takes the first slot");
+    assert.equal(mode.thumbnails[0].id, first.id, "the old centered window takes the first slot");
     assert.equal(await s.focusedId(), added.id, "the new window has focus");
 
     // From its first visible frame, the new window is only ever drawn inside

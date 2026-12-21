@@ -113,7 +113,7 @@ describe("LayoutModel.trySwap", () => {
     assert.deepEqual(shapes(model), ["V(c, b)", "a"]);
   });
 
-  it("refuses a swap that would push a window over its neighbour, and changes nothing", () => {
+  it("refuses a swap that would push a window over its neighbor, and changes nothing", () => {
     const { model, scope, w } = setup({ a: 1500, c: 600 });
     // a fits alone, but not beside c: 1500 and 600 are more than 1920.
     seedTree(model, 0, 0, leaf(w.a));

@@ -190,7 +190,7 @@ describe("containFrame", () => {
     });
   });
 
-  it("leaves a left-hand tile alone: it grows over its neighbour, inside the area", () => {
+  it("leaves a left-hand tile alone: it grows over its neighbor, inside the area", () => {
     const frame = { x: 8, y: 40, width: 948, height: 1032 };
     assert.equal(containFrame(frame, { width: 1200, height: 0 }, area), frame);
   });

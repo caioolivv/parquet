@@ -9,7 +9,7 @@ import type { WorkAreaRect } from "../src/model/types.js";
 const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
 
 describe("computeFloatFrame", () => {
-  it("keeps a usable natural size, centred on the work area", () => {
+  it("keeps a usable natural size, centered on the work area", () => {
     const result = computeFloatFrame({
       workArea: WA,
       natural: { x: 5, y: 5, width: 800, height: 600 },
@@ -44,7 +44,7 @@ describe("computeFloatFrame", () => {
     }
   });
 
-  it("centres on a second monitor's work area", () => {
+  it("centers on a second monitor's work area", () => {
     const wa: WorkAreaRect = { x: 1920, y: 0, width: 1920, height: 1080 };
     const result = computeFloatFrame({ workArea: wa, natural: null, fraction: 0.5 });
     assert.deepEqual(result.rect, { x: 2400, y: 270, width: 960, height: 540 });

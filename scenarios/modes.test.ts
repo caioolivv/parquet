@@ -24,7 +24,7 @@ const frames = (ws: WindowState[]): string =>
     .map((w) => `${w.id}:${rect(w.frame)}`)
     .join(" ");
 
-const centred = (r: Rect, area: Rect): boolean =>
+const centered = (r: Rect, area: Rect): boolean =>
   Math.abs(r.x + r.width / 2 - (area.x + area.width / 2)) <= 2 &&
   Math.abs(r.y + r.height / 2 - (area.y + area.height / 2)) <= 2;
 
@@ -62,7 +62,7 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
     const [{ workArea }] = await s.monitors();
     const scattered = await s.waitFor(
       () => s.settled(),
-      (ws) => ws.every(shown) && centred(ws.find((w) => w.id === first.id)!.frame, workArea),
+      (ws) => ws.every(shown) && centered(ws.find((w) => w.id === first.id)!.frame, workArea),
       { what: "every window shown, the focused one in the middle" },
     );
     assert.ok(
@@ -296,7 +296,7 @@ test("modes: turning tiling off with nothing tiled leaves the next window where 
     );
     const opened = ws.sort((x, y) => x.id - y.id)[1];
     const [{ workArea }] = await s.monitors();
-    assert.ok(!centred(opened.frame, workArea), `moved to the middle: ${rect(opened.frame)}`);
+    assert.ok(!centered(opened.frame, workArea), `moved to the middle: ${rect(opened.frame)}`);
     assert.ok(!s.logSince(mark).some((l) => l.includes(`apply: 1 frames`)), "the new window was placed");
   });
 });

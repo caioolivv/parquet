@@ -12,11 +12,11 @@ import { test } from "node:test";
 
 import {
   assertFocusMode,
-  centre,
+  center,
   modalState,
   selectedId,
   toggle,
-  waitForCentred,
+  waitForCentered,
   waitForMode,
 } from "./lib/focus.js";
 import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
@@ -110,9 +110,9 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
       await assertReleased(s, before);
       assert.deepEqual(await strip(s), order, `${side}: the strip is unchanged`);
       assert.equal(
-        (await s.snapshot()).focusMode![0].centred.id,
+        (await s.snapshot()).focusMode![0].centered.id,
         ws[0].id,
-        `${side}: the same window centred`,
+        `${side}: the same window centered`,
       );
 
       await toggle(s);
@@ -122,7 +122,7 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
   });
 });
 
-test("focus mode: Return, or the swap key aimed at the centred window, promotes the selection", async (t) => {
+test("focus mode: Return, or the swap key aimed at the centered window, promotes the selection", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -132,16 +132,20 @@ test("focus mode: Return, or the swap key aimed at the centred window, promotes 
     await focusKey(s, "down");
     await waitForSelected(s, order[2]);
     await s.keys("Return");
-    await waitForCentred(s, order[2]);
+    await waitForCentered(s, order[2]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[2]);
     assert.equal(await s.focusedId(), order[2], "the promoted window has focus");
-    assert.deepEqual(await strip(s), [order[0], order[1], ws[0].id], "the old centred window takes its slot");
+    assert.deepEqual(
+      await strip(s),
+      [order[0], order[1], ws[0].id],
+      "the old centered window takes its slot",
+    );
 
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     await s.keys("Super_L", "Shift_L", "h");
-    await waitForCentred(s, order[1]);
+    await waitForCentered(s, order[1]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[1]);
     assert.equal(await s.focusedId(), order[1], "the promoted window has focus");
@@ -180,7 +184,7 @@ test("focus mode: a click ends the selection, and a click on a thumbnail promote
     // On the centered window: the selection ends, nothing is swapped.
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
-    await s.click(...centre((await s.window(ws[0].title)).frame));
+    await s.click(...center((await s.window(ws[0].title)).frame));
     await waitForSelected(s, null);
     await assertReleased(s, before);
     await assertFocusMode(s, ws[0].id);
@@ -190,8 +194,8 @@ test("focus mode: a click ends the selection, and a click on a thumbnail promote
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     const other = (await s.thumbnails()).find((x) => x.id === order[0])!;
-    await s.click(...centre(other.rect));
-    await waitForCentred(s, order[0]);
+    await s.click(...center(other.rect));
+    await waitForCentered(s, order[0]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[0]);
   });
@@ -218,14 +222,14 @@ test("focus mode: the pointer on another thumbnail takes the selection over, clo
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     const other = (await s.thumbnails()).find((x) => x.id === order[2])!;
-    await s.pointTo(...centre(other.rect));
+    await s.pointTo(...center(other.rect));
     await waitForSelected(s, order[2]);
     // Still the keyboard's: it walks on from where the pointer left it.
     await focusKey(s, "up");
     await waitForSelected(s, order[1]);
 
     // Back on it, its close button shows, and closes it.
-    await s.pointTo(...centre(other.rect));
+    await s.pointTo(...center(other.rect));
     await waitForSelected(s, order[2]);
     const close = await s.waitFor(
       () => closeButton(s, order[2]),
