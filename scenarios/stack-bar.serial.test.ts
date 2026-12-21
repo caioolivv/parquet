@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stack's tab bar is drawn on its window at every paint of the window's
-// move and resize (#105), not at the tile the window is still on its way to.
-// Serial: it samples every paint. On the parent commit the bar jumps to the
-// final tile while the window animates there, so it is far off its window for
-// the whole animation; only the paints before the client commits the new size
-// (the real window still at its old frame, the bar already laid out for the
-// new one) may be off now.
+// move and resize (#105), not at the tile the window is still on its way to,
+// and while the window waits for its client's commit, held behind its
+// snapshot at its old size, the bar is as wide as that and not as the new
+// tile. Serial: it samples every paint. On the parent commit the bar jumps to
+// the final tile while the window animates there, and a slow client leaves it
+// that wide for the whole wait.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 // Hooked to the stage's after-paint: for each paint, how far the focused
-// window's bar is from where the window is drawn (its actor's transform
-// applied to its frame), at the left and in width, and whether the actor is
-// off its frame.
+// window's bar is from where the window is drawn, at the left and in width,
+// and whether the actor is off its frame. That is the actor's transform applied
+// to its frame, or while the actor is held at opacity 0 the snapshot standing
+// in for it.
 const PROBE = `(() => {
   globalThis.__parquetBarProbe = [];
   globalThis.__parquetBarProbeId = global.stage.connect("after-paint", () => {
@@ -29,9 +30,11 @@ const PROBE = `(() => {
     const f = w.get_frame_rect(), b = w.get_buffer_rect();
     const ae = a.get_transformed_extents(), be = bar.get_transformed_extents();
     const sx = ae.get_width() / a.width, sy = ae.get_height() / a.height;
+    const clone = a.opacity === 0 && global.window_group.get_children().find(c => c.name === "parquet-clone:" + w.get_id());
+    const ce = clone && clone.get_transformed_extents();
     __parquetBarProbe.push({
-      dx: be.get_x() - (ae.get_x() + (f.x - b.x) * sx),
-      dw: be.get_width() - f.width * sx,
+      dx: be.get_x() - (ce ? ce.get_x() : ae.get_x() + (f.x - b.x) * sx),
+      dw: be.get_width() - (ce ? ce.get_width() : f.width * sx),
       moving: a.translation_x !== 0 || a.translation_y !== 0 || sx !== 1 || sy !== 1,
     });
   });
@@ -45,9 +48,12 @@ const STOP = `(() => {
 
 type Sample = { dx: number; dw: number; moving: boolean };
 
-test("stack bar: drawn on its window at every paint of a resize of the stack's tile", async (t) => {
+type Setup = { flags: string[]; keys: string[]; gapMs: number };
+
+async function resizes(t: TestContext, { flags, keys, gapMs }: Setup): Promise<Sample[]> {
+  let samples: Sample[] = [];
   await withSession(t, {}, async (s) => {
-    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    const ws = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
     await s.settled();
     // w1 and w2 stack, beside w3.
     await s.focus(ws[1].title);
@@ -60,20 +66,31 @@ test("stack bar: drawn on its window at every paint of a resize of the stack's t
     );
 
     await s.eval(PROBE);
-    await s.keys("Super_L", "Control_L", "l");
+    for (const key of keys) {
+      await s.keys("Super_L", "Control_L", key);
+      await new Promise((resolve) => setTimeout(resolve, gapMs));
+    }
     await s.settled();
-    await s.keys("Super_L", "Control_L", "h");
-    await s.settled();
-    const samples = await s.eval<Sample[]>(STOP);
-
-    assert.ok(
-      samples.filter((p) => p.moving).length >= 5,
-      `paints with the window animating were sampled (${samples.length} in all)`,
-    );
-    const off = samples.filter((p) => [p.dx, p.dw].some((d) => Math.abs(d) > 3));
-    assert.ok(
-      off.length <= 4,
-      `the bar stays on its window: ${off.length} paints off: ${JSON.stringify(off)}`,
-    );
+    samples = await s.eval<Sample[]>(STOP);
   });
+  return samples;
+}
+
+function assertOnWindow(samples: Sample[]): void {
+  assert.ok(
+    samples.filter((p) => p.moving).length >= 5,
+    `paints with the window animating were sampled (${samples.length} in all)`,
+  );
+  const off = samples.filter((p) => [p.dx, p.dw].some((d) => Math.abs(d) > 5));
+  assert.ok(off.length <= 2, `the bar stays on its window: ${off.length} paints off: ${JSON.stringify(off)}`);
+}
+
+test("stack bar: drawn on its window at every paint of a resize of the stack's tile", async (t) => {
+  assertOnWindow(await resizes(t, { flags: [], keys: ["l", "h"], gapMs: 400 }));
+});
+
+test("stack bar: as wide as its window while a slow client has not committed a resize", async (t) => {
+  assertOnWindow(
+    await resizes(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 90 }),
+  );
 });
