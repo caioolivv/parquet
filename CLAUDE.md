@@ -149,6 +149,7 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   | `Stacks`, `StackStrip`, `StackTab` | `stacking,random` |
   | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
   | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
+  | `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
   | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize` |
   | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
