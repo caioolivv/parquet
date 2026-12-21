@@ -19,7 +19,7 @@ import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
 import { FloatingState } from "../model/FloatingState.js";
-import { chooseInsertion, isCentredOn } from "../model/Insertion.js";
+import { chooseInsertion, emptyMonitorInDirection, isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
@@ -1468,69 +1468,21 @@ export class Coordinator {
     this.relayouts.request();
   }
 
-  // Returns the nearest empty monitor that the source tile actually shares a
-  // border with in the requested direction, or null. Two conditions must
-  // hold: (1) the source tile's outward edge sits flush against the source
-  // monitor's edge in `direction` (so the tile is on the edge of its
-  // monitor); (2) the candidate monitor lies on that side and its
-  // perpendicular range overlaps the source tile's. Without (1) we'd let an
-  // interior tile (e.g. top-left of a 2×2 grid) escape to a side monitor by
-  // moving up — there is no shared border between them.
+  // The nearest monitor in `direction` with no windows and tiling on, that
+  // the focused window's tile shares a border with (see emptyMonitorInDirection).
   private findEmptyMonitorInDirection(
     workspaceId: number,
     srcMon: number,
-    srcTile: { x: number; y: number; width: number; height: number },
+    srcTile: WorkAreaRect,
     direction: Direction,
   ): number | null {
-    const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, srcMon);
-    const TOL = 4;
-
-    const flush = ((): boolean => {
-      switch (direction) {
-        case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= TOL;
-        case "left":  return Math.abs(srcTile.x - srcArea.x) <= TOL;
-        case "down":  return Math.abs((srcTile.y + srcTile.height) - (srcArea.y + srcArea.height)) <= TOL;
-        case "up":    return Math.abs(srcTile.y - srcArea.y) <= TOL;
-      }
-    })();
-    if (!flush) return null;
-
-    const monitorCount = this.workspaceManager.getMonitorCount();
-    let best: { mon: number; dist: number } | null = null;
-    for (let m = 0; m < monitorCount; m += 1) {
-      if (this.isNoTiling(workspaceId, m)) continue;
-      if (m === srcMon) continue;
-      if (this.model.treeFor(workspaceId, m)) continue;
-      const area = this.workspaceManager.getWorkAreaForMonitor(workspaceId, m);
-      let inDir = false;
-      let perpOverlap = false;
-      let dist = 0;
-      switch (direction) {
-        case "right":
-          inDir = area.x + TOL >= srcArea.x + srcArea.width;
-          perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
-          dist = area.x - (srcArea.x + srcArea.width);
-          break;
-        case "left":
-          inDir = area.x + area.width <= srcArea.x + TOL;
-          perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
-          dist = srcArea.x - (area.x + area.width);
-          break;
-        case "down":
-          inDir = area.y + TOL >= srcArea.y + srcArea.height;
-          perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
-          dist = area.y - (srcArea.y + srcArea.height);
-          break;
-        case "up":
-          inDir = area.y + area.height <= srcArea.y + TOL;
-          perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
-          dist = srcArea.y - (area.y + area.height);
-          break;
-      }
-      if (!inDir || !perpOverlap) continue;
-      if (best === null || dist < best.dist) best = { mon: m, dist };
+    const candidates = [];
+    for (let m = 0; m < this.workspaceManager.getMonitorCount(); m += 1) {
+      if (this.isNoTiling(workspaceId, m) || m === srcMon || this.model.treeFor(workspaceId, m)) continue;
+      candidates.push({ monitorIndex: m, area: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) });
     }
-    return best ? best.mon : null;
+    const srcArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, srcMon);
+    return emptyMonitorInDirection(srcArea, srcTile, direction, candidates);
   }
 
   private resizeInDirection(direction: Direction): void {
