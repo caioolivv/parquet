@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import GLib from "gi://GLib";
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
 import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
@@ -13,6 +14,7 @@ import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import type { FocusMode, FocusModeInfo } from "../ui/FocusMode.js";
+import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
@@ -33,12 +35,14 @@ export interface ScreenModesHooks {
   nameOfAction: (action: number) => string | null;
   // Focus mode's geometry on one screen for a number of thumbnails.
   focusLayout: (workspaceId: number, monitorIndex: number, thumbnails: number) => FocusLayout;
+  isHiddenInStack: (window: MetaWindow) => boolean;
 }
 
-// Each screen's mode: tiling, tiling off, or focus mode, and whether it wants
-// focus mode until another mode is chosen. A screen is a workspace on one
-// monitor. The configuration gives each screen a mode when it appears or its
-// configuration changes; a shortcut or the top bar changes it until then.
+// Each screen's mode (a workspace on one monitor): tiling, tiling off or
+// focus mode, and whether it wants focus mode. The configuration sets it when
+// the screen appears or its configuration changes, a shortcut or the top bar
+// otherwise. Also owns the top bar's button, the thumbnail selection's grab
+// and focus mode saved across a lock.
 export class ScreenModes {
   private readonly log = new Logger("ScreenModes");
   // The screens with tiling off, or wanting focus mode, by Meta workspace.
@@ -51,6 +55,11 @@ export class ScreenModes {
   // Focus mode as it was when the screen locked, restored on unlock. The
   // windows are shown for the lock, so nothing hidden sits under it.
   private focusModeBeforeLock: FocusModeInfo[] = [];
+  // Idle activations of hidden windows that maximized or went fullscreen,
+  // by window, cancelled on removal and destroy.
+  private readonly pendingActivations = new Map<MetaWindow, number>();
+  // The top bar's button, while shown.
+  private panel: PanelIndicator | null = null;
   // Holds the keyboard while a thumbnail is selected.
   private readonly selectionGrab: FocusSelectionGrab;
   private started = false;
@@ -71,9 +80,15 @@ export class ScreenModes {
   start(): void {
     this.started = true;
     this.applyConfigured("enabled");
+    this.syncPanel();
   }
 
   destroy(): void {
+    this.selectionGrab.end();
+    this.panel?.destroy();
+    this.panel = null;
+    for (const sourceId of this.pendingActivations.values()) GLib.source_remove(sourceId);
+    this.pendingActivations.clear();
     this.started = false;
     this.focusModeBeforeLock = [];
     this.modes.clear();
@@ -83,7 +98,12 @@ export class ScreenModes {
   }
 
   forget(window: MetaWindow): void {
+    this.cancelActivation(window);
     this.forgetFromSavedFocusMode(window);
+  }
+
+  pendingSources(): number {
+    return this.pendingActivations.size;
   }
 
   isNoTiling(workspaceId: number, monitorIndex: number): boolean {
@@ -103,12 +123,12 @@ export class ScreenModes {
     return this.hooks.focusMode.isActive(workspaceId, monitorIndex) || this.isNoTiling(workspaceId, monitorIndex);
   }
 
-  modeOf(workspaceId: number, monitorIndex: number): LayoutMode {
+  private modeOf(workspaceId: number, monitorIndex: number): LayoutMode {
     if (this.hooks.focusMode.isActive(workspaceId, monitorIndex)) return "focus";
     return this.isNoTiling(workspaceId, monitorIndex) ? "none" : "tiling";
   }
 
-  wantsFocus(workspaceId: number, monitorIndex: number): boolean {
+  private wantsFocus(workspaceId: number, monitorIndex: number): boolean {
     return this.modes.wantsFocus(this.hooks.workspaceAt(workspaceId), monitorIndex);
   }
 
@@ -155,7 +175,7 @@ export class ScreenModes {
   // configuration. A screen put in focus mode wants it until another mode is
   // chosen: it enters at once if it can, and otherwise tiles until it holds
   // two tiled windows and one is focused, each time it does.
-  setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
+  private setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
     const { focusMode, tracker } = this.hooks;
     const workspace = this.hooks.workspaceAt(workspaceId);
     this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
@@ -503,5 +523,83 @@ export class ScreenModes {
     }
     const window = focusMode.thumbnailAt(x, y);
     window?.activate(global.get_current_time());
+  }
+
+  // Shows the top bar's button when its setting asks for it and the screen
+  // is not locked, and takes it away otherwise.
+  syncPanel(): void {
+    const { settings } = this.hooks;
+    const want = this.started && (settings?.showPanelIndicator ?? false) && !this.hooks.isLocked();
+    if (!want) {
+      this.panel?.destroy();
+      this.panel = null;
+      return;
+    }
+    if (this.panel || !settings) return;
+    const host: PanelHost = {
+      currentScreen: () => this.panelScreen(),
+      modeOf: (workspaceId, monitorIndex) => this.modeOf(workspaceId, monitorIndex),
+      wantsFocus: (workspaceId, monitorIndex) => this.wantsFocus(workspaceId, monitorIndex),
+      setMode: (workspaceId, monitorIndex, mode) => this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
+      thumbnails: () => this.hooks.focusMode.shownThumbnails(),
+      blacklist: () => settings.blacklist,
+      setBlacklist: (entries) => { settings.blacklist = entries; },
+    };
+    this.panel = new PanelIndicator(host, settings.panelPlacement);
+  }
+
+  // Moves the button to where its settings now put it.
+  placePanel(): void {
+    if (this.hooks.settings) this.panel?.setPlacement(this.hooks.settings.panelPlacement);
+  }
+
+  refreshPanel(): void {
+    this.panel?.refresh();
+  }
+
+  // The focused window's workspace and monitor, or the active workspace on
+  // the pointer's monitor.
+  private panelScreen(): { workspaceId: number; monitorIndex: number } {
+    const { workspaceManager } = this.hooks;
+    // Any window, tiled or not: the button is clicked on the panel, so the
+    // pointer's monitor says nothing about a focused dialog or blacklisted
+    // window.
+    const focused = global.display.focus_window as MetaWindow | null | undefined;
+    if (focused) {
+      return {
+        workspaceId: workspaceManager.getWorkspaceIdForWindow(focused),
+        monitorIndex: workspaceManager.getMonitorIndexForWindow(focused),
+      };
+    }
+    const monitorIndex = global.display.get_current_monitor();
+    return {
+      workspaceId: workspaceManager.getActiveWorkspaceId(),
+      monitorIndex: Math.min(Math.max(0, monitorIndex), workspaceManager.getMonitorCount() - 1),
+    };
+  }
+
+  // A window became maximized or fullscreen. A thumbnail, or a window hidden
+  // in a stack, that does is activated, and keeps its maximize: focus brings
+  // it forward. Deferred to an idle, out of Mutter's notify.
+  activateIfHidden(window: MetaWindow): void {
+    const hidden = (): boolean => this.hooks.focusMode.isThumbnail(window) || this.hooks.isHiddenInStack(window);
+    if (!hidden() || this.pendingActivations.has(window)) return;
+    const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      this.pendingActivations.delete(window);
+      if (!this.started || !this.hooks.tracker.isManaged(window) || !hidden()) {
+        return GLib.SOURCE_REMOVE;
+      }
+      this.log.debug("%s maximized while hidden, activating it", window.get_title() ?? "unknown");
+      window.activate(global.get_current_time());
+      return GLib.SOURCE_REMOVE;
+    });
+    this.pendingActivations.set(window, sourceId);
+  }
+
+  private cancelActivation(window: MetaWindow): void {
+    const sourceId = this.pendingActivations.get(window);
+    if (sourceId === undefined) return;
+    GLib.source_remove(sourceId);
+    this.pendingActivations.delete(window);
   }
 }

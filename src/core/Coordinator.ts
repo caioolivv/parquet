@@ -9,7 +9,6 @@ import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
 import { renumbering } from "../model/LayoutModes.js";
-import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
 import * as Commands from "./Commands.js";
 import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
@@ -78,9 +77,6 @@ export class Coordinator {
     isLocked: (): boolean => this.lockGuard.isLocked(),
     isResizing: (): boolean => this.dragController.isResizing(),
   });
-  // Idle activations of thumbnails that maximized or went fullscreen
-  // (PR-57b), by window, cancelled on removal and disable.
-  private readonly pendingThumbnailActivations = new Map<MetaWindow, number>();
   private started = false;
   private readonly maximizePolicy: MaximizePolicy;
   private readonly dragController: DragController;
@@ -103,8 +99,6 @@ export class Coordinator {
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.relayouts.request(),
   });
-  // The top bar's button (PR-70), while shown.
-  private panel: PanelIndicator | null = null;
 
   constructor(settings?: Settings) {
     this.settings = settings;
@@ -152,6 +146,7 @@ export class Coordinator {
       nameOfAction: (action): string | null => this.keybindings.nameOfAction(action),
       focusLayout: (workspaceId, monitorIndex, thumbnails): FocusLayout =>
         this.focusLayout(workspaceId, monitorIndex, thumbnails),
+      isHiddenInStack: (window): boolean => this.stacks.isHidden(window),
     });
     this.commands = {
       model: this.model,
@@ -284,7 +279,6 @@ export class Coordinator {
         this.dragController.forget(window);
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
-        this.cancelThumbnailActivation(window);
         this.screenModes.forget(window);
         this.floating.forget(window);
         // Its thumbnail goes; a closed centred window is replaced, or the
@@ -378,12 +372,12 @@ export class Coordinator {
         // A screen waiting for focus mode may now have what it needs (PR-23).
         if (this.screenModes.awaitsFocus(newFocus)) this.relayouts.request();
         this.maximizePolicy.reconcile(newFocus);
-        this.panel?.refresh();
+        this.screenModes.refreshPanel();
       }),
     );
 
     this.unsubscribers.push(
-      this.tracker.onMaximized((window) => this.onWindowMaximized(window)),
+      this.tracker.onMaximized((window) => this.screenModes.activateIfHidden(window)),
     );
 
     this.unsubscribers.push(
@@ -404,7 +398,7 @@ export class Coordinator {
         if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)) {
           this.relayouts.request();
         }
-        this.panel?.refresh();
+        this.screenModes.refreshPanel();
       }),
     );
 
@@ -484,11 +478,9 @@ export class Coordinator {
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.screenModes.applyConfigured("settings changed", true)));
       }
-      this.unsubscribers.push(this.settings.onChanged("show-panel-indicator", () => this.syncPanel()));
+      this.unsubscribers.push(this.settings.onChanged("show-panel-indicator", () => this.screenModes.syncPanel()));
       for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
-        this.unsubscribers.push(this.settings.onChanged(key, () => {
-          if (this.settings) this.panel?.setPlacement(this.settings.panelPlacement);
-        }));
+        this.unsubscribers.push(this.settings.onChanged(key, () => this.screenModes.placePanel()));
       }
     }
 
@@ -497,8 +489,8 @@ export class Coordinator {
       this.lockGuard.onUnlocked(() => this.handleUnlocked()),
     );
     // The top bar's button is gone while locked, with any pick it had going.
-    this.unsubscribers.push(this.lockGuard.onLocked(() => this.syncPanel()));
-    this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.syncPanel()));
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.syncPanel()));
+    this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.screenModes.syncPanel()));
     // Nothing is left hidden behind the lock screen.
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
 
@@ -506,7 +498,6 @@ export class Coordinator {
     this.applier.start();
 
     this.screenModes.start();
-    this.syncPanel();
     this.relayouts.request();
   }
 
@@ -522,8 +513,6 @@ export class Coordinator {
     // written behind the lock screen, and locking already ended the mode.
     this.screenModes.endSelection("disabled");
     this.endFocusModeForDisable();
-    this.panel?.destroy();
-    this.panel = null;
     this.screenModes.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
@@ -552,10 +541,6 @@ export class Coordinator {
     this.model.clear();
     this.floating.clear();
     this.maximizePolicy.destroy();
-    for (const sourceId of this.pendingThumbnailActivations.values()) {
-      GLib.source_remove(sourceId);
-    }
-    this.pendingThumbnailActivations.clear();
     this.applier.destroy();
   }
 
@@ -1075,7 +1060,7 @@ export class Coordinator {
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
-    this.panel?.refresh();
+    this.screenModes.refreshPanel();
   }
 
   // The frames a relayout gives one screen of the active workspace, and the
@@ -1314,49 +1299,6 @@ export class Coordinator {
     return global.workspace_manager.get_workspace_by_index(workspaceId);
   }
 
-  // Shows the top bar's button (PR-70) when its setting asks for it and the
-  // screen is not locked, and takes it away otherwise.
-  private syncPanel(): void {
-    const want = this.started && (this.settings?.showPanelIndicator ?? false) && !this.lockGuard.isLocked();
-    if (!want) {
-      this.panel?.destroy();
-      this.panel = null;
-      return;
-    }
-    if (this.panel || !this.settings) return;
-    const settings = this.settings;
-    const host: PanelHost = {
-      currentScreen: () => this.panelScreen(),
-      modeOf: (workspaceId, monitorIndex) => this.screenModes.modeOf(workspaceId, monitorIndex),
-      wantsFocus: (workspaceId, monitorIndex) => this.screenModes.wantsFocus(workspaceId, monitorIndex),
-      setMode: (workspaceId, monitorIndex, mode) => this.screenModes.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
-      thumbnails: () => this.focusMode.shownThumbnails(),
-      blacklist: () => settings.blacklist,
-      setBlacklist: (entries) => { settings.blacklist = entries; },
-    };
-    this.panel = new PanelIndicator(host, settings.panelPlacement);
-  }
-
-  // The focused window's workspace and monitor, or the active workspace on
-  // the pointer's monitor.
-  private panelScreen(): { workspaceId: number; monitorIndex: number } {
-    // Any window, tiled or not: the button is clicked on the panel, so the
-    // pointer's monitor says nothing about a focused dialog or blacklisted
-    // window.
-    const focused = global.display.focus_window as MetaWindow | null | undefined;
-    if (focused) {
-      return {
-        workspaceId: this.workspaceManager.getWorkspaceIdForWindow(focused),
-        monitorIndex: this.workspaceManager.getMonitorIndexForWindow(focused),
-      };
-    }
-    const monitorIndex = global.display.get_current_monitor();
-    return {
-      workspaceId: this.workspaceManager.getActiveWorkspaceId(),
-      monitorIndex: Math.min(Math.max(0, monitorIndex), this.workspaceManager.getMonitorCount() - 1),
-    };
-  }
-
   // Where each window of a key goes as tiling is turned off: the app's own
   // size, as a float takes it (PR-44), the focused one first and in the
   // middle, the rest around it, most recently used first.
@@ -1378,34 +1320,6 @@ export class Coordinator {
     );
   }
 
-  // A window became maximized or fullscreen. A thumbnail that does is
-  // promoted, and keeps its maximize (PR-57b): it is focused, and focus is
-  // focus mode's one path to promotion. Deferred to an idle, out of Mutter's
-  // notify.
-  private onWindowMaximized(window: MetaWindow): void {
-    // A thumbnail, or a window hidden in a stack (PR-39): activating it
-    // brings it forward through the focus path.
-    const hidden = (): boolean => this.focusMode.isThumbnail(window) || this.stacks.isHidden(window);
-    if (!hidden() || this.pendingThumbnailActivations.has(window)) return;
-    const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-      this.pendingThumbnailActivations.delete(window);
-      if (!this.started || !this.tracker.isManaged(window) || !hidden()) {
-        return GLib.SOURCE_REMOVE;
-      }
-      this.log.debug("%s maximized while hidden, activating it", window.get_title() ?? "unknown");
-      window.activate(global.get_current_time());
-      return GLib.SOURCE_REMOVE;
-    });
-    this.pendingThumbnailActivations.set(window, sourceId);
-  }
-
-  private cancelThumbnailActivation(window: MetaWindow): void {
-    const sourceId = this.pendingThumbnailActivations.get(window);
-    if (sourceId === undefined) return;
-    GLib.source_remove(sourceId);
-    this.pendingThumbnailActivations.delete(window);
-  }
-
   private isExcludedFromRelayout(window: MetaWindow): boolean {
     return (
       this.dragController.isDragging(window) ||
@@ -1418,7 +1332,7 @@ export class Coordinator {
   debugWork(): WorkReport {
     const armed = this.relayouts.pendingSources()
       + this.maximizePolicy.pendingSources()
-      + this.pendingThumbnailActivations.size
+      + this.screenModes.pendingSources()
       + this.applier.pendingSources()
       + this.dragController.pendingSources()
       + this.focusMode.pendingSources();
