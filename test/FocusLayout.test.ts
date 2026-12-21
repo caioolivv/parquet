@@ -32,7 +32,7 @@ describe("computeFocusLayout", () => {
   it("puts a strip of the thumbnail size on the chosen side, and the window beside it", () => {
     const l = computeFocusLayout(BASE, 3);
     assert.deepEqual(l.strip, { x: 8 + 1904 - 200, y: 40, width: 200, height: 1032 });
-    // 90% of the 1696x1032 left of the strip and its gap, centred there.
+    // 90% of the 1696x1032 left of the strip and its gap, centered there.
     assert.deepEqual(l.centred, { x: 8 + Math.trunc((1696 - 1526) / 2), y: 40 + Math.trunc((1032 - 928) / 2), width: 1526, height: 928 });
   });
 

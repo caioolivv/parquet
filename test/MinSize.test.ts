@@ -87,7 +87,7 @@ describe("ratioBounds", () => {
   it("protects w4 in dwindle's w1 | (w2 / (w3 | w4)) by its share, not the sum (PR-36)", () => {
     // w4 sits in the right half of a nested vertical split at 0.5, so the
     // root's second side needs 2 * 500 = 1000px, not 500. Summing the
-    // minimums let w1 grow until w4 was squeezed to 250px.
+    // minimums would let w1 grow until w4 was squeezed to 250px.
     const sizes = minSizes({ w4: { width: 500 } });
     const root = split(
       "vertical",

@@ -132,9 +132,9 @@ describe("titleOf", () => {
   });
 
   it("is null before the client sets one (Wayland at window-created)", () => {
-    // Mutter returns null here, though its GIR says the title is never null.
-    // src/shell.d.ts corrects that for the extension, but is not part of the
-    // unit-test build, hence the cast.
+    // Mutter returns null here (see docs/mutter.md, "Window properties").
+    // src/shell.d.ts types it, but is not part of the unit-test build, hence
+    // the cast.
     const untitled = (): string => null as unknown as string;
     assert.equal(titleOf(fakeWindow("w", { get_title: untitled })), null);
     assert.equal(titleOf(fakeWindow("w", { get_title: () => "   " })), null);
