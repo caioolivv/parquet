@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Appearance preferences: gaps, stack tabs, focus mode and the drop
-// preview.
+// Appearance preferences: gaps, the focused window's border, stack tabs,
+// focus mode and the drop preview.
 
 import Adw from "gi://Adw";
 
 import { _ } from "./i18n.js";
-import { choiceRow, type PrefsContext, spinRow } from "./rows.js";
+import { choiceRow, type PrefsContext, spinRow, switchRow } from "./rows.js";
 
 export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({
@@ -20,6 +20,17 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
     spinRow(ctx, "gap-outer", _("Around the screen's edge"), _("In pixels"), { min: 0, max: 200, step: 1 }),
   );
   page.add(gaps);
+
+  const focused = new Adw.PreferencesGroup({ title: _("Focused window") });
+  focused.add(
+    switchRow(
+      ctx,
+      "show-focus-border",
+      _("Border"),
+      _("Outline the focused window in the accent color, unless it is maximized or full screen"),
+    ),
+  );
+  page.add(focused);
 
   const stacks = new Adw.PreferencesGroup({ title: _("Stacks") });
   stacks.add(
