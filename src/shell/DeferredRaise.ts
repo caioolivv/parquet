@@ -27,11 +27,11 @@ interface Pending {
 }
 
 // Raises a newly focused window only once the maximized window it displaced
-// has finished its un-maximize animation (PR-37, completed in PR-43).
+// has finished its un-maximize animation.
 //
 // Directional focus away from a kept-maximized window un-maximizes it on an
-// idle (Coordinator.scheduleUnmaximize), and the shell then plays its stretch
-// from full screen down to the tile. Raising the target synchronously put it
+// idle (MaximizePolicy), and the shell then plays its stretch from full
+// screen down to the tile. Raising the target synchronously put it
 // on top before that stretch began, so the stretch played underneath it.
 // Raising it when the stretch ends lets the user watch the maximized window
 // shrink away and reveal the target. Focus itself is not deferred: keyboard
