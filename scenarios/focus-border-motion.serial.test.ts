@@ -2,9 +2,9 @@
 
 // The focused window's border is drawn where its window is at every paint,
 // through the animations of a swap, a resize and a newly opened window (#82),
-// not waiting at the tile while the window is still on its way there. It fades in with a new window, then stays
-// opaque while a resize holds the window behind its snapshot. Serial: it
-// samples every paint. There is no border on the parent commit to fail on;
+// not waiting at the tile while the window is still on its way there. It
+// fades in with a new window, then stays opaque while a resize holds the
+// window behind its snapshot. Serial: it samples every paint. There is no border on the parent commit to fail on;
 // with the translation and scale bindings left out it fails on the swap, and
 // with the opacity binding kept past the fade it fails on the late resize.
 
