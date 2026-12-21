@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The preferences window (PR-21), opened by GNOME's Extensions app in its own
+// The preferences window, opened by GNOME's Extensions app in its own
 // process. Every control writes its key at once, and the extension follows
 // the key live.
 

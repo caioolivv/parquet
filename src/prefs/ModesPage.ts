@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Layout modes (PR-23): the mode every screen starts in, and overrides for a
+// Layout modes: the mode every screen starts in, and overrides for a
 // workspace on one monitor or on all of them. A screen takes its mode when it
 // appears and whenever its entry here changes; the shortcuts still switch it
 // in between.

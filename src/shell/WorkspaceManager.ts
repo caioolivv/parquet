@@ -77,8 +77,8 @@ export class WorkspaceManager {
   }
 
   onMonitorsChanged(callback: VoidCallback): () => void {
-    // monitors-changed lives on Main.layoutManager (and the underlying
-    // MonitorManager), not on Meta.Display.
+    // monitors-changed is the layout manager's signal, not the display's (see
+    // docs/mutter.md, "Workspaces and monitors").
     const id = Main.layoutManager.connect("monitors-changed", () => {
       callback();
     });
@@ -98,12 +98,11 @@ export class WorkspaceManager {
     return this.getActiveWorkspace()?.index() ?? 0;
   }
 
-  // Strict variants: null when the window's workspace/monitor can't be
-  // determined, instead of guessing. Callers whose decision would be *wrong*
-  // under a guess want these -- the maximize policy compares a window against
-  // the focused one, and the fallbacks below resolve to the active workspace
-  // and monitor 0, which is exactly what the focused window almost always is,
-  // so an indeterminate read would silently compare equal.
+  // Strict variants: null when the window's workspace or monitor cannot be
+  // determined, instead of guessing. The maximize policy needs these: the
+  // fallbacks below resolve to the active workspace and monitor 0, which is
+  // what the focused window usually is, so an indeterminate read would
+  // compare equal.
   getWorkspaceIdForWindowStrict(window: MetaWindow): number | null {
     const workspace = window.get_workspace() as MetaWorkspace | null;
     return workspace?.index() ?? null;

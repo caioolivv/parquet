@@ -3,25 +3,11 @@
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
-// Hides window actors for whoever needs them out of sight while they keep
-// their place in the layout: focus mode's thumbnails and parked windows
-// (PR-57), and the hidden members of a stack (PR-39).
-//
-// A window is hidden with `visible = false` on its actor. Measured on GNOME
-// Shell 51 (PR-57a's spike): a Clutter.Clone of such an actor keeps updating,
-// for Wayland and XWayland clients alike. Hiding by opacity is ruled out
-// twice: a clone paints the actor's children, so a hidden surface container
-// hides the clone too, and an actor at opacity 0 reads as "the shell is
-// mapping it" to WindowTransition (PR-51). Mutter shows window actors again
-// on its own (a workspace switch away and back does), so a hidden actor is
-// re-hidden from its notify::visible.
-//
-// Each hidden window keeps the holds on it, and is shown again only when the
-// last one lets go: focus mode ending must not show a window a stack still
-// hides, and an old thumbnail released late must not show a window a new
-// thumbnail of the same window hides. A hold is any object the owner keeps
-// (a thumbnail, a parked window's record, a stack), tagged with the owner's
-// kind for queries and logs.
+// Hides window actors for focus mode's thumbnails and a stack's hidden
+// members. Hidden with `visible = false` (docs/mutter.md, "Window actors and
+// visibility"); Mutter re-shows actors on its own, so a hidden one is
+// re-hidden from its notify::visible. A window is shown again only when the
+// last hold on it lets go, so one owner ending never shows what another hides.
 
 export type HideOwner = "focus" | "stack";
 
@@ -32,9 +18,8 @@ interface Hidden {
 }
 
 // Whether Mutter would have this window's actor shown: on the active
-// workspace and not minimized. Mutter shows and hides window actors itself as
-// workspaces change, so a window released while it is elsewhere is left
-// hidden for Mutter to show when its workspace comes back.
+// workspace and not minimized. A window released while it is elsewhere is
+// left hidden for Mutter to show when its workspace comes back.
 export function belongsOnScreen(window: MetaWindow): boolean {
   if (window.minimized) return false;
   const active = global.workspace_manager.get_active_workspace();

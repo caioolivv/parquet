@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Keyboard shortcuts (PR-22). Each row shows its shortcut; activating it
+// Keyboard shortcuts. Each row shows its shortcut; activating it
 // captures a new one. Mutter re-reads a bound key when it changes, so a new
 // shortcut works at once.
 
