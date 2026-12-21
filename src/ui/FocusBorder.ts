@@ -181,22 +181,27 @@ export class FocusBorder {
         actor.connect("destroy", () => this.detach()),
       ],
     };
-    this.fadeInWith(this.attached, holder);
+    this.followOpacityUntilShown(this.attached, holder);
     this.place();
     this.log.debug("on %s", window.get_title() ?? "unknown");
   }
 
-  // A window still fading in (the shell's open animation) takes its border
-  // with it, until it is opaque. Only until then: a resize hides the window
-  // while its snapshot stands in, and a border kept in step would blink.
-  private fadeInWith(attached: Attached, holder: Clutter.Actor): void {
+  // A window not drawn yet takes its border's opacity with it until it is
+  // drawn opaque: one fading in under the shell's open animation, or one
+  // hidden in focus mode's strip or a stack, which is shown held at opacity
+  // 0 while its snapshot grows from the thumbnail, away from its frame. Only
+  // until then: a resize also holds the window at 0, at its own frame, and a
+  // border kept in step would blink.
+  private followOpacityUntilShown(attached: Attached, holder: Clutter.Actor): void {
     const { actor } = attached;
     holder.opacity = 255;
-    if (actor.opacity === 255) return;
+    if (actor.opacity === 255 && actor.visible) return;
     const binding = actor.bind_property("opacity", holder, "opacity", GObject.BindingFlags.SYNC_CREATE);
     attached.bindings.push(binding);
+    // Not on notify::visible: a thumbnail's window is shown, then held at 0,
+    // in one turn.
     const id = actor.connect("notify::opacity", () => {
-      if (actor.opacity !== 255) return;
+      if (actor.opacity !== 255 || !actor.visible) return;
       binding.unbind();
       holder.opacity = 255;
       actor.disconnect(id);
