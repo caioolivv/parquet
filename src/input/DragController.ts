@@ -399,6 +399,10 @@ export class DragController {
     if (!isMove) {
       return;
     }
+    this.onMoveGrabBegin(window);
+  }
+
+  private onMoveGrabBegin(window: MetaWindow): void {
     if (!this.hooks.tracker.isManaged(window)) return;
 
     const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
@@ -490,7 +494,13 @@ export class DragController {
     this.dragging.delete(window);
     const resolved = session.resolved;
     this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
+    this.applyDrop(session, resolved);
+  }
 
+  // Carries out the drop the last tick resolved. The grab's own state is
+  // already torn down, so the dragged window is in the relayouts this asks for.
+  private applyDrop(session: DragSession, resolved: DropResolution): void {
+    const window = session.window;
     switch (resolved.kind) {
       case "release":
         this.hooks.rehome(window);
