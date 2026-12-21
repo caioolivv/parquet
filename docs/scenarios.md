@@ -9,7 +9,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | Changed | `SCENARIO_FILES=` |
 |---|---|
 | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
-| `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,random,never-tile,stack-hidden-switch,workspaces` |
+| `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,stack-tab,random,never-tile,stack-hidden-switch,workspaces` |
 | `WindowHider` | `focus-mode,stacking,never-tile,stack-hidden-switch` |
 | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
 | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |

@@ -144,7 +144,9 @@ export class StackTab {
   // Moves the tab to `slot`, gliding there when `animate`.
   moveTo(slot: WorkAreaRect, animate: boolean): void {
     const { box } = this;
-    box.remove_all_transitions();
+    // Only the glide's own: a tab still fading in must go on, or it stays
+    // at the opacity it had.
+    for (const property of ["x", "y", "width", "height"]) box.remove_transition(property);
     if (!animate) {
       this.place(slot);
       return;
