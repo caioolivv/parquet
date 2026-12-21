@@ -23,14 +23,15 @@ import { chooseInsertion, isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
+import { tryInsertNextTo, tryLayoutChange, tryStackOnto, trySwap, type EditScope } from "../model/LayoutEdits.js";
 import { LockGuard } from "../shell/LockGuard.js";
-import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "../model/LayoutTree.js";
+import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, restackAt, rotateClockwise, showMember, splitNodeRect, stackLeaves } from "../model/LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
 import { mergeOrphansIntoTree } from "../model/MonitorMerge.js";
 import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN } from "../model/MinSize.js";
-import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "../model/Refit.js";
+import { ancestorSplits, fitInsertion, splitsAround, type FitEnv } from "../model/Refit.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
@@ -252,11 +253,11 @@ export class Coordinator {
       },
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
-        this.trySwap("drag swap", workspaceId, a, b),
+        trySwap(this.editScope(workspaceId), "drag swap", a, b),
       tryInsertNextTo: (
         workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
         axis: SplitAxis, place: "before" | "after",
-      ): boolean => this.tryInsertNextTo("drop", workspaceId, window, targetMon, target, axis, place),
+      ): boolean => tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean => this.stackOnto(window, target, "drop"),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
@@ -1231,7 +1232,7 @@ export class Coordinator {
 
     const target = findWindowInDirection(frames, focused, direction);
     if (!target) return;
-    if (!this.trySwap(`swap ${direction}`, workspaceId, focused, target)) return;
+    if (!trySwap(this.editScope(workspaceId), `swap ${direction}`, focused, target)) return;
 
     this.relayouts.request();
   }
@@ -1278,70 +1279,11 @@ export class Coordinator {
   private stackOnto(window: MetaWindow, target: MetaWindow, what: string): boolean {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(target);
     const targetMon = this.workspaceManager.getMonitorIndexForWindow(target);
-    const targetTree = this.model.treeFor(workspaceId, targetMon);
-    // Resolved before the removal, which leaves the target's leaf in place.
-    const targetLeaf = targetTree ? findLeaf(targetTree, target) : null;
-    if (!targetLeaf || targetLeaf === (targetTree && findLeaf(targetTree, window))) return false;
-
-    // Where the window comes from, to put it back if it does not fit: a
-    // floating window is in no tree.
-    let sourceMon: number | null = null;
-    let sourceLeaf: LeafNode | null = null;
-    for (let m = 0; m < this.workspaceManager.getMonitorCount() && !sourceLeaf; m += 1) {
-      const tree = this.model.treeFor(workspaceId, m);
-      sourceLeaf = tree ? findLeaf(tree, window) : null;
-      if (sourceLeaf) sourceMon = m;
-    }
-    const oldParent = sourceLeaf?.parent ?? null;
-    const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
-    const oldTarget = { stack: targetLeaf.stack ? [...targetLeaf.stack] : undefined, shown: targetLeaf.window };
-
-    // Joining a stack shrinks the tile twice over: the window takes the
-    // target's tile, and the bar takes its height off both. Measured and
-    // refit as any move is (PR-55), and refused when nothing fits.
-    const monitors = [...new Set(sourceMon === null ? [targetMon] : [sourceMon, targetMon])];
-    const env = this.fitEnv();
-    const trees = (): FitTree[] =>
-      monitors.flatMap((m) => {
-        const root = this.model.treeFor(workspaceId, m);
-        return root ? [{ root, workArea: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) }] : [];
-      });
-    const before = measureOverflow(trees(), env);
-
-    this.model.removeWindow(window);
-    stackInto(targetLeaf, window);
-
-    const after = trees();
-    const splits = ancestorSplits(targetLeaf);
-    const carried = splits.map((split) => split.ratio);
-    if (!refit(after.map((t) => ({ ...t, splits })), env, before)) {
-      const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
-      targetLeaf.window = oldTarget.shown;
-      if (oldTarget.stack) targetLeaf.stack = oldTarget.stack;
-      else delete targetLeaf.stack;
-      if (sourceMon !== null && sourceLeaf) {
-        if (oldStack) {
-          sourceLeaf.stack = oldStack.members;
-          sourceLeaf.window = oldStack.shown;
-        } else {
-          this.model.setTree(workspaceId, sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
-        }
-      }
-      this.log.debug(
-        "refused %s: no room for %s in %s's stack (would overflow: %s)",
-        what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", names.join(", "),
-      );
-      return false;
-    }
-    splits.forEach((split, i) => {
-      if (split.ratio !== carried[i]) {
-        this.log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
-          what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
-      }
-    });
+    const stack = tryStackOnto(this.editScope(workspaceId), what, window, targetMon, target);
+    if (!stack) return false;
     this.log.info(
       "%s: %s joins %s's stack (%d windows)",
-      what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(targetLeaf).length,
+      what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(stack).length,
     );
     this.relayouts.request();
     return true;
@@ -1383,7 +1325,7 @@ export class Coordinator {
     const other = leaf ? membersOf(leaf).find((w) => w !== window) : undefined;
     if (!other) return;
     const place = direction === "left" || direction === "up" ? "before" : "after";
-    if (!this.tryInsertNextTo(`unstack ${direction}`, workspaceId, window, monitorIndex, other, directionAxis(direction), place)) {
+    if (!tryInsertNextTo(this.editScope(workspaceId), `unstack ${direction}`, window, monitorIndex, other, directionAxis(direction), place)) {
       return;
     }
     this.relayouts.request();
@@ -1438,9 +1380,9 @@ export class Coordinator {
       const alreadyOnTargetSide = wantsFirst ? parent.first === focusedLeaf : parent.second === focusedLeaf;
       if (parent.axis === wantedAxis && alreadyOnTargetSide) return;
       const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
-      const rotated = this.tryLayoutChange(
+      const rotated = tryLayoutChange(
+        this.editScope(workspaceId),
         `move ${direction}`,
-        workspaceId,
         [sourceMon],
         () => {
           parent.axis = wantedAxis;
@@ -1485,9 +1427,9 @@ export class Coordinator {
       const rect = splitNodeRect(sourceTree, parent, workArea);
       const span = rect ? (parent.axis === "vertical" ? rect.width : rect.height) : undefined;
       const was = { ratio: parent.ratio, first: parent.first, second: parent.second };
-      const moved = this.tryLayoutChange(
+      const moved = tryLayoutChange(
+        this.editScope(workspaceId),
         `move ${direction}`,
-        workspaceId,
         [sourceMon],
         () => {
           exchangeChildren(parent, span);
@@ -1522,7 +1464,7 @@ export class Coordinator {
 
     // Refused, with nothing changed, when the window would not fit beside
     // the target on the side the move chose (PR-35).
-    if (!this.tryInsertNextTo(`move ${direction}`, workspaceId, focused, targetMon, target, axis, place)) return;
+    if (!tryInsertNextTo(this.editScope(workspaceId), `move ${direction}`, focused, targetMon, target, axis, place)) return;
 
     this.relayouts.request();
   }
@@ -1677,9 +1619,9 @@ export class Coordinator {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
     const span = splitNodeRect(sourceTree, parent, workArea)?.width;
     const was = { axis: parent.axis, ratio: parent.ratio, first: parent.first, second: parent.second };
-    const rotated = this.tryLayoutChange(
+    const rotated = tryLayoutChange(
+      this.editScope(workspaceId),
       "rotate",
-      workspaceId,
       [sourceMon],
       () => {
         rotateClockwise(focusedLeaf, span);
@@ -1697,38 +1639,15 @@ export class Coordinator {
     this.relayouts.request();
   }
 
-  // Swaps two windows' tiles through tryLayoutChange, so the splits above
-  // both make room for the incoming windows' minimum sizes, or the swap is
-  // refused. The windows may be in different monitors' trees on
-  // `workspaceId` (a cross-monitor swap); each tree is re-fitted against its
-  // own work area. Returns false, with nothing changed, when either window
-  // is not in a tree or the swap is refused.
-  private trySwap(what: string, workspaceId: number, a: MetaWindow, b: MetaWindow): boolean {
-    const monitorCount = this.workspaceManager.getMonitorCount();
-    const trees: Array<TreeNode | null> = [];
-    const monitors: number[] = [];
-    for (let m = 0; m < monitorCount; m += 1) {
-      const tree = this.model.treeFor(workspaceId, m);
-      trees.push(tree);
-      if (tree && (findLeaf(tree, a) || findLeaf(tree, b))) monitors.push(m);
-    }
-    let leaves: TreeNode[] = [];
-    return this.tryLayoutChange(
-      what,
+  // The trees of `workspaceId`, for an edit the user asked for.
+  private editScope(workspaceId: number): EditScope {
+    return {
+      model: this.model,
       workspaceId,
-      monitors,
-      () => {
-        if (!swapWindowsInTrees(trees, a, b)) return [];
-        leaves = trees.flatMap((t) => {
-          if (!t) return [];
-          return [findLeaf(t, a), findLeaf(t, b)].filter((l): l is NonNullable<typeof l> => l !== null);
-        });
-        return leaves.flatMap((leaf) => ancestorSplits(leaf));
-      },
-      () => {
-        if (leaves.length > 0) swapWindowsInTrees(trees, a, b);
-      },
-    ) && leaves.length > 0;
+      monitorCount: this.workspaceManager.getMonitorCount(),
+      workAreaFor: (m) => this.workspaceManager.getWorkAreaForMonitor(workspaceId, m),
+      fit: this.fitEnv(),
+    };
   }
 
   private fitEnv(): FitEnv {
@@ -1875,140 +1794,6 @@ export class Coordinator {
     return tile !== undefined &&
       Math.abs(frame.x - tile.x) <= 1 && Math.abs(frame.y - tile.y) <= 1 &&
       Math.abs(frame.width - tile.width) <= 1 && Math.abs(frame.height - tile.height) <= 1;
-  }
-
-  // Moves `window` (tiled anywhere on `workspaceId`, or floating) into a new
-  // split beside `target`'s tile on `targetMon`, on the side the user chose:
-  // a keyboard move or a drag drop. The splits above it are refit to make
-  // room, as after a swap (PR-55). Unlike an automatic placement
-  // (fitInserted), the split is never flipped: the user picked the side, and
-  // the drop preview showed it, so stacking the window instead would be a
-  // surprise. When no split position fits without some window overflowing
-  // more than before, the move is undone exactly (the window's old parent
-  // split is put back, ratios and all) and false is returned: the keyboard
-  // move does nothing and the drop snaps back (PR-35).
-  private tryInsertNextTo(
-    what: string,
-    workspaceId: number,
-    window: MetaWindow,
-    targetMon: number,
-    target: MetaWindow,
-    axis: SplitAxis,
-    place: "before" | "after",
-  ): boolean {
-    // Validate the target BEFORE mutating the model, so a transient drift
-    // can't drop the window from the layout. The target's LeafNode survives
-    // removeWindow even in the same tree (only the removed leaf's parent and
-    // its sibling's parent pointer are touched), so capturing it here is safe.
-    const targetTreeBefore = this.model.treeFor(workspaceId, targetMon);
-    const targetLeaf = targetTreeBefore ? findLeaf(targetTreeBefore, target) : null;
-    if (!targetLeaf) return false;
-
-    let sourceMon: number | null = null;
-    let sourceLeaf: LeafNode | null = null;
-    for (let m = 0; m < this.workspaceManager.getMonitorCount() && !sourceLeaf; m += 1) {
-      const tree = this.model.treeFor(workspaceId, m);
-      sourceLeaf = tree ? findLeaf(tree, window) : null;
-      if (sourceLeaf) sourceMon = m;
-    }
-    const oldParent = sourceLeaf?.parent ?? null;
-    // A window leaving a stack leaves the stack's leaf in place: undone by
-    // putting it back in the stack as it was (PR-39).
-    const oldStack = sourceLeaf?.stack ? { members: [...sourceLeaf.stack], shown: sourceLeaf.window } : null;
-    const monitors = [...new Set(sourceMon === null ? [targetMon] : [sourceMon, targetMon])];
-    const env = this.fitEnv();
-    const trees = (): FitTree[] =>
-      monitors.flatMap((m) => {
-        const root = this.model.treeFor(workspaceId, m);
-        return root ? [{ root, workArea: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) }] : [];
-      });
-    const before = measureOverflow(trees(), env);
-
-    this.model.removeWindow(window);
-    const targetTree = this.model.treeFor(workspaceId, targetMon);
-    const undoRemove = (): void => {
-      if (sourceMon === null || !sourceLeaf) return;
-      if (oldStack) {
-        sourceLeaf.stack = oldStack.members;
-        sourceLeaf.window = oldStack.shown;
-        return;
-      }
-      this.model.setTree(workspaceId, sourceMon, oldParent ? reattach(sourceLeaf, oldParent) : sourceLeaf);
-    };
-    if (!targetTree) {
-      undoRemove();
-      return false;
-    }
-    const newLeaf = makeLeaf(window);
-    this.model.setTree(workspaceId, targetMon, insertNextTo(targetTree, targetLeaf, newLeaf, axis, 0.5, place));
-
-    const after = trees();
-    const splits = ancestorSplits(newLeaf);
-    const carried = splits.map((split) => split.ratio);
-    if (refit(after.map((t) => ({ ...t, splits })), env, before)) {
-      splits.forEach((split, i) => {
-        if (split.ratio !== carried[i]) {
-          this.log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
-            what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
-        }
-      });
-      return true;
-    }
-    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
-    this.model.removeWindow(window);
-    undoRemove();
-    this.log.debug(
-      "refused %s: no room for %s %s %s (would overflow: %s)",
-      what, window.get_title() ?? "unknown", place, target.get_title() ?? "unknown", names.join(", "),
-    );
-    return false;
-  }
-
-  // Applies a change to the layout that can hand a window a tile smaller
-  // than its minimum size without resizing anything (an orientation flip, a
-  // swap), then moves the splits it returns just far enough for every
-  // window to fit (PR-55). When no position fits without some window
-  // overflowing its tile by more than it did before, the change is undone
-  // with `revert` and false is returned: the command does nothing, rather
-  // than leave a window drawn over its neighbour.
-  //
-  // `monitors` are the monitors whose trees the change touches, on
-  // `workspaceId`. The change must not replace their roots.
-  private tryLayoutChange(
-    what: string,
-    workspaceId: number,
-    monitors: number[],
-    change: () => SplitNode[],
-    revert: () => void,
-  ): boolean {
-    const env = this.fitEnv();
-    const trees = (): FitTree[] =>
-      [...new Set(monitors)].flatMap((m) => {
-        const root = this.model.treeFor(workspaceId, m);
-        return root ? [{ root, workArea: this.workspaceManager.getWorkAreaForMonitor(workspaceId, m) }] : [];
-      });
-    const before = measureOverflow(trees(), env);
-    const splits = [...new Set(change())];
-    const after = trees();
-    const carried = splits.map((split) => split.ratio);
-    if (refit(after.map((t) => ({ ...t, splits })), env, before)) {
-      splits.forEach((split, i) => {
-        if (split.ratio !== carried[i]) {
-          this.log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
-            what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
-        }
-      });
-      return true;
-    }
-    // refit() has put the ratios back but the change itself is still in
-    // place: name the windows it would have pushed over before undoing it.
-    const names = worsened(before, measureOverflow(after, env)).map((w) => w.get_title() ?? "?");
-    revert();
-    this.log.debug(
-      "refused %s: no split position fits every window's minimum size (would overflow: %s)",
-      what, names.join(", "),
-    );
-    return false;
   }
 
   private rehomeIfMoved(window: MetaWindow): void {
