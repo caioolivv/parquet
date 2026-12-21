@@ -27,8 +27,6 @@ export interface ScreenModesHooks {
   maximizePolicy: MaximizePolicy;
   settings: Settings | undefined;
   isLocked: () => boolean;
-  // The Meta workspace at an index, which keys the modes.
-  workspaceAt: (workspaceId: number) => unknown;
   // Un-maximizes a window as one transition from full screen to its frame.
   unmaximize: (window: MetaWindow) => void;
   // The shortcut bound to a Mutter keybinding action, read under the grab.
@@ -107,7 +105,7 @@ export class ScreenModes {
   }
 
   isNoTiling(workspaceId: number, monitorIndex: number): boolean {
-    return this.modes.isNoTiling(this.hooks.workspaceAt(workspaceId), monitorIndex);
+    return this.modes.isNoTiling(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
   }
 
   isOnNoTilingKey(window: MetaWindow): boolean {
@@ -129,12 +127,12 @@ export class ScreenModes {
   }
 
   private wantsFocus(workspaceId: number, monitorIndex: number): boolean {
-    return this.modes.wantsFocus(this.hooks.workspaceAt(workspaceId), monitorIndex);
+    return this.modes.wantsFocus(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
   }
 
   // Whether a screen with tiling off still has its windows to scatter, once.
   takePendingScatter(workspaceId: number, monitorIndex: number): boolean {
-    return this.modes.takePendingScatter(this.hooks.workspaceAt(workspaceId), monitorIndex);
+    return this.modes.takePendingScatter(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
   }
 
   // The screens with tiling off.
@@ -147,16 +145,13 @@ export class ScreenModes {
     this.modes.prune(monitorCount);
   }
 
-  // Follows the workspaces' new indices in the focus mode saved for unlock.
-  renumberWorkspaces(indexOf: (index: number) => number | null): void {
+  // Follows the workspaces' new indices in the focus mode saved for unlock,
+  // and drops the modes of workspaces that are gone.
+  renumberWorkspaces(indexOf: (index: number) => number | null, workspaces: readonly unknown[]): void {
     this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
       const workspaceId = indexOf(info.workspaceId);
       return workspaceId === null ? [] : [{ ...info, workspaceId }];
     });
-  }
-
-  // Drops the modes of workspaces that are gone.
-  retain(workspaces: readonly unknown[]): void {
     this.modes.retain(workspaces);
   }
 
@@ -177,7 +172,7 @@ export class ScreenModes {
   // two tiled windows and one is focused, each time it does.
   private setScreenMode(workspaceId: number, monitorIndex: number, mode: LayoutMode, reason: string): void {
     const { focusMode, tracker } = this.hooks;
-    const workspace = this.hooks.workspaceAt(workspaceId);
+    const workspace = this.hooks.workspaceManager.workspaceAt(workspaceId);
     this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
     const current = this.modeOf(workspaceId, monitorIndex);
     if (mode === current) return;
@@ -200,7 +195,7 @@ export class ScreenModes {
   }
 
   private turnTilingOff(workspaceId: number, monitorIndex: number): void {
-    this.modes.turnTilingOff(this.hooks.workspaceAt(workspaceId), monitorIndex);
+    this.modes.turnTilingOff(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
     // A kept-maximized window is scattered with the rest, un-maximized.
     for (const window of extractWindows(this.hooks.model.treeFor(workspaceId, monitorIndex))) {
       this.hooks.maximizePolicy.release(window);
@@ -291,7 +286,7 @@ export class ScreenModes {
     const monitorIndex = workspaceManager.getMonitorIndexForWindow(focused);
     if (nextMode(this.modeOf(workspaceId, monitorIndex), "focus") === "tiling") {
       // Turned off by hand, the screen no longer wants it.
-      this.modes.setFocusWanted(this.hooks.workspaceAt(workspaceId), monitorIndex, false);
+      this.modes.setFocusWanted(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex, false);
       focusMode.exit(workspaceId, monitorIndex, "toggled");
       this.hooks.relayouts.request();
       return;
@@ -304,7 +299,7 @@ export class ScreenModes {
     // On a screen configured for focus mode, turning it back on by hand makes
     // it want it again.
     if (this.isConfiguredForFocus(workspaceId, monitorIndex)) {
-      this.modes.setFocusWanted(this.hooks.workspaceAt(workspaceId), monitorIndex, true);
+      this.modes.setFocusWanted(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex, true);
     }
     this.enterFocus(workspaceId, monitorIndex, focused);
   }
@@ -336,7 +331,7 @@ export class ScreenModes {
   }
 
   private enterFocus(workspaceId: number, monitorIndex: number, focused: MetaWindow): void {
-    this.modes.turnTilingOn(this.hooks.workspaceAt(workspaceId), monitorIndex);
+    this.modes.turnTilingOn(this.hooks.workspaceManager.workspaceAt(workspaceId), monitorIndex);
     this.hooks.focusMode.enter(workspaceId, monitorIndex, focused);
     // A maximized window is un-maximized into the centred frame: the retile
     // transition opened here takes the frame the relayout gives it as its
