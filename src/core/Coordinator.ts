@@ -6,18 +6,16 @@ import { DeferredRaise } from "../shell/DeferredRaise.js";
 import { DragController } from "../input/DragController.js";
 import type { Size } from "../model/AppSizes.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
-import { computeFocusLayout, parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import * as Frames from "../model/Frames.js";
 import { FocusMode, iconOverhang, type FocusModeInfo } from "../ui/FocusMode.js";
 import { LayoutModes, nextMode, renumbering, type LayoutMode } from "../model/LayoutModes.js";
 import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
 import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
-import { scatterRects } from "../model/Scatter.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { Stacks } from "../ui/Stacks.js";
-import { computeStackLayout, type StackLayout } from "../model/StripLayout.js";
-import { BAR_PADDING_PX } from "../model/TabStyle.js";
-import { STACK_STRIP, StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
+import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
 import { FloatingState } from "../model/FloatingState.js";
@@ -25,14 +23,13 @@ import { chooseInsertion, isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
-import { applyGaps } from "../model/Gaps.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import { containsNode, copyTree, cycleStack, exchangeChildren, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, findNearestWindow, findWindowInDirection, flattenToFrames, hiddenMembersOf, insertBesideFocused, insertNextTo, makeLeaf, membersOf, reattach, restackAt, rotateClockwise, showMember, splitNodeRect, stackInto, stackLeaves, swapWindowsInTrees } from "../model/LayoutTree.js";
 import type { Direction, LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
 import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
 import { mergeOrphansIntoTree } from "../model/MonitorMerge.js";
-import { constrainRatio, containFrame, ratioBounds, RATIO_MAX, RATIO_MIN } from "../model/MinSize.js";
+import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN } from "../model/MinSize.js";
 import { ancestorSplits, fitInsertion, measureOverflow, refit, splitsAround, worsened, type FitEnv, type FitTree } from "../model/Refit.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
@@ -2111,49 +2108,9 @@ export class Coordinator {
     const allFrames: WindowFrame[] = [];
     const scattered: MetaWindow[] = [];
     for (let monitorIndex = 0; monitorIndex < monitorCount; monitorIndex += 1) {
-      const tree = this.model.treeFor(workspaceId, monitorIndex);
-
-      // Tiling off (PR-15): the windows are scattered once, then left alone.
-      // Once also with nothing to scatter, or the next window to open there
-      // would be moved.
-      if (this.isNoTiling(workspaceId, monitorIndex)) {
-        if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
-          const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
-          allFrames.push(...frames);
-          if (frames.length > 0) scattered.push(frames[0].window);
-        }
-        continue;
-      }
-      if (!tree) continue;
-
-      // Focus mode: the tree is left alone and every window gets the
-      // centred frame instead, all but the centred one hidden (PR-57).
-      if (this.focusMode.isActive(workspaceId, monitorIndex)) {
-        const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
-        if (focusFrames) {
-          // A fullscreen window is left where it is: forced back to the
-          // centred frame, it would leave fullscreen in all but name.
-          allFrames.push(...focusFrames.filter(
-            (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
-          ));
-          continue;
-        }
-      }
-
-      // Skip windows currently being drag-resized (or drag-moved): Mutter
-      // owns their geometry during the grab. Calling move_resize_frame on
-      // them mid-drag would fight Mutter on the unlocked axis (e.g. height
-      // when locked to a vertical-axis split) and produce visible flicker.
-      // finalizeResize / drag finalize unmark before requesting the snap-back
-      // relayout, so the dragged window is included in that final pass.
-      // Exclude every kept-maximized window: each stays full-screen across
-      // relayouts (incl. workspace round-trips) until focus moves to a
-      // different window on its own workspace and monitor, it is moved, or
-      // it is un-maximized.
-      const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
-        (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
-      );
-      allFrames.push(...frames);
+      const screen = this.screenFrames(workspaceId, monitorIndex);
+      allFrames.push(...screen.frames);
+      if (screen.raised) scattered.push(screen.raised);
     }
 
     this.log.debug(
@@ -2189,6 +2146,53 @@ export class Coordinator {
     this.panel?.refresh();
   }
 
+  // The frames a relayout gives one screen of the active workspace, and the
+  // window to draw over the others, if any.
+  private screenFrames(workspaceId: number, monitorIndex: number): { frames: WindowFrame[]; raised: MetaWindow | null } {
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+
+    // Tiling off (PR-15): the windows are scattered once, then left alone.
+    // Once also with nothing to scatter, or the next window to open there
+    // would be moved.
+    if (this.isNoTiling(workspaceId, monitorIndex)) {
+      if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
+        const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
+        return { frames, raised: frames.length > 0 ? frames[0].window : null };
+      }
+      return { frames: [], raised: null };
+    }
+    if (!tree) return { frames: [], raised: null };
+
+    // Focus mode: the tree is left alone and every window gets the
+    // centred frame instead, all but the centred one hidden (PR-57).
+    if (this.focusMode.isActive(workspaceId, monitorIndex)) {
+      const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
+      if (focusFrames) {
+        // A fullscreen window is left where it is: forced back to the
+        // centred frame, it would leave fullscreen in all but name.
+        const frames = focusFrames.filter(
+          (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
+        );
+        return { frames, raised: null };
+      }
+    }
+
+    // Skip windows currently being drag-resized (or drag-moved): Mutter
+    // owns their geometry during the grab. Calling move_resize_frame on
+    // them mid-drag would fight Mutter on the unlocked axis (e.g. height
+    // when locked to a vertical-axis split) and produce visible flicker.
+    // finalizeResize / drag finalize unmark before requesting the snap-back
+    // relayout, so the dragged window is included in that final pass.
+    // Exclude every kept-maximized window: each stays full-screen across
+    // relayouts (incl. workspace round-trips) until focus moves to a
+    // different window on its own workspace and monitor, it is moved, or
+    // it is un-maximized.
+    const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
+      (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
+    );
+    return { frames, raised: null };
+  }
+
   // The tiles of every workspace but the active one, for windows that are on
   // that workspace alone (not on all of them, which the active layout
   // places). Focus-mode states are left as they are: the mode re-lays them
@@ -2208,15 +2212,19 @@ export class Coordinator {
     return frames;
   }
 
-  // Every leaf's target frame in one tree, gaps applied: what performRelayout
-  // hands the applier, before it drops excluded and unmanaged windows.
-  //
-  // A window whose minimum is larger than its tile is drawn at that minimum
-  // from the frame's top-left corner, so near the monitor's far edge it would
-  // spill onto the next monitor. Its frame is shifted back to keep it inside
-  // the work area (PR-35, see containFrame), within the outer gap.
-  // `logContained` is for performRelayout only: debugSnapshot comes through
-  // here on every scenario poll, and would repeat the line each time.
+  // The gaps and the strip height as set, for the frames.
+  private frameSettings(): Frames.FrameSettings {
+    return {
+      gapInner: this.settings?.gapInner ?? 0,
+      gapOuter: this.settings?.gapOuter ?? 0,
+      stackTabHeight: this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT,
+    };
+  }
+
+  // Every leaf's target frame in one tree: what performRelayout hands the
+  // applier, before it drops excluded and unmanaged windows. `logContained`
+  // is for performRelayout only: debugSnapshot comes through here on every
+  // scenario poll, and would repeat the line each time.
   private tileFrames(
     tree: TreeNode,
     workspaceId: number,
@@ -2224,58 +2232,20 @@ export class Coordinator {
     logContained = false,
   ): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const frames = this.stackFrames(tree, this.gappedFrames(tree, workspaceId, monitorIndex));
-    const inner = this.innerArea(workArea);
-    return frames.map((frame) => {
-      const contained = containFrame(frame, this.applier.minFrameSize(frame.window), inner);
-      if (logContained && contained !== frame) {
-        this.log.debug(
-          "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
-          frame.window.get_title() ?? "unknown", monitorIndex,
-          rectToString(frame), rectToString(contained),
-        );
-      }
-      return contained;
-    });
+    const onContained = logContained
+      ? (frame: WindowFrame, contained: WindowFrame): void => this.log.debug(
+        "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
+        frame.window.get_title() ?? "unknown", monitorIndex,
+        rectToString(frame), rectToString(contained),
+      )
+      : undefined;
+    return Frames.tileFrames(tree, workArea, this.frameSettings(), (w) => this.applier.minFrameSize(w), onContained);
   }
 
-  // Every leaf's tile in one tree, gaps applied, before stacks and minimum
-  // sizes have their say.
-  private gappedFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
-    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const frames = flattenToFrames(tree, workArea);
-    return this.settings ? applyGaps(frames, workArea, this.settings.gapInner, this.settings.gapOuter) : frames;
-  }
-
-  // A stack's tile holds its strip along the top and its windows below it
-  // (PR-39): the shown one placed there as usual, every hidden one at the
-  // same rect without animation, so showing another is a show and a hide.
-  // Added after applyGaps, which would drop the `instant` flag. Frames of
-  // windows in no stack pass through.
-  private stackFrames(tree: TreeNode, frames: WindowFrame[]): WindowFrame[] {
-    const stacks = new Map(stackLeaves(tree).map((leaf) => [leaf.window, leaf]));
-    if (stacks.size === 0) return frames;
-    return frames.flatMap((frame): WindowFrame[] => {
-      const leaf = stacks.get(frame.window);
-      if (!leaf) return [frame];
-      const { window: rect } = this.stackLayout(frame, membersOf(leaf).length);
-      return [
-        { ...frame, ...rect },
-        ...hiddenMembersOf(leaf).map((window) => ({ window, ...rect, instant: true })),
-      ];
-    });
-  }
-
-  // `window`'s minimum size as the bounds on a tile count it (PR-36). A
-  // stack's members share their tile with its tab bar, so their minimum
-  // height includes the bar and the gap under it: an upper bound, since the
-  // bar gets thinner on a short tile, and erring large only stops a resize
-  // a few pixels early.
+  // `window`'s minimum size as the bounds on a tile count it.
   private tileMinSize(window: MetaWindow): MinFrame {
     const min = this.applier.minFrameSize(window);
-    if (!this.model.leafOf(window)?.stack) return min;
-    const bar = (this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT) + Math.max(0, this.settings?.gapInner ?? 0);
-    return { ...min, height: min.height + bar };
+    return this.model.leafOf(window)?.stack ? Frames.stackedMinSize(min, this.frameSettings()) : min;
   }
 
   // How far `window`, shown by a stack, sits below the top of its tile: the
@@ -2287,21 +2257,11 @@ export class Coordinator {
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const tree = this.model.treeFor(workspaceId, monitorIndex);
     if (!tree) return 0;
-    const tile = this.gappedFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window);
+    const settings = this.frameSettings();
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const tile = Frames.gappedFrames(tree, workArea, settings).find((f) => f.window === window);
     if (!tile) return 0;
-    return this.stackLayout(tile, membersOf(leaf).length).window.y - tile.y;
-  }
-
-  // A stack's geometry in its gapped tile, from the current settings.
-  private stackLayout(tile: WorkAreaRect, count: number): StackLayout {
-    return computeStackLayout({
-      tile: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
-      height: this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT,
-      padding: BAR_PADDING_PX,
-      gap: Math.max(0, this.settings?.gapInner ?? 0),
-      minTabWidth: STACK_STRIP.minTabWidth,
-      markPx: STACK_STRIP.markPx,
-    }, count);
+    return Frames.stackInset(tile, membersOf(leaf).length, settings);
   }
 
   // Hides every stack's hidden members, on every workspace, and shows any
@@ -2312,6 +2272,7 @@ export class Coordinator {
     const hidden = new Set<MetaWindow>();
     const strips: StackStripEntry[] = [];
     const monitorCount = this.workspaceManager.getMonitorCount();
+    const settings = this.frameSettings();
     for (const { workspaceId, monitorIndex } of this.model.keys()) {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const leaves = stackLeaves(tree);
@@ -2321,39 +2282,31 @@ export class Coordinator {
         for (const window of hiddenMembersOf(leaf)) hidden.add(window);
       }
       if (monitorIndex >= monitorCount || this.focusMode.isActive(workspaceId, monitorIndex)) continue;
-      const tiles = new Map(this.gappedFrames(tree, workspaceId, monitorIndex).map((f) => [f.window, f]));
+      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+      const tiles = new Map(Frames.gappedFrames(tree, workArea, settings).map((f) => [f.window, f]));
       for (const leaf of leaves) {
         const tile = tiles.get(leaf.window);
-        if (tile) strips.push({ leaf, workspaceId, monitorIndex, layout: this.stackLayout(tile, membersOf(leaf).length) });
+        if (tile) strips.push({ leaf, workspaceId, monitorIndex, layout: Frames.stackLayout(tile, membersOf(leaf).length, settings) });
       }
     }
     this.stacks.sync(hidden);
     this.stackStrips.sync(strips);
   }
 
-  // The work area inset by the outer gap: where tiles, and focus mode's
-  // centred window and thumbnails, may go.
-  private innerArea(workArea: WorkAreaRect): WorkAreaRect {
-    const gapOuter = Math.max(0, this.settings?.gapOuter ?? 0);
-    return {
-      x: workArea.x + gapOuter,
-      y: workArea.y + gapOuter,
-      width: Math.max(1, workArea.width - 2 * gapOuter),
-      height: Math.max(1, workArea.height - 2 * gapOuter),
-    };
+  // Where tiles, and focus mode's centred window and thumbnails, may go on
+  // one screen.
+  private innerAreaOf(workspaceId: number, monitorIndex: number): WorkAreaRect {
+    return Frames.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex), this.frameSettings());
   }
 
   // Focus mode's geometry on one key for `thumbnails` thumbnails, from the
   // current settings and work area.
   private focusLayout(workspaceId: number, monitorIndex: number, thumbnails: number): FocusLayout {
-    const inner = this.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
     const thumbnailSize = this.settings?.focusModeThumbnailSize ?? DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE;
-    return computeFocusLayout({
-      area: inner,
+    return Frames.focusLayout(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex), this.frameSettings(), {
       side: parseFocusSide(this.settings?.focusModeSide),
-      thumbnailSize,
       fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
-      gap: Math.max(0, this.settings?.gapInner ?? 0),
+      thumbnailSize,
       iconOverhang: iconOverhang(thumbnailSize),
     }, thumbnails);
   }
@@ -2387,24 +2340,24 @@ export class Coordinator {
         : this.focusMode.mostRecentFirst(members)[0];
       if (sync) this.focusMode.setCentred(workspaceId, monitorIndex, centred);
     }
-    const inner = this.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
     const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
-    const centredFrame = containFrame(layout.centred, this.applier.minFrameSize(centred), inner);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
-    // Every other window gets a square frame, hidden behind the centred one,
-    // so it draws itself square for its square thumbnail. One scrolled out
-    // of sight gets none: it keeps its frame until it is scrolled into view
-    // (PR-57c), which is what the debug snapshot reports for it.
+    // A thumbnail out of sight is not placed: the relayout gives it no frame,
+    // and the debug snapshot reports where it is.
     const current = (window: MetaWindow): WindowFrame[] => {
       const frame = sync ? null : window.get_frame_rect();
       return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
     };
     return [
-      ...members.flatMap((window): WindowFrame[] => {
-        if (window === centred) return [{ window, ...centredFrame }];
-        if (!this.focusMode.isParked(window)) return [{ window, ...layout.hidden, instant: true }];
-        return current(window);
-      }),
+      ...Frames.focusFrames(
+        members,
+        centred,
+        layout,
+        this.innerAreaOf(workspaceId, monitorIndex),
+        (window) => this.applier.minFrameSize(window),
+        (window) => this.focusMode.isParked(window),
+        current,
+      ),
       // Not placed, but reported where they are, as parked ones are.
       ...stackLeaves(tree).flatMap(hiddenMembersOf).filter((w) => this.tracker.isManaged(w)).flatMap(current),
     ];
@@ -2619,17 +2572,14 @@ export class Coordinator {
       windows.splice(windows.indexOf(focused), 1);
       windows.unshift(focused);
     }
-    const inner = this.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
-    const rects = scatterRects(inner, windows.map((window) => {
-      const { rect } = computeFloatFrame({
-        workArea: inner,
-        natural: this.naturalSizes.get(window) ?? null,
-        fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
-      });
-      const min = this.applier.minFrameSize(window);
-      return { width: Math.max(rect.width, min.width), height: Math.max(rect.height, min.height) };
-    }));
-    return windows.map((window, i) => ({ window, ...rects[i] }));
+    const inner = this.innerAreaOf(workspaceId, monitorIndex);
+    return Frames.scatterFrames(
+      windows,
+      inner,
+      (window) => this.naturalSizes.get(window) ?? null,
+      this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+      (window) => this.applier.minFrameSize(window),
+    );
   }
 
   // Toggles focus mode on the focused window's workspace and monitor.

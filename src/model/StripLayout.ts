@@ -108,6 +108,13 @@ export const MAX_STACK_STRIP_SHARE = 1 / 3;
 // and the overflow marks.
 export const STACK_TAB_GAP = 1;
 
+// The length along a stack's strip of each overflow mark.
+export const STACK_MARK_PX = 40;
+
+// A stack's tabs share its strip down to this width, and no narrower: past
+// it the strip scrolls.
+export const STACK_MIN_TAB_WIDTH = 120;
+
 export interface StackLayoutInputs {
   // The stack's tile, gaps already applied.
   tile: WorkAreaRect;

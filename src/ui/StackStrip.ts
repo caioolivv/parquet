@@ -26,13 +26,6 @@ import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 // narrower than a minimum give way to overflow marks at both ends, and the
 // bar scrolls (a wheel, or a touchpad or tilt wheel sideways).
 
-export const STACK_STRIP = {
-  // The length along the bar of each overflow mark.
-  markPx: 40,
-  // Tabs share the bar's length down to this width, and no narrower.
-  minTabWidth: 120,
-};
-
 // A separator's inset from the top and bottom of the tabs beside it.
 const SEPARATOR_INSET_PX = 6;
 
