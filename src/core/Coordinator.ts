@@ -301,16 +301,17 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.tracker.onRemoved((window) => {
+      this.tracker.onRemoved((window, closed) => {
         this.dragController.forget(window);
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
         this.screenModes.forget(window);
         this.floating.forget(window);
         // Its thumbnail goes; a closed centered window is replaced, or the
-        // mode ends, at the relayout below (see focusFrames).
-        this.focusMode.forget(window);
-        this.stacks.forget(window);
+        // mode ends, at the relayout below (see focusFrames). A window that
+        // stays open is shown once the last of the two lets it go.
+        this.focusMode.forget(window, !closed);
+        this.stacks.forget(window, !closed);
         this.hider.forget(window);
         this.applier.forget(window);
         this.model.removeWindow(window);

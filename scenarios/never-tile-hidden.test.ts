@@ -3,13 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Session, withSession } from "./lib/session.js";
+import { toggle, waitForMode } from "./lib/focus.js";
+import { type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
-const todo = "known failure, tracked by #77";
-
-const invisible = (s: Session): Promise<number> =>
-  s.eval(`global.get_window_actors().filter(a => !a.visible).length`);
+const hiddenTitles = (s: Session): Promise<string[]> =>
+  s.eval(`global.get_window_actors().filter(a => !a.visible).map(a => a.meta_window.get_title())`);
 
 const neverTile = async (s: Session): Promise<void> => {
   const wmClass = await s.eval<string>(`global.get_window_actors()[0].meta_window.get_wm_class()`);
@@ -21,31 +20,78 @@ const neverTile = async (s: Session): Promise<void> => {
   await s.settled();
 };
 
-test("rules: a never-tile rule shows focus mode's thumbnail windows", { todo }, async (t) => {
+// The windows `hidden` named, released, are shown, stay shown when one of
+// them is activated, and after the extension is disabled.
+const assertShown = async (s: Session, hidden: string[]): Promise<void> => {
+  assert.deepEqual(await hiddenTitles(s), [], "released windows left invisible");
+  await s.focus(hidden[0]);
+  assert.deepEqual(await hiddenTitles(s), [], "invisible once activated");
+  await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
+  await s.waitFor(
+    () => s.extensionState(),
+    (st) => st !== 1,
+    { what: "the extension disabled" },
+  );
+  await s.settled();
+  assert.deepEqual(await hiddenTitles(s), [], "invisible after disable");
+};
+
+test("rules: a never-tile rule shows focus mode's thumbnail windows", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
-    await s.keys("Super_L", "Shift_L", "f");
+    await toggle(s);
+    await waitForMode(s, true);
     await s.waitFor(
       () => s.thumbnails(),
       (l) => l.length === 2,
     );
+    const hidden = await hiddenTitles(s);
+    assert.equal(hidden.length, 2, "two windows hidden behind thumbnails");
 
     await neverTile(s);
-    assert.equal(await invisible(s), 0, "released windows left invisible");
+    await assertShown(s, hidden);
   });
 });
 
-test("rules: a never-tile rule shows a stack's covered window", { todo }, async (t) => {
+test("rules: a never-tile rule shows a stack's covered window", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(windows[2].title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    const hidden = await s.waitFor(
+      () => hiddenTitles(s),
+      (l) => l.length === 1,
+    );
+    await s.settled();
+
+    await neverTile(s);
+    await assertShown(s, hidden);
+  });
+});
+
+// Focus mode leaves a stack's hidden window to the stack: the rule lets go of
+// windows held by each.
+test("rules: a never-tile rule shows a stack's covered window and a thumbnail's in focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.focus(windows[2].title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "k");
     await s.waitFor(
-      () => invisible(s),
-      (n) => n === 1,
+      () => hiddenTitles(s),
+      (l) => l.length === 1,
     );
+    await s.focus(windows[0].title);
+    await s.settled();
+    await toggle(s);
+    await waitForMode(s, true);
+    const hidden = await s.waitFor(
+      () => hiddenTitles(s),
+      (l) => l.length === 2,
+      { what: "the stack's covered window and a thumbnail's hidden" },
+    );
+    await s.settled();
 
     await neverTile(s);
-    assert.equal(await invisible(s), 0, "released windows left invisible");
+    await assertShown(s, hidden);
   });
 });

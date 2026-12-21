@@ -16,6 +16,9 @@ export type WindowAddedContext = {
 export type AddedTiming = "first-frame" | "adopted";
 type WindowAddedCallback = (window: MetaWindow, ctx: WindowAddedContext) => void;
 type WindowCallback = (window: MetaWindow) => void;
+// `closed` tells a window that is going away from one released (a never-tile
+// rule now matches it), which stays open.
+type WindowRemovedCallback = (window: MetaWindow, closed: boolean) => void;
 
 type WindowSignals = {
   unmanaged: number;
@@ -42,7 +45,7 @@ export class WindowTracker {
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
   private readonly addedListeners = new Set<WindowAddedCallback>();
-  private readonly removedListeners = new Set<WindowCallback>();
+  private readonly removedListeners = new Set<WindowRemovedCallback>();
   private readonly movedListeners = new Set<WindowCallback>();
   private readonly focusChangedListeners = new Set<WindowCallback>();
   private readonly maximizeClearedListeners = new Set<WindowCallback>();
@@ -139,7 +142,7 @@ export class WindowTracker {
     };
   }
 
-  onRemoved(callback: WindowCallback): () => void {
+  onRemoved(callback: WindowRemovedCallback): () => void {
     this.removedListeners.add(callback);
     return () => {
       this.removedListeners.delete(callback);
@@ -233,7 +236,7 @@ export class WindowTracker {
   }
 
   release(window: MetaWindow): void {
-    this.untrackWindow(window, true);
+    this.untrackWindow(window, "released");
   }
 
   // Starts managing a window that is already open, as enable() does for the
@@ -272,7 +275,7 @@ export class WindowTracker {
     this.log.debug("tracking: %s (%s)", window.get_title() ?? "unknown", addedTiming);
 
     const unmanagedId = window.connect("unmanaged", () => {
-      this.untrackWindow(window, true);
+      this.untrackWindow(window, "closed");
     });
 
     const workspaceChangedId = window.connect("workspace-changed", () => {
@@ -362,7 +365,9 @@ export class WindowTracker {
     signals.firstFrame = { actor, id: firstFrameId };
   }
 
-  private untrackWindow(window: MetaWindow, emitRemoved: boolean): void {
+  // `removed` is what listeners hear of it, or null for a window never
+  // announced to them.
+  private untrackWindow(window: MetaWindow, removed: "closed" | "released" | null): void {
     if (!this.tracked.has(window)) {
       return;
     }
@@ -388,8 +393,8 @@ export class WindowTracker {
       this.windowSignals.delete(window);
     }
 
-    if (emitRemoved) {
-      this.emitRemoved(window);
+    if (removed) {
+      this.emitRemoved(window, removed === "closed");
     }
   }
 
@@ -438,7 +443,7 @@ export class WindowTracker {
   private emitAddedIfStillTileable(window: MetaWindow): void {
     if (!this.isTileable(window)) {
       this.log.debug("no longer tileable at first-frame, dropping: %s", window.get_title() ?? "unknown");
-      this.untrackWindow(window, false);
+      this.untrackWindow(window, null);
       return;
     }
     const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
@@ -482,9 +487,9 @@ export class WindowTracker {
     }
   }
 
-  private emitRemoved(window: MetaWindow): void {
+  private emitRemoved(window: MetaWindow, closed: boolean): void {
     for (const listener of this.removedListeners) {
-      listener(window);
+      listener(window, closed);
     }
   }
 
