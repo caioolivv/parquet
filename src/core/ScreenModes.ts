@@ -7,7 +7,7 @@ import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import { type LayoutMode, LayoutModes, nextMode, type SavedModes } from "../model/LayoutModes.js";
-import { type Direction, extractVisibleWindows, extractWindows, findLeaf } from "../model/LayoutTree.js";
+import { type Direction, extractWindows, findLeaf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { configuredMode, ConfiguredModes, type SavedConfiguredMode } from "../model/ModeOverrides.js";
 import type { MetaWindow, WindowId } from "../model/types.js";
@@ -404,7 +404,7 @@ export class ScreenModes {
     }
     // Counted as Coordinator.focusFrames counts them, so the mode is not
     // entered only to end again in its first relayout.
-    if (extractVisibleWindows(tree).filter((w) => this.hooks.tracker.isManaged(w)).length < 2) {
+    if (extractWindows(tree).filter((w) => this.hooks.tracker.isManaged(w)).length < 2) {
       return `nothing to show as a thumbnail on monitor ${monitorIndex}`;
     }
     return null;
@@ -495,7 +495,7 @@ export class ScreenModes {
     this.savedFocusMode = [];
     for (const { workspaceId, monitorIndex, centered, thumbnails } of saved) {
       const tree = model.treeFor(workspaceId, monitorIndex);
-      const members = tree ? extractVisibleWindows(tree).filter((w) => tracker.isManaged(w)) : [];
+      const members = tree ? extractWindows(tree).filter((w) => tracker.isManaged(w)) : [];
       if (!members.includes(centered) || members.length < 2) {
         this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
         continue;

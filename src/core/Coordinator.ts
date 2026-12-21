@@ -23,7 +23,6 @@ import { LayoutModel, type SavedScreenTree } from "../model/LayoutModel.js";
 import {
   copyTree,
   type Direction,
-  extractVisibleWindows,
   extractWindows,
   findLeaf,
   findNearestFrame,
@@ -1142,7 +1141,7 @@ export class Coordinator {
     // workspace; the active one's states are synced below too.
     this.focusMode.prune((ws, mon) => {
       const tree = this.model.treeFor(ws, mon);
-      return tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
+      return tree ? extractWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
     });
 
     this.screenModes.enterWantedFocus(workspaceId);
@@ -1387,8 +1386,8 @@ export class Coordinator {
   }
 
   // The frames of a key in focus mode: the centered frame for its centered
-  // window, and a square one, placed without animation, for the hidden ones
-  // in sight. With `sync` (the relayout, not the debug snapshot) it also
+  // window, and a square one, placed without animation, for the others in
+  // sight. With `sync` (the relayout, not the debug snapshot) it also
   // settles who is centered, updates the thumbnails and ends the mode when
   // none are left. Null means "tile as usual".
   private focusFrames(
@@ -1397,9 +1396,9 @@ export class Coordinator {
     monitorIndex: number,
     sync: boolean,
   ): WindowFrame[] | null {
-    // A stack takes part through the window it shows; its hidden members
-    // stay hidden, and keep their frames.
-    const members = extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w));
+    // Every window of a stack takes part: its tile is not on screen, so the
+    // hidden members are as good as thumbnails as the one it shows.
+    const members = extractWindows(tree).filter((w) => this.tracker.isManaged(w));
     if (members.length < 2) {
       if (sync) this.focusMode.exit(workspaceId, monitorIndex, "fewer than two windows");
       return null;
@@ -1412,6 +1411,9 @@ export class Coordinator {
       centered = focused && members.includes(focused) ? focused : this.focusMode.mostRecentFirst(members)[0];
       if (sync) this.focusMode.setCentered(workspaceId, monitorIndex, centered);
     }
+    // Centered, a stack's member is the one its tile shows, so leaving the
+    // mode keeps it on screen.
+    if (sync) this.model.showInStack(centered);
     const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
     // A thumbnail out of sight is not placed: the relayout gives it no frame,
@@ -1420,22 +1422,15 @@ export class Coordinator {
       const frame = sync ? null : window.get_frame_rect();
       return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
     };
-    return [
-      ...Frames.focusFrames(
-        members,
-        centered,
-        layout,
-        this.innerAreaOf(workspaceId, monitorIndex),
-        (window) => minFrameSize(window),
-        (window) => this.focusMode.isParked(window),
-        current,
-      ),
-      // Not placed, but reported where they are, as parked ones are.
-      ...stackLeaves(tree)
-        .flatMap(hiddenMembersOf)
-        .filter((w) => this.tracker.isManaged(w))
-        .flatMap(current),
-    ];
+    return Frames.focusFrames(
+      members,
+      centered,
+      layout,
+      this.innerAreaOf(workspaceId, monitorIndex),
+      (window) => minFrameSize(window),
+      (window) => this.focusMode.isParked(window),
+      current,
+    );
   }
 
   // Where windows leaving tiling from a screen in focus mode go: the tiles
