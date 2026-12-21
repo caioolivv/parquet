@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.scenarios.json --noEmit",
-    "test": "rm -rf build/test && tsc -p tsconfig.test.json && node --test 'build/test/test/**/*.test.js' scripts/release-lib.test.mjs",
+    "test": "rm -rf build/test && tsc -p tsconfig.test.json && node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=build/test-report.txt 'build/test/test/**/*.test.js' scripts/release-lib.test.mjs",
     "lint": "eslint --max-warnings 0 src test scenarios && prettier --check src test scenarios",
     "test:scenarios": "./scripts/pack.sh >/dev/null && rm -rf build/scenarios && tsc -p tsconfig.scenarios.json && node scripts/run-scenarios.mjs"
   },

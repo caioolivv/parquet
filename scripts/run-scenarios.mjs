@@ -11,8 +11,13 @@
 //
 //   SCENARIO=<regex>        only the tests whose name matches
 //   SCENARIO_FILES=a,b,...  only the files whose name contains one of these
+//   SCENARIO_VERBOSE=1      the full report on stdout instead of the summary
+//
+// By default stdout gets one line per failed, todo or skipped scenario (with a
+// failure's message) and the counts; the full report always goes to REPORT, to
+// grep or read in part.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
 import { run } from "node:test";
@@ -23,6 +28,10 @@ import { serveTurns } from "./scenario-turns.mjs";
 const DIR = "build/scenarios/scenarios";
 // Milliseconds each file took, from the runs before.
 const DURATIONS = "build/scenario-durations.json";
+const REPORT = "build/scenario-report.txt";
+const verbose = Boolean(process.env.SCENARIO_VERBOSE);
+// A failure's message lines shown in the summary; the report has them all.
+const MESSAGE_LINES = 12;
 
 const jobs = process.env.SCENARIO_JOBS
   ? Number(process.env.SCENARIO_JOBS)
@@ -50,6 +59,38 @@ function readDurations() {
   }
 }
 const durations = readDurations();
+mkdirSync(dirname(REPORT), { recursive: true });
+const reportFile = createWriteStream(REPORT);
+
+function messageOf(error) {
+  const e = error?.cause ?? error;
+  const lines = String(e?.message ?? e).split("\n");
+  const shown = lines.slice(0, MESSAGE_LINES).map((l) => `    ${l}`);
+  if (lines.length > MESSAGE_LINES)
+    shown.push(`    … ${lines.length - MESSAGE_LINES} more lines in ${REPORT}`);
+  return shown.join("\n");
+}
+
+// One line per scenario that did not simply pass, then the counts.
+function summarize(stream, label) {
+  const counts = { pass: 0, fail: 0, todo: 0, skip: 0 };
+  const file = (d) => (d.file ? d.file.slice(d.file.lastIndexOf("/") + 1).replace(/\.js$/, ".ts") : "");
+  const note = (d, failed) => {
+    if (d.nesting !== 0 || d.details?.type === "suite") return;
+    if (d.todo !== undefined) {
+      counts.todo++;
+      process.stdout.write(`⚠ todo (${failed ? "fails" : "passes"}): ${d.name} [${file(d)}]\n`);
+    } else if (d.skip !== undefined) counts.skip++;
+    else if (failed) {
+      counts.fail++;
+      process.stdout.write(`✖ ${d.name} [${file(d)}]\n${messageOf(d.details?.error)}\n`);
+    } else counts.pass++;
+  };
+  stream.on("test:pass", (d) => note(d, false));
+  stream.on("test:fail", (d) => note(d, true));
+  return () =>
+    `${label}: ${counts.pass} pass, ${counts.fail} fail, ${counts.todo} todo, ${counts.skip} skipped`;
+}
 
 // Resolves to whether the group passed.
 async function runGroup(label, group, concurrency, detail) {
@@ -65,11 +106,15 @@ async function runGroup(label, group, concurrency, detail) {
   stream.on("test:summary", (s) => {
     // One per file, then one for them all.
     if (s.file === undefined) passed = s.success;
-    else if (!process.env.SCENARIO) durations[s.file.slice(s.file.lastIndexOf("/") + 1)] = Math.round(s.duration_ms);
+    else if (!process.env.SCENARIO)
+      durations[s.file.slice(s.file.lastIndexOf("/") + 1)] = Math.round(s.duration_ms);
   });
+  const counts = summarize(stream, label);
   const report = stream.compose(spec);
-  report.pipe(process.stdout, { end: false });
+  report.pipe(reportFile, { end: false });
+  if (verbose) report.pipe(process.stdout, { end: false });
   await new Promise((ok, fail) => report.on("end", ok).on("error", fail));
+  if (!verbose) process.stdout.write(`${counts()}\n`);
   return passed;
 }
 
@@ -85,13 +130,19 @@ const serialFiles = files.filter(isSerial);
 const turns = await serveTurns(jobs);
 process.env.SCENARIO_TURNS = turns.path;
 // Every file's process starts now, rather than during another's scenario.
-const serial = await runGroup("serial group", serialFiles, Math.max(1, serialFiles.length), "one scenario at a time");
+const serial = await runGroup(
+  "serial group",
+  serialFiles,
+  Math.max(1, serialFiles.length),
+  "one scenario at a time",
+);
 turns.close();
 
 mkdirSync(dirname(DURATIONS), { recursive: true });
 writeFileSync(DURATIONS, JSON.stringify(durations, null, 1) + "\n");
 process.stdout.write(
   `\nscenarios: parallel group ${parallel ? "passed" : "FAILED"}, serial group ` +
-    `${serial ? "passed" : "FAILED"}, ${Math.round((Date.now() - start) / 1000)}s\n`,
+    `${serial ? "passed" : "FAILED"}, ${Math.round((Date.now() - start) / 1000)}s; full report in ${REPORT}\n`,
 );
-process.exit(parallel && serial ? 0 : 1);
+// Exit once the report is on disk.
+reportFile.end(() => process.exit(parallel && serial ? 0 : 1));

@@ -90,7 +90,8 @@ adding a class or module or moving state between them. In short:
 - `npm run build` — TypeScript to `dist/`
 - `npm run type-check` — no-emit typecheck of `src/`, `test/` and
   `scenarios/`; must pass before committing
-- `npm test` — unit tests for the pure modules, under Node (`node:test`)
+- `npm test` — unit tests for the pure modules, under Node (`node:test`); prints
+  dots and any failure, the full report in `build/test-report.txt`
 - `npm run test:scenarios` — scenario tests against the packed build
   (`build/pack/`) of the checkout, in the sandboxed shell (see Testing); it runs
   `./scripts/pack.sh` first, so it never touches the installed extension

@@ -12,6 +12,10 @@ Read with CLAUDE.md's Testing section, which has the commands, the serial group 
   (default half the cores, at most 8), longest first by
   `build/scenario-durations.json`; `SCENARIO_JOBS=1` runs everything one
   at a time, for telling a load-induced failure from a real one.
+- **Output.** The run prints one line per failed, todo or skipped scenario,
+  a failure's message (with its kept directory) and each group's counts; the
+  full spec report goes to `build/scenario-report.txt`, to grep or read in
+  part. `SCENARIO_VERBOSE=1` prints the full report instead.
 - **Environment.** `SCENARIO` filters by test name (`npm run test:scenarios
   -- --test-name-pattern` does not work: node only honours it before the
   path). `SCENARIO_TIMING=<dir>` writes one JSON file per scenario there
