@@ -367,6 +367,28 @@ author's laptop; they show an order of magnitude, not a guarantee.
 
 ## Shell internals
 
+- Disabling an extension disables every extension enabled after it as well,
+  last first, then re-enables them in their order (`extensionSystem.js`:
+  `_callExtensionDisableWithRebase` on GNOME Shell 51 and later 50.x,
+  `_callExtensionDisable` on 50.0). The extensions on either side of it share
+  one call: `disable()` is synchronous and each re-enable awaits the one
+  before, so an extension with a synchronous `enable()` is back within
+  microtasks, with no paint in between (2ms apart in a nested session).
+  Uninstalling an extension goes through the same path. The extension being
+  turned off reads `DEACTIVATING` (7) from `Main.extensionManager.lookup`
+  during its `disable()`; the ones turned off only to be re-enabled still read
+  `ACTIVE` (1). Turning an extension off, leaving a session mode it does not
+  list, uninstalling it and `disable-user-extensions` all make it the one
+  turned off, reading 7. The shell does not call `disable()` when it exits,
+  and an update is installed at the next login.
+- Extensions are enabled at login in order of how many `session-modes` they
+  list, most first, and one enabled later by hand goes last. Locking the
+  screen disables every extension that lists only `user`, so an extension
+  listing `unlock-dialog` that sits after one of those is disabled and
+  re-enabled as the screen locks. On 51 that happens after the extension's
+  own `sessionMode` `updated` handler has seen the lock; on 50 it happens
+  inside the shell's own handler, connected first, before the extension's
+  runs.
 - `St.Button` takes its clicks through a gesture, which leaves the button press
   to bubble up to its ancestors.
 - The stage's idea of the actor under a pointer that did not move goes stale
