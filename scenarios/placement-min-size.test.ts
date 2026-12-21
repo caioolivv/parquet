@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-35: (a) a window whose minimum size is larger than the tile it opens
-// into was drawn at that minimum from the tile's corner. In the right half of
-// monitor 0 a 1200px-minimum window reached x=2164, onto monitor 1. Now the
-// splits above a new window are refit so it fits, its split is flipped when
-// only stacking fits, and when nothing fits its frame is kept inside its
-// monitor. (b) a window moved to another monitor by something other than our
-// layout (GNOME's move-to-monitor, an app restoring its position) was
-// re-homed by splitting the focused tile, whatever side it landed on. It now
-// goes beside the tile nearest to where it landed.
+// (a) A window whose minimum size exceeds its tile must not be drawn onto the
+// next monitor: the splits above it are refit, its split flipped when only
+// stacking fits, else its frame kept inside its monitor. (b) A window moved to
+// another monitor by something other than our layout goes beside the tile
+// nearest to where it landed, not into a split of the focused tile.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -77,8 +73,9 @@ test("min-size placement: a window moved to another monitor by Mutter goes where
     const before = await s.settled();
     const left = before.filter((w) => w.monitor === 0).sort((a, b) => a.frame.x - b.frame.x)[0];
 
-    // Mutter keeps the window's relative position: it lands on the left of
-    // monitor 1, while the focus is on the window already there.
+    // Mutter keeps the window's relative position (see docs/mutter.md,
+    // "Workspaces and monitors"): it lands on the left of monitor 1, while the
+    // focus is on the window already there.
     await s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => Number(w.get_id()) === ${left.id}).move_to_monitor(1); "ok"`);
     await s.waitFor(() => s.window(left.title), (w) => w.monitor === 1, { what: `${left.title} on monitor 1` });
@@ -95,11 +92,10 @@ test("min-size placement: a window moved to another monitor by Mutter goes where
   });
 });
 
-// Review of PR-35: the insert-time fit was first also applied to drops and
-// keyboard moves, and its flip stacked a window the user had put beside
-// another, unlike what the drop preview showed. A drop or move onto a side
-// where the window cannot fit is now refused, like PR-55's swaps and flips.
-// The drag drop shares the path but cannot be driven in the sandbox.
+// The insert-time fit's flip would stack a window the user had put beside
+// another, unlike what the drop preview showed, so a drop or move onto a side
+// where the window cannot fit is refused, like swaps and flips are. The drag
+// drop shares the path but cannot be driven in the sandbox.
 test("min-size placement: a move beside a window it cannot fit next to is refused, not stacked", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("1", "0", "1", "--min-width", "1200");
@@ -118,7 +114,7 @@ test("min-size placement: a move beside a window it cannot fit next to is refuse
     const mark = s.logMark();
     await s.focus(first.title);
     await s.keys("Super_L", "Alt_L", "h");
-    // Logged by every version as the move picks its split, before acting.
+    // Logged as the move picks its split, before acting.
     await s.waitForLog(/move left .*: insert next to/, mark);
     const after = await s.settled();
     for (const w of before) {
@@ -193,8 +189,8 @@ test("min-size placement: a floating window dropped where it cannot fit stays fl
   });
 });
 
-// The control: a drop that fits still goes where the preview showed. Passes
-// on main as well; it guards against refusing drops that fit.
+// The control: a drop that fits still goes where the preview showed. It
+// guards against refusing drops that fit.
 test("min-size placement: a drop that fits is still placed where it was dropped", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     s.spawn("2", "300", "1");

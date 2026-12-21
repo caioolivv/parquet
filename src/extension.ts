@@ -19,18 +19,18 @@ export default class ParquetExtension extends Extension {
     this.coordinator.start();
   }
 
-  // For the scenario tests (PR-59): read through Shell Eval as
+  // For the scenario tests: read through Shell Eval as
   // Main.extensionManager.lookup(uuid).stateObj.debugSnapshot().
   debugSnapshot(): Snapshot | null {
     return this.coordinator?.debugSnapshot() ?? null;
   }
 
-  // The same, for how much work has been done (PR-67).
+  // The same, for how much work has been done.
   debugWork(): WorkReport | null {
     return this.coordinator?.debugWork() ?? null;
   }
 
-  // And how each animation went (PR-68), from the first call on.
+  // And how each animation went, from the first call on.
   debugAnimations(since = 0): AnimationRecord[] | null {
     return this.coordinator?.debugAnimations(since) ?? null;
   }

@@ -5,17 +5,11 @@ import type { WorkAreaRect } from "./types.js";
 
 export { clampFirst, revealFirst } from "./StripLayout.js";
 
-// Geometry of focus mode (PR-57) for one (workspace, monitor): a strip of
-// square thumbnails along one side of the work area, and the centred window
-// in what is left. Pure, so the unit tests can reach it; FocusMode turns the
-// slots into clones.
-//
-// The thumbnails' windows are hidden and given a square frame of their own
-// (`hidden`), so each app draws itself square and its clone fills its square
-// slot without cropping or letterboxing. When more thumbnails than fit at
-// MIN_THUMBNAIL_SHARE of the size are wanted, `capacity` of them are shown
-// and the strip scrolls through the rest (FocusMode); `slots` are those
-// shown, first to last, as StripLayout.stripSlots places them.
+// Geometry of focus mode for one (workspace, monitor): a strip of square
+// thumbnails along one side of the work area, and the centered window in the
+// rest. Pure; FocusMode turns the slots into clones. The thumbnails' windows
+// are hidden at a square frame (`hidden`) so each app draws itself square;
+// past `capacity` thumbnails the strip scrolls.
 
 export type FocusSide = "left" | "right" | "top" | "bottom";
 
@@ -27,7 +21,7 @@ export const MAX_STRIP_SHARE = 1 / 3;
 
 // Thumbnails shrink to fit the strip down to this share of the thumbnail
 // size, and no further: past that, the strip shows as many as fit and
-// scrolls through the rest (PR-57c).
+// scrolls through the rest.
 export const MIN_THUMBNAIL_SHARE = 1 / 2;
 
 // The length along the strip of each overflow mark, the "+N" telling how many
@@ -41,7 +35,7 @@ export interface FocusLayoutInputs {
   // The thumbnails' size, in pixels: the strip's thickness, and each square's
   // side while they all fit along it.
   thumbnailSize: number;
-  // Share of the rest of the area (beside the strip) the centred window
+  // Share of the rest of the area (beside the strip) the centered window
   // takes, on each axis.
   fraction: number;
   // Between the strip and the rest, and between thumbnails.
@@ -55,9 +49,9 @@ export interface FocusLayoutInputs {
 export interface FocusLayout {
   strip: WorkAreaRect;
   centred: WorkAreaRect;
-  // The square frame every hidden window is given, centred on `centred`.
+  // The square frame every hidden window is given, centered on `centred`.
   hidden: WorkAreaRect;
-  // One square per thumbnail shown, along the strip, centred on its length:
+  // One square per thumbnail shown, along the strip, centered on its length:
   // every thumbnail while they fit, `capacity` of them when they do not.
   slots: WorkAreaRect[];
   // How many thumbnails the strip shows at once: at least the count while
@@ -109,7 +103,7 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
   return { strip, centred, hidden, slots, capacity, marks };
 }
 
-// `fraction` of `rest` on each axis, never under half of it, centred.
+// `fraction` of `rest` on each axis, never under half of it, centered.
 function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
   const f = Math.min(1, Math.max(0.5, fraction));
   const width = Math.max(1, Math.trunc(rest.width * f));

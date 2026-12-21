@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Rows bound to settings keys, shared by the preferences pages (PR-21). Runs
+// Rows bound to settings keys, shared by the preferences pages. Runs
 // in the preferences process: GTK and libadwaita, never the shell's modules.
 
 import Adw from "gi://Adw";

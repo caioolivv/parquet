@@ -9,15 +9,11 @@ import type { Rect, Session, WindowState } from "./session.js";
 const inside = (a: Rect, b: Rect): boolean =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
 
-// Violations, as readable lines; empty when everything holds:
-// - every tiled window is on its tile, to the pixel (PR-62);
-// - tiled windows do not overlap;
-// - each window has exactly one leaf, and only open windows have leaves;
-// - every tiled window lies within its monitor.
-// Floating and kept-maximized windows are exempt from the tile and overlap
-// rules: they are meant to sit over others. So are focus mode's thumbnail
-// windows (PR-57), which share the centred window's frame: they must be
-// hidden instead.
+// Violations, as readable lines; empty when everything holds: tiled windows
+// are on their tiles to the pixel, do not overlap and lie within their
+// monitor; each window has exactly one leaf. Floating and kept-maximized
+// windows are exempt, as are focus mode's thumbnail windows, which share the
+// centered window's frame and must be hidden instead.
 export function violations(
   snap: Snapshot,
   windows: WindowState[],
@@ -26,7 +22,7 @@ export function violations(
   const out: string[] = [];
   const floating = new Set(snap.floating.map((f) => f.id));
   const thumbnails = new Set((snap.focusMode ?? []).flatMap((m) => m.thumbnails.map((t) => t.id)));
-  // A stack's hidden windows share its shown one's frame (PR-39).
+  // A stack's hidden windows share its shown one's frame.
   const hiddenInStacks = stackHidden(snap);
   const active = windows.filter((w) => w.workspace === snap.activeWorkspace && !w.minimized);
   const tiled: WindowState[] = [];
@@ -57,7 +53,7 @@ export function violations(
     }
   }
   for (const [id, n] of leafCounts(snap)) if (n !== 1) out.push(`window ${id} has ${n} leaves`);
-  // With tiling off (PR-15) a tree's windows have no tiles.
+  // With tiling off a tree's windows have no tiles.
   const off = new Set((snap.noTiling ?? []).map((k) => `${k.workspace}:${k.monitor}`));
   const free = new Set(
     leafCounts({ ...snap, trees: snap.trees.filter((t) => off.has(`${t.workspace}:${t.monitor}`)) }).keys(),

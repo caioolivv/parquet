@@ -56,10 +56,10 @@ test("workspaces: layouts are per workspace, and a sent window re-tiles both", a
   });
 });
 
-// PR-68: following a window to another workspace re-tiles the one left
-// behind, which GNOME no longer draws. Its windows were animated anyway, and
-// an animation on a workspace that is not drawn does not advance: it played
-// when the user came back. They are placed at once instead.
+// Following a window to another workspace re-tiles the one left behind, which
+// GNOME no longer draws. An animation on a workspace that is not drawn does
+// not advance and would play when the user came back (see docs/mutter.md,
+// "Workspaces and monitors"), so its windows are placed at once.
 test("workspaces: the workspace left behind re-tiles without animating", async (t) => {
   await withSession(t, {}, async (s) => {
     const before = await openInTurn(s, 3);

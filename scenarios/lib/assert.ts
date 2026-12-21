@@ -33,7 +33,7 @@ export function assertFramesMatchTiles(snap: Snapshot, windows: WindowState[]): 
 // Ratios are shown when not 0.5, to three decimals.
 export function shapeOf(node: SnapshotNode | null, name = (t: string): string => t): string {
   if (node === null) return "null";
-  // A stack (PR-39): its windows in order, the one shown starred.
+  // A stack: its windows in order, the one shown starred.
   if ("leaf" in node) {
     if (!node.stack) return name(node.title);
     return `S(${node.stack.map((w) => (w.id === node.id ? "*" : "") + name(w.title)).join(", ")})`;
@@ -52,7 +52,7 @@ export function leafCounts(snap: Snapshot): Map<number, number> {
   const visit = (n: SnapshotNode | null): void => {
     if (n === null) return;
     if ("leaf" in n) {
-      // Every window of a stack (PR-39), the one shown among them.
+      // Every window of a stack, the one shown among them.
       for (const id of n.stack ? n.stack.map((w) => w.id) : [n.id]) out.set(id, (out.get(id) ?? 0) + 1);
     }
     else {
@@ -64,7 +64,7 @@ export function leafCounts(snap: Snapshot): Map<number, number> {
   return out;
 }
 
-// The windows hidden in stacks across every tree (PR-39): every member but the
+// The windows hidden in stacks across every tree: every member but the
 // one each stack shows.
 export function stackHidden(snap: Snapshot): Set<number> {
   const out = new Set<number>();

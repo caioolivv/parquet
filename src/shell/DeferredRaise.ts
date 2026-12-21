@@ -27,22 +27,10 @@ interface Pending {
 }
 
 // Raises a newly focused window only once the maximized window it displaced
-// has finished its un-maximize animation.
-//
-// Directional focus away from a kept-maximized window un-maximizes it on an
-// idle (MaximizePolicy), and the shell then plays its stretch from full
-// screen down to the tile. Raising the target synchronously put it
-// on top before that stretch began, so the stretch played underneath it.
-// Raising it when the stretch ends lets the user watch the maximized window
-// shrink away and reveal the target. Focus itself is not deferred: keyboard
-// input goes to the target at once, only the restack waits.
-//
-// The end of the stretch has no signal of its own. It is read off the actor:
-// whoever animates it (our own transition on the policy path, the shell's
-// size-change effect otherwise) eases its scale and translation, and
-// `transitions-completed` fires when those eases stop. If nothing is
-// animating at all (animations off, or the overview open), the client's
-// commit is the end: there is nothing to wait for past it.
+// has finished its un-maximize stretch, which a raise at once would hide;
+// focus itself is not deferred. The end has no signal: it is read off the
+// actor's `transitions-completed`, or, with nothing animating (animations
+// off, overview open), is the client's commit.
 export class DeferredRaise {
   private readonly log = new Logger("DeferredRaise");
   private pending: Pending | null = null;
@@ -112,7 +100,7 @@ export class DeferredRaise {
     this.pending = pending;
   }
 
-  // GLib sources armed (PR-67).
+  // GLib sources armed.
   pendingSources(): number {
     if (!this.pending) return 0;
     return (this.pending.idleId !== 0 ? 1 : 0) + (this.pending.capId !== 0 ? 1 : 0);

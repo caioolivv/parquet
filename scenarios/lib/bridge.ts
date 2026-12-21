@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The harness's end of `test-session.sh bridge` (PR-69): Shell Eval over one
-// kept-open connection, instead of a script and two gdbus processes per read.
-// See scripts/eval-bridge.js for the protocol and for what it checks.
-//
-// A bridge that dies fails every call, with what it said; nothing falls back to
+// The harness's end of `test-session.sh bridge`: Shell Eval over one
+// kept-open connection (see scripts/eval-bridge.js for the protocol). A bridge
+// that dies fails every call, with what it said; nothing falls back to
 // another way of reaching the shell.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";

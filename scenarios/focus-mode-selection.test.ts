@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-57c: in focus mode, the focus key pointing at the strip selects the
-// thumbnail nearest the centred window; the keys along the strip walk it,
-// stopping at the ends, and the key pointing back ends it. Return, or the
-// swap key aimed at the centred window, promotes it. While a thumbnail is
-// selected the extension holds the keyboard, and lets it go on every way
-// out.
-//
-// Each scenario fails on PR-57b (1d2901b) on its outcome: there the focus
-// keys do nothing in focus mode, so nothing is selected or promoted.
+// In focus mode, the focus key pointing at the strip selects the thumbnail
+// nearest the centered window; the keys along the strip walk it, and the key
+// pointing back ends it. Return, or the swap key aimed at the centered window,
+// promotes it. The extension holds the keyboard while one is selected and
+// lets it go on every way out. Without the selection the focus keys do nothing
+// in focus mode, so nothing is selected or promoted.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -40,7 +37,7 @@ async function strip(s: Session): Promise<number[]> {
   return (await s.snapshot()).focusMode![0].thumbnails.map((t) => t.id);
 }
 
-// Four windows, the first one centred, the mode on with the strip on `side`.
+// Four windows, the first one centered, the mode on with the strip on `side`.
 async function enter(s: Session, ws: WindowState[], side: Side = "right"): Promise<number[]> {
   await s.setSetting("focus-mode-side", "s", side);
   await s.focus(ws[0].title);
@@ -65,7 +62,7 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
       assert.equal(order.length, 3);
 
       // The key pointing at the strip selects the middle one, nearest the
-      // centred window, and takes the keyboard.
+      // centered window, and takes the keyboard.
       await focusKey(s, TOWARD[side]);
       await waitForSelected(s, order[1]);
       assert.ok((await modalState(s)).count > before.count, `${side}: the keyboard is held`);
@@ -155,7 +152,7 @@ test("focus mode: a click ends the selection, and a click on a thumbnail promote
     const before = await modalState(s);
     const order = await enter(s, ws);
 
-    // On the centred window: the selection ends, nothing is swapped.
+    // On the centered window: the selection ends, nothing is swapped.
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     await s.click(...centre((await s.window(ws[0].title)).frame));

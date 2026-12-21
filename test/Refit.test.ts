@@ -69,7 +69,7 @@ describe("refit after an orientation flip", () => {
 
   it("re-fits a nested split whose tile changed shape", () => {
     // V(a, H(b, c)) flipped at the root: H(b, c) goes from 1080px tall to
-    // half of that, and c's 400px no longer fits at its 0.8 ratio.
+    // half of that, and c's 400px does not fit at its 0.8 ratio.
     const e = env({ c: { height: 400 } });
     const inner = split("horizontal", 0.8, leaf(b), leaf(c));
     const root = split("vertical", 0.5, leaf(a), inner);
@@ -166,7 +166,7 @@ describe("refit after a swap", () => {
   });
 
   it("allows a change in a tree whose windows already overflowed, if none overflows more", () => {
-    // a cannot fit beside b at any ratio (PR-35's case); swapping c and d
+    // a cannot fit beside b at any ratio; swapping c and d
     // elsewhere in the tree must still work.
     const e = env({ a: { width: 1200 }, b: { width: 800 } });
     const top = split("vertical", 0.5, leaf(a), leaf(b));
@@ -292,7 +292,7 @@ describe("fitInsertion", () => {
   });
 });
 
-describe("overflow of a stack (PR-39)", () => {
+describe("overflow of a stack", () => {
   it("measures every member against the stack's tile, the hidden ones too", () => {
     const e = env({ b: { width: 1200 } });
     const left = leaf(a);

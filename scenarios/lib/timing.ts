@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Where a scenario's time goes (PR-69). With SCENARIO_TIMING=<absolute dir>,
+// Where a scenario's time goes. With SCENARIO_TIMING=<absolute dir>,
 // each scenario writes one JSON file there: one file each, so parallel runs
 // cannot interleave, and outside the scenario's own directory, which is removed
-// when it passes. scripts/scenario-timing.mjs summarises them.
+// when it passes. scripts/scenario-timing.mjs summarizes them.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";

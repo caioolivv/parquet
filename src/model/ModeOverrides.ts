@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The layout mode each screen is configured to start in (PR-23): the
+// The layout mode each screen is configured to start in: the
 // `default-layout-mode` key, outranked by `layout-mode-overrides` entries for
-// a workspace index and a monitor connector (or every monitor).
-//
-// Pure: no gi:// imports, so it is unit-tested under Node, and the
+// a workspace index and a monitor connector (or every monitor). Pure, so the
 // preferences window can use it too.
 
 import type { LayoutMode } from "./LayoutModes.js";
@@ -63,18 +61,11 @@ export type Screen<Workspace> = {
   connectors: readonly string[];
 };
 
-// Remembers the mode configured for each screen, so that a screen gets its
-// configured mode once when it first appears, and again only when the
-// configuration changes and gives it another: a mode the user set by
-// shortcut on a screen whose configuration did not change stays. Workspaces
-// renumbered (an empty one closing) keep their modes, even where their new
-// index has another entry: that entry is recorded without being applied, so
-// only a later change of it is.
-//
-// A screen is a workspace, a monitor index and its connectors. The mode's
-// state is kept by index (LayoutModes), so a monitor that moves to another
-// index is new and takes its configured mode there. One unplugged is
-// forgotten, and takes its configured mode again when it is plugged back.
+// Remembers the mode configured for each screen: a screen gets its configured
+// mode once when it first appears and again only when the configuration
+// changes, so a mode set by shortcut stays. Renumbered workspaces keep their
+// modes. Mode state is kept by index (LayoutModes), so a monitor moved to
+// another index is new; one unplugged is forgotten.
 export class ConfiguredModes<Workspace> {
   private readonly applied = new Map<Workspace, Map<string, LayoutMode>>();
 

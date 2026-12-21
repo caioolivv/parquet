@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-45 (and PR-40): a child window (modal, nested modal, a dialog given its
+// A child window (modal, nested modal, a dialog given its
 // parent a turn late, a file chooser) opened over a maximized window must not
 // be tiled, and must not un-maximize its parent, during its life or after it
 // closes. An unrelated second window of the same app is the control case,
@@ -23,7 +23,7 @@ async function children(s: Session): Promise<WindowState[]> {
 }
 
 for (const mode of ["modal", "nested", "late", "filechooser"]) {
-  test(`PR-45: a ${mode} child keeps its parent maximized`, async (t) => {
+  test(`child windows: a ${mode} child keeps its parent maximized`, async (t) => {
     await withSession(t, {}, async (s) => {
       s.spawn("--dialog", mode, "--close-after", "1500");
       await parentMaximized(s);

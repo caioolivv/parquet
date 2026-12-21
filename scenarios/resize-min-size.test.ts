@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-36(c): Super+Ctrl+H/J/K/L moved the split ratio by resize-step up to 0.9
-// whatever the windows could take, so once the neighbour reached its minimum
-// size the focused window kept growing over it, and the neighbour, refusing
-// the smaller tile, was pushed past the monitor edge. Resizes now stop at the
-// neighbour's minimum.
+// Super+Ctrl+H/J/K/L must stop at the neighbor's minimum size. Moving the
+// split ratio by resize-step up to 0.9 whatever the windows could take would
+// let the focused window keep growing over the neighbor once it reached its
+// minimum, and the neighbor, refusing the smaller tile, would be pushed past
+// the monitor edge.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

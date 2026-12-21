@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-55: split ratios were checked against minimum sizes only on resize, so
-// a flip or a swap could put a window into a tile smaller than its minimum,
-// where Mutter drew it over its neighbour. Now the touched splits are
+// A flip or a swap could put a window into a tile smaller than its minimum,
+// where Mutter draws it over its neighbor, so the touched splits are
 // re-fitted, or the change is refused when re-fitting cannot help.
 
 import assert from "node:assert/strict";
@@ -55,7 +54,7 @@ test("refit: a swap into a too-narrow tile refits the split", async (t) => {
 });
 
 // The drag-and-drop swap shares trySwap with the keyboard: dropped on the
-// centre of the narrow tile, the wide window swaps into it and the split
+// center of the narrow tile, the wide window swaps into it and the split
 // refits.
 test("refit: a drag swap into a too-narrow tile refits the split", async (t) => {
   await withSession(t, {}, async (s) => {

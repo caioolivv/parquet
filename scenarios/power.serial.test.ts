@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-68's measurements: how each animation goes, action by action, under
-// whatever power profile the machine is in. Nothing here asserts a figure,
-// which depends on the machine. Switch the profile on the host:
+// Measurements of each animation under the host's power profile; nothing asserts
+// a figure. Switch the profile on the host:
 //
 //   powerprofilesctl launch -p power-saver env POWER_MEASURE=1 \
-//     POWER_OUT=/tmp/power.jsonl TEST_LOG_LEVEL=info \
-//     SCENARIO_FILES=power.serial npm run test:scenarios
+//     POWER_OUT=/tmp/power.jsonl SCENARIO_FILES=power.serial npm run test:scenarios
 //
-// POWER_SIZE (default 1920x1080@60) and POWER_SCALE pick the monitor,
-// POWER_REPEAT (default 10) the repetitions. Each repetition is one JSON line:
-// the animations the extension finished (debugAnimations) and the main
-// thread's time.
+// docs/scenarios.md lists POWER_SIZE, POWER_SCALE and POWER_REPEAT.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -99,7 +94,7 @@ async function actions(s: Session, client: string): Promise<void> {
 for (const slow of [0, 40, 80, 120]) {
   const client = slow === 0 ? "fast" : `slow${slow}`;
   const extra = slow === 0 ? [] : ["--slow-commit", String(slow)];
-  test(`PR-68 measure: ${client}`, { timeout: 60000 + REPEAT * 30000 }, async (t) => {
+  test(`power: measure ${client}`, { timeout: 60000 + REPEAT * 30000 }, async (t) => {
     await withSession(t, { flags: [`size=${SIZE}`], requires: [measure] }, async (s) => {
       await setUp(s, async () => {
         s.spawn("2", "300", "1", ...extra);

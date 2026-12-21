@@ -1,23 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A seeded random keyboard session: focus, swap, move, resize, flip, float,
-// close and open windows on two monitors, checking every invariant after each
-// step (lib/invariants.ts). Not tied to one bug: it looks for new ones.
-//
-// Reproducible: a failure prints its seed and the steps so far, and
-//   FUZZ_SEEDS=<seed> FUZZ_STEPS=<n> SCENARIO=random npm run test:scenarios
-// replays it. The defaults (three seeds, 30 steps each) keep the suite short;
-// raise them for a longer hunt.
-//
-// Focus mode (PR-57b): before some steps, an extra action toggles it or
-// clicks a thumbnail. Those come from a second generator seeded from the same
-// seed, so the main sequence is the same with them or without, and
-// FUZZ_FOCUS=0 turns them off (to replay a failure from before they existed,
-// or to tell whether one is focus mode's).
-//
-// Stacks (PR-39): likewise, a third generator adds stacking a window onto
-// its neighbour, cycling a stack and clicking a stack's tab before some
-// steps. FUZZ_STACK=0 turns them off.
+// A seeded random keyboard session on two monitors, checking every invariant
+// after each step (lib/invariants.ts); it looks for new bugs. A failure prints
+// its seed (replay: docs/scenarios.md). Focus-mode and stack actions come from
+// their own generators, so FUZZ_FOCUS=0 and FUZZ_STACK=0 leave the main
+// sequence unchanged.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

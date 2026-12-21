@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-57c: a strip with more windows than fit no longer shrinks its
-// thumbnails without end. They stop at half the thumbnail size, the strip
-// shows as many as fit, and a "+N" at either end counts the rest. The wheel
-// over the strip scrolls it, the keyboard selection scrolls it as it walks
-// past the last thumbnail shown, and a window out of sight is still
-// promoted by focusing it (Alt+Tab, the dock).
-//
-// Fails on PR-57b (1d2901b) on its outcome: there thirteen thumbnails
-// shrink to about 40px, and every one of them is shown.
+// A strip with more windows than fit stops shrinking its thumbnails at half
+// the thumbnail size, shows as many as fit and counts the rest in "+N" marks.
+// The wheel and the keyboard selection scroll it, and a window out of sight is
+// still promoted by focusing it (Alt+Tab, the dock). Fails if the thumbnails
+// keep shrinking.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -154,10 +150,10 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
 });
 
 // A window out of sight that maximizes is promoted and keeps its maximized
-// frame, so it is never placed at the centred frame. Its promotion used to
-// leave the reveal it would have had there pending, and the next placement
-// took it up: un-maximizing it held the window hidden until it redrew, under
-// the un-maximize transition. Fails on 3fdd47d.
+// frame, so it is never placed at the centered frame. Its promotion must not
+// leave pending the reveal it would have had there: the next placement would
+// take it up, and un-maximizing would hold the window hidden until it
+// redrew, under the un-maximize transition.
 test("focus mode: a window out of sight that maximizes is not hidden when it un-maximizes", async (t) => {
   await withSession(t, {}, async (s) => {
     await s.setSetting("focus-mode-thumbnail-size", "i", 200);

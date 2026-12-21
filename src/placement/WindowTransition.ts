@@ -13,13 +13,9 @@ import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 
 // How long to wait for the client to commit the new size before giving up. A
-// client that never commits — it refused the resize, it is already at its
-// minimum size, or it is wedged — must not leave its window stuck behind a
-// snapshot for longer than necessary, because it is hidden for the whole wait.
-//
-// Measured in a nested session, clients that do respond commit within 8-35ms of
-// move_resize_frame, so this is roughly 3x the observed worst case rather than
-// the arbitrary 200ms it started as (borrowed from the unmaximize settle).
+// client that never commits (it refused, is at its minimum, or is wedged) must
+// not leave its window hidden behind a snapshot longer than necessary. About 3x
+// the worst commit measured (see docs/mutter.md, "Size and position changes").
 const COMMIT_TIMEOUT_MS = 100;
 
 // A relayout can touch every window on a monitor at once — a spawn burst, a
@@ -28,36 +24,23 @@ const COMMIT_TIMEOUT_MS = 100;
 const MAX_CONCURRENT = 8;
 
 // How long, as a multiple of the commit wait, a transition that keeps being
-// retargeted before its commit may keep the window hidden behind its
-// snapshot (PR-48). Each retarget sends the client another configure, and a
-// slow client acks them one by one (Firefox takes 40-120ms per commit in a
-// real session), so the newest target can take several commits to arrive.
-// The snapshot is a still image of the window, so the cap bounds how long
-// its content can look frozen. A client that never lands within 8px of the
-// target (size increments: terminals snap to whole cells) is held for the
-// whole cap, up to 400ms, before the crossfade runs from where it did land.
+// retargeted may keep the window hidden behind its snapshot: a slow client acks
+// each configure in turn (see docs/mutter.md, "Size and position changes"). A
+// client that never lands within 8px of the target (terminals snap to whole
+// cells) is held for the whole cap, up to 400ms, before the crossfade runs.
 const RETARGET_CAP_FACTOR = 4;
 
 // How long a superseded transition's snapshot takes to fade out. It is cut
 // short mid-crossfade, already partly transparent, so a short fade is enough
-// to keep it from vanishing in a single frame (PR-48).
+// to keep it from vanishing in a single frame.
 const RETIRE_FADE_MS = 100;
 
-// Past this ratio between the two areas, the crossfade stops showing the
-// layer it would have to magnify. Either layer is stretched from one size to
-// the other; for a small change that is the shell's own un-maximize stretch,
-// but a window growing from a 500px tile, or a focus-mode thumbnail, to the
-// centred frame (three to seven times) shows its old pixels blown up and
-// blurred for most of the animation, and shrinking back shows the new ones
-// the same way. Ordinary tiling stays under it (a split or a merge halves or
-// doubles a tile's area), so its crossfade is unchanged. Over the ratio, a
-// growing window's snapshot fades out within its motion's
-// growingFadeShare of the animation, while it is still near its own size,
-// and a shrinking window's snapshot stays opaque over it until the last
-// SHRINKING_FADE_SHARE, by when the window under it is near its own size.
-// The window itself stays opaque throughout: the two layers always cover
-// the same rect, so fading both would let what is behind them show through
-// mid-crossfade, a dip in the window's opacity as it settles.
+// Past this area ratio the crossfade stops showing the layer it would have to
+// magnify (a thumbnail or small tile growing shows blown-up pixels; a split or
+// merge stays under it). A growing window's snapshot fades out within the
+// motion's growingFadeShare; a shrinking one's stays until the last
+// SHRINKING_FADE_SHARE. The window stays opaque: fading both layers would let
+// what is behind them show through mid-crossfade.
 const LARGE_AREA_RATIO = 2.5;
 const SHRINKING_FADE_SHARE = 0.2;
 
@@ -73,7 +56,7 @@ export interface TransitionOptions {
   // Start the crossfade only once the window has reached `target`, not on the
   // first size change. For a geometry change that takes more than one commit:
   // un-maximizing first restores the window to its pre-maximize frame (a size
-  // change of its own) and only then can it be moved to the target (PR-43).
+  // change of its own) and only then can it be moved to the target.
   awaitArrival?: boolean;
   // Overrides COMMIT_TIMEOUT_MS, for the same reason: two commits, plus the
   // idle between them, take longer than one.
@@ -104,7 +87,7 @@ interface Transition {
   // snapshot.
   timeoutMs: number;
   startedAt: number;
-  // What painting the snapshot took (PR-68).
+  // What painting the snapshot took.
   snapshotUs: number;
   // Given a newer target while still waiting for its commit (see
   // supersedePending).
@@ -112,20 +95,15 @@ interface Transition {
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
-  // How it moves, decided when it began (PR-80).
+  // How it moves, decided when it began.
   motion: Motion;
 }
 
-// A cascade that follows its window's frame (PR-79). A "pure move" between
-// tiles a few pixels apart in size is still a resize to Mutter, which moves
-// the frame, and the actor with it, only when the client commits. A cascade's
-// translation is relative to the actor, so one set before the commit is added
-// to the old position, and the window is drawn a tile past where it is going
-// until then. Waiting for the commit before animating would cost the client's
-// whole reply time (Firefox takes 40-120ms). Instead the ease starts at once,
-// on where the window is *drawn*, and at every frame the translation is
-// worked out again against wherever Mutter has the frame: still at the old
-// tile, at the new one, or at a superseded target the client acked first.
+// A cascade that follows its window's frame. A "pure move" between tiles a few
+// pixels apart in size is a resize to Mutter, which moves the frame only at the
+// client's commit (see docs/mutter.md, "Size and position changes"). Waiting
+// would cost the client's reply time, so the ease starts at once, on where the
+// window is *drawn*, and each frame redoes the translation against the frame.
 interface FollowedCascade {
   window: MetaWindow;
   actor: MetaWindowActor;
@@ -148,27 +126,15 @@ interface FollowedCascade {
   // RETARGET_CAP_FACTOR x COMMIT_TIMEOUT_MS after it, as a transition's does.
   startedAt: number;
   meter: FrameMeter | null;
-  // How it moves, decided when it began (PR-80).
+  // How it moves, decided when it began.
   motion: Motion;
 }
 
 // Animates a window from one geometry to another the way GNOME Shell animates
-// its own size changes (windowManager.js `_prepareAnimationInfo` /
-// `_sizeChangedWindow`): by crossfading two counter-scaling layers.
-//
-// The reason it takes two layers is that one is never enough. A window actor
-// shows either the old pixels or the new ones, and the swap between them
-// happens whenever the client feels like committing — so animating a single
-// actor across a size change always shows the wrong pixels at the wrong size
-// for part of the transition. Scaling the actor before the commit stretches
-// old content by the new ratio; scaling it after means the geometry has
-// already jumped. Both were tried, and both flashed.
-//
-// So: snapshot the old pixels into a clone, hide the real window, apply the
-// geometry, and once the client commits, counter-scale the two layers so they
-// are superimposed and ease them apart — clone fading out toward the new rect,
-// real window scaling up from the old one. Correct at both ends; the stretch
-// in between is the same one GNOME's own un-maximize shows.
+// its own size changes (windowManager.js `_prepareAnimationInfo`): by
+// crossfading two counter-scaling layers, since one actor shows the wrong
+// pixels at the wrong size around the client's commit. A snapshot of the old
+// pixels and the real window are superimposed at the commit and eased apart.
 export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
   // The motion of a window starting to move now: what its owner is placing
@@ -188,7 +154,7 @@ export class WindowTransitions {
     return this.active.size;
   }
 
-  // Commit timeouts armed (PR-67).
+  // Commit timeouts armed.
   pendingSources(): number {
     let armed = 0;
     for (const t of this.active.values()) if (t.timeoutId !== null) armed += 1;
@@ -208,18 +174,11 @@ export class WindowTransitions {
     return transition !== undefined && !transition.animating;
   }
 
-  // Where the window is drawn right now, when an animation of ours has it
-  // somewhere other than its frame; null when it is drawn at its frame (or
-  // the actor's transform is not ours to read). A placement that supersedes
-  // an animation starts the next one from here, not from the frame: starting
-  // from the frame is the jump PR-48 was about, the window leaping back from
-  // mid-flight to where it was before easing on.
-  //
-  // While a transition waits for its commit, what is seen is the snapshot,
-  // standing at `from`. Once it crossfades, the real window is the layer
-  // coming in, so its transform is the one read. Without a transition, only
-  // a translation can be ours (the cascade's); a scale belongs to the shell's
-  // own animations, which we do not take over.
+  // Where the window is drawn right now when an animation of ours has it off
+  // its frame, else null. A placement that supersedes an animation starts the
+  // next one from here, or the window leaps back first. While a transition waits
+  // for its commit the snapshot is seen, at `from`; once it crossfades, the real
+  // window's transform is read. Otherwise only a translation can be ours.
   drawnFrame(window: MetaWindow): WorkAreaRect | null {
     const transition = this.active.get(window);
     if (transition && !transition.animating) return copyRect(transition.from);
@@ -239,21 +198,10 @@ export class WindowTransitions {
   }
 
   // Points a transition still waiting for its commit at a new target and
-  // applies it. Returns false, doing nothing, when there is no such
-  // transition.
-  //
-  // The snapshot stays where it is, so nothing moves on screen until the
-  // client commits the *new* target, which is then animated to from the
-  // snapshot like any other. Restarting instead would re-snapshot the hidden
-  // window at its frame, which Mutter does not move until the commit.
-  //
-  // Only arrival at the new target counts from here on: the client may
-  // still commit the superseded one first (PR-50 saw Firefox commit an older
-  // target after a newer one), and crossfading to that would land the window
-  // on a tile it is about to leave. The commit wait restarts, since the new
-  // target was only just sent, but within a cap from the first start. The
-  // geometry is applied even when it equals the window's frame: a swap
-  // straight back must still override the configure in flight.
+  // applies it; false, doing nothing, when there is none. Only arrival at the
+  // new target counts from now, as the client may still commit the superseded
+  // one. The commit wait restarts, within a cap from the first start. Applied
+  // even when equal to the frame: a swap straight back must override the configure.
   supersedePending(window: MetaWindow, target: WorkAreaRect, applyGeometry: () => void): boolean {
     const transition = this.active.get(window);
     if (!transition || transition.animating) return false;
@@ -291,35 +239,10 @@ export class WindowTransitions {
   }
 
   // Whether the shell's window-open (map) animation still owns this window's
-  // opacity, in which case nothing here may touch the actor.
-  //
-  // windowManager.js `_mapWindow` sets the actor to opacity 0, then `await`s
-  // `_waitForOverviewToHide()` before easing it to 255 over 150ms. So a
-  // mapping actor is either mid-ease (an opacity transition is running) or
-  // still waiting for it to start (opacity 0, no transition). The wait is at
-  // least one microtask even with the overview closed, and lasts for the
-  // whole close animation when a window maps while the overview is closing
-  // (launching an app from it). With the overview fully open the shell does
-  // not animate at all. A transition started in either state samples that
-  // opacity as the value to restore, and restores it *after* the shell's own
-  // `_mapWindowDone` has set 255, leaving the window translucent or invisible
-  // for good (PR-51). Our own geometry transitions also run `finish()`'s
-  // remove_all_transitions, which cuts the fade-in short.
-  //
-  // Opacity is not all the map animation owns. For a NORMAL window (the only
-  // type this extension tiles) `_mapWindow` also sets the pivot to (0.5, 1.0)
-  // and the scale to (0.01, 0.05), unless reduced motion is on, and eases the
-  // scale back to 1. `_mapWindowDone` then resets the pivot, scale *and*
-  // translation. So the cascade cannot run here either: its translation would
-  // be wiped mid-slide, and its own remove_all_transitions would end the
-  // map animation early. (DIALOG windows get a 100ms variant, but transient
-  // dialogs are never tiled since PR-40.) Opacity is still the right test: it
-  // is set to 0 on every NORMAL map, with or without reduced motion.
-  //
-  // Opacity only, deliberately. Our own crossfade eases scale, so a scale
-  // test would match it, and our own hide is excluded explicitly: start()
-  // holds an actor at 0 until the client commits, and a superseding relayout
-  // in that window must still be able to cancel and restart.
+  // actor, so nothing here may touch it (see docs/mutter.md, "Animations and
+  // effects"). Opacity is the test (0 on every NORMAL map), not scale, which our
+  // crossfade eases too. Our own hide is excluded: start() holds an actor at 0
+  // until the client commits, and a superseding relayout must still cancel it.
   isMapping(window: MetaWindow): boolean {
     if (this.active.has(window)) return false;
     const actor = window.get_compositor_private() as MetaWindowActor | null;
@@ -355,14 +278,11 @@ export class WindowTransitions {
       return false;
     }
 
-    // A transition already running for this window is stale the moment a new
-    // target arrives: end it (restoring the actor) before snapshotting, or
-    // the snapshot would capture a half-faded frame. Its own snapshot, if it
-    // was crossfading, fades out rather than vanishing. The caller passes
-    // `from` as where the window was drawn (drawnFrame), so the new snapshot
-    // takes over at that spot rather than at the frame (PR-48); the snapshot
-    // itself is unscaled whatever the actor's transform, since
-    // paint_to_content paints the actor's own content.
+    // A transition already running is stale once a new target arrives: end it
+    // before snapshotting, or the snapshot captures a half-faded frame. `from`
+    // is where the window was drawn (drawnFrame), so the new snapshot takes
+    // over there; it is unscaled whatever the actor's transform (see
+    // docs/mutter.md, "Window actors and visibility").
     this.supersede(window);
 
     const shot = this.snapshot(window, actor, from);
@@ -402,9 +322,8 @@ export class WindowTransitions {
     const { actor } = transition;
     // Hide the real window until it has committed. The clone is already
     // parented over its old footprint, so there is nothing to see change.
-    //
-    // The shell freezes the actor here instead. freeze()/thaw() is refcounted
-    // and a missed thaw leaves a window actor permanently frozen, which is a
+    // Opacity, not the shell's freeze(): a missed thaw leaves a window actor
+    // permanently frozen (see docs/mutter.md, "Animations and effects"), a
     // worse failure than anything opacity can do to us.
     actor.opacity = 0;
 
@@ -541,7 +460,7 @@ export class WindowTransitions {
     c.sizes.push({ width: target.width, height: target.height });
     applyGeometry();
     if (drawn) {
-      // A new animation, counted as followCascade's first one is (PR-67).
+      // A new animation, counted as followCascade's first one is.
       work.cascades += 1;
       this.runCascade(c, drawn);
     } else {
@@ -615,12 +534,10 @@ export class WindowTransitions {
     return Math.abs(frame.x - c.target.x) <= 1 && Math.abs(frame.y - c.target.y) <= 1;
   }
 
-  // The ease has run its course. The window stays drawn at its target until
-  // its frame gets there, within the same cap as a transition's commit wait
-  // (400ms from the start): a slow client (Firefox under power-saver commits
-  // past 100ms) lands where the window is already drawn. Past the cap, it
-  // eases from there to wherever the frame is (a client that refused the
-  // move), and a commit later still lands with a jump.
+  // The ease has run its course. The window stays drawn at its target until its
+  // frame gets there, within the transition's cap (400ms from the start); a
+  // slow client lands where the window is already drawn. Past the cap it eases
+  // to wherever the frame is, and a later commit lands with a jump.
   private cascadeEased(c: FollowedCascade): void {
     c.timeline = null;
     if (c.meter) {
@@ -649,10 +566,9 @@ export class WindowTransitions {
   }
 
   // Ends a following cascade with a plain ease from where the window is drawn
-  // to its frame, which is what a cascade in flight was before PR-79: what
-  // comes next (a snapshot transition, an unanimated placement, the shell's
-  // own maximize animation, a grab) knows how to take over from that. Safe to
-  // call for a window with no cascade.
+  // to its frame: what comes next (a snapshot transition, an unanimated
+  // placement, the shell's own maximize animation, a grab) knows how to take
+  // over from that. Safe to call for a window with no cascade.
   handOverCascade(window: MetaWindow): void {
     const c = this.cascades.get(window);
     if (!c) return;
@@ -715,9 +631,9 @@ export class WindowTransitions {
   }
 
   // Builds the clone of the window's current pixels and parents it over the
-  // window's own footprint. Parented immediately, unlike the shell's (which can
-  // wait because freeze() keeps the real actor painting): with the actor hidden
-  // by opacity instead, anything later would leave a hole until the commit.
+  // window's own footprint. Parented immediately, unlike the shell's: the real
+  // actor is hidden by opacity, not frozen, so anything later would leave a
+  // hole until the commit.
   private snapshot(
     window: MetaWindow,
     actor: MetaWindowActor,
@@ -726,10 +642,9 @@ export class WindowTransitions {
     let content: Clutter.Content | null;
     const startedUs = GLib.get_monotonic_time();
     try {
-      // get_frame_rect() already returns the Mtk.Rectangle this wants, so the
-      // clip needs no construction. paint_to_content is throws=1 in the GIR,
-      // which the shell does not guard; we do, since a failure here only means
-      // falling back to the plain cascade.
+      // get_frame_rect() already returns the Mtk.Rectangle this wants.
+      // paint_to_content throws, and a failure here only means falling back to
+      // the plain cascade.
       content = actor.paint_to_content(window.get_frame_rect());
     } catch (error) {
       this.log.debug("paint_to_content failed for %s: %s", window.get_title() ?? "unknown", String(error));
@@ -740,8 +655,7 @@ export class WindowTransitions {
     work.snapshots += 1;
     work.snapshotUs += us;
 
-    // Named after its window so a frame trace can tell whose stand-in it is
-    // (test-session.sh trace, PR-48).
+    // Named after its window so a frame trace can tell whose stand-in it is.
     const clone = new St.Widget({ reactive: false, content, name: `parquet-clone:${window.get_id()}` });
     // Composite the clone as one flat image so the opacity fade does not
     // dissolve its parts separately.
@@ -749,17 +663,11 @@ export class WindowTransitions {
     clone.set_position(from.x, from.y);
     clone.set_size(from.width, from.height);
 
-    // Directly above this window's own actor, in whatever group that actor
-    // currently lives in — not Main.uiGroup, where the shell puts its clone.
-    // uiGroup sits above every window, which is invisible when one window
-    // animates alone (the shell's case) but not when a relayout animates
-    // several: each clone would paint over windows stacked above its own
-    // actor, and the focused window appears to sink beneath its neighbours.
-    //
-    // Asking the actor for its parent rather than assuming global.window_group
-    // matters during a workspace switch, when the shell reparents window
-    // actors into per-workspace groups: stacking against the wrong parent is a
-    // Clutter critical, and leaves the clone on top of everything again.
+    // Directly above this window's own actor, in whatever group it lives in, not
+    // Main.uiGroup: that sits above every window, so with several clones the
+    // focused window would seem to sink beneath its neighbors. The actor's
+    // parent also covers a workspace switch (see docs/mutter.md, "Workspaces and
+    // monitors").
     const parent = actor.get_parent() ?? global.window_group;
     parent.add_child(clone);
     parent.set_child_above_sibling(clone, actor);
@@ -783,18 +691,11 @@ export class WindowTransitions {
       return;
     }
 
-    // Mutter can move a window before the client acks the resize, so a signal
-    // alone does not prove the size landed. Starting on a position-only change
-    // would compute scale 1 and animate nothing, and the window would jump
-    // when the real size arrived — the very failure this class exists to fix.
-    // Keep waiting instead; the timeout fires forced and animates regardless.
-    //
-    // For a retargeted transition, a commit that has not arrived is the
-    // client working through the configures it was sent before the newest:
-    // it acks each in turn, the superseded ones first. The wait restarts on
-    // each, so it measures the client's silence rather than the queue's
-    // length; ending it while commits are still coming would show the window
-    // at a superseded tile for a frame, on its way to the newest.
+    // A signal alone does not prove the size landed: Mutter can move a window
+    // before the client acks (see docs/mutter.md, "Size and position changes"),
+    // and starting then would animate nothing. Keep waiting; the timeout fires
+    // forced. A retargeted transition's wait restarts on each commit, so it
+    // measures the client's silence and never shows a superseded tile.
     if (!forced && !this.geometryLanded(transition, to)) {
       if (transition.retargeted) this.rearmWithinCap(window, transition);
       return;
@@ -823,10 +724,10 @@ export class WindowTransitions {
     const dy = from.y - to.y;
 
     // Nothing moved and nothing resized: the client refused the geometry
-    // outright (a fixed-size dialog, or a window already at its minimum width
-    // — both show up in the logs as `scale (1.00, 1.00) via timeout`). There is
-    // no animation to play, and crossfading a snapshot against an identical
-    // window would just hide it for another 250ms. Put it back and stop.
+    // outright (a fixed-size dialog, or a window already at its minimum width;
+    // both log as `scale (1.00, 1.00) via timeout`). Crossfading a snapshot
+    // against an identical window would just hide it for the length of the
+    // animation. Put it back and stop.
     if (
       Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001 &&
       dx === 0 && dy === 0
@@ -859,12 +760,10 @@ export class WindowTransitions {
   private superimpose(transition: Transition, to: WorkAreaRect): void {
     const { window, actor, from } = transition;
     actor.opacity = restorableOpacity(transition.originalOpacity);
-    // Superimpose the real window's *frame* on the snapshot. The actor is
-    // allocated at its buffer rect, shadow margins included, and scales about
-    // that rect's corner, so the translation has to carry the margin scaled
-    // too: a plain `from - to` left the window off its snapshot by
-    // margin x (1/scale - 1), a double image at every crossfade's first frame
-    // (PR-48). The default pivot (top-left) is the one transformOnto assumes.
+    // Superimpose the real window's *frame* on the snapshot. The actor scales
+    // about its buffer rect's corner, shadow margins included, so the
+    // translation carries the margin scaled too, or the window is off its
+    // snapshot (see docs/mutter.md, "Window actors and visibility").
     const buffer = window.get_buffer_rect();
     const start = transformOnto(to, copyRect(buffer), from);
     actor.set_pivot_point(0, 0);
@@ -969,15 +868,11 @@ export class WindowTransitions {
     actor.opacity = restorableOpacity(transition.originalOpacity);
   }
 
-  // Whether the client has finished responding to the resize, by either
-  // measure: the size visibly changed, or the frame is now what we asked for.
-  // With awaitArrival only the second counts, since an intermediate commit is
-  // a size change too.
-  //
-  // The second test is not redundant. A client can refuse to shrink past its
-  // minimum size, which leaves the size delta at roughly zero forever — and a
-  // layout with narrow tiles produces exactly that. Without it such a window
-  // waits out the whole timeout on every relayout.
+  // Whether the client has finished responding to the resize: the size visibly
+  // changed, or the frame is what we asked for. With awaitArrival only the
+  // second counts, since an intermediate commit is a size change too. The
+  // second test is needed: a client can refuse to shrink past its minimum, so
+  // the delta stays near zero and the window would wait out the whole timeout.
   private geometryLanded(transition: Transition, to: WorkAreaRect): boolean {
     const { from, target } = transition;
     const changed =
@@ -1010,18 +905,17 @@ export class WindowTransitions {
 
 // The opacity finish() writes back. A recorded 0 is never a window's resting
 // state; it means the sample was taken while the actor was hidden (the shell's
-// pre-fade-in state, PR-51), and restoring it would leave the window invisible
-// for good. isMapping() keeps start() from sampling such an actor in the first
-// place; this is the backstop for anything that slips past it.
+// pre-fade-in state), and restoring it would leave the window invisible for
+// good. isMapping() keeps start() from sampling such an actor; this is the
+// backstop for anything that slips past it.
 function restorableOpacity(recorded: number): number {
   return recorded > 0 ? recorded : 255;
 }
 
-// Copies field by field. A rect straight from Mutter is an Mtk.Rectangle whose
-// x/y/width/height are GObject property getters on the prototype, so
-// `{ ...rect }` yields an empty object — and undefined fields here poison every
-// comparison downstream into NaN, which compares false and silently disables
-// the animation rather than failing.
+// Copies field by field: `{ ...rect }` on an Mtk.Rectangle yields an empty
+// object (see docs/mutter.md, "Window properties"), and the undefined
+// fields would poison every comparison downstream into NaN, which compares
+// false and silently disables the animation rather than failing.
 function copyRect(rect: WorkAreaRect): WorkAreaRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }

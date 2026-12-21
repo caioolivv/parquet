@@ -18,7 +18,7 @@ import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 // The layout changes a user asks for, from the keyboard or with a drop. Each
 // moves the splits it touches just far enough for every window's minimum
 // size to fit, or is undone exactly and refused: the command does nothing
-// rather than leave a window drawn over its neighbour.
+// rather than leave a window drawn over its neighbor.
 
 const log = new Logger("LayoutEdits");
 
@@ -203,12 +203,11 @@ export function tryInsertNextTo(
   return false;
 }
 
-// Puts `window` in a stack with `target`, a tiled window on `targetMon`: it
-// leaves its own tile and joins `target`'s, shown there. Joining shrinks the
-// tile twice over, as the window takes the target's tile and the strip takes
-// its height off both, so it is refit as any move is. Returns the stack's
-// leaf, or null, with nothing changed, when nothing fits or the two already
-// share a tile.
+// Puts `window` in a stack with `target`, a tiled window on `targetMon`,
+// shown there. Joining shrinks the tile twice (the window takes the target's
+// tile, the strip takes its height), so it is refit as any move is. Returns
+// the stack's leaf, or null, with nothing changed, when nothing fits or the
+// two already share a tile.
 export function tryStackOnto(
   held: EditTrees,
   scope: EditScope,

@@ -2,20 +2,11 @@
 
 import type { WorkAreaRect } from "./types.js";
 
-// Where a window is *drawn*, as opposed to where Mutter has it (PR-48).
-//
-// A window actor is allocated at the window's buffer rect, which on a
-// client-side-decorated window is the frame plus its shadow margins, and our
-// animations transform it about its top-left corner (pivot (0, 0)): a cascade
-// translates it, a WindowTransition also scales it. So the frame is drawn
-// offset from the buffer corner by its margin *times the scale*, not by the
-// margin alone. Anything that reasons in frame rects (the transition's `from`
-// and target, the clone it puts over the frame) has to go through these two
-// conversions, or it is off by margin x (scale - 1): up to a few dozen pixels
-// for a window halving or doubling, which shows as the window and its clone
-// failing to line up.
-//
-// Kept free of gi:// imports so the arithmetic is unit-tested under Node.
+// Where a window is *drawn*, as opposed to where Mutter has it. Our animations
+// scale the actor about its top-left corner, so the frame is drawn offset from
+// the buffer corner by its margin *times the scale* (see docs/mutter.md,
+// "Window actors and visibility"). Code that reasons in frame rects goes
+// through these two conversions, or is off by margin x (scale - 1). Pure.
 
 export type ActorTransform = {
   translationX: number;

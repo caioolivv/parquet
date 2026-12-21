@@ -27,7 +27,7 @@ import { mergeOrphansIntoTree } from "../src/model/MonitorMerge.js";
 import type { WorkAreaRect } from "../src/model/types.js";
 import { assertTreeConsistent, leaf, nameOf, shape, split, windows } from "./helpers.js";
 
-// Stacks (PR-39): several windows sharing one tile, one shown at a time.
+// Stacks: several windows sharing one tile, one shown at a time.
 
 const AREA: WorkAreaRect = { x: 0, y: 0, width: 1000, height: 800 };
 

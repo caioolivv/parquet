@@ -25,16 +25,16 @@
 //           auto-maximizes a new window covering over 80% of the work area's
 //           *area* when org.gnome.mutter auto-maximize is on, as it is by
 //           default and so in the sandbox: --size 1800x1000 on a 1920x1080
-//           monitor opens one maximized at its first frame (PR-33's case).
+//           monitor opens one maximized at its first frame.
 //           Titles get " size<W>x<H>".
 //   --slow-commit MS
 //           every window takes MS longer to commit a new size (it sleeps in
 //           the draw of that size), like a slow client: a relayout then lands
-//           while our transition still waits for the previous commit (PR-48)
+//           while our transition still waits for the previous commit
 //   --maximized
 //           ask for every window to be maximized *before* it is first shown, so
 //           it is already maximized at its first frame, like an app restoring a
-//           maximized window (PR-43). Not the same as --maximize-at below, which
+//           maximized window. Not the same as --maximize-at below, which
 //           maximizes a window that is already mapped.
 //   --fullscreen
 //           ask for every window to be full screen before it is first shown.
@@ -46,19 +46,19 @@
 //           Titles get " fixed".
 //   --animate
 //           every window repaints itself every 100ms, cycling its whole
-//           background through a colour wheel, so a scaled-down copy of it
-//           (a focus-mode thumbnail, PR-57) can be checked for staying live
+//           background through a color wheel, so a scaled-down copy of it
+//           (a focus-mode thumbnail) can be checked for staying live
 //           by comparing two screenshots. Titles get " anim".
 //
 //   --app-id ID
 //           the client's app id, "gjs" otherwise. The extension remembers the
-//           size each app picks for itself (PR-81) and pre-sizes only windows
+//           size each app picks for itself and pre-sizes only windows
 //           of an app it knows: a new id opens as an app never seen before.
 //           Goes with --dialog too.
 //
 // With rounds = 1 the windows stay open until Ctrl+C, so you can inspect them.
 //
-// Child-window mode (PR-45), which replaces the rounds above:
+// Child-window mode, which replaces the rounds above:
 //
 //   ... spawn-windows.js --dialog MODE [--maximize-at MS] [--dialog-at MS]
 //                        [--close-after MS]

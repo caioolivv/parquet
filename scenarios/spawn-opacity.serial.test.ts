@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-51: a window opened ~100ms after another was sometimes left partly
-// translucent for good (or invisible): a relayout sampled the shell's fade-in
-// and our transition restored the sample after the shell's own 255.
-//
-// A window left translucent stays so until it closes, so the probe records
-// each window's actor opacity as its round closes, at the end of its life.
-// Before the last round is closed, the scenario waits until the shell has
-// finished mapping and no actor has an opacity transition running (the
-// shell's fade, or ours), so a window still fading is not mistaken for a
-// stuck one.
+// A window opened ~100ms after another must not be left partly translucent: a
+// relayout that samples the shell's fade-in would have our transition restore
+// the sample after the shell's own 255. The probe records each window's actor
+// opacity as its round closes, after waiting for the shell's map effect and
+// ours to finish, so a window still fading is not mistaken for a stuck one.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type Session, withSession } from "./lib/session.js";
 
-// Installs the probe. When the first window of a round starts to close, it
-// records every window of that round (titles "test-window r<N> ..."), at
-// once: the client closes a round's windows in one go, and each close
-// relayouts the others, starting a transition that holds them at 0 behind a
-// snapshot. Sampling at the round's first close is before any of that.
-// Windows not from spawn-windows.js are keyed by their own title.
+// Installs the probe. At a round's first close it records every window of the
+// round at once, before each close's relayout starts a transition that holds
+// the others at 0 behind a snapshot. Windows not from spawn-windows.js are
+// keyed by their own title.
 async function recordOpacityAtClose(s: Session): Promise<void> {
   await s.eval(`
     global._scnOpacity = [];
@@ -64,8 +57,8 @@ async function closedOpacities(s: Session, count: number): Promise<Array<[string
 test("spawn opacity: rapid spawns leave every window opaque", async (t) => {
   await withSession(t, {}, async (s) => {
     await recordOpacityAtClose(s);
-    // Two windows 100ms apart, 12 rounds, each round open for 600ms. On the
-    // fix's parent, 4 rounds in 10 left a window translucent.
+    // Two windows 100ms apart, 12 rounds, each round open for 600ms. Without
+    // the fix, 4 rounds in 10 left a window translucent.
     const rounds = 12;
     const client = s.spawn("2", "100", String(rounds), "600");
     await s.waitForWindows(2, `test-window r${rounds} `, { timeoutMs: 60000 });

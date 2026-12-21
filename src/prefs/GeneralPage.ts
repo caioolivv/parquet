@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// General preferences (PR-21): how resizing, floating and dragging behave,
+// General preferences: how resizing, floating and dragging behave,
 // the top bar's button, logging, and the welcome slides and About.
 
 import Adw from "gi://Adw";

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-57: focus mode. Shift+Super+F centres the focused window and shows every
-// other tiled window on its workspace and monitor as a square, live thumbnail
-// in a strip along one side (right by default); a thumbnail's window is
-// hidden at a square frame, and drawn by a Clutter.Clone. Focusing a
-// thumbnail's window (a click on it, or any other way) swaps it with the
-// centred one, and toggling the mode off puts every window back on its tile.
-//
-// A new feature, so there is no parent for these to fail on: on main the
-// chord does nothing and the first wait times out.
+// Focus mode: Shift+Super+F centers the focused window and shows every other
+// tiled window as a live square thumbnail in a strip (the window itself is
+// hidden at a square frame, drawn by a Clutter.Clone). Focusing a thumbnail's
+// window swaps it with the centered one; toggling off puts every window back
+// on its tile.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -31,7 +27,7 @@ test("focus mode: focus mode centres the focused window, thumbnails the rest, an
     const centred = on.find((w) => w.id === focused.id)!;
     const [mon] = await s.monitors();
     assert.ok(centred.frame.width > mon.workArea.width / 2, "the centred window is large");
-    // Centred in the room left of the strip (the right side, by default):
+    // Centered in the room left of the strip (the right side, by default):
     // as far from the work area's left edge as from the thumbnails, give or
     // take the gap before the strip.
     const stripX = Math.min(...(await s.thumbnails()).map((x) => x.rect.x));
@@ -69,7 +65,7 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
     await waitForCentred(s, thumb.id);
     await assertFocusMode(s, thumb.id);
     assert.equal(await s.focusedId(), thumb.id, "the clicked window has focus");
-    // The old centred window takes the clicked thumbnail's slot, and the
+    // The old centered window takes the clicked thumbnail's slot, and the
     // others stay where they were.
     const after = await s.thumbnails();
     const slotOf = (id: number): Rect => after.find((x) => x.id === id)!.rect;
@@ -93,8 +89,8 @@ test("focus mode: a clicked thumbnail swaps with the centred window, and so does
   });
 });
 
-// The centred window is held like a tile: a move or resize grab on it ends
-// with the window back on its centred frame.
+// The centered window is held like a tile: a move or resize grab on it ends
+// with the window back on its centered frame.
 test("focus mode: the centred window snaps back after a move or resize drag", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);
@@ -198,7 +194,7 @@ test("focus mode: disabling or locking with focus mode on leaves no window hidde
     assert.deepEqual(await s.thumbnails(), [], "no thumbnail left on lock");
     assert.deepEqual((await s.snapshot()).focusMode, [], "focus mode ended on lock");
     await s.unlock();
-    // Restored on unlock (PR-57b): the next scenario file checks how.
+    // Restored on unlock: the next scenario file checks how.
     await waitForMode(s, true);
 
     // Disable with the mode on, after reading where the tiles are.
@@ -214,7 +210,7 @@ test("focus mode: disabling or locking with focus mode on leaves no window hidde
     const off = await s.settled();
     for (const w of off) {
       assert.ok(w.actor?.visible, `${w.title} shown after disable`);
-      // Not left overlapping at the centred frame they all shared.
+      // Not left overlapping at the centered frame they all shared.
       assert.deepEqual(w.frame, tiled.find((x) => x.id === w.id)!.frame, `${w.title} back on its tile`);
     }
     assert.ok(tiles.length > 0);
@@ -224,7 +220,7 @@ test("focus mode: disabling or locking with focus mode on leaves no window hidde
 
 test("focus mode: thumbnails are live", async (t) => {
   await withSession(t, {}, async (s) => {
-    // Each window repaints itself every 100ms through a colour wheel.
+    // Each window repaints itself every 100ms through a color wheel.
     s.spawn("2", "100", "1", "--animate");
     await s.waitForWindows(2);
     await s.settled();
@@ -239,7 +235,7 @@ test("focus mode: thumbnails are live", async (t) => {
         try { const [, c] = sc.pick_color_finish(res); done([c.red, c.green, c.blue]); } catch (e) { fail(e); }
       });`);
     const first = await pick();
-    // A hidden window's clone that froze would keep this colour for good.
+    // A hidden window's clone that froze would keep this color for good.
     await s.waitFor(pick, (c) => c.some((v, i) => Math.abs(v - first[i]) > 16), {
       what: "the thumbnail to repaint", timeoutMs: 3000,
     });
@@ -265,10 +261,9 @@ test("focus mode: layout commands do nothing in focus mode", async (t) => {
   });
 });
 
-// Mutter shows window actors again when their workspace comes back, which
-// would put every hidden window back on screen, full size, under the
-// thumbnails: each is hidden again from its notify::visible. The overview
-// draws windows itself and must leave them hidden too.
+// Hidden windows must stay hidden when their workspace comes back and when
+// the overview shows (see docs/mutter.md, "Window actors and visibility"):
+// otherwise every one is on screen, full size, under the thumbnails.
 test("focus mode: thumbnail windows stay hidden across a workspace switch and the overview", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);

@@ -86,7 +86,7 @@ export class Settings {
     return this.gsettings.get_int("stack-tab-height");
   }
 
-  // The configured layout modes (PR-23).
+  // The configured layout modes.
   get modeConfig(): ModeConfig {
     return {
       defaultMode: parseMode(this.gsettings.get_string("default-layout-mode")) ?? "tiling",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-38: Super+E moves the focused window a quarter turn clockwise around its
-// neighbor, where it used to flip between two places only.
+// Super+E moves the focused window a quarter turn clockwise around its
+// neighbor, through four places, not two.
 
 import { test } from "node:test";
 

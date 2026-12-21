@@ -7,12 +7,10 @@ import { shouldTile } from "./WindowFilter.js";
 
 export type WindowAddedContext = {
   focusAtCreation: MetaWindow | null;
-  // How this window reached the layout. "first-frame" is a window that was
-  // just created and is about to be tiled for the first time, so its frame
-  // still holds the size the app asked for. "adopted" is a window that was
-  // already open when we started to manage it (at enable, or when a blacklist
-  // rule stopped matching it): its frame is whatever it was left at, which says
-  // nothing about the app's preference.
+  // How it reached the layout. "first-frame": just created, its frame still
+  // the size the app asked for. "adopted": already open when management
+  // started (at enable, or a blacklist rule stopped matching), so its frame
+  // says nothing about the app's preference.
   timing: AddedTiming;
 };
 export type AddedTiming = "first-frame" | "adopted";
@@ -34,10 +32,8 @@ export class WindowTracker {
   private readonly settings: Settings | undefined;
   private readonly tracked = new Set<MetaWindow>();
   // Windows that have completed their add (passed first-frame and entered the
-  // layout). A window only becomes a maximize-keep candidate once added, so
-  // apps that spawn maximized are tiled normally instead of being kept
-  // full-screen forever. It is also what makes focus count: the focus
-  // handler and getFocused() only ever see added windows (PR-45).
+  // layout). Only these become maximize-keep candidates, so apps that spawn
+  // maximized are tiled normally, and only these count for focus.
   private readonly addedWindows = new Set<MetaWindow>();
 
   constructor(settings: Settings | undefined) {
@@ -56,12 +52,11 @@ export class WindowTracker {
 
   // Focus at window-created time, keyed by window, until first-frame fires.
   private readonly pendingFocusAtCreation = new Map<MetaWindow, MetaWindow | null>();
-  // Last-known monitor index per window, used to debounce position-changed
-  // and detect inter-monitor moves regardless of which signal fires first.
+  // Last-known monitor index per window, to detect inter-monitor moves
+  // whichever signal fires first.
   private readonly lastKnownMonitor = new Map<MetaWindow, number>();
-  // Last-known maximized (H||V) state per window, used for edge detection in
-  // handleMaximizeNotify so a single-axis intermediate notify during
-  // unmaximize() can't re-arm a window's kept-maximized membership.
+  // Last-known maximized (H||V) state per window, for edge detection in
+  // handleMaximizeNotify.
   private readonly maximizedState = new Map<MetaWindow, boolean>();
   private lastFocused: MetaWindow | null = null;
   // The position-changed fallback warning is logged once per enable.
@@ -70,8 +65,7 @@ export class WindowTracker {
   // workspace: a window in this set stays maximized (and is excluded from
   // relayout by the Coordinator) until focus moves to a different window on
   // its own workspace and monitor, it is moved, or it is manually
-  // un-maximized. Any number of windows can be kept concurrently — one per
-  // (workspace, monitor) in practice, though nothing enforces that here.
+  // un-maximized. Any number can be kept at once.
   private readonly maximizedWindows = new Set<MetaWindow>();
 
   start(initialWindows: MetaWindow[]): void {
@@ -80,16 +74,11 @@ export class WindowTracker {
         "notify::focus-window",
         () => {
           const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
-          // Gated on *added*, not merely tracked. A window is tracked from
-          // window-created, but on Wayland a dialog is indistinguishable from
-          // a toplevel until first-frame, where WindowFilter rejects it
-          // (PR-40) — and in practice Mutter focuses a new window *before*
-          // its first frame. Gating on `tracked` therefore let a child
-          // window, focused in that gap, count as "a different window on the
-          // same workspace and monitor" and un-maximize its own parent
-          // (PR-45). A window that has not reached first-frame is not in the
-          // layout and cannot compete for a tile, so it must not move
-          // lastFocused; emitAdded catches up for the windows that do make it.
+          // Gated on added, not tracked: a window that has not reached
+          // first-frame is not in the layout, so it must not move lastFocused,
+          // or a dialog focused in that gap would un-maximize its own parent.
+          // emitAdded catches up for the windows that do make it. See
+          // docs/mutter.md, "First frame and spawn".
           if (focused && this.addedWindows.has(focused)) {
             this.lastFocused = focused;
             this.emitFocusChanged(focused);
@@ -192,7 +181,7 @@ export class WindowTracker {
   }
 
   // Fires when an added window becomes maximized or fullscreen, by the user
-  // or by its app (focus mode promotes a thumbnail that does, PR-57b).
+  // or by its app (focus mode promotes a thumbnail that does).
   onMaximized(callback: WindowCallback): () => void {
     this.maximizedListeners.add(callback);
     return () => {
@@ -200,9 +189,9 @@ export class WindowTracker {
     };
   }
 
-  // Fires when an added window leaves full screen. Mutter restores it to the
-  // frame it had before, which for a focus-mode thumbnail that went full
-  // screen is its hidden square, not where the layout now puts it (PR-57b).
+  // Fires when an added window leaves full screen, for the Coordinator to
+  // re-place it: Mutter restores the frame it had before, which for a
+  // focus-mode thumbnail that went full screen is its hidden square.
   onFullscreenCleared(callback: WindowCallback): () => void {
     this.fullscreenClearedListeners.add(callback);
     return () => {
@@ -213,7 +202,7 @@ export class WindowTracker {
   // Fires when focus moves to a window that is not in the layout: a dialog,
   // a transient, or a window not yet at its first frame. lastFocused is left
   // alone (see the focus handler); focus mode uses it to promote the parent
-  // of a dialog whose parent is a thumbnail (PR-57b).
+  // of a dialog whose parent is a thumbnail.
   onUntrackedFocus(callback: WindowCallback): () => void {
     this.untrackedFocusListeners.add(callback);
     return () => {
@@ -225,14 +214,9 @@ export class WindowTracker {
     return this.lastFocused;
   }
 
-  // The window that has keyboard focus *right now*, but only if we manage it.
-  //
-  // Deliberately different from getFocused(), which returns the last *added*
-  // window to hold focus and is sticky by design (the maximize policy needs
-  // that). Sticky is wrong for a user command: when focus sits on a window we
-  // do not manage — a dialog, or an app the blacklist keeps out of the layout
-  // — a keybinding must do nothing rather than act on whichever tiled window
-  // happened to be focused before it.
+  // The window with keyboard focus right now, if we manage it. Unlike the
+  // sticky getFocused(), a keybinding on an unmanaged window (a dialog, a
+  // blacklisted app) must do nothing, not act on the last tiled one.
   getFocusedManaged(): MetaWindow | null {
     const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
     return focused && this.tracked.has(focused) ? focused : null;
@@ -308,25 +292,16 @@ export class WindowTracker {
       }
     });
 
-    // Mutter's property is `main-monitor`. There is no `monitor` property, and
-    // connecting to the notify of one that does not exist succeeds silently and
-    // never fires, which is what this used to do. That left position-changed
-    // as the only monitor signal, and position-changed is emitted *before*
-    // Mutter recomputes the main monitor: get_monitor() inside it still
-    // returns the monitor the window just left. Every cross-monitor move was
-    // read one step late, so a relayout that moved a window to monitor 1 was
-    // reported as a move to 0, re-homed it there, and the next relayout moved
-    // it back: an endless flip-flop (PR-52, PR-53). notify::main-monitor fires
-    // once the value is current, and only when it actually changes.
-    //
+    // notify::main-monitor fires once the value is current, unlike
+    // position-changed, which reads the monitor one step late and made windows
+    // flip-flop between monitors. See docs/mutter.md, "Window signals".
     // position-changed stays only as a fallback for a Mutter without the
-    // property; GJS exposes GObject properties as accessors, so `in` detects it.
+    // property, which `in` detects.
     const hasMainMonitor = "main_monitor" in window;
     const monitorSignal = hasMainMonitor ? "notify::main-monitor" : "position-changed";
     if (!hasMainMonitor && !this.warnedMonitorFallback) {
-      // The fallback reads monitors one step late, which is exactly what made
-      // windows bounce between monitors; say so once, so a relayout storm on
-      // such a Mutter has an explanation in the journal.
+      // Said once, so a relayout storm on such a Mutter has an explanation in
+      // the journal.
       this.warnedMonitorFallback = true;
       this.log.warn(
         "this Mutter has no main-monitor property; tracking monitor changes " +
@@ -338,11 +313,9 @@ export class WindowTracker {
       this.maybeEmitMonitorMove(window, monitorSignal);
     });
 
-    // Track user-driven maximize so the Coordinator can keep the window
-    // full-screen across relayouts. A window that spawns maximized never
-    // joins maximizedWindows because handleMaximizeNotify only honors a
-    // rising edge once the window is in addedWindows (past first-frame) —
-    // see the addedWindows comment below.
+    // User-driven maximize is tracked so the Coordinator can keep the window
+    // maximized across relayouts. One that spawns maximized never joins
+    // maximizedWindows: a rising edge counts only once it is in addedWindows.
     const onMaximizeNotify = (): void => this.handleMaximizeNotify(window);
     const maximizedHId = window.connect("notify::maximized-horizontally", onMaximizeNotify);
     const maximizedVId = window.connect("notify::maximized-vertically", onMaximizeNotify);
@@ -408,9 +381,8 @@ export class WindowTracker {
     this.addedWindows.delete(window);
     this.maximizedState.delete(window);
     this.lastKnownMonitor.delete(window);
-    // Also drop any pending focus snapshot so windows untracked before
-    // first-frame (rejected dialogs, or windows destroyed mid-creation) don't
-    // leak Map entries holding window/focus-window refs.
+    // A window untracked before first-frame (a rejected dialog, one destroyed
+    // mid-creation) would otherwise leak its focus snapshot.
     this.pendingFocusAtCreation.delete(window);
 
     if (this.lastFocused === window) {
@@ -451,9 +423,9 @@ export class WindowTracker {
     const previous = this.lastKnownMonitor.get(window);
     if (previous === current) return;
     this.lastKnownMonitor.set(window, current);
-    // The frame is what says *why* the monitor changed: a frame straddling a
-    // monitor edge (a client refusing a tile narrower than its minimum size)
-    // reads very differently from one sitting wholly on the new monitor.
+    // The frame says why the monitor changed: one straddling a monitor edge
+    // (a client refusing a tile narrower than its minimum) reads differently
+    // from one wholly on the new monitor.
     const r = window.get_frame_rect();
     this.log.debug(
       "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
@@ -469,10 +441,9 @@ export class WindowTracker {
     return idx >= 0 ? idx : 0;
   }
 
-  // Re-evaluate tileability at the moment the window is about to be tiled
-  // (first-frame). A window that was tileable at window-created may have since
-  // become a transient dialog / picker, so reject it here before it ever
-  // enters the layout. It was never tiled, so untrack without emitting removed.
+  // Tileability is checked again at first-frame: a window tileable at
+  // window-created may have become a transient dialog by now. It was never
+  // tiled, so it is untracked without emitting removed.
   private emitAddedIfStillTileable(window: MetaWindow): void {
     if (!this.isTileable(window)) {
       this.log.debug(
@@ -492,13 +463,11 @@ export class WindowTracker {
     focusAtCreation: MetaWindow | null,
     timing: AddedTiming,
   ): void {
-    // The one place that can print what a blacklist / float-list entry needs to
-    // contain: on Wayland the title and all three identifiers are null at
-    // window-created, and both add paths funnel through here after they are
-    // populated. It must live here rather than on the first-frame path, because
-    // a window adopted at enable() reaches emitAdded directly — and that is
-    // exactly the window someone is looking at when they ask what to write to
-    // exclude it. Quoted because titles contain spaces, and titleOf trims.
+    // Both add paths come through here with the identifiers populated (on
+    // Wayland they are null at window-created), so this line is where a
+    // blacklist or float-list entry can be read off, including for a window
+    // adopted at enable(). Quoted because titles contain spaces, and titleOf
+    // trims.
     this.log.debug(
       'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
       timing,
@@ -511,16 +480,10 @@ export class WindowTracker {
       this.readMonitor(window),
     );
     this.addedWindows.add(window);
-    // Focus catch-up. The focus handler ignores windows that are not added
-    // yet, and in practice a new window is focused before its first frame
-    // (measured for GTK on Wayland), so the notify that mattered has already
-    // come and gone. Correct in either order: if focus arrives after the add,
-    // the handler takes it as usual. Without this, a new window opened over a
-    // kept-maximized one would never un-maximize it.
-    // lastFocused is set *before* the added listeners because the Coordinator
-    // relays out from its add listener, and that relayout re-runs the maximize
-    // policy against getFocused(); the event itself follows, once the window
-    // is in the layout.
+    // Focus catch-up: a new window is focused before its first frame (see
+    // docs/mutter.md, "First frame and spawn"), when the focus handler ignores it.
+    // lastFocused is set before the added listeners because their relayout
+    // re-runs the maximize policy against getFocused().
     const focusedNow = global.display.focus_window as MetaWindow | null | undefined ?? null;
     const caughtUpFocus = focusedNow === window;
     if (caughtUpFocus) {
@@ -542,13 +505,11 @@ export class WindowTracker {
   }
 
   private emitMoved(window: MetaWindow): void {
-    // A window that has not reached first-frame is not in the layout yet, so
-    // there is nothing to move: it is placed wherever it is at first-frame,
-    // and lastKnownMonitor (already updated by the caller) is current by then.
-    // Emitting anyway made the Coordinator insert it early, and first-frame
-    // then inserted it a second time: one window, two leaves. That is the
-    // phantom half-tile an XWayland client restoring its saved position on
-    // another monitor produced (PR-52).
+    // A window that has not reached first-frame is not in the layout, so
+    // there is nothing to move: it is placed wherever it is then, and
+    // lastKnownMonitor is current by then. Emitting would have the
+    // Coordinator insert it early and first-frame insert it again: one
+    // window, two leaves.
     if (!this.addedWindows.has(window)) return;
     for (const listener of this.movedListeners) {
       listener(window);
@@ -588,24 +549,19 @@ export class WindowTracker {
   private handleMaximizeNotify(window: MetaWindow): void {
     if (!this.tracked.has(window)) return;
 
-    // Act only on genuine maximize transitions. unmaximize() clears the
-    // horizontal and vertical properties separately, and on Wayland those
-    // notifies can land in different main-loop iterations (the client must ack
-    // first — same reason LayoutApplier defers its resize). Treating "maximized"
-    // as H||V on every notify would let the intermediate single-axis state
-    // re-arm the window's kept-maximized membership mid-unmaximize, and an
-    // interleaved relayout could then wrongly re-exclude the window. Edge
-    // detection avoids that.
+    // Only genuine maximize transitions count: the horizontal and vertical
+    // notifies of an unmaximize() can land in different main-loop iterations,
+    // and the intermediate single-axis state must not re-arm the kept-maximized
+    // membership. See docs/mutter.md, "Window signals".
     const now = this.isWindowMaximized(window);
     const prev = this.maximizedState.get(window) ?? false;
     if (now === prev) return;
     this.maximizedState.set(window, now);
 
     if (now) {
-      // Rising edge — user maximized the window. Only honor it once the window
-      // is a settled tile; apps that spawn maximized (maximize during initial
-      // mapping, before emitAdded) are left for LayoutApplier to un-maximize
-      // and tile, not kept full-screen.
+      // Rising edge: the user maximized the window. Only honored once it is a
+      // settled tile; apps that spawn maximized are left for LayoutApplier to
+      // un-maximize and tile.
       if (this.addedWindows.has(window)) {
         this.maximizedWindows.add(window);
         this.emitMaximized(window);
@@ -613,11 +569,9 @@ export class WindowTracker {
       return;
     }
 
-    // Falling edge — window un-maximized. If it was a kept-maximized window
-    // (i.e. a manual un-maximize, not a policy-driven one where the
-    // membership was already cleared), drop it and ask the Coordinator to
-    // re-tile it; its restored geometry may be stale if the tree changed
-    // while it was maximized.
+    // Falling edge: a kept-maximized window un-maximized manually (a policy
+    // un-maximize cleared the membership already) is dropped and re-tiled, as
+    // its restored geometry may be stale.
     if (this.maximizedWindows.delete(window)) {
       this.emitMaximizeCleared(window);
     }
@@ -627,11 +581,9 @@ export class WindowTracker {
     return Boolean(window.maximized_horizontally || window.maximized_vertically);
   }
 
-  // WindowFilter owns all "should this window ever tile" decisions (window
-  // type, parentage, attached-dialog, skip-taskbar, override-redirect, and the
-  // app_id/wm_class blacklist). This must be re-evaluated at first-frame, not
-  // only at window-created: transient dialogs and pickers often establish their
-  // transient_for link / final window type a beat after creation.
+  // Checked again at first-frame, not only at window-created: transient
+  // dialogs and pickers often set their transient_for link or final window
+  // type a beat after creation.
   private isTileable(window: MetaWindow): boolean {
     return shouldTile(window, this.settings);
   }

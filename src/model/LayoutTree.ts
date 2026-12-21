@@ -12,12 +12,10 @@ export type SplitNode = {
   parent: SplitNode | null;
 };
 
-// A tile. `window` is the window shown there. A stack (PR-39) is a leaf
-// holding several windows that share the tile, one shown at a time: `stack`
-// lists them all, `window` among them, in the order they joined (the order
-// its strip shows and the cycle keys walk), and the others are hidden. A leaf
-// of one window has no `stack`, so every walker that only reads `window`
-// sees one window per tile, the one on screen.
+// A tile. `window` is the window shown there. A stack is a leaf of several
+// windows sharing the tile: `stack` lists them all, `window` among them, in
+// the order they joined, and the others are hidden. A leaf of one window has
+// no `stack`, so walkers that only read `window` see one window per tile.
 export type LeafNode = {
   kind: "leaf";
   window: MetaWindow;
@@ -32,7 +30,7 @@ export function makeLeaf(window: MetaWindow): LeafNode {
 }
 
 // A copy of a tree, sharing only its windows: for trying a change out
-// without touching the layout (PR-81).
+// without touching the layout.
 export function copyTree(node: TreeNode, parent: SplitNode | null = null): TreeNode {
   if (node.kind === "leaf") {
     return { ...node, parent, ...(node.stack ? { stack: [...node.stack] } : {}) };
@@ -62,27 +60,19 @@ export function findLeaf(root: TreeNode, window: MetaWindow): LeafNode | null {
   return findLeaf(root.first, window) ?? findLeaf(root.second, window);
 }
 
-// Whether `node` is still part of this tree. Node references held across a
-// removal can be left dangling — the subtree they point into stays internally
-// consistent but is no longer reachable from any root — so anything that
-// stores a node and uses it later has to ask first.
+// Whether `node` is still part of this tree. A node reference held across a
+// removal can dangle: its subtree stays consistent but is unreachable from
+// any root, so code that stores a node asks first.
 export function containsNode(root: TreeNode, node: TreeNode): boolean {
   if (root === node) return true;
   if (root.kind === "leaf") return false;
   return containsNode(root.first, node) || containsNode(root.second, node);
 }
 
-// Replaces `target` with a split holding `target` and `newLeaf`. With
-// place="after" (default), `first` is `target` and `second` is `newLeaf` —
-// for axis="vertical" newLeaf lands on the right, for "horizontal" on the
-// bottom. With place="before", the order is flipped (newLeaf left/top).
-// Mutates parent pointers in place. Returns the (possibly new) root.
-//
-// `target` is any node, not just a leaf: splitting an interior node puts
-// newLeaf beside that whole subtree. That is what makes an exact inverse of
-// removeWindow possible — removing a leaf promotes its sibling, which may be
-// a split, so putting it back means splitting that subtree rather than any
-// single leaf inside it.
+// Replaces `target` with a split holding `target` and `newLeaf`: second with
+// place="after" (default), first with "before". Returns the (possibly new)
+// root. `target` may be any node: removing a leaf promotes its sibling, which
+// may be a split, so the exact inverse of removeWindow splits that subtree.
 export function insertNextTo(
   root: TreeNode | null,
   target: TreeNode,
@@ -197,11 +187,9 @@ export function removeWindow(
 }
 
 // Undoes removeWindow for `leaf`, whose parent split was `parent`: puts that
-// same split node back where its other child now sits, with its axis, ratio
-// and sides as they were. removeWindow leaves the split's own fields alone,
-// so they still describe it. Only valid while the tree around the sibling is
-// as removeWindow left it (undo anything inserted since, first). Returns the
-// tree's root. Used to refuse a move whose window would not fit (PR-35).
+// split node back where its other child now sits, with its axis, ratio and
+// sides, which removeWindow leaves alone. Only valid while the tree around
+// the sibling is as removeWindow left it. Returns the tree's root.
 export function reattach(leaf: LeafNode, parent: SplitNode): TreeNode {
   const sibling = parent.first === leaf ? parent.second : parent.first;
   const grandparent = parent.parent;
@@ -391,15 +379,11 @@ export function swapWindowsInTrees(
   return true;
 }
 
-// Exchanges a split's two children and mirrors its ratio, so each child
-// keeps the span it had and only the order changes: in a 70/30 split the 70%
-// side becomes the second 70%. `span` is the split's extent along its axis
-// (splitNodeRect). With it, the new ratio is the old second tile's pixel
-// count over the span, which splitRect turns back into exactly
-// that count; a plain 1 - ratio can come out a pixel off, at a .5 rounding tie
-// (span 1001 at 0.5 is 501 + 500 either way round) or through float error.
-// Without a usable span, falls back to 1 - ratio. Parent pointers need no
-// change: both children stay under `split`.
+// Exchanges a split's two children and mirrors its ratio, so each keeps its
+// span. With `span` (the split's extent along its axis) the new ratio is the
+// old second tile's pixel count over it, which splitRect turns back into
+// exactly that count; a plain 1 - ratio can come out a pixel off (span 1001
+// at 0.5). Without a usable span it falls back to 1 - ratio.
 export function exchangeChildren(split: SplitNode, span?: number): void {
   const tmp = split.first;
   split.first = split.second;
@@ -412,7 +396,7 @@ export function exchangeChildren(split: SplitNode, span?: number): void {
 }
 
 // Moves `leaf` a quarter turn clockwise around its sibling (the other child of
-// its parent split, a window or a subtree), PR-38:
+// its parent split):
 //
 //   leaf is   axis        leaf is    next
 //   above     horizontal  first   -> right
@@ -420,9 +404,8 @@ export function exchangeChildren(split: SplitNode, span?: number): void {
 //   below     horizontal  second  -> left
 //   left      vertical    first   -> above
 //
-// Every turn flips the axis. Leaving a horizontal split also exchanges the
-// children, so above goes right and below goes left; `span` is the split's
-// width, for exchangeChildren to keep both shares exact. Returns false, with
+// Every turn flips the axis; leaving a horizontal split also exchanges the
+// children. `span` is the split's width, for exchangeChildren. False, with
 // nothing changed, for a leaf without a parent.
 export function rotateClockwise(leaf: LeafNode, span?: number): boolean {
   const parent = leaf.parent;
@@ -503,7 +486,7 @@ export function stackInto(leaf: LeafNode, window: MetaWindow): void {
 
 // Puts `window` back into `leaf`'s stack at `index` in its order (clamped),
 // shown if `show`, else hidden behind the window shown now: the inverse of
-// unstackMember, for a window un-floated where it came from (PR-39).
+// unstackMember, for a window un-floated where it came from.
 export function restackAt(leaf: LeafNode, window: MetaWindow, index: number, show: boolean): void {
   const members = membersOf(leaf).filter((w) => w !== window);
   members.splice(Math.max(0, Math.min(index, members.length)), 0, window);

@@ -2,14 +2,12 @@
 
 import type { WorkAreaRect } from "./types.js";
 
-// Absolute floor for a floated window, in pixels. This is a guard against
-// degenerate work areas and nonsense captures, not a size policy: on any real
-// monitor the fraction fallback clears it comfortably. Not a tunable.
+// Absolute floor for a floated window, in pixels: a guard against degenerate
+// work areas and nonsense captures, not a size policy.
 const MIN_FLOAT_SIZE_PX = 200;
 
-// A capture is rejected as "natural" if it covers this much of either work-area
-// axis — that is a maximized or near-full-screen window, not an app's preferred
-// size, and centering it would be a no-op.
+// A capture covering this much of either work-area axis is a maximized or
+// near-full-screen window, not the app's preferred size, so it is not "natural".
 const NATURAL_MAX_FRACTION = 0.9;
 
 // ±2px: the same kind of slack as Rect.withinPixel, one pixel wider
@@ -19,13 +17,9 @@ const MOVED_TOLERANCE_PX = 2;
 
 export interface FloatFrameInputs {
   workArea: WorkAreaRect;
-  // The window's frame as captured at spawn, before we ever tiled it, or null
-  // when we have no capture for it (adopted at enable(), spawned maximized).
-  //
-  // Deliberately an input rather than something this module sources: if a
-  // runtime probe later shows Meta.Window exposes real size hints on this
-  // Mutter, a hints-based source drops in behind this field without touching
-  // the geometry math below.
+  // The window's frame as captured at spawn, before it was tiled, or null when
+  // there is no capture (adopted at enable(), spawned maximized). An input, so
+  // the geometry stays free of Mutter.
   natural: WorkAreaRect | null;
   // Fraction of the work area to use when `natural` is absent or unusable.
   fraction: number;
@@ -72,14 +66,9 @@ export function computeFloatFrame(inputs: FloatFrameInputs): FloatFrameResult {
   };
 }
 
-// True when the window still sits where we put it, i.e. the user has not
-// dragged it since.
-//
-// Position only, deliberately: plenty of clients adjust the *size* we hand
-// them (terminals round to a character grid, anything with a minimum size
-// clamps), and comparing width/height would report those windows as "moved"
-// the instant they were floated — which is exactly what broke the
-// float/un-float round trip. Nothing but a move changes x/y.
+// True when the window still sits where we put it: the user has not dragged
+// it since. Position only: many clients adjust the size they are handed, so
+// comparing width or height would report them as moved the instant they float.
 export function isStillAtPlacement(placed: WorkAreaRect, live: WorkAreaRect): boolean {
   return (
     Math.abs(placed.x - live.x) <= MOVED_TOLERANCE_PX &&
@@ -89,7 +78,7 @@ export function isStillAtPlacement(placed: WorkAreaRect, live: WorkAreaRect): bo
 
 // True when a rect covers most of the work area — a maximized or
 // near-full-screen window. Such a frame carries no positional intent: its
-// centre is just the centre of the screen.
+// center is just the center of the screen.
 export function coversMostOfWorkArea(rect: WorkAreaRect, workArea: WorkAreaRect): boolean {
   return (
     rect.width >= workArea.width * NATURAL_MAX_FRACTION &&

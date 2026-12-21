@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Appearance preferences (PR-25): gaps, stack tabs, focus mode and the drop
-// preview. The M5 overrides add their rows here as they land.
+// Appearance preferences: gaps, stack tabs, focus mode and the drop
+// preview.
 
 import Adw from "gi://Adw";
 import { _ } from "./i18n.js";

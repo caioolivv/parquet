@@ -8,8 +8,8 @@ import type { Logger } from "../model/Logger.js";
 import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "../model/TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
-// One tab of a stack's bar (PR-39), drawn as libadwaita's tabs are: its
-// window's app icon and title centred, a close button at its end while it
+// One tab of a stack's bar, drawn as libadwaita's tabs are: its
+// window's app icon and title centered, a close button at its end while it
 // is the window shown or under the pointer, and a tint for either. A click
 // focuses the window, which the Coordinator's focus handler then shows; a
 // middle click or the button closes it. A scroll over it scrolls its bar.
@@ -51,7 +51,7 @@ export class StackTab {
     const box = new St.BoxLayout({ reactive: true, track_hover: true, name: `${TAB_NAME_PREFIX}${id}` });
     this.box = box;
 
-    // As wide as the close button, so the title stays centred on the tab.
+    // As wide as the close button, so the title stays centered on the tab.
     const spacer = new St.Widget();
     spacer.set_size(CLOSE_BUTTON_PX, CLOSE_BUTTON_PX);
     spacer.y_align = Clutter.ActorAlign.CENTER;

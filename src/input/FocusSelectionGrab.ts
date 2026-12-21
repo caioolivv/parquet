@@ -5,7 +5,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Logger } from "../model/Logger.js";
 
 // What the grab reports while a focus-mode thumbnail is selected from the
-// keyboard (PR-57c). The Coordinator decides what each one does.
+// keyboard. The Coordinator decides what each one does.
 export interface SelectionGrabHandlers {
   // One of our own shortcuts, by its registered name ("focus-left", ...).
   keybinding(name: string): void;
@@ -21,14 +21,11 @@ export interface SelectionGrabHandlers {
   scroll(event: unknown, x: number, y: number): void;
 }
 
-// Holds the keyboard (and the pointer) while a thumbnail is selected, built
-// as the shell's window switcher builds its own (switcherPopup.js): an
-// invisible actor the stage's size, Main.pushModal on it, and a key
-// controller for keys. No key reaches the
-// centred app, so Return does not type into it. Our own shortcuts do not
-// fire under the grab (they are bound for the normal action mode only), so
-// key presses are mapped back to them through Mutter's keybinding table,
-// which keeps rebound shortcuts working.
+// Holds the keyboard and pointer while a thumbnail is selected, as the shell's
+// window switcher does: a stage-sized invisible actor under Main.pushModal.
+// No key reaches the centered app. Key presses are mapped back to our shortcuts
+// through Mutter's keybinding table, so rebound shortcuts keep working. See
+// docs/mutter.md, "Focus and keyboard grabs".
 export class FocusSelectionGrab {
   private readonly log = new Logger("FocusSelection");
   private readonly nameOfAction: (action: number) => string | null;
@@ -46,9 +43,9 @@ export class FocusSelectionGrab {
     return this.grab !== null;
   }
 
-  // Returns false, holding nothing, when the grab does not take input:
-  // Main.pushModal has then still put the shell in a mode where none of our
-  // shortcuts fire, and Escape would never reach the selection.
+  // Returns false, holding nothing, when the grab does not take input: Escape
+  // would never reach the selection. See docs/mutter.md, "Focus and keyboard
+  // grabs".
   begin(): boolean {
     if (this.grab !== null) return true;
     const actor = new Clutter.Actor({ reactive: true, name: "parquet-selection-grab" });

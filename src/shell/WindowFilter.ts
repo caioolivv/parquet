@@ -72,7 +72,7 @@ export function shouldTile(window: MetaWindow, settings: Settings | undefined): 
 }
 
 // Whether the user's rules could still change their mind about this window
-// when its title does (PR-81).
+// when its title does.
 export function dependsOnTitle(window: MetaWindow, settings: Settings | undefined): boolean {
   return titleCouldMatter(
     [...(settings?.blacklist ?? []), ...(settings?.floatList ?? [])],
@@ -80,14 +80,10 @@ export function dependsOnTitle(window: MetaWindow, settings: Settings | undefine
   );
 }
 
-// Whether this window should start out floating rather than tiled. Unlike
-// the blacklist, these windows are fully managed: they are tracked, they can
-// be un-floated onto the layout with the float keybinding, and they re-tile
-// like anything else. The blacklist is "never manage"; this is "manage, but
-// do not tile it to begin with".
-//
-// Only consulted when the window is first added, so adding an entry does not
-// yank open windows out of the layout.
+// Whether this window starts out floating rather than tiled. Unlike the
+// blacklist ("never manage"), it stays fully managed and can be un-floated
+// onto the layout. Only consulted when the window is first added, so a new
+// entry does not yank open windows out of the layout.
 export function shouldFloatByDefault(window: MetaWindow, settings: Settings | undefined): boolean {
   const match = findMatch(
     settings?.floatList ?? [],

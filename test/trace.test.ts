@@ -89,8 +89,9 @@ describe("movesAwayFromTarget", () => {
   it("judges against the target tile, which a resize reaches before the frame", () => {
     // From a real trace: a crossfade mid-flight toward the left 70% tile is
     // superseded by a swap back to the right 30%. The restart puts a fresh
-    // clone at the old frame, which Mutter still reports, since the client
-    // has not committed the resize yet. Only the target shows the jump.
+    // clone at the old frame, which Mutter still reports until the client
+    // commits the resize (see docs/mutter.md, "Size and position changes").
+    // Only the target shows the jump.
     const w = (paint: number, drawn: string, op: number, frame: string, target?: string): string =>
       `${paint}.0ms #${paint} w7: "a" drawn ${drawn} op=${op} scale=1.000,1.000 frame ${frame}` +
       (target ? ` target ${target}` : "");
@@ -143,7 +144,7 @@ describe("movesAwayFromTarget", () => {
 
   it("places an actor by its drawn frame, not its shadow-inclusive extents", () => {
     // A crossfade handing over from clone to actor at the same spot: the
-    // actor's extents are off-centre by its scaled shadow, its frame is not.
+    // actor's extents are off-center by its scaled shadow, its frame is not.
     assert.deepEqual(movesAwayFromTarget([
       clone(1, 600, 255, LEFT),
       `2.0ms #2 w7: "a" drawn 1100x1061+560+28 op=255 scale=1.900,1.000 at 948x1032+600+40 frame ${LEFT}`,

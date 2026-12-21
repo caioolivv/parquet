@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Finds the extension's warnings and errors in a session log. Pure (no
-// gi://, no node:fs), so it is unit-tested under `npm test`.
-//
-// A problem is a message whose first line is a warning or error (`GNOME Shell-WARNING/CRITICAL`,
-// `JS ERROR`, `JS WARNING`, `Gjs-CRITICAL`, `Gjs-WARNING`) that carries the
-// `[parquet]` prefix or names the extension's UUID anywhere in it. GJS
-// logs an uncaught exception as one message over several lines, the error
-// first and then the stack, and an exception thrown from one of the
-// extension's signal handlers or GLib callbacks names the extension only in
-// the stack: so the whole message is read, not its first line.
-// The shell's own complaints about the sandbox (no logind, ...) are not ours
-// and are not matched.
+// gi://, no node:fs), so it is unit-tested under `npm test`. A problem is a
+// warning or error carrying the `[parquet]` prefix or the extension's UUID
+// anywhere in the message: a signal handler's exception names it only in the
+// stack, so the whole message is read. The sandbox's own complaints are not ours.
 
 // Logged at every start in the sandbox, whose PARQUET_LOG_LEVEL outranks
 // the log-level key (see Settings): expected, so always allowed.

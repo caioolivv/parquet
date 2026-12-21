@@ -2,8 +2,8 @@
 
 import Gio from "gi://Gio";
 
-// GNOME's accent colour, as the drag preview (PR-13) and the focus-mode
-// selection (PR-57c) draw it.
+// GNOME's accent color, as the drag preview and the focus-mode
+// selection draw it.
 
 // GNOME 47+ accent palette (Adwaita named colors).
 const ACCENT_HEX: Record<string, string> = {

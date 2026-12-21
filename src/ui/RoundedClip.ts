@@ -5,29 +5,11 @@ import Cogl from "gi://Cogl";
 import GObject from "gi://GObject";
 import Graphene from "gi://Graphene";
 
-// Rounds the corners of a window clone (PR-57's thumbnails, and the stills
-// that stand in for them as the mode ends). Everything outside the window's
-// frame (client-side shadows) is cut away, and the frame's corners are
-// rounded with a one-pixel soft edge.
-//
-// Not a Clutter.ShaderEffect, the obvious way. An offscreen effect renders
-// its actor into a buffer at the actor's size times its resource scale, and
-// that buffer is then resampled onto the screen. At a fractional scale
-// (150%, 166%) the buffer's pixels do not fall on the screen's, and the
-// whole thumbnail, corners and content, is smeared by up to a pixel
-// (mutter#2214, gnome-shell#7903). This effect renders the actor into a
-// buffer at the density it is actually drawn at, shifted so the buffer's
-// pixels fall on the framebuffer's, and draws it back one texel per pixel,
-// rounding as it goes. The approach, including reading the density from
-// the framebuffer's transform, is that of the sharp mode of the Rounded
-// Window Corners extension (https://github.com/ztrahmet/rounded-window-corners,
-// GPL-3.0-or-later), with credit to its authors; written anew here.
-//
-// The actor is rendered again only when it changed (the window drew a new
-// frame, the clone was resized) or where it lands did; otherwise the buffer
-// is drawn as it is. A buffer is the thumbnail's size on screen.
-//
-// Lengths given to update() are in the actor's own units.
+// Rounds a window clone's corners and cuts away client-side shadows. Not a
+// Clutter.ShaderEffect, which smears at fractional scales (see docs/mutter.md,
+// "Stage painting"): it renders pixel-aligned to the framebuffer, re-rendering
+// only when the actor or where it lands changed. After the sharp mode of
+// https://github.com/ztrahmet/rounded-window-corners (GPL-3.0-or-later).
 
 // fboMap maps the buffer's texture coordinates to actor units: its origin
 // and its size. texel is one framebuffer pixel in actor units, the width of

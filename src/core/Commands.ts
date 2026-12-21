@@ -150,9 +150,9 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   const next = h.model.cycleStack(leaf, steps);
   if (!next || next === focused) return;
   log.debug("stack: %s -> %s", focused.get_title() ?? "unknown", next.get_title() ?? "unknown");
-  // In focus mode the stack's window is the centred one, so the new one
+  // In focus mode the stack's window is the centered one, so the new one
   // takes its place there before the relayout: left to the relayout, the
-  // old one, no longer shown, would hand the centre to another window
+  // old one, hidden by then, would hand the center to another window
   // until the focus below brought it back.
   if (h.focusMode.isActive(workspaceId, monitorIndex) && h.focusMode.centredFor(workspaceId, monitorIndex) === focused) {
     h.focusMode.setCentred(workspaceId, monitorIndex, next);
@@ -255,14 +255,12 @@ function siblingSplit(tree: TreeNode, focusedLeaf: LeafNode, target: MetaWindow,
 // of a 70/30 pair becomes the other side's 70%. That is what tells move
 // apart from swap, which trades the windows and keeps the tiles.
 //
-// Tiles keep their size to the pixel, but what the window is drawn at need
-// not: applyGaps insets an edge flush with the work area by gap-outer and an
-// interior edge by half of gap-inner. When exactly one side of the split
-// touches the work area's edge on this axis (a nested pair, X | A | B), each
-// window's drawn size changes by gap-outer - ceil(gap-inner / 2), 4px with
-// the default gaps. So the exchange still goes through the refit, which
-// moves the split, or refuses the move, for a window that the narrower inset
-// would push past its minimum.
+// Drawn sizes can still change: when exactly one side of the split touches
+// the work area's edge on this axis (a nested pair, X | A | B), each window's
+// drawn size changes by gap-outer - ceil(gap-inner / 2), as applyGaps insets
+// an outer edge and an inner edge differently. So the exchange goes through
+// the refit, which moves the split or refuses a move that would push a
+// window past its minimum.
 function exchangeSiblings(h: CommandHooks, move: Move, tree: TreeNode, parent: SplitNode): boolean {
   const workArea = h.workspaceManager.getWorkAreaForMonitor(move.workspaceId, move.sourceMon);
   const rect = splitNodeRect(tree, parent, workArea);

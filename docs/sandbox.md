@@ -71,8 +71,9 @@ Gotchas:
 - **While the overview is open, the shell skips the window-open animation.**
   While it is *closing* (as when an app is launched from it), the animation
   holds the window at opacity 0 until the close finishes. `start` hides the
-  overview; use `eval` to show or hide it when the overview is the case under
-  test.
+  overview, but answers before the hide animation ends, and until it ends the
+  shell holds new windows at opacity 0; use `eval` to show or hide it when the
+  overview is the case under test.
 - **`spawn` windows live as long as the command.** Wrap it in `timeout N` and
   background it. The windows close when it exits.
 - **`metadata.json`'s `shell-version` must list the running major version,**

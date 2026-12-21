@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-81's other half: which windows are pre-sized, and what becomes of the
-// size their apps picked. Each case says how it relates to PR-81's parent,
-// which pre-sizes nothing.
+// Which windows are pre-sized, and what becomes of the size their apps
+// picked. Each case says whether it also passes without pre-sizing, which
+// opens every window at its own size.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -31,7 +31,7 @@ async function float(s: Session, win: WindowState): Promise<Rect> {
 
 const presized = (app: string): RegExp => new RegExp(`\\bpre-sized ${app.replaceAll(".", "\\.")} to`);
 
-// Fails on the parent only for want of the log line: there, the window's own
+// Without pre-sizing it fails only for want of the log line: the window's own
 // size is seen at its first frame, and floating it uses that.
 test("app sizes: a pre-sized window floats at the size its app picks, after disable and enable too", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -58,7 +58,7 @@ test("app sizes: a pre-sized window floats at the size its app picks, after disa
 });
 
 // The frame of a window that opens full screen is its monitor's, not a size its
-// app picks. Passes on the parent, which remembers nothing between windows.
+// app picks. Passes without pre-sizing, which remembers nothing between windows.
 test("app sizes: a window that opens full screen does not change the size its app is known by", async (t) => {
   await withSession(t, {}, async (s) => {
     const app = ["--app-id", "org.parquet.Full", "--size", "700x500"];
@@ -73,8 +73,8 @@ test("app sizes: a window that opens full screen does not change the size its ap
 });
 
 // A dialog that names its parent after its first configure is taken for a
-// window, once: then its app is known to do that. On the parent it keeps the
-// size it picked, 480x300; a branch that only pre-sizes leaves it at a tile.
+// window, once: then its app is known to do that. Without pre-sizing it keeps
+// the size it picked, 480x300; a pre-sizing that ignores this leaves it at a tile.
 test("app sizes: a dialog whose parent is set late is not left at a tile", async (t) => {
   await withSession(t, {}, async (s) => {
     const args = ["--dialog", "late", "--maximize-at", "0", "--dialog-at", "900", "--app-id", "org.parquet.Late"];
@@ -118,8 +118,8 @@ test("app sizes: a window is pre-sized on the monitor it opens on", async (t) =>
 });
 
 // Its tile is 476px wide, at the right edge of monitor 0, and it takes 1200:
-// as it opens, most of it is over monitor 1. Passes on the parent; on this
-// branch it was tiled on monitor 1 until the tile decided.
+// as it opens, most of it is over monitor 1. Passes without pre-sizing; with
+// it, the window must not be tiled on monitor 1 before the tile decides.
 test("app sizes: a window wider than its tile stays on the tile's monitor", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     await openInTurn(s, 3, ["--app-id", "org.parquet.Wide"]);
@@ -129,8 +129,7 @@ test("app sizes: a window wider than its tile stays on the tile's monitor", asyn
   });
 });
 
-// Guards: these pass on the parent, which pre-sizes nothing, and fail on this
-// branch without the check each names.
+// Guards: these pass without pre-sizing and fail without the check each names.
 test("app sizes: games open as they like", async (t) => {
   await withSession(t, {}, async (s) => {
     for (const app of ["steam_app_570", "gamescope"]) {

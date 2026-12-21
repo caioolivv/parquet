@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-52 / PR-53: cross-monitor moves were read one step late (from
-// position-changed, before Mutter updates the main monitor), so a monitor
-// going away and coming back could start a window flip-flopping between
-// monitors, re-tiling everything ~48 times a second. And an XWayland client
-// that placed itself on another monitor before its first frame got two
-// leaves: a phantom half-tile beside its own twin.
+// Cross-monitor moves are read from the window's current monitor, not from
+// position-changed (see docs/mutter.md, "Window signals"), or a
+// monitor coming back can start a window flip-flopping between monitors. An
+// XWayland client that places itself on another monitor before its first
+// frame must get one leaf, not two.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -25,10 +24,9 @@ async function monitorsBecome(s: Session, n: number): Promise<void> {
   await s.waitFor(() => s.monitorCount(), (c) => c === n, { what: `${n} monitors` });
 }
 
-// Mutter returns a window to a monitor that comes back only if that is its
-// preferred output, which our own moves do not change, so the windows stay
-// merged on monitor 0. What must hold is that each window is re-homed once,
-// and that nothing moves again afterwards.
+// The windows stay merged on monitor 0 when monitor 1 comes back (see
+// docs/mutter.md, "Workspaces and monitors"). What must hold is that each
+// window is re-homed once, and that nothing moves again afterwards.
 test("monitor hot-plug: a monitor dropped and restored re-homes each window once", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
     // Two windows on monitor 0, then the right one moved to monitor 1.
@@ -47,8 +45,8 @@ test("monitor hot-plug: a monitor dropped and restored re-homes each window once
     await s.waitFor(() => s.windows(), (ws) => ws.every((w) => w.monitor === 0), {
       what: "every window on monitor 0",
     });
-    // At rest means no window still bouncing between monitors (PR-53's loop
-    // changed frames on every relayout).
+    // At rest means no window still bouncing between monitors (a loop changes
+    // frames on every relayout).
     const merged = await s.settled();
     assertNoOverlap(merged);
     assert.deepEqual(movesOf(s, mark), [`${right.title} monitor 1 -> 0`], "moves on unplug");
@@ -64,7 +62,7 @@ test("monitor hot-plug: a monitor dropped and restored re-homes each window once
     const after = await s.settled();
     assert.deepEqual(movesOf(s, mark), [], "moves on replug");
     // To the pixel: Mutter nudges a window by one as the monitor returns, and
-    // the relayout puts it back (PR-62).
+    // the relayout puts it back.
     for (const w of merged) {
       const now = after.find((x) => x.id === w.id)!;
       assert.equal(now.monitor, w.monitor, `${w.title} monitor`);
@@ -118,12 +116,12 @@ test("monitor hot-plug: Spotify reopening on monitor 1 gets one leaf and its own
       assert.equal(rect(now.frame), rect({
         x: area.x + gap, y: area.y + gap, width: area.width - 2 * gap, height: area.height - 2 * gap,
       }), "Spotify fills monitor 1");
-      // Last, so that older code (which logs moves differently) fails on the
-      // layout above: that this run did exercise the case, Spotify moving
-      // itself before we added it.
+      // Last, so that a failure of the layout above shows first: this checks
+      // that the run did exercise the case, Spotify moving itself before it
+      // was added.
       assert.ok(
         s.logSince(mark).some((l) => /moved: Spotify monitor 0 -> 1 .*added=false/.test(l)),
-        "Spotify did not place itself before its first frame; the scenario no longer tests PR-52",
+        "Spotify did not place itself before its first frame; the scenario no longer tests this case",
       );
     },
   );

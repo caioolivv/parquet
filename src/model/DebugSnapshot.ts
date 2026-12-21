@@ -3,7 +3,7 @@
 import type { TreeNode } from "./LayoutTree.js";
 import type { MetaWindow, SplitAxis, WindowFrame } from "./types.js";
 
-// A plain-JSON picture of the layout model, for the scenario tests (PR-59):
+// A plain-JSON picture of the layout model, for the scenario tests:
 // they read it through Shell Eval, where a MetaWindow cannot cross. Windows
 // are named by Mutter's stable id and their title. Kept free of gi:// imports
 // so the serialization is unit-tested under Node.
@@ -13,7 +13,7 @@ export type WindowRef = { id: number; title: string };
 export type SnapshotNode =
   | { split: SplitAxis; ratio: number; first: SnapshotNode; second: SnapshotNode }
   // `stack`: every window of a stack, in its order, the shown one (the
-  // leaf's own ref) among them (PR-39). Absent on a leaf of one window.
+  // leaf's own ref) among them. Absent on a leaf of one window.
   | ({ leaf: true; stack?: WindowRef[] } & WindowRef);
 
 export type SnapshotTile = WindowRef & {
@@ -30,8 +30,8 @@ export type SnapshotTile = WindowRef & {
 
 export type SnapshotTree = { workspace: number; monitor: number; tree: SnapshotNode | null };
 
-// One (workspace, monitor) in focus mode (PR-57). Its tiles above are the
-// frames the relayout gives its windows then: the centred frame, for all of
+// One (workspace, monitor) in focus mode. Its tiles above are the
+// frames the relayout gives its windows then: the centered frame, for all of
 // them, since the hidden ones keep it too.
 export type SnapshotFocusMode = {
   workspace: number;
@@ -39,7 +39,7 @@ export type SnapshotFocusMode = {
   centred: WindowRef;
   // In slot order, first slot first.
   thumbnails: WindowRef[];
-  // The thumbnail selected from the keyboard (PR-57c). Absent before it.
+  // The thumbnail selected from the keyboard, if any.
   selected?: WindowRef | null;
 };
 
@@ -49,9 +49,8 @@ export type Snapshot = {
   // Every leaf's target frame, gaps applied, as performRelayout computes it.
   tiles: SnapshotTile[];
   floating: WindowRef[];
-  // Absent before PR-57.
   focusMode?: SnapshotFocusMode[];
-  // The keys with tiling off, whose trees have no tiles. Absent before PR-15.
+  // The keys with tiling off, whose trees have no tiles.
   noTiling?: Array<{ workspace: number; monitor: number }>;
 };
 

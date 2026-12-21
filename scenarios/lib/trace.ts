@@ -1,26 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Parsing `test-session.sh trace` output: one line per window layer whose
-// drawing changed in a painted frame, e.g.
-//   12.3ms #45@0:23 w123: "title" drawn 976x1061+950+28 op=255 scale=1.000,1.000 at 948x1032+964+40 frame 948x1032+964+40 target 948x1032+964+40
-//   12.3ms #45 c123: "title" drawn 948x1032+8+40 op=255 frame 948x1032+964+40 target 948x1032+964+40
-//   12.3ms #46 c123: gone
-//   12.3ms #45 s123: "title" drawn 1920x1048+0+32 op=255 frame 948x1032+964+40
-// `w<id>` is the window's actor, `c<id>` the WindowTransition snapshot clone
-// standing in for it (named after the window, so it can be told apart from
-// another window's), `s<id>` the shell's own size-change snapshot (its
-// un-maximize stretch, windowManager.js `_prepareAnimationInfo`; a "pending"
-// line, before the shell shows it, is not a drawn line). `drawn` is the
-// layer's transformed extents (where it is on screen; an actor's include its
-// shadow margins, a clone's do not), and an actor's `at` is where its frame
-// is drawn within them, which is what a clone's `drawn` is too;
-// `frame` is Mutter's frame rect, where the window is; `target` its tile in
-// the layout model, where it was last asked to go (Mutter's frame follows a
-// resize only once the client commits it). `target` is absent for a window
-// the layout does not place, and on builds without the debug snapshot.
-// `p0` is the drag's drop preview. `#45@0:23` is the stage's 45th paint, of
-// monitor 0, that monitor's 23rd; with several monitors a layer's lines are
-// per monitor. Traces from before PR-66 have just `#45`.
+// drawing changed in a painted frame, `#45@0:23` being the stage's 45th paint,
+// monitor 0's 23rd. The layer is `w<id>` (actor), `c<id>` (WindowTransition
+// snapshot clone), `s<id>` (the shell's own size-change snapshot) or `p0` (drop
+// preview). `drawn` is the layer's extents on screen (an actor's include its
+// shadow), `at` where an actor's frame is drawn within them, `frame` Mutter's
+// frame rect and `target` the layout model's tile (absent where it places
+// none). A line with just `#45` parses too.
 
 import type { Rect } from "./session.js";
 
@@ -31,8 +18,8 @@ const LAYERS: Record<string, Layer> = { w: "actor", c: "clone", s: "shell", p: "
 export type TraceEntry = {
   ms: string;
   paint: number;
-  // The monitor whose view painted, and its own paint count. Absent in traces
-  // from before they were recorded.
+  // The monitor whose view painted, and its own paint count. Absent in lines
+  // that do not carry them.
   monitor?: number;
   monitorPaint?: number;
   layer: Layer;
@@ -40,7 +27,7 @@ export type TraceEntry = {
   title: string;
   drawn: Rect;
   opacity: number;
-  // Actors only; absent in traces from before it was recorded.
+  // Actors only; absent in lines that do not carry it.
   at?: Rect;
   frame: Rect;
   target?: Rect;
@@ -86,26 +73,20 @@ export function parseTrace(lines: string[]): TraceEntry[] {
 const centre = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-// Paints where a window was drawn *further* from where it is going than on
-// its previous paint: its target tile when the trace has one, else Mutter's
-// frame. An ease only ever closes that distance, so an increase is a jump the
-// wrong way: an animation restarted from a stale position (PR-48), say.
+// Paints where a window was drawn further from where it is going than on its
+// previous paint: its target tile, else Mutter's frame. An ease only closes
+// that distance, so an increase is a jump the wrong way.
 //
-// What counts as "where the window is drawn" is its visible layer: the actor
-// when it is visible, otherwise the snapshot clone standing in for it (a
-// WindowTransition hides the actor until the client commits, and the clone is
-// then all there is to see). Both are visible during a crossfade, when the
-// actor, coming in, is the one followed. An actor is placed by where its
-// frame is drawn (`at`), so that handing over between the two layers does not
-// read as a move by the width of a scaled shadow. Measured centre to centre,
-// against the target at the later paint; `tol` px allows rounding.
+// "Where it is drawn" is the visible layer: the actor, else the snapshot clone
+// standing in for it; during a crossfade, the actor. An actor is placed by
+// its `at` rect so a handover between layers does not read as a shadow-wide
+// move. Measured center to center; `tol` px allows rounding.
 //
-// One kind of move away is not a jump: an ease carrying on as it was. The
-// layout model changes when the key is pressed and the relayout runs on an
-// idle after it, so a paint can fall in between, with the target already new
-// and the window still easing toward the old one. A step in the same
-// direction as the previous one and no longer (an ease-out only slows down)
-// is that. A restart from a stale position is many times longer.
+// An ease carrying on is not a jump: the model changes when the key is
+// pressed and the relayout runs on an idle after, so a paint can fall between
+// with the window still easing toward the old target. A step in the previous
+// step's direction and no longer is that; a restart from a stale position is
+// many times longer.
 export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   const actors = new Map<number, TraceEntry>();
   const clones = new Map<number, TraceEntry>();
@@ -191,15 +172,11 @@ function spans(entries: TraceEntry[]): Map<number, Span> {
   return span;
 }
 
-// Paints where a window was drawn outside the span between where it was and
-// where it is going (PR-79): left of every frame and target it had in the
-// trace, or right of them, and likewise above and below. An ease stays between
-// its ends. A cascade started before Mutter moved the frame is added to the
-// old position instead, and draws the window a whole tile past its target for
-// the wait; it is in the very first line of the trace, so "further from the
-// target than the paint before" (movesAwayFromTarget) cannot see it. Layers
-// follow the same rule as there: the actor's frame is `at`, a clone's its
-// `drawn` rect. `tol` px allows rounding.
+// Paints where a window was drawn outside the span of every frame and target
+// it had in the trace: an ease stays between its ends. A cascade started before
+// Mutter moved the frame is added to the old position and draws the window a
+// tile past its target, in the first line of the trace, where
+// movesAwayFromTarget cannot see it. `tol` px allows rounding.
 export function drawnOffItsWay(lines: string[], tol = 4): string[] {
   const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
   const span = spans(entries);
@@ -216,11 +193,9 @@ export function drawnOffItsWay(lines: string[], tol = 4): string[] {
 }
 
 // Paints where a window leapt across more than `share` of the way between its
-// tiles in one go (PR-79): a move that did not animate, the window jumping
-// from one tile to the other. The first step of a deliberate move, 220ms on an
-// ease-out-cubic (PR-80), is about a fifth of the way at 60Hz, and so is that of a
-// quick one (a window opening or closing). The span is the window's, as in
-// drawnOffItsWay.
+// tiles in one go: a move that did not animate. The first step of an
+// ease-out-cubic move is about a fifth of the way at 60Hz. The span is the
+// window's, as in drawnOffItsWay.
 export function leaps(lines: string[], share = 0.5): string[] {
   const entries = parseTrace(lines).filter((e) => e.layer === "actor" || e.layer === "clone");
   const span = spans(entries);

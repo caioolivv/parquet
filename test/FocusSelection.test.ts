@@ -31,7 +31,7 @@ describe("nearestSlot", () => {
     for (let count = 1; count <= 6; count += 1) {
       it(`picks the middle slot of ${count} on the ${side}`, () => {
         const l = computeFocusLayout({ area: AREA, side, thumbnailSize: 200, fraction: 0.9, gap: 8 }, count);
-        // The slots are centred along the strip, as the window is beside it.
+        // The slots are centered along the strip, as the window is beside it.
         assert.equal(nearestSlot(side, l.slots, l.centred), Math.floor((count - 1) / 2));
       });
     }
@@ -39,7 +39,7 @@ describe("nearestSlot", () => {
 
   it("breaks a tie within a pixel toward the first slot", () => {
     const slots = [{ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 20, width: 10, height: 10 }];
-    // Centres 5 and 25; the window's, 15.5, is half a pixel nearer the second.
+    // Centers 5 and 25; the window's, 15.5, is half a pixel nearer the second.
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 31 }), 0);
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 34 }), 1);
   });

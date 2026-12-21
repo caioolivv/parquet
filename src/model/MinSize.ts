@@ -4,14 +4,9 @@ import { membersOf, type SplitNode, type TreeNode } from "./LayoutTree.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // How far a split's ratio may move before one of its sides is asked to be
-// smaller than its windows can get (PR-36).
-//
-// A client with a minimum size refuses any tile smaller than that, so a ratio
-// that keeps moving past it does not shrink the neighbour any further: it
-// only grows the other side over it, and pushes the neighbour along the axis
-// until it overflows the monitor (and, on a multi-monitor setup, is re-homed
-// onto the next one). The resize paths therefore bound the ratio by what the
-// windows on each side can actually take.
+// smaller than its windows can get. A client refuses a smaller tile (see
+// docs/mutter.md, "Size and position changes"), so the resize paths bound the
+// ratio by what the windows on each side can take.
 
 // A window's minimum frame size, 0 on an axis without one.
 export type MinFrameSize = (window: MetaWindow) => { width: number; height: number };
@@ -22,29 +17,16 @@ export interface RatioBounds {
 }
 
 // The smallest span, along `axis`, that `node`'s tile can have without any
-// window in it being asked for less than its minimum. Spans here are the
-// un-gapped tile spans the tree hands to applyGaps, so each constrained leaf
-// also needs room for the gaps around it: `leafGap` is the most applyGaps can
-// take off a tile along one axis (see ratioBounds).
+// window in it being asked for less than its minimum. Spans are the un-gapped
+// tile spans handed to applyGaps, so each constrained leaf also needs room for
+// the gaps around it: `leafGap` (see ratioBounds).
 //
 // A split across `axis` stacks its children, so the larger minimum decides.
-// A split along it lays them end to end, but at its *own* ratio, which a
-// resize of an ancestor does not change: with ratio r, the first child gets r
-// of the span and the second 1 - r, so the span must be large enough for
-// each child's share to hold its minimum. Merely adding the two minimums
-// would let the child with the smaller share be squeezed below its minimum
-// (w4 in w1 | (w2 / (w3 | w4)) when w1 grows).
-//
-// Drag-resize's companion split is the one exception: its ratio *is* changed
-// alongside the outer one, so that its far child keeps a fixed pixel width,
-// and its side has to be bounded differently (see DragController's
-// buildLockedSession). The share formula is far off there, in both
-// directions, not merely conservative.
-//
-// `movable` names splits whose ratio the caller is free to change along with
-// this one (PR-55's refit). A same-axis split in it needs only room for both
-// sides' minimums, laid end to end, since its ratio can then be set to fit
-// them.
+// A split along it lays them end to end at its own ratio, which a resize of an
+// ancestor does not change: with ratio r the first child gets r of the span,
+// the second 1 - r, so the span must let each share hold its minimum.
+// `movable` names splits whose ratio the caller may change along with this one
+// (see Refit): a same-axis split in it needs only both minimums end to end.
 export function subtreeMinSpan(
   node: TreeNode,
   axis: SplitAxis,
@@ -53,7 +35,7 @@ export function subtreeMinSpan(
   movable?: ReadonlySet<SplitNode>,
 ): number {
   if (node.kind === "leaf") {
-    // A stack's tile must fit whichever member is shown (PR-39).
+    // A stack's tile must fit whichever member is shown.
     const span = Math.max(...membersOf(node).map((w) => {
       const min = minSize(w);
       return axis === "vertical" ? min.width : min.height;
@@ -70,14 +52,13 @@ export function subtreeMinSpan(
 }
 
 // The range of ratios for `split`, whose tile spans `span` pixels along its
-// own axis, that leaves both sides at least their minimum span.
-// `lo > hi` means no ratio fits both sides: the windows do not fit the tile.
-// `movable`: see subtreeMinSpan.
+// own axis, that leaves both sides at least their minimum span. `lo > hi`
+// means the windows do not fit the tile. `movable`: see subtreeMinSpan.
 //
-// The gap allowance is an upper bound on what applyGaps removes from a tile
-// along one axis: an inner edge loses at most ceil(gapInner / 2), an edge on
-// the work area loses gapOuter. Erring large only stops a resize a few pixels
-// early; erring small would let a neighbour be squeezed below its minimum.
+// The gap allowance is an upper bound on what applyGaps removes along one
+// axis (at most ceil(gapInner / 2) per inner edge, gapOuter per outer edge):
+// erring large stops a resize a few pixels early, erring small would squeeze
+// a neighbor below its minimum.
 export function ratioBounds(
   split: SplitNode,
   span: number,
@@ -99,12 +80,11 @@ export function leafGapFor(gapInner: number, gapOuter: number): number {
   return 2 * Math.max(gapInner - Math.floor(gapInner / 2), gapOuter, 0);
 }
 
-// The ratio to use when a resize proposes `proposed` for a split currently at
-// `current`. Movement toward `hi` stops at `hi`, movement toward `lo` stops at
-// `lo`. A split already outside its bounds (a window opened into a tile too
-// small for it) is never pulled back by a resize in the other direction, which
-// would make the key read as moving the wrong way; it simply cannot go further
-// out. Returns `current` when nothing may move.
+// The ratio to use when a resize proposes `proposed` for a split at
+// `current`: movement toward `hi` or `lo` stops there. A split already outside
+// its bounds is never pulled back by a resize in the other direction (the key
+// would read as moving the wrong way); it just cannot go further out. Returns
+// `current` when nothing may move.
 export function constrainRatio(current: number, proposed: number, bounds: RatioBounds): number {
   if (proposed > current) return Math.min(proposed, Math.max(bounds.hi, current));
   if (proposed < current) return Math.max(proposed, Math.min(bounds.lo, current));
@@ -118,12 +98,10 @@ export const RATIO_MIN = 0.1;
 export const RATIO_MAX = 0.9;
 
 // The ratio closest to `ratio` within `bounds`: a plain clamp, for a split
-// whose sides have changed under it (an orientation flip, a swap) rather than
-// one being resized. Not constrainRatio, which follows a resize's direction
-// and leaves a ratio that nothing is moving where it is, even out of bounds.
-// Stays within RATIO_MIN..RATIO_MAX when the bounds allow it. Returns `ratio`
-// unchanged when no ratio fits (lo > hi): the caller has to decide what that
-// means.
+// whose sides changed under it (a flip, a swap) rather than one being resized,
+// unlike constrainRatio, which follows a resize's direction. Stays within
+// RATIO_MIN..RATIO_MAX when the bounds allow it; returns `ratio` unchanged
+// when no ratio fits (lo > hi).
 export function clampRatio(ratio: number, bounds: RatioBounds): number {
   if (bounds.lo > bounds.hi) return ratio;
   const lo = Math.max(bounds.lo, RATIO_MIN);
@@ -133,18 +111,15 @@ export function clampRatio(ratio: number, bounds: RatioBounds): number {
 }
 
 // Where to send a tile's frame so that the window, raised to its minimum size,
-// stays inside `area` (PR-35). A window whose minimum does not fit its tile
-// is drawn at that minimum, growing right and down from the frame's x and y.
-// Next to the far edge of a monitor that spilled the window onto the next
-// monitor, where it could be re-homed by notify::main-monitor. Shifting the
-// frame back by the excess keeps it on its own monitor, over its neighbour
-// instead: the overlap is the lesser fault, and it only happens when no split
-// position fits every window (insertion re-fits the splits first).
+// stays inside `area`. Drawn at its minimum, growing right and down from x and
+// y, a window next to a monitor's far edge spills onto the next monitor (see
+// docs/mutter.md, "Workspaces and monitors"). Shifting the frame back keeps
+// it on its own monitor, over its neighbor: the lesser fault, and only when no
+// split position fits every window.
 //
-// Only x and y change. The size stays the tile's, so the layout keeps asking
-// for the tile it computed and Mutter applies the minimum itself, as before.
-// A frame whose raised size fits where it is comes back unchanged. One wider
-// or taller than `area` itself is pinned to its near edge.
+// Only x and y change: the size stays the tile's, and Mutter applies the
+// minimum itself. A frame that fits comes back unchanged; one wider or taller
+// than `area` is pinned to its near edge.
 export function containFrame<T extends WorkAreaRect>(
   frame: T,
   min: { width: number; height: number },

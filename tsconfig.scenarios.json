@@ -1,5 +1,5 @@
 {
-  // Scenario tests on the sandboxed shell (PR-59), run under Node. They drive
+  // Scenario tests on the sandboxed shell, run under Node. They drive
   // the shell through scripts/test-session.sh and import only types (and
   // gi://-free modules) from src/model/.
   "extends": "./tsconfig.json",

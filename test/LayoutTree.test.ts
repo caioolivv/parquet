@@ -422,7 +422,6 @@ describe("LayoutTree", () => {
   });
 
   describe("findWindowInDirection", () => {
-    // Dwindle-like layout on 1920x1080:
     //   +------+------+
     //   |      |  b   |
     //   |  a   +--+---+
@@ -456,19 +455,19 @@ describe("LayoutTree", () => {
     });
 
     it("prefers the nearest centre along the direction", () => {
-      // a -> right: c's centre (x 1200) is nearer than b's (x 1440).
+      // a -> right: c's center (x 1200) is nearer than b's (x 1440).
       assert.equal(go(a, "right"), "c");
       assert.equal(go(d, "up"), "b");
     });
 
     it("breaks a full tie (same distance, same offset) toward the top-left", () => {
-      // b's centre is at x 1440; c's (1200) and d's (1680) are both 240px
+      // b's center is at x 1440; c's (1200) and d's (1680) are both 240px
       // off it and equally far below, so only the final x tie-break decides.
       assert.equal(go(b, "down"), "c");
     });
 
-    it("rejects a tile that only touches the source's edge (PR-07 overlap gate)", () => {
-      // In a 2x2 grid, w's real neighbours are x (right) and y (below).
+    it("rejects a tile that only touches the source's edge", () => {
+      // In a 2x2 grid, w's real neighbors are x (right) and y (below).
       const [w, x, y, z] = windows("w", "x", "y", "z");
       const grid: WindowFrame[] = [
         { window: w, x: 0, y: 0, width: 100, height: 100 },

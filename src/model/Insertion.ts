@@ -40,25 +40,17 @@ function sameArea(a: WorkAreaRect, b: WorkAreaRect): boolean {
 // Chooses how to split the target's tile when the moved window is inserted
 // next to it. If source and target cover the same extent across the move
 // (within PERP_TOL), the split is perpendicular to the move, with the moved
-// window on the side it came from. Otherwise (the target is taller, or
-// offset), the split runs along the move and the moved window takes the half
-// nearer its own centre.
+// window on the side it came from. Otherwise the split runs along the move and
+// the moved window takes the half nearer its own center.
 //
-// Frames are in absolute coordinates, which compare directly only within one
-// monitor. When the source comes from another monitor, pass both monitors'
-// work areas: each extent is then compared as a fraction of its own work
-// area, so a window that fills its monitor's height matches one that fills
-// the other's, whatever the top bar, resolution or offset (PR-61). The
-// tolerance is PERP_TOL in the smaller monitor's pixels, so it is never
-// looser than the same-monitor rule there; on the larger monitor it is
-// proportionally more (about 21px for 1440 next to 1080). Tiles are judged
-// against their own monitor on purpose: on top-aligned monitors of different
-// heights, a full-height window entering next to a tile covering the top
-// three quarters of a taller monitor is stacked, though both span the same
-// pixels, because that tile is only part of its monitor. Any directional
-// cross-monitor insertion should go through here. A move with no direction
-// (a window Mutter or its app moved) is placed from where it landed instead
-// (LayoutModel.insertAt).
+// Absolute frames compare directly only within one monitor. For a source from
+// another monitor, pass both work areas: each extent is then compared as a
+// fraction of its own work area, so a window filling its monitor's height
+// matches one filling the other's. The tolerance is PERP_TOL in the smaller
+// monitor's pixels. Tiles are judged against their own monitor on purpose: a
+// full-height window next to a tile covering the top three quarters of a
+// taller monitor is stacked, because that tile is only part of its monitor. A
+// move with no direction is placed from where it landed (LayoutModel.insertAt).
 export function chooseInsertion(
   direction: Direction,
   src: WindowFrame,
@@ -89,14 +81,11 @@ export function chooseInsertion(
   return { axis: horizontal ? "horizontal" : "vertical", place: srcCentre < tgtCentre ? "before" : "after" };
 }
 
-// Whether `frame`'s centre lies in the middle of `tile`: within its middle
-// fifth on both axes (`edge` of the span in from each side). A window that
-// arrives there says nothing about which side of the tile it wants, so the
-// caller should split the tile as it would for a new window (along its longer
-// side), rather than read a side out of a few pixels' offset (PR-35(b)).
-// Narrower than a drag drop's centre zone on purpose: a half-width window
-// that Mutter moves across monitors keeps its relative position, so its
-// centre lands a quarter of the way in, and that is a side.
+// Whether `frame`'s center lies in the middle of `tile`: within its middle
+// fifth on both axes (`edge` of the span in from each side). Such a window
+// says nothing about which side it wants, so the tile is split as for a new
+// window. Narrower than a drag drop's center zone: a half-width window moved
+// across monitors lands a quarter of the way in, and that is a side.
 export function isCentredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
   if (tile.width <= 0 || tile.height <= 0) return false;
   const dx = (frame.x + frame.width / 2 - tile.x) / tile.width;
@@ -165,7 +154,7 @@ export function emptyMonitorInDirection(
 // Which side of `tile` the rect `frame` sits on, as a split to insert with.
 // Offsets are normalized by the tile's own extent so the comparison is about
 // which edge the window is nearer, not which axis happens to be longer in
-// pixels: a third of the way off-centre in a narrow tile beats the same
+// pixels: a third of the way off-center in a narrow tile beats the same
 // pixel offset in a wide one.
 export function sideOfTile(frame: WorkAreaRect, tile: WorkAreaRect): Insertion {
   const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);

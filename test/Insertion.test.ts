@@ -66,10 +66,10 @@ describe("chooseInsertion", () => {
   });
 
   describe("across monitors (each frame against its own work area)", () => {
-    it("puts a window filling one monitor beside one filling the other, despite the top bar (the PR-61 repro)", () => {
+    it("puts a window filling one monitor beside one filling the other, despite the top bar", () => {
       const back = frame(1920, 0, 1920, 1080);
       const stayed = frame(0, 32, 1920, 1048);
-      // Absolute pixels disagree by the bar's 32px: this used to stack.
+      // Absolute pixels disagree by the bar's 32px: comparing them would stack it.
       assert.equal(chooseInsertion("left", back, stayed).axis, "horizontal");
       assert.deepEqual(chooseInsertion("left", back, stayed, MON1, MON0), { axis: "vertical", place: "after" });
       assert.deepEqual(
@@ -96,7 +96,7 @@ describe("chooseInsertion", () => {
       const src = frame(1920, 0, 1920, 1080);
       const topRight = frame(960, 32, 960, 524);
       const bottomRight = frame(960, 556, 960, 524);
-      // Its centre sits at 0.5 of its monitor, below the top half's 0.25 and
+      // Its center sits at 0.5 of its monitor, below the top half's 0.25 and
       // above the bottom half's 0.75.
       assert.deepEqual(chooseInsertion("left", src, topRight, MON1, MON0), { axis: "horizontal", place: "after" });
       assert.deepEqual(chooseInsertion("left", src, bottomRight, MON1, MON0), { axis: "horizontal", place: "before" });
@@ -161,8 +161,8 @@ describe("isCentredOn", () => {
     assert.equal(isCentredOn({ x: 8, y: 40, width: 600, height: 1392 }, tile), false);
   });
 
-  it("is false for a half-width window moved across monitors (PR-35(b)'s repro)", () => {
-    // Its centre is a quarter of the way into monitor 1's full-width tile.
+  it("is false for a half-width window moved across monitors", () => {
+    // Its center is a quarter of the way into monitor 1's full-width tile.
     assert.equal(isCentredOn({ x: 1928, y: 24, width: 948, height: 1032 }, { x: 1920, y: 0, width: 1920, height: 1080 }), false);
   });
 
@@ -205,7 +205,7 @@ describe("sideOfTile", () => {
   const tile = area(0, 0, 1000, 400);
 
   it("picks the edge the frame is nearer, relative to the tile's size", () => {
-    // 300px right of centre in a 1000px-wide tile beats 100px below in a 400px-tall one.
+    // 300px right of center in a 1000px-wide tile beats 100px below in a 400px-tall one.
     assert.deepEqual(sideOfTile(area(650, 150, 200, 200), tile), { axis: "vertical", place: "after" });
     assert.deepEqual(sideOfTile(area(450, 250, 100, 100), tile), { axis: "horizontal", place: "after" });
   });

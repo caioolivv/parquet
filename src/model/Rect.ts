@@ -58,10 +58,9 @@ export function sameRect(a: WorkAreaRect | null, b: WorkAreaRect): boolean {
 }
 
 // Whether `current`, a frame Mutter reports, is `next` give or take a pixel
-// each way: too small a change to animate or to wait for. Mutter's frame is
-// occasionally 1px off what was asked (min/max size clamping, decoration
-// insets, gap rounding), and without this slack every relayout would animate
-// every such window, a pulse across the grid on each open and close.
+// each way: too small a change to animate or to wait for. Without this slack
+// every relayout would animate every window whose frame is off by a pixel
+// (see docs/mutter.md, "Size and position changes").
 export function withinPixel(current: WorkAreaRect, next: WorkAreaRect): boolean {
   return (
     Math.abs(current.x - Math.trunc(next.x)) <= 1 &&

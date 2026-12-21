@@ -4,13 +4,10 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow } from "../model/types.js";
 import type { WindowHider } from "../shell/WindowHider.js";
 
-// Keeps the hidden members of every stack (PR-39) hidden. A stack's windows
-// all sit at the same frame, the shown one drawn and the rest hidden
-// (WindowHider), so showing another member is a show and a hide, with no
-// resize and nothing to animate. The layout model says which members are
-// hidden; the relayout hands them here before it places anything, on every
-// workspace, so a stack on a workspace out of sight keeps its members hidden
-// when that workspace comes back.
+// Keeps the hidden members of every stack hidden (WindowHider). A stack's
+// windows share one frame, so showing another member is a show and a hide with
+// nothing to animate. The relayout hands the hidden members here on every
+// workspace, so a stack out of sight stays hidden when its workspace returns.
 
 // Every stack's hold on its hidden windows: one per window is enough, since
 // a window is in one stack at most.

@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-41: the layout was reset by a lock/unlock cycle: positions, sizes and
-// split ratios back to the defaults, floats and kept-maximized windows lost.
-// metadata.json declared no session-modes, so the shell disabled the
-// extension on entering `unlock-dialog` and enabled it from scratch after.
-//
-// The sandbox has no logind and so no real lock screen; Session.lock()
-// switches the session mode, which is what the extension sees and what
-// PR-41 broke on. Fails with `unlock-dialog` removed from session-modes in
-// the installed metadata.json (PR-41's parent itself declares GNOME 50 only
-// and does not load here).
+// A lock/unlock cycle keeps the layout: positions, sizes, split ratios,
+// floats and kept-maximized windows (see docs/mutter.md, "Lock screen").
+// Session.lock() switches the session mode, which is all the sandbox's
+// logind-less shell lets the extension see. Fails with `unlock-dialog` removed
+// from session-modes in the installed metadata.json.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

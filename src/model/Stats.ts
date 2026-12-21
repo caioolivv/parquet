@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// How much work the extension has done (PR-67), counted where it is done and
+// How much work the extension has done, counted where it is done and
 // read by the scenario tests through debugWork(). Plain additions, kept at
 // every log level: a path that existed only for measuring would have a cost
 // of its own to measure. Never reset: readers compare two reads. Free of gi://
@@ -9,8 +9,7 @@ export const work = {
   // Relayout passes that reached the applier, and the time spent in them.
   relayouts: 0,
   relayoutUs: 0,
-  // Frames handed to a placement. Since PR-68 that includes the workspaces
-  // not shown, so it does not compare with PR-67's figures.
+  // Frames handed to a placement, the workspaces not shown included.
   placements: 0,
   // Window snapshots painted (crossfades, ghosts, thumbnail stills).
   snapshots: 0,
@@ -29,7 +28,7 @@ export type Work = typeof work;
 // the extension has armed right now.
 export type WorkReport = { work: Work; pending: number };
 
-// One finished animation (PR-68), so each can be judged on its own.
+// One finished animation, so each can be judged on its own.
 export type AnimationRecord = {
   seq: number;
   kind: "crossfade" | "cascade" | "hold";

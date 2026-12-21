@@ -1,5 +1,5 @@
 {
-  // Unit tests for src/model/, run under Node (PR-58). Only the tests are
+  // Unit tests for src/model/, run under Node. Only the tests are
   // listed: tsc follows their imports into src/, so a test that pulls in a
   // gi:// module fails at run time with ERR_UNSUPPORTED_ESM_URL_SCHEME
   // instead of silently compiling the whole extension.

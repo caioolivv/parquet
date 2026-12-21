@@ -15,7 +15,8 @@ follows them, and where a rule can be checked by lint, it is.
 - No history: no "used to", "previously", "since #NN" or `PR-NN`. How the code
   got here belongs in the commit message and `CHANGELOG.md`.
 - Measured behaviour of Mutter or the shell (what fires when, in what order)
-  goes in `docs/`, and the code links to it in one line.
+  goes in `docs/mutter.md`, by topic, and the code links to it in one line:
+  `// See docs/mutter.md, "Window signals".`
 - Write to the reader of the code, not to an assistant: no "Note that",
   "Make sure to" or "Callers must" without the reason that follows from the
   code.

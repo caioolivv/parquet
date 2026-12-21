@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The window rules (PR-24): apps, or app windows by title, that are never
+// The window rules: apps, or app windows by title, that are never
 // tiled, and those that open floating. Entries are checked with the parser
 // the extension itself uses, so one it would ignore is refused here.
 

@@ -6,10 +6,9 @@ import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 import { matchesTarget, readFrame } from "./FrameFit.js";
 
 // How long after a window's first placement a resize it makes on its own is
-// treated as the client overriding its tile. Firefox re-applies its saved
-// window size about 30ms after committing the tile, 120-200ms after
-// window-created on a laptop on battery; this leaves room for slower clients
-// without second-guessing the window for the rest of its life.
+// treated as the client overriding its tile. Leaves room for slow clients
+// (see docs/mutter.md, "First frame and spawn") without second-guessing the
+// window for the rest of its life.
 const SPAWN_GUARD_MS = 1500;
 
 // How many times the spawn guard re-applies a window's tile before giving up,
@@ -33,10 +32,10 @@ interface Guard {
   window: MetaWindow;
   reapplies: number;
   // Targets we gave the window while the guard was armed and have since
-  // replaced. A client can commit one of these after we have already sent a
-  // newer one (seen with Firefox: retargeted twice 17ms apart, it committed
-  // the older rect), and that commit is ours arriving late, not the client
-  // overriding its tile. Each entry excuses one such commit, then is dropped.
+  // replaced. A client can commit one of these after a newer one was sent
+  // (see docs/mutter.md, "Size and position changes"), and that commit is ours
+  // arriving late, not the client overriding its tile. Each entry excuses one
+  // such commit, then is dropped.
   issued: WorkAreaRect[];
   sizeChangedId: number;
   positionChangedId: number;
@@ -61,20 +60,10 @@ export interface SpawnGuardHooks {
 }
 
 // Watches each window for SPAWN_GUARD_MS after its first placement, and
-// re-applies its tile if the client resizes it away on its own.
-//
-// A client can restore its own saved window size *after* acknowledging the
-// tile: in a real session Firefox committed its 1712x1032 tile, then about
-// 30ms later resized itself to 1694x1032 (or 1694x1048, ignoring the gaps),
-// the size it had saved, and nothing ever moved it back. Nothing else would:
-// a relayout only happens when the layout changes.
-//
-// Only a window that has drifted from the target we last gave it counts, so
-// our own later relayouts (a second window splitting the tile) are not
-// mistaken for the client's. A window being animated, settled, dragged,
-// floated or maximized is left alone: each of those owns its geometry. The
-// re-apply goes through a relayout, which moves the window like any other,
-// and is capped at SPAWN_GUARD_MAX_REAPPLIES.
+// re-applies its tile if the client resizes itself away (see docs/mutter.md,
+// "First frame and spawn"); nothing else would, since a relayout needs a layout
+// change. Only drift from the last target counts; a window that is animated,
+// settled, dragged, floated or maximized is left alone. Capped re-applies.
 export class SpawnGuards {
   private readonly log = new Logger("SpawnGuard");
   // At most one per window, from its first placement until SPAWN_GUARD_MS.
@@ -95,7 +84,8 @@ export class SpawnGuards {
       recheckId: 0,
     };
     // Checked on an idle, outside the signal emission, and after any
-    // relayout the same change has already queued.
+    // relayout the same change has already queued. See docs/mutter.md,
+    // "Window signals".
     const onChange = (): void => {
       if (this.guards.get(window) !== guard || guard.idleId !== 0) return;
       guard.idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -159,15 +149,14 @@ export class SpawnGuards {
     if (this.guards.get(window) !== guard) return;
     const target = this.hooks.lastTarget(window);
     if (!target) return;
-    // No longer a tiled window: its geometry is not ours to defend. A
-    // maximized window is re-tiled through a settle when it un-maximizes.
+    // Not a tiled window: its geometry is not ours to defend. A maximized
+    // window is re-tiled through a settle when it un-maximizes.
     if (!this.hooks.isTiled(window)) {
       this.forget(window);
       return;
     }
     // Something of ours, or the user, owns the geometry for now. An override
-    // that lands meanwhile, and is not itself the commit that ends the
-    // owner's work, would otherwise never be looked at again: nothing
+    // that lands meanwhile would never be looked at again, since nothing
     // re-checks once the owner is done.
     if (this.hooks.isBusy(window)) {
       this.scheduleRecheck(guard);
@@ -178,10 +167,10 @@ export class SpawnGuards {
     if (matchesTarget(window, current, target, true)) return;
 
     // One of our own earlier targets, committed after we sent a newer one.
-    // Mutter has the newer configure out; the client's commit of it will
-    // bring the next check. Not counted, so late commits of our own cannot
-    // spend the re-applies a real override needs. The entry is dropped, so
-    // if the window is still sitting there at the re-check, it counts.
+    // The client's commit of the newer one will bring the next check. Not
+    // counted, so late commits of our own cannot spend the re-applies a real
+    // override needs. The entry is dropped, so a window still sitting there
+    // at the re-check counts.
     const late = guard.issued.findIndex((rect) => matchesTarget(window, current, rect, true));
     if (late >= 0) {
       guard.issued.splice(late, 1);

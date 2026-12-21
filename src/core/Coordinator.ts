@@ -61,7 +61,7 @@ export class Coordinator {
   private readonly model = new LayoutModel();
   private readonly applier: LayoutApplier;
   private readonly workspaceManager = new WorkspaceManager();
-  // Gives new windows their tile before they are first drawn (PR-81).
+  // Gives new windows their tile before they are first drawn.
   private readonly presize = new SpawnPresize({
     predict: (window, ahead): Place | null => this.predictTile(window, ahead),
     hasSibling: (window): boolean => this.hasSibling(window),
@@ -81,16 +81,16 @@ export class Coordinator {
   private readonly dragController: DragController;
   private readonly commands: Commands.CommandHooks;
   private readonly lockGuard = new LockGuard();
-  // Per-(workspace, monitor) focus mode (PR-57). Owns hidden actors and their
+  // Per-(workspace, monitor) focus mode. Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
   // Each screen's mode: tiling, tiling off or focus mode.
   private readonly screenModes: ScreenModes;
   // Every window actor the extension hides (focus mode, stacks).
   private readonly hider = new WindowHider();
-  // Keeps the hidden members of every stack hidden (PR-39).
+  // Keeps the hidden members of every stack hidden.
   private readonly stacks = new Stacks(this.hider);
-  // The strips of tabs along the top of stacks' tiles (PR-39).
+  // The strips of tabs along the top of stacks' tiles.
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
@@ -209,9 +209,8 @@ export class Coordinator {
     this.tracker.start(initialWindows);
     this.presize.start();
 
-    // Seed the trees with pre-existing windows. Track previous-window per
-    // (workspace, monitor) so the dwindle algorithm produces a sensible
-    // initial layout within each monitor's tree.
+    // Each window is inserted after the previous one on its monitor, so the
+    // dwindle algorithm gives a sensible initial layout.
     const prevByKey = new Map<string, MetaWindow>();
     for (const window of this.tracker.getManagedWindows()) {
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -249,18 +248,13 @@ export class Coordinator {
         // With tiling off it stays where Mutter put it, on screen already as
         // far as the layout is concerned: tiling it later is an ordinary move.
         if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) this.applier.noteShown(window);
-        // In focus mode, the new window becomes the centred one, so its first
-        // frame is the centred frame (PR-57b).
+        // In focus mode, the new window becomes the centered one, so its first
+        // frame is the centered frame.
         this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "opened");
-        // Apply synchronously (not via idle): we're inside the first-frame
-        // handler, and the idle path runs *after* the compositor redraw, so the
-        // window would paint at its native size for a frame before snapping to
-        // its tile. Placing it now closes that gap.
-        //
-        // A pre-sized window is at its tile already, and there is no gap to
-        // close. Its neighbours' relayout waits until just before the next
-        // paint, the first one to show them move either way: a snapshot of
-        // one taken here, between paints, shows black for a frame (PR-81).
+        // Applied synchronously, not from idle, so the window never paints at
+        // its native size. A pre-sized window is at its tile already, so only
+        // its neighbors' relayout waits, until just before the next paint.
+        // See docs/mutter.md, "First frame and spawn".
         if (presized && this.isAtTile(window, workspaceId, monitorIndex)) this.relayouts.beforeNextPaint();
         else this.relayouts.request({ immediate: true, motion: "quick" });
       }),
@@ -273,7 +267,7 @@ export class Coordinator {
         this.maximizePolicy.forget(window);
         this.screenModes.forget(window);
         this.floating.forget(window);
-        // Its thumbnail goes; a closed centred window is replaced, or the
+        // Its thumbnail goes; a closed centered window is replaced, or the
         // mode ends, at the relayout below (see focusFrames).
         this.focusMode.forget(window);
         this.stacks.forget(window);
@@ -287,46 +281,31 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onMoved((window) => {
         const title = window.get_title() ?? "unknown";
-        // Suppress mid-drag monitor-transition events; DragController owns
-        // the model mutation and will request a relayout on grab-op-end.
+        // DragController owns the model mutation during a drag and requests a
+        // relayout on grab-op-end.
         if (this.dragController.isDragging(window)) {
           this.log.debug("onMoved %s: ignored, dragging", title);
           return;
         }
-        // Suppress while locked: DPMS/monitor blanking during a long lock can
-        // fire spurious monitor/position events, and this handler destroys
-        // kept-maximized state and re-inserts into a different tree -- not
-        // safe to run against a state the user cannot see. handleUnlocked()
-        // repairs any real drift via handleMonitorsChanged() once the session
-        // unlocks: LayoutModel.rehome re-homes the window into the tree of
-        // its new workspace and monitor.
-        // Deliberate side effect: because this handler (and its
-        // release() call below) never ran, a window actually moved to
-        // another monitor while locked keeps its kept-maximized membership
-        // across the drain and stays excluded from frames until focus policy
-        // or a manual un-maximize releases it -- arguably preferable to
-        // surprise-un-maximizing it the instant the user unlocks.
+        // This handler re-inserts into another tree, not safe against a state
+        // the user cannot see (docs/mutter.md, "Lock screen");
+        // handleUnlocked() repairs real drift. A window moved while locked
+        // keeps its kept-maximized membership until the policy releases it.
         if (this.lockGuard.isLocked()) {
           this.log.debug("onMoved %s: deferred, locked", title);
           this.relayouts.deferUntilUnlock();
           return;
         }
-        // A moved maximized window should re-tile in its new location. Drop its
-        // kept-maximized membership so it is no longer excluded from relayout;
-        // LayoutApplier.apply then un-maximizes and places it. This is a
-        // deliberate exception to the focus-driven policy (MaximizePolicy): a
-        // window landing on a new workspace/monitor needs to re-tile there
-        // regardless of what has focus. Done before the already-home check
-        // below, so it also covers a window whose model entry moved before the
-        // window did: a hot-plug merge can re-home a kept-maximized window
-        // ahead of its notify::main-monitor.
+        // A moved maximized window re-tiles where it landed, whatever has focus,
+        // so this is an exception to the focus-driven MaximizePolicy:
+        // LayoutApplier.apply un-maximizes and places it once it is released.
+        // Before the already-home check, which a hot-plug merge can reach
+        // first by re-homing the model entry ahead of notify::main-monitor.
         this.maximizePolicy.release(window);
-        // Already in the tree for where it now is: nothing moved as far as the
-        // layout is concerned. This is the normal case when our own layout
-        // moves a window across monitors (a keyboard move, a swap, a drop, a
-        // hot-plug merge), since the model is updated before the window
-        // moves. Removing and re-inserting would restructure that tree around
-        // the focused window for no reason, and re-run a relayout to undo it.
+        // Already in the tree for where it now is: the normal case when our
+        // own layout moves it across monitors, since the model is updated
+        // first. Re-inserting would restructure that tree around the focused
+        // window for nothing.
         if (!this.floating.isFloating(window)) {
           const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
           const mon = this.workspaceManager.getMonitorIndexForWindow(window);
@@ -334,15 +313,11 @@ export class Coordinator {
             this.log.debug(
               "onMoved %s: already in workspace %d monitor %d", title, ws, mon,
             );
-            // Still re-apply the layout once it has landed. Mutter constrains
-            // a move_resize_frame against the monitor the window is on when
-            // asked, i.e. the one it is leaving, so a window moved from a
-            // monitor with a top bar arrives short by the bar's height (1048
-            // instead of 1064 here). This second pass is on the new monitor and
-            // stays there, so it cannot feed back into another move.
-            // It changes nothing in the layout, so it leaves the motion to
-            // whatever else its pass gathers: a closing window passes here
-            // first, then asks for a quick one (PR-80).
+            // Re-apply once it has landed: the move was constrained against the
+            // monitor it left. See docs/mutter.md, "Size and position changes".
+            // The layout is unchanged, so the motion is left to whatever else
+            // the pass gathers: a closing window passes here, then asks for a
+            // quick one.
             this.relayouts.request({ motion: "either" });
             return;
           }
@@ -354,14 +329,13 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onFocusChanged((newFocus) => {
-        // A thumbnail's window got focus: clicked, Alt+Tab, the dock, or the
-        // app itself. It becomes the centred window, so nobody types into a
-        // window they cannot see. On the relayout's idle, never inside this
-        // notify (PR-34).
+        // A thumbnail's window got focus (click, Alt+Tab, dock, the app
+        // itself): it becomes the centered window, so nobody types into one
+        // they cannot see. Deferred to the relayout, not run inside the notify.
         if (this.focusMode.promote(newFocus)) this.relayouts.request();
-        // Likewise a hidden window of a stack: it is the one shown (PR-39).
+        // Likewise a hidden window of a stack: it is the one shown.
         if (this.showInStack(newFocus, "focused")) this.relayouts.request();
-        // A screen waiting for focus mode may now have what it needs (PR-23).
+        // A screen waiting for focus mode may now have what it needs.
         if (this.screenModes.awaitsFocus(newFocus)) this.relayouts.request();
         this.maximizePolicy.reconcile(newFocus);
         this.screenModes.refreshPanel();
@@ -374,9 +348,8 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onUntrackedFocus((window) => {
-        // A dialog took focus. If its parent (or an ancestor) is a thumbnail,
-        // the dialog sits over a window nobody can see: centre the parent,
-        // so the user sees what the dialog belongs to (PR-57b).
+        // A dialog over a thumbnail's window sits over something nobody can
+        // see: center that window so the user sees what the dialog belongs to.
         const ancestor = this.thumbnailAncestorOf(window);
         if (ancestor && this.focusMode.promote(ancestor)) {
           this.log.debug(
@@ -396,13 +369,10 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onMaximizeCleared((window) => {
-        // The window un-maximized itself (Super+Down / titlebar), or the
-        // maximize policy un-maximized it; re-tile so it lands in the current
-        // layout instead of Mutter's stale restored frame. The flags flip
-        // before the client has answered, so the relayout must wait for its
-        // commit: without that it sent its move into the in-flight configure,
-        // and started a size-change animation from the maximized frame on top
-        // of the shell's own stretch (PR-43).
+        // Un-maximized by the window itself or by the maximize policy: re-tile
+        // so it lands in the current layout, not Mutter's stale restored
+        // frame, after the client's commit. See docs/mutter.md,
+        // "Maximize and fullscreen".
         const workArea = this.workspaceManager.getWorkAreaForMonitor(
           this.workspaceManager.getWorkspaceIdForWindow(window),
           this.workspaceManager.getMonitorIndexForWindow(window),
@@ -414,11 +384,10 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onFullscreenCleared((window) => {
-        // Left full screen: Mutter restores the frame the window had before,
-        // which is not always its place in the layout now. A thumbnail
-        // promoted by going full screen (PR-57b) had its hidden square, and
-        // would stay there, visible, until some other relayout. Re-placed as
-        // an un-maximize is, waiting for the client's commit first.
+        // Mutter restores the frame from before full screen, which may not be
+        // the window's place in the layout now, and a thumbnail promoted by
+        // going full screen would stay visible in its hidden square. Re-placed
+        // like an un-maximize, after the client's commit.
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const g = global.display.get_monitor_geometry(monitorIndex);
         this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
@@ -500,7 +469,7 @@ export class Coordinator {
 
     // First, while every actor and tree is still valid: focus mode shows its
     // hidden windows, destroys its clones, and its windows go back to their
-    // tiles at once. Left at the centred frame they share, they would all
+    // tiles at once. Left at the centered frame they share, they would all
     // overlap once the extension is off. Not while locked: no geometry is
     // written behind the lock screen, and locking already ended the mode.
     this.screenModes.endSelection("disabled");
@@ -536,20 +505,11 @@ export class Coordinator {
     this.applier.destroy();
   }
 
-  // Records the window's frame as the app asked for it, before the first
-  // relayout overwrites it with a tile. This is the closest thing we have to a
-  // preferred size: Mutter exposes no size hints to us here, and the frame at
-  // first-frame is what the app itself chose.
-  //
-  // Two cases must not be captured:
-  //   - "adopted" windows (already open when we started to manage them) carry
-  //     whatever geometry they were left at — often a tile.
-  //   - windows that spawn maximized or full screen, whose frame is the whole
-  //     work area or monitor. It would be remembered for the app, too (PR-81).
-  // Both fall through to the fraction default at float time.
-  //
-  // A pre-sized window opened at its tile: `own` is the size its app would
-  // have picked, known from an earlier window (PR-81).
+  // Records the frame the app asked for, before the first relayout overwrites
+  // it with a tile: the closest thing to a preferred size. Adopted windows
+  // (often left at a tile) and ones that spawn maximized or full screen are
+  // skipped, falling through to the fraction default at float time. For a
+  // pre-sized window `own` is the size its app would have picked.
   private captureNaturalSize(window: MetaWindow, timing: AddedTiming, own: Size | null): void {
     if (timing !== "first-frame") return;
     if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return;
@@ -577,7 +537,7 @@ export class Coordinator {
     this.relayouts.request();
   }
 
-  // Takes `window` out of the layout and centres it. The frame saved to come
+  // Takes `window` out of the layout and centers it. The frame saved to come
   // back to is its tile, not its frame: a maximized window's frame is the
   // whole work area, which says nothing about where it belongs, so maximize,
   // float and un-float is a round trip like any other.
@@ -592,12 +552,10 @@ export class Coordinator {
     this.placeOnFloat(window);
   }
 
-  // Puts `window` back in the layout. A float still where it was centred
-  // carries no intent, so it goes back to the tree position it left: the
-  // sibling it was split from, which its saved tile may no longer name, as
-  // the tree re-flowed without it. A float the user moved, or one that was
-  // maximized when floated (its saved frame is the whole work area),
-  // re-tiles where it is.
+  // Puts `window` back in the layout. A float still where it was centered
+  // carries no intent, so it returns to the tree position it left (its saved
+  // tile may no longer name that sibling). A float the user moved, or one
+  // maximized when floated, re-tiles where it is.
   private unfloat(window: MetaWindow): void {
     const saved = this.floating.restore(window);
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -670,17 +628,17 @@ export class Coordinator {
     return frame ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height } : null;
   }
 
-  // Copies field by field: Mutter hands back an Mtk.Rectangle whose fields are
-  // prototype getters, so anything that later spreads it gets an empty object.
+  // Copies field by field: a spread of Mutter's rectangle is an empty object.
+  // See docs/mutter.md, "Window properties".
   private readFrame(window: MetaWindow): WorkAreaRect {
     const rect = window.get_frame_rect();
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
-  // Centres a just-floated window on its own monitor, at the size its app
+  // Centers a just-floated window on its own monitor, at the size its app
   // opened it at if known, otherwise a fraction of the work area: its tile's
   // geometry would almost always need a move and a resize. No gaps: a
-  // centred window has no neighbours to be spaced from.
+  // centered window has no neighbors to be spaced from.
   private placeOnFloat(
     window: MetaWindow,
     options?: { rememberPlacement?: boolean },
@@ -749,10 +707,10 @@ export class Coordinator {
     return bindings;
   }
 
-  // Makes `window` the one its stack shows, if it is hidden in one (PR-39):
+  // Makes `window` the one its stack shows, if it is hidden in one:
   // focus reached it (Alt+Tab, the dock, a click on its thumbnail, the app
   // itself), so nobody types into a window they cannot see. On a key in
-  // focus mode it is also the centred window. The caller requests the
+  // focus mode it is also the centered window. The caller requests the
   // relayout that shows it. Returns whether anything changed.
   private showInStack(window: MetaWindow, why: string): boolean {
     if (!this.model.showInStack(window)) return false;
@@ -782,7 +740,7 @@ export class Coordinator {
   }
 
   // Makes room for `window`, just inserted into the (workspace, monitor) tree,
-  // and for the window whose tile it split (PR-35(a)): see fitInsertion. Call
+  // and for the window whose tile it split: see fitInsertion. Call
   // after every automatic insert, before the relayout. A no-op when the
   // window is not in that tree or everything already fits.
   //
@@ -790,7 +748,7 @@ export class Coordinator {
   // enable(), a re-home, an un-float. The re-home and the un-float pick a
   // side from where the window is (LayoutModel.insertAt), and the flip may still
   // stack it: nothing showed the user that side, and a window that fits
-  // stacked beats one drawn over its neighbour. A drop or a keyboard move,
+  // stacked beats one drawn over its neighbor. A drop or a keyboard move,
   // whose side the user chose, goes through tryInsertNextTo instead, which
   // never flips and refuses what cannot fit.
   private fitInserted(what: string, workspaceId: number, monitorIndex: number, window: MetaWindow): void {
@@ -829,12 +787,10 @@ export class Coordinator {
     );
   }
 
-  // The tile `window`, whose client has not drawn anything yet, will get at
-  // its first frame, or null when it will get none (PR-81). Worked out on a
-  // copy of its tree: the layout does not know about the window until then.
-  //
-  // `ahead` are the windows opening at the same time that will be in the
-  // layout before it, so two opened together are not given the same tile.
+  // The tile `window`, which has not drawn yet, will get at its first frame,
+  // or null. Worked out on a copy of its tree; `ahead` are windows opening at
+  // the same time that will be in the layout before it, so two opened
+  // together get different tiles.
   private predictTile(window: MetaWindow, ahead: MetaWindow[]): Place | null {
     if (!this.started || this.lockGuard.isLocked() || !this.willTile(window)) return null;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -867,9 +823,8 @@ export class Coordinator {
       !dependsOnTitle(window, this.settings);
   }
 
-  // The monitor a window will open on. Mutter reports monitor 0 for one it
-  // has not placed, and places it on the pointer's, unless it is an X11 window
-  // that asks for a position (Spotify, where it last was).
+  // The monitor a window will open on, which Mutter has not decided yet. See
+  // docs/mutter.md, "First frame and spawn".
   private openingMonitor(window: MetaWindow): number {
     const frame = this.readFrame(window);
     if (frame.width > 0 && (frame.x !== 0 || frame.y !== 0)) {
@@ -899,7 +854,7 @@ export class Coordinator {
       w !== window && this.tracker.isAdded(w) && identifiersOf(w)[0] === app);
   }
 
-  // A pre-sized window that is not tiled after all (PR-81): nothing else
+  // A pre-sized window that is not tiled after all: nothing else
   // would ever move it off the tile. Back to its app's own size, or a float's
   // default one for a dialog, over its parent if it has one.
   private placeRejected(window: MetaWindow, own: Size | null): void {
@@ -961,15 +916,15 @@ export class Coordinator {
       // Something other than our layout moved it (GNOME's move-to-monitor
       // keybinding, the app restoring its own position, a drop that
       // resolved to nothing): place it beside the tile nearest to where
-      // it landed, on the side it landed on (PR-35(b)).
+      // it landed, on the side it landed on.
       const landed = this.readFrame(window);
       this.log.debug(
         "onMoved %s: re-homing into workspace %d monitor %d at %s (added=%s)",
         title, workspaceId, monitorIndex, rectToString(landed), this.tracker.isAdded(window),
       );
-      // A window that lands in the middle of a tile (Mutter centres one
-      // it moves back to its preferred monitor after a configuration
-      // change) gives no side: that tile is split along its longer side.
+      // A window that lands in the middle of a tile gives no side: that tile
+      // is split along its longer side. See docs/mutter.md,
+      // "Workspaces and monitors".
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const nearest = tree && landed.width > 0 && landed.height > 0
         ? findNearestFrame(tree, landed, workArea)
@@ -981,9 +936,9 @@ export class Coordinator {
         this.model.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);
       }
       this.fitInserted("re-home", workspaceId, monitorIndex, window);
-      // Joining a key in focus mode (PR-57b): centred if it has focus, a
+      // Joining a key in focus mode: centered if it has focus, a
       // thumbnail otherwise. The key it left drops its thumbnail, or
-      // centres another window, at the relayout.
+      // centers another window, at the relayout.
       this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "moved in");
     }
   }
@@ -995,14 +950,11 @@ export class Coordinator {
   // The relayout itself, which only RelayoutSchedule calls: it holds every
   // relayout back while locked, and never runs one inside another.
   private performRelayout(motion: MotionKind): void {
-    // Re-evaluate the maximize policy against the current focus before
-    // computing frames: a kept window must also un-maximize when the *focused*
-    // window moves onto its workspace+monitor (keyboard move, drag drop,
-    // cross-monitor swap, hot-plug merge), none of which emit a focus change.
-    // Every one of those paths ends in a relayout, so this is the single choke
-    // point that catches them all. Skipped mid-drag — DragController unmarks
-    // the dragged window before its final relayout, so the drop still
-    // reconciles without churning the layout on every drag tick.
+    // A kept-maximized window must also un-maximize when the focused window
+    // moves onto its workspace and monitor (keyboard move, drop, swap, merge),
+    // none of which emits a focus change. Each ends in a relayout, so this is
+    // the one place that catches them. Skipped mid-drag: DragController
+    // unmarks the dragged window before its final relayout, which reconciles.
     if (!this.dragController.anyDragging()) {
       this.maximizePolicy.reconcile(this.tracker.getFocused());
     }
@@ -1013,7 +965,7 @@ export class Coordinator {
     const monitorCount = this.workspaceManager.getMonitorCount();
 
     // Windows that left a key in focus mode leave its strip, on every
-    // workspace (PR-57b); the active one's states are synced below too.
+    // workspace; the active one's states are synced below too.
     this.focusMode.prune((ws, mon) => {
       const tree = this.model.treeFor(ws, mon);
       return tree ? extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w)) : [];
@@ -1042,9 +994,10 @@ export class Coordinator {
     this.focusMode.flushReleases();
     this.syncStacks();
 
-    // Every other workspace, placed without animation (PR-68): GNOME does not
-    // draw them, so an animation there would not advance, and would play when
-    // the user came back. Skipped mid-drag, which only changes this one.
+    // Every other workspace, placed without animation: an animation there
+    // would not advance and would play when the user came back (see
+    // docs/mutter.md, "Workspaces and monitors"). Skipped mid-drag, which only
+    // changes this one.
     const hiddenFrames = this.dragController.anyDragging() ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
 
     try {
@@ -1067,7 +1020,7 @@ export class Coordinator {
   private screenFrames(workspaceId: number, monitorIndex: number): { frames: WindowFrame[]; raised: MetaWindow | null } {
     const tree = this.model.treeFor(workspaceId, monitorIndex);
 
-    // Tiling off (PR-15): the windows are scattered once, then left alone.
+    // Tiling off: the windows are scattered once, then left alone.
     // Once also with nothing to scatter, or the next window to open there
     // would be moved.
     if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) {
@@ -1080,12 +1033,12 @@ export class Coordinator {
     if (!tree) return { frames: [], raised: null };
 
     // Focus mode: the tree is left alone and every window gets the
-    // centred frame instead, all but the centred one hidden (PR-57).
+    // centered frame instead, all but the centered one hidden.
     if (this.focusMode.isActive(workspaceId, monitorIndex)) {
       const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
       if (focusFrames) {
         // A fullscreen window is left where it is: forced back to the
-        // centred frame, it would leave fullscreen in all but name.
+        // centered frame, it would leave fullscreen in all but name.
         const frames = focusFrames.filter(
           (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
         );
@@ -1093,16 +1046,9 @@ export class Coordinator {
       }
     }
 
-    // Skip windows currently being drag-resized (or drag-moved): Mutter
-    // owns their geometry during the grab. Calling move_resize_frame on
-    // them mid-drag would fight Mutter on the unlocked axis (e.g. height
-    // when locked to a vertical-axis split) and produce visible flicker.
-    // finalizeResize / drag finalize unmark before requesting the snap-back
-    // relayout, so the dragged window is included in that final pass.
-    // Exclude every kept-maximized window: each stays full-screen across
-    // relayouts (incl. workspace round-trips) until focus moves to a
-    // different window on its own workspace and monitor, it is moved, or
-    // it is un-maximized.
+    // Windows being dragged are skipped: Mutter owns their geometry during
+    // the grab. The drag unmarks them before the snap-back relayout.
+    // Kept-maximized windows are excluded too, until the policy releases them.
     const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
       (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
     );
@@ -1183,7 +1129,7 @@ export class Coordinator {
   // Hides every stack's hidden members, on every workspace, and shows any
   // that left their stack's hidden side (shown, unstacked), before the
   // relayout places them; lays out every stack's strip, but on a key in
-  // focus mode, whose tiles are not on screen (PR-39).
+  // focus mode, whose tiles are not on screen.
   private syncStacks(): void {
     const hidden = new Set<MetaWindow>();
     const strips: StackStripEntry[] = [];
@@ -1209,7 +1155,7 @@ export class Coordinator {
     this.stackStrips.sync(strips);
   }
 
-  // Where tiles, and focus mode's centred window and thumbnails, may go on
+  // Where tiles, and focus mode's centered window and thumbnails, may go on
   // one screen.
   private innerAreaOf(workspaceId: number, monitorIndex: number): WorkAreaRect {
     return Frames.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex), this.frameSettings());
@@ -1227,12 +1173,11 @@ export class Coordinator {
     }, thumbnails);
   }
 
-  // The frames of a key in focus mode: the centred frame for its centred
+  // The frames of a key in focus mode: the centered frame for its centered
   // window, and a square one, placed without animation, for the hidden ones
-  // in sight (one out of sight keeps its frame). With `sync` (the relayout,
-  // not the debug snapshot), it also settles who is centred and
-  // brings the thumbnails in line, and ends the mode when there is nothing
-  // left to thumbnail. Null means "tile as usual".
+  // in sight. With `sync` (the relayout, not the debug snapshot) it also
+  // settles who is centered, updates the thumbnails and ends the mode when
+  // none are left. Null means "tile as usual".
   private focusFrames(
     tree: TreeNode,
     workspaceId: number,
@@ -1240,7 +1185,7 @@ export class Coordinator {
     sync: boolean,
   ): WindowFrame[] | null {
     // A stack takes part through the window it shows; its hidden members
-    // stay hidden, and keep their frames (PR-39).
+    // stay hidden, and keep their frames.
     const members = extractVisibleWindows(tree).filter((w) => this.tracker.isManaged(w));
     if (members.length < 2) {
       if (sync) this.focusMode.exit(workspaceId, monitorIndex, "fewer than two windows");
@@ -1248,7 +1193,7 @@ export class Coordinator {
     }
     let centred = this.focusMode.centredFor(workspaceId, monitorIndex);
     if (!centred || !members.includes(centred)) {
-      // The centred window closed or left: the focused window takes its
+      // The centered window closed or left: the focused window takes its
       // place if it is one of these, otherwise the most recently used.
       const focused = this.tracker.getFocused();
       centred = focused && members.includes(focused)
@@ -1295,7 +1240,7 @@ export class Coordinator {
   }
 
   // Where each window of a key goes as tiling is turned off: the app's own
-  // size, as a float takes it (PR-44), the focused one first and in the
+  // size, as a float takes it, the focused one first and in the
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
     const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
@@ -1322,8 +1267,8 @@ export class Coordinator {
     );
   }
 
-  // The work counters and what is armed right now, for the scenario tests
-  // (PR-67). Reads nothing from Mutter, so it costs next to nothing.
+  // The work counters and what is armed right now, for the scenario tests.
+  // Reads nothing from Mutter, so it costs next to nothing.
   debugWork(): WorkReport {
     const armed = this.relayouts.pendingSources()
       + this.maximizePolicy.pendingSources()
@@ -1335,13 +1280,13 @@ export class Coordinator {
   }
 
   // Times every animation from now on, and returns those finished after
-  // `since` (PR-68).
+  // `since`.
   debugAnimations(since: number): AnimationRecord[] {
     animationLog.metering = true;
     return animationsSince(since);
   }
 
-  // The model as plain JSON, for the scenario tests (PR-59), which read it
+  // The model as plain JSON, for the scenario tests, which read it
   // through Shell Eval. Read-only, and cheap enough to poll.
   debugSnapshot(): Snapshot {
     const identify = (w: MetaWindow): WindowRef => ({
@@ -1411,10 +1356,9 @@ export class Coordinator {
   private handleMonitorsChanged(): void {
     if (!this.started) return;
 
-    // Defer rather than drop: a long lock can let DPMS blank outputs, firing
-    // a genuine monitors-changed whose re-home below would collapse
-    // every tree onto monitor 0 while the user cannot see it happen.
-    // handleUnlocked() re-runs this once on the locked -> unlocked edge.
+    // Deferred, not dropped: a monitors-changed from a long lock (see
+    // docs/mutter.md, "Lock screen") would collapse every tree onto monitor 0
+    // while the user cannot see it. handleUnlocked() re-runs this on unlock.
     if (this.lockGuard.isLocked()) {
       this.relayouts.deferUntilUnlock();
       return;
@@ -1441,8 +1385,8 @@ export class Coordinator {
       (ws, mon) => this.workspaceManager.getWorkAreaForMonitor(ws, mon),
     );
 
-    // Focus mode follows its windows (PR-57b): a state whose monitor is gone
-    // moves to where its centred window was merged. Windows that left a
+    // Focus mode follows its windows: a state whose monitor is gone
+    // moves to where its centered window was merged. Windows that left a
     // state's tree leave its strip at the relayout (prune, sync), and a
     // state left with fewer than two windows ends there; the slots re-fit to
     // the new work areas on their own.
@@ -1453,24 +1397,11 @@ export class Coordinator {
     this.relayouts.request();
   }
 
-  // Runs once on the locked -> unlocked edge (LockGuard.onUnlocked), draining
-  // whatever was suppressed while locked. Always routes through
-  // handleMonitorsChanged() rather than a bare relayout request: the
-  // suppressed onMoved handler above can leave the model disagreeing with a
-  // window's actual (workspace, monitor), and LayoutModel.rehome's drift
-  // check is what repairs that. Nothing else moves when no monitor was
-  // actually removed, and the function already ends in a relayout request.
-  //
-  // No re-check of the monitor count against the monitors-changed the lock
-  // held back: the read here is live, taken *after* the unlock
-  // edge fires, so it already reflects reality at drain time -- there's
-  // nothing stale to re-check. The remaining risk is a race between this
-  // drain and DPMS restoring the outputs: if the drain ran first, rehome
-  // would collapse trees onto monitor 0 with the later "outputs restored"
-  // monitors-changed having nothing left to un-merge. In practice DPMS wakes
-  // on first input, well before the password is typed, so the restore lands
-  // while sessionMode is still locked -- suppressed and merged into this
-  // same drain -- not after it.
+  // Runs once on unlock, draining what was suppressed while locked. It goes
+  // through handleMonitorsChanged(), not a bare relayout: the suppressed
+  // onMoved can leave the model disagreeing with a window's (workspace,
+  // monitor), which LayoutModel.rehome repairs. See docs/mutter.md, "Lock
+  // screen".
   private handleUnlocked(): void {
     if (this.relayouts.takeDeferred()) {
       this.log.debug("unlocked - draining deferred layout work");
@@ -1482,7 +1413,7 @@ export class Coordinator {
   }
 }
 
-// `size` centred over `over`, kept inside `area`.
+// `size` centered over `over`, kept inside `area`.
 function centredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
   const within = (at: number, start: number, room: number): number => Math.max(start, Math.min(at, start + room));
   return {

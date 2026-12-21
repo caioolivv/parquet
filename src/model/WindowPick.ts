@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Which window a click lands on, for picking one from the top bar's button
-// (PR-70). Pure: no gi:// imports, so it is unit-tested under Node.
+// Which window a click lands on, for picking one from the top bar's button.
+// Pure: no gi:// imports, so it is unit-tested under Node.
 
 import type { WorkAreaRect } from "./types.js";
 

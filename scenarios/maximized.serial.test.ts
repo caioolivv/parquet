@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-43 / PR-34 / PR-42: windows that are maximized when they first appear.
-//
-// PR-43 replaced a blind 200ms wait between unmaximize() and the move with a
-// wait for the client's commit (capped). Every settle must land at the
-// commit: one that reaches the cap means the commit was missed, and the
-// window is placed late. This check is a guard only: the fix's parent had no
-// settle to log. PR-43's visible fault, a window drawn past the screen's
-// edges on its way into its tile, is caught in spawn-flash.test.ts.
-//
-// PR-42: a window kept maximized on one workspace was un-maximized when a
-// window on *another* workspace was maximized (one global "last maximized"
-// slot).
+// Windows maximized at their first frame, and windows kept maximized. Between
+// unmaximize() and the move the extension waits for the client's commit
+// (capped); every settle must land at the commit, and one that reaches the cap
+// means the commit was missed. A guard only. A window kept maximized on one
+// workspace must stay so when a window on another one is maximized.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -36,7 +29,7 @@ test("maximized: windows spawned maximized are placed at their client's commit",
   });
 });
 
-// A window maximized at its first frame is tiled (PR-34), so the maximize
+// A window maximized at its first frame is tiled, so the maximize
 // here comes after mapping, from the client: the --dialog parent, with its
 // child pushed far past the end of the test.
 test("maximized: maximizing on one workspace keeps another workspace's window maximized", async (t) => {

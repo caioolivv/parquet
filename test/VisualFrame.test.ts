@@ -65,7 +65,7 @@ describe("transformOnto", () => {
   });
 
   it("differs from the margin-blind translation by margin x (scale - 1)", () => {
-    // What WindowTransition used to set: translation = onto - frame.
+    // The naive translation: onto - frame.
     const onto = { x: 8, y: 40, width: 1904, height: 1032 };
     const t = transformOnto(FRAME, BUFFER, onto);
     const naive = onto.x - FRAME.x;

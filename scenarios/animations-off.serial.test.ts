@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-67: animations off means no snapshot and no waiting. With GNOME's
-// enable-animations off, only the shell's own `ease` shortened itself: a
-// resize still painted a snapshot, hid the window behind it until the client
-// committed, then "animated" for no time.
-//
-// Only "takes no snapshot" fails on the fix's parent. The un-maximize case
-// passes on both: it is here so that skipping the animation never skips the
-// wait for the client.
+// With GNOME's animations off a resize paints no stand-in and hides nothing
+// behind one. Only "takes no snapshot" fails without that; the un-maximize
+// case passes either way, and is here so that skipping the animation never
+// skips the wait for the client.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -60,9 +56,9 @@ test("animations off: animations off takes no snapshot", async (t) => {
       }
     }
 
-    // A new window is still held until its client draws it at its tile
-    // (PR-54), then shown: that is no animation. Of an app not seen before, or
-    // it would be pre-sized instead (PR-81).
+    // A new window is still held until its client draws it at its tile,
+    // then shown: that is no animation. The app is one not seen before, or
+    // it would be pre-sized instead.
     s.spawn("1", "0", "1", "--size", "300x200", "--slow-commit", "60", "--app-id", "org.parquet.Small");
     await s.waitForWindows(3);
     await s.settled();
@@ -84,9 +80,9 @@ test("animations off: animations off takes no snapshot", async (t) => {
   });
 });
 
-// The un-maximize paths, which mix animation with the wait for the client
-// that must stay (PR-33): the maximize policy's own, and the one asked for
-// elsewhere, where the shell has already prepared its stretch (PR-65).
+// The un-maximize paths mix animation with the wait for the client, which
+// must stay: the maximize policy's own, and the one asked for elsewhere,
+// where the shell has already prepared its stretch.
 test("animations off: animations off still lands an un-maximized window on its tile", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1", "--slow-commit", "60");

@@ -78,24 +78,11 @@ const MIN_TILE: Size = { width: 240, height: 160 };
 const STATE_DIR = "parquet";
 const STATE_FILE = "app-sizes.json";
 
-// Gives a new window its tile before its client has drawn anything (PR-81),
-// so its first buffer is already the tile and GNOME's own open animation
-// plays there. Two parts of Mutter make it possible:
-//
-// - MetaWindow::configure, emitted at a Wayland client's initial commit, or
-//   an X11 window's map request. The position and size set on its config are
-//   the first the client hears of.
-// - A MetaExternalConstraint, which has the last word on every move and
-//   resize until the first frame. A client that restores its window state
-//   (Black Box) asks to be un-maximized as it opens, which Mutter answers with
-//   "pick your own size"; the constraint turns that back into the tile.
-//   An X11 window is placed again once its title bar is there, outside the
-//   gaps; the constraint keeps it at the tile through that too.
-//
-// A window is left to open at its own size, and hidden until it has redrawn
-// at its tile (SpawnHold), when its app's own size is not known yet: that
-// first window is what teaches it (see AppSizes). An X11 window states its
-// size, so it needs no teaching.
+// Gives a new window its tile before its client has drawn anything, so its
+// first buffer is the tile and GNOME's open animation plays there (see
+// docs/mutter.md, "First frame and spawn"). A window whose app size is not
+// known opens at its own size, hidden by SpawnHold; that window teaches it (see
+// AppSizes). An X11 window states its size, so it needs no teaching.
 export class SpawnPresize {
   private readonly log = new Logger("SpawnPresize");
   // In the order their clients were configured, once they were.

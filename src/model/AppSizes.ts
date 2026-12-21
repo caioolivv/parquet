@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The size each app picks for its windows (PR-81), remembered between
+// The size each app picks for its windows, remembered between
 // sessions. A pre-sized window never shows the size its app would have picked
 // (Wayland has no way to ask), and floating a window uses it, so an app is
 // pre-sized only once that size is known. Free of gi:// imports: SpawnPresize

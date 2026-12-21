@@ -13,7 +13,7 @@ describe("Rect", () => {
   describe("splitRect", () => {
     it("gives the first side round(ratio * span) pixels, in pixel-aligned steps", () => {
       // The drag-resize contract: the split lands on the same pixel Mutter's
-      // own resize does, so the dragged edge does not jitter (PR-14).
+      // own resize does, so the dragged edge does not jitter.
       const rect = { x: 0, y: 0, width: 1920, height: 1080 };
       for (const ratio of [0.1, 0.25, 0.333, 0.5, 0.61803, 0.9]) {
         const [first, second] = splitRect(rect, "vertical", ratio);

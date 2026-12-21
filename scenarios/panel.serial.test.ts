@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// PR-70: the top bar's button sets the current screen's mode, and picks a
+// The top bar's button sets the current screen's mode, and picks a
 // window with the pointer to stop or start tiling it, in a dialog. It keeps
 // the place it is given in the top bar.
 
@@ -69,10 +69,9 @@ function paints(s: Session): Promise<number> {
     } global.stage.queue_redraw(); global._pr70Paints`);
 }
 
-// A click a few frames after the move: the seat reports the pointer moved
-// before Clutter has passed the move on, and a press sent in between goes
+// A click a few frames after the move, since a press sent right after it goes
 // where the pointer was, outside the pick's grab (Session.click sends it at
-// once).
+// once). See docs/mutter.md, "Focus and keyboard grabs".
 async function slowClick(s: Session, x: number, y: number): Promise<void> {
   await s.pointTo(x, y);
   const start = await paints(s);
@@ -82,7 +81,7 @@ async function slowClick(s: Session, x: number, y: number): Promise<void> {
     global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED); 0`);
 }
 
-// Picks the window whose frame centre is (x, y).
+// Picks the window whose frame center is (x, y).
 async function pick(s: Session, x: number, y: number): Promise<void> {
   const mark = s.logMark();
   await choose(s, "Pick a Window…");
