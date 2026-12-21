@@ -612,8 +612,11 @@ export class Coordinator {
     );
   }
 
+  // Only for a window the layout has added: a new window is focused before
+  // its first frame, and one floated then would be tiled at the add while
+  // marked floating, or kept floating after it was dropped.
   toggleFloat(window: MetaWindow): void {
-    if (!this.tracker.isManaged(window)) return;
+    if (!this.tracker.isAdded(window)) return;
     if (this.blockedByMode(window, "float")) return;
     if (this.floating.isFloating(window)) this.unfloat(window);
     else this.float(window);
