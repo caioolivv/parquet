@@ -86,6 +86,8 @@ const DEFAULT_STACK_TAB_HEIGHT = 34;
 
 type MinFrame = { width: number; height: number };
 
+const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
+
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
@@ -99,7 +101,7 @@ export class Coordinator {
     hasSibling: (window): boolean => this.hasSibling(window),
     rejected: (window, own): void => this.placeRejected(window, own),
   });
-  readonly keybindings = new KeybindingRegistry();
+  private readonly keybindings = new KeybindingRegistry();
   private readonly unsubscribers: Array<() => void> = [];
   private readonly settings: Settings | undefined;
 
@@ -219,36 +221,6 @@ export class Coordinator {
       startSelection: (focused, direction): boolean => this.startSelection(focused, direction),
       raise: (window): void => this.raiseFocusTarget(window),
     };
-    this.keybindings.register("toggle-focus-mode", "keybinding-toggle-focus-mode", () => this.toggleFocusMode());
-    this.keybindings.register("toggle-no-tiling", "keybinding-toggle-no-tiling", () => this.toggleNoTiling());
-    this.keybindings.register("toggle-float", "keybinding-toggle-float", () => {
-      const focused = this.tracker.getFocusedManaged();
-      if (focused) this.toggleFloat(focused);
-    });
-    this.keybindings.register("focus-left",  "keybinding-focus-left",  () => Commands.focusInDirection(this.commands, "left"));
-    this.keybindings.register("focus-right", "keybinding-focus-right", () => Commands.focusInDirection(this.commands, "right"));
-    this.keybindings.register("focus-up",    "keybinding-focus-up",    () => Commands.focusInDirection(this.commands, "up"));
-    this.keybindings.register("focus-down",  "keybinding-focus-down",  () => Commands.focusInDirection(this.commands, "down"));
-    this.keybindings.register("swap-left",   "keybinding-swap-left",   () => Commands.swapInDirection(this.commands, "left"));
-    this.keybindings.register("swap-right",  "keybinding-swap-right",  () => Commands.swapInDirection(this.commands, "right"));
-    this.keybindings.register("swap-up",     "keybinding-swap-up",     () => Commands.swapInDirection(this.commands, "up"));
-    this.keybindings.register("swap-down",   "keybinding-swap-down",   () => Commands.swapInDirection(this.commands, "down"));
-    this.keybindings.register("move-left",   "keybinding-move-left",   () => Commands.moveInDirection(this.commands, "left"));
-    this.keybindings.register("move-right",  "keybinding-move-right",  () => Commands.moveInDirection(this.commands, "right"));
-    this.keybindings.register("move-up",     "keybinding-move-up",     () => Commands.moveInDirection(this.commands, "up"));
-    this.keybindings.register("move-down",   "keybinding-move-down",   () => Commands.moveInDirection(this.commands, "down"));
-    this.keybindings.register("stack-left",  "keybinding-stack-left",  () => Commands.stackInDirection(this.commands, "left"));
-    this.keybindings.register("stack-right", "keybinding-stack-right", () => Commands.stackInDirection(this.commands, "right"));
-    this.keybindings.register("stack-up",    "keybinding-stack-up",    () => Commands.stackInDirection(this.commands, "up"));
-    this.keybindings.register("stack-down",  "keybinding-stack-down",  () => Commands.stackInDirection(this.commands, "down"));
-    this.keybindings.register("stack-next",  "keybinding-stack-next",  () => Commands.cycleFocusedStack(this.commands, 1));
-    this.keybindings.register("stack-prev",  "keybinding-stack-prev",  () => Commands.cycleFocusedStack(this.commands, -1));
-    // Still named for the axis toggle it replaced, so custom bindings keep working.
-    this.keybindings.register("toggle-orientation", "keybinding-toggle-orientation", () => Commands.rotateFocused(this.commands));
-    this.keybindings.register("resize-left",  "keybinding-resize-left",  () => Commands.resizeInDirection(this.commands, "left"));
-    this.keybindings.register("resize-right", "keybinding-resize-right", () => Commands.resizeInDirection(this.commands, "right"));
-    this.keybindings.register("resize-up",    "keybinding-resize-up",    () => Commands.resizeInDirection(this.commands, "up"));
-    this.keybindings.register("resize-down",  "keybinding-resize-down",  () => Commands.resizeInDirection(this.commands, "down"));
     this.dragController = new DragController({
       model: this.model,
       tracker: this.tracker,
@@ -291,7 +263,7 @@ export class Coordinator {
     this.relayouts.start();
 
     if (this.settings) {
-      this.keybindings.start(this.settings);
+      this.keybindings.start(this.settings, this.bindings());
     }
 
     this.workspaces = this.workspaceManager.getWorkspaces();
@@ -1176,6 +1148,36 @@ export class Coordinator {
       Boolean(window.maximized_horizontally || window.maximized_vertically) &&
       !this.floating.isFloating(window)
     );
+  }
+
+  // What each of the shortcuts does, by its name in the schema, less the
+  // "keybinding-" prefix. The directional ones are `<command>-<direction>`,
+  // which a thumbnail selection reads back (onSelectionKeybinding).
+  private bindings(): Record<string, () => void> {
+    const c = this.commands;
+    const bindings: Record<string, () => void> = {
+      "toggle-focus-mode": () => this.toggleFocusMode(),
+      "toggle-no-tiling": () => this.toggleNoTiling(),
+      "toggle-float": () => {
+        const focused = this.tracker.getFocusedManaged();
+        if (focused) this.toggleFloat(focused);
+      },
+      "stack-next": () => Commands.cycleFocusedStack(c, 1),
+      "stack-prev": () => Commands.cycleFocusedStack(c, -1),
+      // Still named for the axis toggle it replaced, so custom bindings keep working.
+      "toggle-orientation": () => Commands.rotateFocused(c),
+    };
+    const directional = {
+      focus: Commands.focusInDirection,
+      swap: Commands.swapInDirection,
+      move: Commands.moveInDirection,
+      stack: Commands.stackInDirection,
+      resize: Commands.resizeInDirection,
+    };
+    for (const [command, run] of Object.entries(directional)) {
+      for (const direction of DIRECTIONS) bindings[`${command}-${direction}`] = (): void => run(c, direction);
+    }
+    return bindings;
   }
 
   // Raises the window directional focus moved to: focus alone does not
