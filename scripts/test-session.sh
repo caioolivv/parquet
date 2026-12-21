@@ -35,7 +35,8 @@
 # The shell runs inside a bwrap sandbox (unprivileged user namespaces, no root
 # needed), so code run through Eval, which has the shell's privileges, cannot
 # reach the user's files or services:
-#   - Home is an empty tmpfs; only the installed extension is mounted, read-only.
+#   - Home is an empty tmpfs; only the packed build (build/pack/<uuid>) is mounted, read-only,
+#     where the shell looks for an installed extension.
 #     /usr, /etc and /sys are read-only. No network (--unshare-all).
 #   - No access to the user's session bus, audio server, Docker socket or real
 #     system bus. The shell refuses to start without a system bus, so it gets
@@ -148,8 +149,11 @@ start)
       echo "screencast needs pipewire and wireplumber" >&2; exit 1; }
   fi
   command -v bwrap >/dev/null || { echo "bwrap is required" >&2; exit 1; }
-  ext="$HOME/.local/share/gnome-shell/extensions/$UUID"
-  [ -d "$ext" ] || { echo "extension not installed at $ext; run ./scripts/install.sh" >&2; exit 1; }
+  # The packed build of this checkout, not the user's installed copy, so a run
+  # tests the code it sits in and never depends on what the real session has.
+  ext="$HERE/../build/pack/$UUID"
+  [ -f "$ext/metadata.json" ] || { echo "no packed build at $ext; run ./scripts/pack.sh" >&2; exit 1; }
+  ext="$(cd "$ext" && pwd)"
   mkdir -p "$dir/run"; chmod 700 "$dir" "$dir/run"
   rm -f "$dir/bus.sock" "$dir/run/$DISPLAY_NAME"*
   # Runs inside the sandbox, where <dir> is /out. stdbuf: GLib writes debug
@@ -242,7 +246,7 @@ EOF
     --ro-bind /etc /etc --ro-bind /sys /sys --ro-bind-try /run/udev /run/udev \
     --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri \
     --tmpfs /tmp --tmpfs /home --dir "$HOME" --dir /run/dbus \
-    --ro-bind "$ext" "$ext" "$@" \
+    --ro-bind "$ext" "$HOME/.local/share/gnome-shell/extensions/$UUID" "$@" \
     --bind "$dir" /out --bind "$dir/run" "/run/user/$uid" \
     --setenv PATH /usr/bin --setenv HOME "$HOME" --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
     --setenv LANG "${LANG:-C.UTF-8}" --setenv TEST_DISPLAY "$DISPLAY_NAME" --setenv TEST_MONITORS "$monitors" --setenv TEST_SIZES "$sizes" --setenv TEST_SCREENCAST "$screencast" \

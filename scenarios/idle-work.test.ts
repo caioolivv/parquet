@@ -16,7 +16,7 @@ const QUIET_MS = 2000;
 
 async function report(s: Session): Promise<WorkReport> {
   const r = (await s.cost()).report;
-  assert.ok(r, "the installed extension reports its work");
+  assert.ok(r, "the packed extension reports its work");
   return r;
 }
 
