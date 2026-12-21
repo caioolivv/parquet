@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import {
-  findLargestLeaf,
-  findLeaf,
-  insertNextTo,
-  leafRect,
-  makeLeaf,
-  type TreeNode,
-} from "./LayoutTree.js";
+import { findLargestLeaf, findLeaf, insertNextTo, leafRect, makeLeaf, type TreeNode } from "./LayoutTree.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // Merges `orphans` (in order) into `targetTree`, returning the new root.
@@ -51,9 +44,7 @@ export function mergeOrphansIntoTree(
       // (its `parent` pointer was rewritten by the prior insertNextTo).
       const target = findLeaf(root, prevOrphanLeaf.window) ?? prevOrphanLeaf;
       const rect = leafRect(root, target, workArea);
-      const axis: SplitAxis = rect && rect.width >= rect.height
-        ? "vertical"
-        : "horizontal";
+      const axis: SplitAxis = rect && rect.width >= rect.height ? "vertical" : "horizontal";
       root = insertNextTo(root, target, newLeaf, axis);
     }
 

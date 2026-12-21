@@ -29,6 +29,60 @@ const layerRules = Object.entries(LAYER_BANS).map(([layer, banned]) => ({
   },
 }));
 
+// Imports read the same in every file: node: built-ins, then gi://, then
+// resource://, then local modules, each group sorted by path and set off by a
+// blank line. A module is imported once, so a type goes in as `type X` beside
+// the values; `sort-imports` below sorts the names inside the braces.
+const importGroup = (source) =>
+  source.startsWith('node:') ? 0 : source.startsWith('gi://') ? 1 : source.startsWith('resource://') ? 2 : 3;
+
+const importOrder = {
+  meta: {
+    type: 'layout',
+    schema: [],
+    messages: {
+      order: "Import '{{source}}' is out of order: node:, gi://, resource://, then local modules, each sorted by path.",
+      blank: 'Separate import groups (node:, gi://, resource://, local) with a blank line.',
+    },
+  },
+  create(context) {
+    let previous = null;
+    return {
+      ImportDeclaration(node) {
+        const source = node.source.value;
+        if (previous) {
+          const before = previous.source.value;
+          const [a, b] = [importGroup(before), importGroup(source)];
+          if (b < a || (a === b && before.toLowerCase() > source.toLowerCase())) {
+            context.report({ node, messageId: 'order', data: { source } });
+          } else if (a !== b && node.loc.start.line - previous.loc.end.line < 2) {
+            context.report({ node, messageId: 'blank' });
+          }
+        }
+        previous = node;
+      },
+    };
+  },
+};
+
+// docs/style.md: `//` comments only, so every block comment is refused, JSDoc included.
+const lineComments = {
+  meta: {
+    type: 'layout',
+    schema: [],
+    messages: { block: 'Use // comments, not /* */.' },
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (comment.type === 'Block') context.report({ loc: comment.loc, messageId: 'block' });
+        }
+      },
+    };
+  },
+};
+
 export default [
   {
     ignores: ['node_modules', 'dist', 'build'],
@@ -44,9 +98,14 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tsPlugin,
+      parquet: { rules: { 'import-order': importOrder, 'line-comments': lineComments } },
     },
     rules: {
       ...js.configs.recommended.rules,
+      'parquet/import-order': 'error',
+      'no-duplicate-imports': 'error',
+      'parquet/line-comments': 'error',
+      'sort-imports': ['error', { ignoreDeclarationSort: true, ignoreCase: true }],
       ...tsPlugin.configs.recommended.rules,
       // tsc already reports undefined names, and knows the GJS globals
       // (global, imports, log) declared by @girs/gjs; core no-undef

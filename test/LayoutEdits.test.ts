@@ -3,19 +3,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { tryLayoutChange, type EditScope, type EditTrees } from "../src/model/LayoutEdits.js";
+import { type EditScope, type EditTrees, tryLayoutChange } from "../src/model/LayoutEdits.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
-import { membersOf, type LeafNode } from "../src/model/LayoutTree.js";
+import { type LeafNode, membersOf } from "../src/model/LayoutTree.js";
 import type { MetaWindow, WorkAreaRect } from "../src/model/types.js";
 import {
   assertTreeConsistent,
   fakeWindow,
+  type FakeWindow,
   leaf,
   nameOf,
   seedTree,
   shape,
   split,
-  type FakeWindow,
 } from "./helpers.js";
 
 const AREAS: WorkAreaRect[] = [
@@ -25,7 +25,10 @@ const AREAS: WorkAreaRect[] = [
 
 // Windows with a title, which a refusal logs, and the minimum widths given.
 function setup(minWidths: Record<string, number>): {
-  model: LayoutModel; scope: EditScope; trees: EditTrees; w: Record<string, FakeWindow>;
+  model: LayoutModel;
+  scope: EditScope;
+  trees: EditTrees;
+  w: Record<string, FakeWindow>;
 } {
   const model = new LayoutModel();
   const w: Record<string, FakeWindow> = {};
@@ -62,7 +65,17 @@ describe("tryLayoutChange", () => {
     const { model, scope, trees, w } = setup({ b: 1200 });
     const root = split("vertical", 0.5, leaf(w.a), leaf(w.b));
     seedTree(model, 0, 0, root);
-    assert.equal(tryLayoutChange(trees, scope, "test", [0], () => [root], () => assert.fail("reverted")), true);
+    assert.equal(
+      tryLayoutChange(
+        trees,
+        scope,
+        "test",
+        [0],
+        () => [root],
+        () => assert.fail("reverted"),
+      ),
+      true,
+    );
     assert.equal(root.ratio, 0.375);
   });
 
@@ -71,13 +84,20 @@ describe("tryLayoutChange", () => {
     const root = split("horizontal", 0.5, leaf(w.a), leaf(w.b));
     seedTree(model, 0, 0, root);
     let reverted = false;
-    const ok = tryLayoutChange(trees, scope, "rotate", [0], () => {
-      root.axis = "vertical";
-      return [root];
-    }, () => {
-      root.axis = "horizontal";
-      reverted = true;
-    });
+    const ok = tryLayoutChange(
+      trees,
+      scope,
+      "rotate",
+      [0],
+      () => {
+        root.axis = "vertical";
+        return [root];
+      },
+      () => {
+        root.axis = "horizontal";
+        reverted = true;
+      },
+    );
     assert.equal(ok, false);
     assert.equal(reverted, true);
     assert.equal(shape(root), "H(a, b)");
@@ -93,7 +113,7 @@ describe("LayoutModel.trySwap", () => {
     assert.deepEqual(shapes(model), ["V(c, b)", "a"]);
   });
 
-  it("refuses a swap that would push a window over its neighbour, and changes nothing", () => {
+  it("refuses a swap that would push a window over its neighbor, and changes nothing", () => {
     const { model, scope, w } = setup({ a: 1500, c: 600 });
     // a fits alone, but not beside c: 1500 and 600 are more than 1920.
     seedTree(model, 0, 0, leaf(w.a));
@@ -216,9 +236,14 @@ describe("LayoutModel.tryExchange", () => {
     seedTree(model, 0, 0, root);
     // An exchange keeps every tile's size, so only a minimum that depends on
     // the side a window is on can refuse it.
-    const minSize = (window: MetaWindow): { width: number; height: number } =>
-      ({ width: window === w.b ? 500 : window === w.a && root.second === a ? 1500 : 0, height: 0 });
-    assert.equal(model.tryExchange({ ...scope, fit: { ...scope.fit, minSize } }, "move", 0, root, 1920), false);
+    const minSize = (window: MetaWindow): { width: number; height: number } => ({
+      width: window === w.b ? 500 : window === w.a && root.second === a ? 1500 : 0,
+      height: 0,
+    });
+    assert.equal(
+      model.tryExchange({ ...scope, fit: { ...scope.fit, minSize } }, "move", 0, root, 1920),
+      false,
+    );
     assert.deepEqual(shapes(model), ["V@0.7(a, b)", "null"]);
     assert.equal(root.first, a);
     assert.equal(root.second, b);

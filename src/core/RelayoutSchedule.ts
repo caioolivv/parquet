@@ -2,6 +2,7 @@
 
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow } from "../model/types.js";
 import type { MotionKind } from "../placement/Animations.js";
@@ -100,7 +101,8 @@ export class RelayoutSchedule {
     if (this.idleId !== null) return;
     this.idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       this.idleId = null;
-      const gathered = this.pendingMotion === null || this.pendingMotion === "either" ? "deliberate" : this.pendingMotion;
+      const gathered =
+        this.pendingMotion === null || this.pendingMotion === "either" ? "deliberate" : this.pendingMotion;
       this.pendingMotion = null;
       this.run(gathered);
       return GLib.SOURCE_REMOVE;
@@ -211,7 +213,10 @@ export class RelayoutSchedule {
     if (this.relayoutTimes.length > RATE_LIMIT) {
       if (!this.rateWarned) {
         this.rateWarned = true;
-        this.log.warn("relayout storm: %d relayouts in the last second (feedback loop?)", this.relayoutTimes.length);
+        this.log.warn(
+          "relayout storm: %d relayouts in the last second (feedback loop?)",
+          this.relayoutTimes.length,
+        );
       }
     } else {
       this.rateWarned = false;

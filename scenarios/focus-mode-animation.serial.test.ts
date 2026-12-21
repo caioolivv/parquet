@@ -10,8 +10,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
-import { withSession, type Session } from "./lib/session.js";
+import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
+import { type Session, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 interface Samples {
@@ -84,7 +84,8 @@ async function stopSampling(s: Session): Promise<Samples> {
 // Every thumbnail in its slot, taking the pointer again.
 async function landed(s: Session): Promise<void> {
   await s.waitFor(
-    () => s.eval<boolean>(`global.window_group.get_children()
+    () =>
+      s.eval<boolean>(`global.window_group.get_children()
       .filter(c => (c.name ?? "").startsWith("parquet-thumb:"))
       .every(c => c.reactive && c.scale_x === 1 && c.width <= 400)`),
     (ok) => ok,
@@ -96,7 +97,9 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 4);
     // A quarter tile: centering it grows it past LARGE_AREA_RATIO.
-    const quarter = ws.reduce((a, b) => (a.frame.width * a.frame.height <= b.frame.width * b.frame.height ? a : b));
+    const quarter = ws.reduce((a, b) =>
+      a.frame.width * a.frame.height <= b.frame.width * b.frame.height ? a : b,
+    );
     await s.focus(quarter.title);
     await s.settled();
 
@@ -108,8 +111,8 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
 
     // A click on a thumbnail swaps it with the centered window.
     const thumb = (await s.thumbnails())[0];
-    await s.click(...centre(thumb.rect));
-    await waitForCentred(s, thumb.id);
+    await s.click(...center(thumb.rect));
+    await waitForCentered(s, thumb.id);
     await s.settled();
     await landed(s);
 
@@ -119,16 +122,25 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
     const f = await stopSampling(s);
 
     assert.ok(f.paints > 20, `sampled ${f.paints} paints`);
-    assert.ok(f.thumbScale <= 1.0001, `thumbnail boxes are laid out at their size, not scaled (max ${f.thumbScale})`);
+    assert.ok(
+      f.thumbScale <= 1.0001,
+      `thumbnail boxes are laid out at their size, not scaled (max ${f.thumbScale})`,
+    );
     assert.equal(f.reactiveInFlight, false, "no thumbnail takes the pointer in flight");
     // Under LARGE_AREA_RATIO the crossfade is the ordinary one, which
     // stretches a little: the centered window, from a 948x1032 tile to
     // 1526x928, starts 1.11 times as tall.
-    assert.ok(f.actorScale <= 1.2, `no window is drawn magnified (max ${f.actorScale.toFixed(2)}: ${f.actorAt})`);
+    assert.ok(
+      f.actorScale <= 1.2,
+      `no window is drawn magnified (max ${f.actorScale.toFixed(2)}: ${f.actorAt})`,
+    );
     // The growing window's snapshot fades out over the first 37ms of the
     // 220ms ease-out-cubic: half opaque for 19ms, by when it has come
     // 23% of the way.
-    assert.ok(f.minCover >= 0.95, `no window fades out as it settles (cover down to ${f.minCover.toFixed(2)})`);
+    assert.ok(
+      f.minCover >= 0.95,
+      `no window fades out as it settles (cover down to ${f.minCover.toFixed(2)})`,
+    );
     assert.ok(f.snapshotScale <= 1.7, `no snapshot is drawn magnified (max ${f.snapshotScale.toFixed(2)})`);
   });
 });

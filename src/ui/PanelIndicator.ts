@@ -11,21 +11,23 @@ import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import Shell from "gi://Shell";
 import St from "gi://St";
-import { Extension, gettext as _, ngettext } from "resource:///org/gnome/shell/extensions/extension.js";
+
+import { gettext as _, Extension, ngettext } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
 import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
-import { readAccentHex } from "../shell/Accent.js";
+
 import { fmt, N_ } from "../model/Format.js";
 import type { LayoutMode } from "../model/LayoutModes.js";
 import { Logger } from "../model/Logger.js";
+import type { MetaWindow } from "../model/types.js";
+import { type PickCandidate, pickWindowAt } from "../model/WindowPick.js";
+import { blacklistState, identifiersOf, titleOf } from "../model/WindowRules.js";
+import { readAccentHex } from "../shell/Accent.js";
 import type { PanelPlacement } from "../shell/Settings.js";
 import { ornamentIcon, panelBoxes } from "../shell/ShellPrivate.js";
-import type { MetaWindow } from "../model/types.js";
-import { pickWindowAt, type PickCandidate } from "../model/WindowPick.js";
-import { blacklistState, identifiersOf, titleOf } from "../model/WindowRules.js";
 
 export const PANEL_ROLE = "parquet";
 const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
@@ -47,7 +49,11 @@ const ICONS: Record<LayoutMode, () => Gio.Icon> = {
 };
 
 // Marked here, translated where shown: gettext needs the extension loaded.
-const LABELS: Record<LayoutMode, string> = { tiling: N_("Tiling"), none: N_("No Tiling"), focus: N_("Focus Mode") };
+const LABELS: Record<LayoutMode, string> = {
+  tiling: N_("Tiling"),
+  none: N_("No Tiling"),
+  focus: N_("Focus Mode"),
+};
 
 // What the button asks of the Coordinator.
 export interface PanelHost {
@@ -74,13 +80,19 @@ export class PanelIndicator {
   private placeIdle: number | null = null;
   private pickIdle: number | null = null;
 
-  constructor(private readonly host: PanelHost, private placement: PanelPlacement) {
+  constructor(
+    private readonly host: PanelHost,
+    private placement: PanelPlacement,
+  ) {
     this.button = new PanelMenu.Button(0.5, "Parquet", false);
     // Narrower than the shell's 12px a side: the icon keeps its own padding.
     this.button.set_style("-natural-hpadding: 6px; -minimum-hpadding: 4px;");
     this.icon = new St.Icon({ style_class: "system-status-icon" });
     this.button.add_child(this.icon);
-    this.picker = new WindowPicker(() => this.host.thumbnails(), (window) => this.onPicked(window));
+    this.picker = new WindowPicker(
+      () => this.host.thumbnails(),
+      (window) => this.onPicked(window),
+    );
     this.menu.connect("open-state-changed", (_menu: unknown, open: unknown) => {
       if (open === true) this.rebuild();
     });
@@ -123,7 +135,9 @@ export class PanelIndicator {
   }
 
   private organizerDecides(): boolean {
-    return this.placement.organizer && Main.extensionManager.lookup(ORGANIZER_UUID)?.state === EXTENSION_ACTIVE;
+    return (
+      this.placement.organizer && Main.extensionManager.lookup(ORGANIZER_UUID)?.state === EXTENSION_ACTIVE
+    );
   }
 
   private schedulePlace(): void {
@@ -162,11 +176,16 @@ export class PanelIndicator {
     const { workspaceId, monitorIndex } = this.host.currentScreen();
     const mode = this.host.modeOf(workspaceId, monitorIndex);
     const waiting = mode === "tiling" && this.host.wantsFocus(workspaceId, monitorIndex);
-    menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(fmt(_("Workspace %d, Monitor %d"), workspaceId + 1, monitorIndex + 1)));
+    menu.addMenuItem(
+      new PopupMenu.PopupSeparatorMenuItem(
+        fmt(_("Workspace %d, Monitor %d"), workspaceId + 1, monitorIndex + 1),
+      ),
+    );
     for (const choice of ["tiling", "none", "focus"] as const) {
-      const label = choice === "focus" && waiting ? _("Focus Mode (when there are two windows)") : _(LABELS[choice]);
+      const label =
+        choice === "focus" && waiting ? _("Focus Mode (when there are two windows)") : _(LABELS[choice]);
       const item = new PopupMenu.PopupImageMenuItem(label, ICONS[choice]());
-      const on = choice === mode && !waiting || choice === "focus" && waiting;
+      const on = (choice === mode && !waiting) || (choice === "focus" && waiting);
       item.setOrnament(on ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NO_DOT);
       // The shell puts the dot after the label when an item has an icon;
       // first, the three dots line up as one radio group.
@@ -213,8 +232,21 @@ export class PanelIndicator {
     const name = [app, title].filter((s) => !!s).join(": ") || _("Untitled window");
     const dialog = new ModalDialog.ModalDialog({});
     dialog.name = "parquet-pick-dialog";
-    const cancel = { label: _("Cancel"), action: (): void => { dialog.close(); }, key: Clutter.KEY_Escape };
-    const close = { label: _("Close"), action: (): void => { dialog.close(); }, key: Clutter.KEY_Escape, default: true };
+    const cancel = {
+      label: _("Cancel"),
+      action: (): void => {
+        dialog.close();
+      },
+      key: Clutter.KEY_Escape,
+    };
+    const close = {
+      label: _("Close"),
+      action: (): void => {
+        dialog.close();
+      },
+      key: Clutter.KEY_Escape,
+      default: true,
+    };
     const apply = (label: string, entries: (list: string[]) => string[]): Dialog.ButtonInfo => ({
       label,
       action: (): void => {
@@ -226,7 +258,9 @@ export class PanelIndicator {
     });
     let description: string;
     let buttons: Dialog.ButtonInfo[];
-    const state = window.get_transient_for() ? null : blacklistState(this.host.blacklist(), identifiersOf(window), title);
+    const state = window.get_transient_for()
+      ? null
+      : blacklistState(this.host.blacklist(), identifiersOf(window), title);
     if (state === null) {
       description = _("Dialogs are never tiled: they stay with the window they belong to.");
       buttons = [close];
@@ -235,20 +269,34 @@ export class PanelIndicator {
       buttons = [close];
     } else if (state.kind === "listed") {
       const rules = state.entries.map((e) => `“${e}”`).join(", ");
-      description = fmt(ngettext("This window is not tiled, because of the rule %s.",
-        "This window is not tiled, because of the rules %s.", state.entries.length), rules);
-      buttons = [cancel, { ...apply(_("Tile Again"), (list) => list.filter((e) => !state.entries.includes(e))), default: true }];
+      description = fmt(
+        ngettext(
+          "This window is not tiled, because of the rule %s.",
+          "This window is not tiled, because of the rules %s.",
+          state.entries.length,
+        ),
+        rules,
+      );
+      buttons = [
+        cancel,
+        {
+          ...apply(_("Tile Again"), (list) => list.filter((e) => !state.entries.includes(e))),
+          default: true,
+        },
+      ];
     } else if (!state.appRule && !state.windowRule) {
       description = _("This window has nothing a rule could name it by.");
       buttons = [close];
     } else {
       const { appRule, windowRule } = state;
-      description = appRule && windowRule
-        ? fmt(_("Stop tiling every %s window, or only windows with this title?"), app ?? appRule)
-        : _("Stop tiling this window?");
+      description =
+        appRule && windowRule
+          ? fmt(_("Stop tiling every %s window, or only windows with this title?"), app ?? appRule)
+          : _("Stop tiling this window?");
       buttons = [cancel];
       if (windowRule) buttons.push(apply(_("This Window"), (list) => [...list, windowRule]));
-      if (appRule) buttons.push(apply(fmt(_("Every %s Window"), app ?? appRule), (list) => [...list, appRule]));
+      if (appRule)
+        buttons.push(apply(fmt(_("Every %s Window"), app ?? appRule), (list) => [...list, appRule]));
     }
     dialog.contentLayout.add_child(new Dialog.MessageDialogContent({ title: name, description }));
     dialog.setButtons(buttons);
@@ -287,7 +335,9 @@ class WindowPicker {
     // pick goes by.
     if (Main.overview.visible) Main.overview.hide();
     const actor = new Clutter.Actor({ reactive: true, name: "parquet-window-picker" });
-    actor.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
+    actor.add_constraint(
+      new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }),
+    );
     const keys = new Clutter.KeyController();
     keys.connect("key-press", (controller: Clutter.KeyController) => {
       if (controller.get_key()[1] === Clutter.KEY_Escape) this.finish(null);
@@ -306,7 +356,11 @@ class WindowPicker {
       this.finish(window);
       return Clutter.EVENT_STOP;
     });
-    const highlight = new St.Widget({ name: "parquet-pick-highlight", reactive: false, style: highlightStyle(readAccentHex()) });
+    const highlight = new St.Widget({
+      name: "parquet-pick-highlight",
+      reactive: false,
+      style: highlightStyle(readAccentHex()),
+    });
     highlight.hide();
     Main.uiGroup.add_child(highlight);
     this.highlight = highlight;
@@ -381,11 +435,16 @@ function highlightStyle(accentHex: string): string {
 
 // The window drawn at a stage point on the active workspace, as itself or as
 // a thumbnail, with where it is drawn; or null.
-function windowAt(x: number, y: number, thumbnails: ReturnType<PanelHost["thumbnails"]>): PickCandidate<MetaWindow> | null {
+function windowAt(
+  x: number,
+  y: number,
+  thumbnails: ReturnType<PanelHost["thumbnails"]>,
+): PickCandidate<MetaWindow> | null {
   const active = global.workspace_manager.get_active_workspace();
   const windows = global.get_window_actors().flatMap((actor) => {
     const window = actor.meta_window;
-    if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect()) return [];
+    if (!window || !actor.visible || actor.opacity === 0 || window.minimized || window.is_override_redirect())
+      return [];
     if (window.get_window_type() !== Meta.WindowType.NORMAL && !window.get_transient_for()) return [];
     if (window.get_workspace() !== active && !window.is_on_all_workspaces()) return [];
     return [{ window, actor: actor as unknown, rect: window.get_frame_rect() }];

@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chooseInsertion, emptyMonitorInDirection, isCentredOn, PERP_TOL, sideOfTile } from "../src/model/Insertion.js";
+import {
+  chooseInsertion,
+  emptyMonitorInDirection,
+  isCenteredOn,
+  PERP_TOL,
+  sideOfTile,
+} from "../src/model/Insertion.js";
 import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
 import { fakeWindow } from "./helpers.js";
 
@@ -21,7 +27,7 @@ const MON0 = area(0, 32, 1920, 1048);
 const MON1 = area(1920, 0, 1920, 1080);
 
 describe("chooseInsertion", () => {
-  describe("within one monitor (no work areas): unchanged behaviour", () => {
+  describe("within one monitor (no work areas): unchanged behavior", () => {
     // Two columns of a 1920x1048 work area.
     const left = frame(0, 32, 960, 1048);
     const right = frame(960, 32, 960, 1048);
@@ -41,7 +47,7 @@ describe("chooseInsertion", () => {
       assert.equal(chooseInsertion("left", beyond, left).axis, "horizontal");
     });
 
-    it("stacks next to a taller target, on the side of the mover's centre", () => {
+    it("stacks next to a taller target, on the side of the mover's center", () => {
       assert.deepEqual(chooseInsertion("left", topRight, left), { axis: "horizontal", place: "before" });
       assert.deepEqual(chooseInsertion("left", bottomRight, left), { axis: "horizontal", place: "after" });
     });
@@ -71,11 +77,14 @@ describe("chooseInsertion", () => {
       const stayed = frame(0, 32, 1920, 1048);
       // Absolute pixels disagree by the bar's 32px: comparing them would stack it.
       assert.equal(chooseInsertion("left", back, stayed).axis, "horizontal");
-      assert.deepEqual(chooseInsertion("left", back, stayed, MON1, MON0), { axis: "vertical", place: "after" });
-      assert.deepEqual(
-        chooseInsertion("right", stayed, back, MON0, MON1),
-        { axis: "vertical", place: "before" },
-      );
+      assert.deepEqual(chooseInsertion("left", back, stayed, MON1, MON0), {
+        axis: "vertical",
+        place: "after",
+      });
+      assert.deepEqual(chooseInsertion("right", stayed, back, MON0, MON1), {
+        axis: "vertical",
+        place: "before",
+      });
     });
 
     it("matches full-height windows on monitors of different resolutions", () => {
@@ -98,8 +107,14 @@ describe("chooseInsertion", () => {
       const bottomRight = frame(960, 556, 960, 524);
       // Its center sits at 0.5 of its monitor, below the top half's 0.25 and
       // above the bottom half's 0.75.
-      assert.deepEqual(chooseInsertion("left", src, topRight, MON1, MON0), { axis: "horizontal", place: "after" });
-      assert.deepEqual(chooseInsertion("left", src, bottomRight, MON1, MON0), { axis: "horizontal", place: "before" });
+      assert.deepEqual(chooseInsertion("left", src, topRight, MON1, MON0), {
+        axis: "horizontal",
+        place: "after",
+      });
+      assert.deepEqual(chooseInsertion("left", src, bottomRight, MON1, MON0), {
+        axis: "horizontal",
+        place: "before",
+      });
     });
 
     it("still stacks when the relative edges differ by more than the tolerance", () => {
@@ -142,36 +157,51 @@ describe("chooseInsertion", () => {
       const src = frame(0, 1080, 2560, 1440);
       const tgt = frame(0, 32, 1920, 1048);
       assert.deepEqual(chooseInsertion("up", src, tgt, lower, upper), { axis: "horizontal", place: "after" });
-      assert.deepEqual(chooseInsertion("down", tgt, src, upper, lower), { axis: "horizontal", place: "before" });
+      assert.deepEqual(chooseInsertion("down", tgt, src, upper, lower), {
+        axis: "horizontal",
+        place: "before",
+      });
       // A left half entering a full-width window splits it side by side.
       const leftHalf = frame(0, 1080, 1280, 1440);
-      assert.deepEqual(chooseInsertion("up", leftHalf, tgt, lower, upper), { axis: "vertical", place: "before" });
+      assert.deepEqual(chooseInsertion("up", leftHalf, tgt, lower, upper), {
+        axis: "vertical",
+        place: "before",
+      });
     });
   });
 });
 
-describe("isCentredOn", () => {
+describe("isCenteredOn", () => {
   const tile = { x: 0, y: 32, width: 2560, height: 1408 };
 
-  it("is true for a window centred on the tile (Mutter moving it back after a scale change)", () => {
-    assert.equal(isCentredOn({ x: 328, y: 188, width: 1904, height: 1064 }, tile), true);
+  it("is true for a window centered on the tile (Mutter moving it back after a scale change)", () => {
+    assert.equal(isCenteredOn({ x: 328, y: 188, width: 1904, height: 1064 }, tile), true);
   });
 
   it("is false for a window that landed in the tile's left quarter", () => {
-    assert.equal(isCentredOn({ x: 8, y: 40, width: 600, height: 1392 }, tile), false);
+    assert.equal(isCenteredOn({ x: 8, y: 40, width: 600, height: 1392 }, tile), false);
   });
 
   it("is false for a half-width window moved across monitors", () => {
     // Its center is a quarter of the way into monitor 1's full-width tile.
-    assert.equal(isCentredOn({ x: 1928, y: 24, width: 948, height: 1032 }, { x: 1920, y: 0, width: 1920, height: 1080 }), false);
+    assert.equal(
+      isCenteredOn(
+        { x: 1928, y: 24, width: 948, height: 1032 },
+        { x: 1920, y: 0, width: 1920, height: 1080 },
+      ),
+      false,
+    );
   });
 
   it("is false for a window that landed in the tile's bottom quarter", () => {
-    assert.equal(isCentredOn({ x: 800, y: 1200, width: 960, height: 200 }, tile), false);
+    assert.equal(isCenteredOn({ x: 800, y: 1200, width: 960, height: 200 }, tile), false);
   });
 
   it("is false for an empty tile", () => {
-    assert.equal(isCentredOn({ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: 0, height: 0 }), false);
+    assert.equal(
+      isCenteredOn({ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: 0, height: 0 }),
+      false,
+    );
   });
 });
 
@@ -210,7 +240,7 @@ describe("sideOfTile", () => {
     assert.deepEqual(sideOfTile(area(450, 250, 100, 100), tile), { axis: "horizontal", place: "after" });
   });
 
-  it("puts a frame left of or above the centre before the tile", () => {
+  it("puts a frame left of or above the center before the tile", () => {
     assert.deepEqual(sideOfTile(area(0, 100, 200, 200), tile), { axis: "vertical", place: "before" });
     assert.deepEqual(sideOfTile(area(450, 0, 100, 50), tile), { axis: "horizontal", place: "before" });
   });

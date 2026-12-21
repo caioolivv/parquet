@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import { transientAncestor } from "../model/Transients.js";
@@ -137,7 +138,8 @@ export class MaximizePolicy {
     if (transientAncestor(newFocus, (w) => w === km) !== null) {
       this.log.debug(
         "maximize-policy: kept %s — focus on its own child %s",
-        km.get_title() ?? "unknown", newFocus.get_title() ?? "unknown",
+        km.get_title() ?? "unknown",
+        newFocus.get_title() ?? "unknown",
       );
       return false;
     }
@@ -147,7 +149,12 @@ export class MaximizePolicy {
     const newFocusWorkspace = workspaceManager.getWorkspaceIdForWindowStrict(newFocus);
     const newFocusMonitor = workspaceManager.getMonitorIndexForWindowStrict(newFocus);
 
-    if (kmWorkspace === null || newFocusWorkspace === null || kmMonitor === null || newFocusMonitor === null) {
+    if (
+      kmWorkspace === null ||
+      newFocusWorkspace === null ||
+      kmMonitor === null ||
+      newFocusMonitor === null
+    ) {
       this.log.debug(
         "maximize-policy: kept %s — indeterminate workspace/monitor",
         km.get_title() ?? "unknown",
@@ -157,14 +164,20 @@ export class MaximizePolicy {
     if (kmWorkspace !== newFocusWorkspace) {
       this.log.debug(
         "maximize-policy: kept %s (ws=%d mon=%d) — focus on ws=%d mon=%d (workspace mismatch)",
-        km.get_title() ?? "unknown", kmWorkspace, kmMonitor, newFocusWorkspace, newFocusMonitor,
+        km.get_title() ?? "unknown",
+        kmWorkspace,
+        kmMonitor,
+        newFocusWorkspace,
+        newFocusMonitor,
       );
       return false;
     }
     if (kmMonitor !== newFocusMonitor) {
       this.log.debug(
         "maximize-policy: kept %s — monitor mismatch (mon=%d vs mon=%d)",
-        km.get_title() ?? "unknown", kmMonitor, newFocusMonitor,
+        km.get_title() ?? "unknown",
+        kmMonitor,
+        newFocusMonitor,
       );
       return false;
     }
@@ -219,7 +232,8 @@ export class MaximizePolicy {
 
       this.log.debug(
         "maximize-policy: un-maximizing %s — focus moved to %s",
-        km.get_title() ?? "unknown", focused.get_title() ?? "unknown",
+        km.get_title() ?? "unknown",
+        focused.get_title() ?? "unknown",
       );
       // Mutter's falling-edge notify clears the kept membership and emits
       // maximize-cleared, which requests the re-tile. Nothing to do here.

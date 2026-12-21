@@ -6,7 +6,7 @@
 import { test } from "node:test";
 
 import { assertNoOverlap } from "./lib/assert.js";
-import { withSession, type WindowState } from "./lib/session.js";
+import { type WindowState, withSession } from "./lib/session.js";
 
 test("rotate: Super+E rotates the focused window clockwise around its neighbor", async (t) => {
   await withSession(t, {}, async (s) => {

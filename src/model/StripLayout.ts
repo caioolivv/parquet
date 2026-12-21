@@ -65,17 +65,20 @@ export function stripSlots(inputs: StripSlotsInputs, count: number): StripSlots 
   const cross = (vertical ? strip.x : strip.y) + Math.trunc((room - size) / 2);
   for (let i = 0; i < shown; i += 1) {
     const at = start + i * (len + step);
-    slots.push(vertical
-      ? { x: cross, y: at, width: size, height: len }
-      : { x: at, y: cross, width: len, height: size });
+    slots.push(
+      vertical
+        ? { x: cross, y: at, width: size, height: len }
+        : { x: at, y: cross, width: len, height: size },
+    );
   }
   if (shown < count) {
     const before = start - gap - markPx;
     const after = start + total + gap;
     const crossStart = vertical ? strip.x : strip.y;
-    const mark = (at: number): WorkAreaRect => vertical
-      ? { x: crossStart, y: at, width: room, height: markPx }
-      : { x: at, y: crossStart, width: markPx, height: room };
+    const mark = (at: number): WorkAreaRect =>
+      vertical
+        ? { x: crossStart, y: at, width: room, height: markPx }
+        : { x: at, y: crossStart, width: markPx, height: room };
     marks = { before: mark(before), after: mark(after) };
   }
   return { slots, capacity, marks };
@@ -163,10 +166,10 @@ function share(start: number, length: number, count: number, gap: number): Array
 // through the rest.
 export function computeStackLayout(inputs: StackLayoutInputs, count: number): StackLayout {
   const { tile, gap, markPx } = inputs;
-  const thickness = Math.max(1, Math.min(
-    Math.trunc(inputs.height),
-    Math.trunc(tile.height * MAX_STACK_STRIP_SHARE),
-  ));
+  const thickness = Math.max(
+    1,
+    Math.min(Math.trunc(inputs.height), Math.trunc(tile.height * MAX_STACK_STRIP_SHARE)),
+  );
   const strip: WorkAreaRect = { x: tile.x, y: tile.y, width: tile.width, height: thickness };
   const height = Math.max(1, tile.height - thickness - gap);
   const window: WorkAreaRect = { x: tile.x, y: tile.y + tile.height - height, width: tile.width, height };
@@ -174,15 +177,33 @@ export function computeStackLayout(inputs: StackLayoutInputs, count: number): St
 
   const minWidth = Math.max(1, Math.trunc(inputs.minTabWidth));
   const pad = Math.max(0, Math.min(Math.trunc(inputs.padding), Math.trunc((thickness - 1) / 2)));
-  const inner = { x: strip.x + pad, y: strip.y + pad, width: Math.max(1, strip.width - 2 * pad), height: thickness - 2 * pad };
-  const tab = (span: [number, number]): WorkAreaRect =>
-    ({ x: span[0], y: inner.y, width: span[1], height: inner.height });
+  const inner = {
+    x: strip.x + pad,
+    y: strip.y + pad,
+    width: Math.max(1, strip.width - 2 * pad),
+    height: thickness - 2 * pad,
+  };
+  const tab = (span: [number, number]): WorkAreaRect => ({
+    x: span[0],
+    y: inner.y,
+    width: span[1],
+    height: inner.height,
+  });
   if (count * minWidth + (count - 1) * STACK_TAB_GAP <= inner.width) {
-    return { window, strip, slots: share(inner.x, inner.width, count, STACK_TAB_GAP).map(tab), capacity: count, marks: null };
+    return {
+      window,
+      strip,
+      slots: share(inner.x, inner.width, count, STACK_TAB_GAP).map(tab),
+      capacity: count,
+      marks: null,
+    };
   }
   const start = inner.x + markPx + STACK_TAB_GAP;
   const length = Math.max(1, inner.width - 2 * (markPx + STACK_TAB_GAP));
-  const capacity = Math.max(1, Math.min(count, Math.trunc((length + STACK_TAB_GAP) / (minWidth + STACK_TAB_GAP))));
+  const capacity = Math.max(
+    1,
+    Math.min(count, Math.trunc((length + STACK_TAB_GAP) / (minWidth + STACK_TAB_GAP))),
+  );
   const mark = (x: number): WorkAreaRect => ({ x, y: inner.y, width: markPx, height: inner.height });
   return {
     window,

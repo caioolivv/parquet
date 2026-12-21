@@ -22,9 +22,13 @@ export async function resizeUntil(
     assert.ok(step < maxSteps, `${title} stopped resizing at ${w.frame.width}x${w.frame.height}`);
     const prev = JSON.stringify(w.frame);
     await s.keys(...chord);
-    await s.waitFor(() => s.window(title), (x) => JSON.stringify(x.frame) !== prev, {
-      what: `${chord.join("+")} to resize ${title}`,
-    });
+    await s.waitFor(
+      () => s.window(title),
+      (x) => JSON.stringify(x.frame) !== prev,
+      {
+        what: `${chord.join("+")} to resize ${title}`,
+      },
+    );
     await s.settled();
     w = await s.window(title);
   }
@@ -40,7 +44,11 @@ export async function putOnRight(s: Session, title: string): Promise<[WindowStat
   if (left.title === title) {
     await s.focus(title);
     await s.keys("Super_L", "Shift_L", "l");
-    await s.waitFor(() => s.window(title), (w) => w.frame.x > left.frame.x, { what: `${title} on the right` });
+    await s.waitFor(
+      () => s.window(title),
+      (w) => w.frame.x > left.frame.x,
+      { what: `${title} on the right` },
+    );
     [left, right] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
   }
   assert.equal(right.title, title, "arranged on the right");

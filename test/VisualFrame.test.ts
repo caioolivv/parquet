@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { drawnFrame, IDENTITY, isIdentity, transformOnto } from "../src/model/VisualFrame.js";
 
 // A GTK window on Wayland: shadow margins of 14px left and right, 12px on top
@@ -22,19 +23,22 @@ describe("drawnFrame", () => {
   });
 
   it("adds a translation (a cascade mid-flight)", () => {
-    close(
-      drawnFrame(FRAME, BUFFER, { ...IDENTITY, translationX: 300, translationY: -20 }),
-      { ...FRAME, x: 308, y: 20 },
-    );
+    close(drawnFrame(FRAME, BUFFER, { ...IDENTITY, translationX: 300, translationY: -20 }), {
+      ...FRAME,
+      x: 308,
+      y: 20,
+    });
   });
 
   it("scales the shadow margin along with the frame", () => {
     // Scale 2 about the buffer corner: the 14px margin becomes 28px, so the
     // frame starts at -6 + 28, not at 8.
-    close(
-      drawnFrame(FRAME, BUFFER, { translationX: 0, translationY: 0, scaleX: 2, scaleY: 0.5 }),
-      { x: 22, y: 34, width: 1896, height: 516 },
-    );
+    close(drawnFrame(FRAME, BUFFER, { translationX: 0, translationY: 0, scaleX: 2, scaleY: 0.5 }), {
+      x: 22,
+      y: 34,
+      width: 1896,
+      height: 516,
+    });
   });
 
   it("matches the trace's reading of a transition mid-ease", () => {

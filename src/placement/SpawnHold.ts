@@ -3,10 +3,11 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
-import { finishAnimation, meteringAnimations } from "./Animations.js";
+
 import { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
+import { finishAnimation, meteringAnimations } from "./Animations.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
 // its tile, however often it is given a new tile meanwhile. Clears the slowest
@@ -60,7 +61,12 @@ export class SpawnHold {
     container.remove_transition("opacity");
     container.opacity = 0;
     const hold: Hold = {
-      container, fade, startedUs: GLib.get_monotonic_time(), sizeChangedId: 0, unmanagedId: 0, capId: 0,
+      container,
+      fade,
+      startedUs: GLib.get_monotonic_time(),
+      sizeChangedId: 0,
+      unmanagedId: 0,
+      capId: 0,
     };
     work.spawnHolds += 1;
     this.holds.set(window, hold);
@@ -74,7 +80,8 @@ export class SpawnHold {
     this.armCap(window, hold);
     this.log.debug(
       "holding %s hidden until it redraws at its tile (its first buffer is %s)",
-      window.get_title() ?? "unknown", heldSize,
+      window.get_title() ?? "unknown",
+      heldSize,
     );
     return true;
   }

@@ -15,7 +15,11 @@ import { type Session, type WindowState, withSession } from "./lib/session.js";
 const PARENT = "test-dialog parent";
 
 async function parentMaximized(s: Session): Promise<WindowState> {
-  return s.waitFor(() => s.window(PARENT), (w) => w.maximized, { what: "the parent to be maximized" });
+  return s.waitFor(
+    () => s.window(PARENT),
+    (w) => w.maximized,
+    { what: "the parent to be maximized" },
+  );
 }
 
 async function children(s: Session): Promise<WindowState[]> {
@@ -28,9 +32,13 @@ for (const mode of ["modal", "nested", "late", "filechooser"]) {
       s.spawn("--dialog", mode, "--close-after", "1500");
       await parentMaximized(s);
       const expected = mode === "nested" ? 2 : 1;
-      const kids = await s.waitFor(() => children(s), (c) => c.length === expected, {
-        what: `${expected} child window(s)`,
-      });
+      const kids = await s.waitFor(
+        () => children(s),
+        (c) => c.length === expected,
+        {
+          what: `${expected} child window(s)`,
+        },
+      );
       await s.settled();
       assert.ok((await s.window(PARENT)).maximized, "parent still maximized with its child open");
       const snap = await s.snapshotOrNull();
@@ -40,7 +48,11 @@ for (const mode of ["modal", "nested", "late", "filechooser"]) {
       }
 
       // The child closes (the client closes it 1.5s after it opened).
-      await s.waitFor(() => children(s), (c) => c.length < expected, { what: "the child to close" });
+      await s.waitFor(
+        () => children(s),
+        (c) => c.length < expected,
+        { what: "the child to close" },
+      );
       await s.settled();
       assert.ok((await s.window(PARENT)).maximized, "parent still maximized after its child closed");
     });
@@ -51,8 +63,16 @@ test("child windows: an unrelated toplevel un-maximizes the parent (control)", a
   await withSession(t, {}, async (s) => {
     s.spawn("--dialog", "toplevel");
     await parentMaximized(s);
-    await s.waitFor(() => children(s), (c) => c.length === 1, { what: "the second toplevel" });
-    await s.waitFor(() => s.window(PARENT), (w) => !w.maximized, { what: "the parent to un-maximize" });
+    await s.waitFor(
+      () => children(s),
+      (c) => c.length === 1,
+      { what: "the second toplevel" },
+    );
+    await s.waitFor(
+      () => s.window(PARENT),
+      (w) => !w.maximized,
+      { what: "the parent to un-maximize" },
+    );
     const ws = await s.settled();
     const parent = ws.find((w) => w.title === PARENT)!;
     const other = ws.find((w) => w.title !== PARENT && w.title.startsWith("test-dialog"))!;

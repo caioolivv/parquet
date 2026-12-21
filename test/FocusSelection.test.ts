@@ -15,14 +15,29 @@ describe("towardStrip and alongStrip", () => {
     assert.equal(towardStrip("left"), "left");
     assert.equal(towardStrip("top"), "up");
     assert.equal(towardStrip("bottom"), "down");
-    assert.deepEqual(["left", "right", "top", "bottom"].map((side) => awayFromStrip(side as never)), ["right", "left", "down", "up"]);
+    assert.deepEqual(
+      ["left", "right", "top", "bottom"].map((side) => awayFromStrip(side as never)),
+      ["right", "left", "down", "up"],
+    );
   });
 
   it("walks a vertical strip with up and down, a horizontal one with left and right", () => {
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("right", d as never)), [-1, 1, 0, 0]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("left", d as never)), [-1, 1, 0, 0]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("top", d as never)), [0, 0, -1, 1]);
-    assert.deepEqual(["up", "down", "left", "right"].map((d) => alongStrip("bottom", d as never)), [0, 0, -1, 1]);
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("right", d as never)),
+      [-1, 1, 0, 0],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("left", d as never)),
+      [-1, 1, 0, 0],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("top", d as never)),
+      [0, 0, -1, 1],
+    );
+    assert.deepEqual(
+      ["up", "down", "left", "right"].map((d) => alongStrip("bottom", d as never)),
+      [0, 0, -1, 1],
+    );
   });
 });
 
@@ -32,13 +47,16 @@ describe("nearestSlot", () => {
       it(`picks the middle slot of ${count} on the ${side}`, () => {
         const l = computeFocusLayout({ area: AREA, side, thumbnailSize: 200, fraction: 0.9, gap: 8 }, count);
         // The slots are centered along the strip, as the window is beside it.
-        assert.equal(nearestSlot(side, l.slots, l.centred), Math.floor((count - 1) / 2));
+        assert.equal(nearestSlot(side, l.slots, l.centered), Math.floor((count - 1) / 2));
       });
     }
   }
 
   it("breaks a tie within a pixel toward the first slot", () => {
-    const slots = [{ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 20, width: 10, height: 10 }];
+    const slots = [
+      { x: 0, y: 0, width: 10, height: 10 },
+      { x: 0, y: 20, width: 10, height: 10 },
+    ];
     // Centers 5 and 25; the window's, 15.5, is half a pixel nearer the second.
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 31 }), 0);
     assert.equal(nearestSlot("right", slots, { x: 20, y: 0, width: 10, height: 34 }), 1);
@@ -59,7 +77,7 @@ describe("step", () => {
     assert.deepEqual(step("top", 1, 2, "left"), { kind: "select", index: 0 });
   });
 
-  it("ends on the key pointing back at the centred window", () => {
+  it("ends on the key pointing back at the centered window", () => {
     assert.deepEqual(step("right", 1, 3, "left"), { kind: "end" });
     assert.deepEqual(step("left", 1, 3, "right"), { kind: "end" });
     assert.deepEqual(step("top", 1, 3, "down"), { kind: "end" });

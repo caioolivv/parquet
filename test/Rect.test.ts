@@ -7,7 +7,12 @@ import { isSizeChange, sameRect, splitRect, truncRect, wholeRect, withinPixel } 
 
 describe("Rect", () => {
   it("truncates fractional input and clamps negative sizes to 0", () => {
-    assert.deepEqual(wholeRect({ x: 10.9, y: -3.2, width: -5, height: 99.99 }), { x: 10, y: -3, width: 0, height: 99 });
+    assert.deepEqual(wholeRect({ x: 10.9, y: -3.2, width: -5, height: 99.99 }), {
+      x: 10,
+      y: -3,
+      width: 0,
+      height: 99,
+    });
   });
 
   describe("splitRect", () => {
@@ -42,8 +47,14 @@ describe("Rect", () => {
 
     it("keeps at least one pixel on each side at the ratio extremes", () => {
       const rect = { x: 0, y: 0, width: 100, height: 100 };
-      assert.deepEqual(splitRect(rect, "vertical", 0).map((r) => r.width), [1, 99]);
-      assert.deepEqual(splitRect(rect, "vertical", 1).map((r) => r.width), [99, 1]);
+      assert.deepEqual(
+        splitRect(rect, "vertical", 0).map((r) => r.width),
+        [1, 99],
+      );
+      assert.deepEqual(
+        splitRect(rect, "vertical", 1).map((r) => r.width),
+        [99, 1],
+      );
     });
 
     it("does not split a zero-sized rect into negative pieces", () => {
@@ -56,7 +67,12 @@ describe("Rect", () => {
 
 describe("truncRect", () => {
   it("drops the fractions and keeps at least a pixel each way", () => {
-    assert.deepEqual(truncRect({ x: 10.9, y: -3.5, width: 0.4, height: 99.9 }), { x: 10, y: -3, width: 1, height: 99 });
+    assert.deepEqual(truncRect({ x: 10.9, y: -3.5, width: 0.4, height: 99.9 }), {
+      x: 10,
+      y: -3,
+      width: 1,
+      height: 99,
+    });
   });
 });
 

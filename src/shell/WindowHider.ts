@@ -59,7 +59,11 @@ export class WindowHider {
     if (!entry) return true;
     entry.holds.delete(hold);
     if (entry.holds.size > 0) {
-      this.log.debug("%s still hidden by %s", window.get_title() ?? "unknown", [...new Set(entry.holds.values())].join(","));
+      this.log.debug(
+        "%s still hidden by %s",
+        window.get_title() ?? "unknown",
+        [...new Set(entry.holds.values())].join(","),
+      );
       return false;
     }
     this.drop(window, entry);

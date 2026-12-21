@@ -90,10 +90,15 @@ change flows, and who owns what.
 
 ## Formatting and names
 
-- Match the surrounding code: two-space indent, double quotes, trailing
-  commas, lines up to about 110 columns.
-- Imports: `gi://` first, then `resource://`, then local modules, each
-  group sorted; `import type` for types only.
+- Prettier formats `src/`, `test/` and `scenarios/` (`.prettierrc.json`:
+  two-space indent, double quotes, trailing commas, 110 columns), and
+  `npm run lint` fails on a file it would change. Run
+  `npx prettier --write src test scenarios` before committing.
+- Imports: `node:` built-ins (tests and scenarios), then `gi://`, then
+  `resource://`, then local modules, each group sorted by path and set off by a
+  blank line. A module is imported once: a type goes in as `type X` beside the
+  values, and `import type` is for a module whose names are all types. Names
+  inside the braces are sorted. Lint enforces all of it.
 - American spelling in identifiers and comments (`center`, `color`), as in UI
   strings. British spelling lives only in `po/en_GB.po`.
 - Names say what a thing is in the user's terms (tile, stack, focus mode,

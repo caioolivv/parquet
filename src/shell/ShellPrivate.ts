@@ -7,9 +7,11 @@
 
 import type Clutter from "gi://Clutter";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import type * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import type { MonitorGroup } from "resource:///org/gnome/shell/ui/workspaceAnimation.js";
+
 import type { MetaWindowActor } from "../model/types.js";
 
 type PanelBox = "left" | "center" | "right";

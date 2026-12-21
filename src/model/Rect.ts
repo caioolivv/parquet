@@ -76,7 +76,10 @@ const SIZE_CHANGE_MIN_PX = 8;
 
 // Whether a size change is worth a snapshot: a few pixels of gap rounding
 // should not buy one for every window on the monitor at every relayout.
-export function isSizeChange(current: { width: number; height: number }, next: { width: number; height: number }): boolean {
+export function isSizeChange(
+  current: { width: number; height: number },
+  next: { width: number; height: number },
+): boolean {
   return (
     Math.abs(current.width - next.width) > SIZE_CHANGE_MIN_PX ||
     Math.abs(current.height - next.height) > SIZE_CHANGE_MIN_PX

@@ -3,16 +3,16 @@
 import Meta from "gi://Meta";
 
 import { Logger } from "../model/Logger.js";
-import type { Settings } from "./Settings.js";
 import type { MetaWindow } from "../model/types.js";
 import {
   BUILTIN_BLACKLIST,
+  type DiscardReporter,
   findMatch,
   identifiersOf,
   titleCouldMatter,
   titleOf,
-  type DiscardReporter,
 } from "../model/WindowRules.js";
+import type { Settings } from "./Settings.js";
 
 // Whether windows tile or float, by their type, their parent and the
 // user's rules.
@@ -85,12 +85,7 @@ export function dependsOnTitle(window: MetaWindow, settings: Settings | undefine
 // onto the layout. Only consulted when the window is first added, so a new
 // entry does not yank open windows out of the layout.
 export function shouldFloatByDefault(window: MetaWindow, settings: Settings | undefined): boolean {
-  const match = findMatch(
-    settings?.floatList ?? [],
-    identifiersOf(window),
-    titleOf(window),
-    reportDiscard,
-  );
+  const match = findMatch(settings?.floatList ?? [], identifiersOf(window), titleOf(window), reportDiscard);
   if (match) {
     log.debug("float-by-default match: %s", match);
     return true;

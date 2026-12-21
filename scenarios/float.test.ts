@@ -11,14 +11,14 @@ import { test } from "node:test";
 import { rect } from "./lib/assert.js";
 import { type Rect, withSession } from "./lib/session.js";
 
-const centred = (size: { width: number; height: number }, area: Rect): Rect => ({
+const centered = (size: { width: number; height: number }, area: Rect): Rect => ({
   x: area.x + Math.trunc((area.width - size.width) / 2),
   y: area.y + Math.trunc((area.height - size.height) / 2),
   width: size.width,
   height: size.height,
 });
 
-test("float: Super+Backspace floats a window centred at its own size, and back to its tile", async (t) => {
+test("float: Super+Backspace floats a window centered at its own size, and back to its tile", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     await s.waitForWindows(2);
@@ -27,37 +27,53 @@ test("float: Super+Backspace floats a window centred at its own size, and back t
 
     await s.focus(right.title);
     await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (sn) => sn.floating.some((f) => f.id === right.id), {
-      what: `${right.title} to float`,
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => sn.floating.some((f) => f.id === right.id),
+      {
+        what: `${right.title} to float`,
+      },
+    );
     const floated = await s.settled();
     const r = floated.find((w) => w.id === right.id)!;
     const l = floated.find((w) => w.id === left.id)!;
-    assert.equal(rect(r.frame), rect(centred({ width: 640, height: 400 }, workArea)), "floated, centred, natural size");
+    assert.equal(
+      rect(r.frame),
+      rect(centered({ width: 640, height: 400 }, workArea)),
+      "floated, centered, natural size",
+    );
     assert.equal(l.frame.width, workArea.width - 16, "the other window takes the monitor");
 
     await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (sn) => !sn.floating.some((f) => f.id === right.id), {
-      what: `${right.title} to tile again`,
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => !sn.floating.some((f) => f.id === right.id),
+      {
+        what: `${right.title} to tile again`,
+      },
+    );
     const back = await s.settled();
     assert.deepEqual(back.find((w) => w.id === right.id)!.frame, right.frame, "back in its tile");
-    assert.deepEqual(back.find((w) => w.id === left.id)!.frame, left.frame, "and its neighbour in its own");
+    assert.deepEqual(back.find((w) => w.id === left.id)!.frame, left.frame, "and its neighbor in its own");
   });
 });
 
-test("float: a window on the float list opens floating and centred", async (t) => {
+test("float: a window on the float list opens floating and centered", async (t) => {
   await withSession(t, {}, async (s) => {
     // spawn-windows.js runs under gjs, whose WM_CLASS is "gjs".
     await s.setSetting("float-list-wm-classes", "as", ["gjs"]);
     s.spawn("1", "0", "1");
     const [w] = await s.waitForWindows(1);
-    await s.waitFor(() => s.snapshot(), (sn) => sn.floating.some((f) => f.id === w.id), {
-      what: "the window to open floating",
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (sn) => sn.floating.some((f) => f.id === w.id),
+      {
+        what: "the window to open floating",
+      },
+    );
     const [now] = await s.settled();
     const [{ workArea }] = await s.monitors();
-    assert.equal(rect(now.frame), rect(centred({ width: 640, height: 400 }, workArea)));
+    assert.equal(rect(now.frame), rect(centered({ width: 640, height: 400 }, workArea)));
     assert.equal((await s.snapshot()).tiles.length, 0, "nothing tiled");
   });
 });

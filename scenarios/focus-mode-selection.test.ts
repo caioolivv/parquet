@@ -10,8 +10,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertFocusMode, centre, modalState, selectedId, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
-import { UUID, withSession, type Session, type WindowState } from "./lib/session.js";
+import {
+  assertFocusMode,
+  center,
+  modalState,
+  selectedId,
+  toggle,
+  waitForCentered,
+  waitForMode,
+} from "./lib/focus.js";
+import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 type Side = "left" | "right" | "top" | "bottom";
@@ -24,11 +32,19 @@ const NEXT = { left: "down", right: "down", top: "right", bottom: "right" } as c
 const focusKey = (s: Session, dir: keyof typeof KEY): Promise<void> => s.keys("Super_L", KEY[dir]);
 
 async function waitForSelected(s: Session, id: number | null): Promise<void> {
-  await s.waitFor(() => selectedId(s), (x) => x === id, { what: id === null ? "no selection" : `window ${id} selected` });
+  await s.waitFor(
+    () => selectedId(s),
+    (x) => x === id,
+    { what: id === null ? "no selection" : `window ${id} selected` },
+  );
 }
 
 async function assertReleased(s: Session, before: { count: number }): Promise<void> {
-  const now = await s.waitFor(() => modalState(s), (m) => m.count === before.count, { what: "the keyboard released" });
+  const now = await s.waitFor(
+    () => modalState(s),
+    (m) => m.count === before.count,
+    { what: "the keyboard released" },
+  );
   assert.equal(now.grab, null, "no grab left");
 }
 
@@ -67,7 +83,8 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
       await waitForSelected(s, order[1]);
       assert.ok((await modalState(s)).count > before.count, `${side}: the keyboard is held`);
       const scale = await s.waitFor(
-        () => s.eval<number>(`global.window_group.get_children()
+        () =>
+          s.eval<number>(`global.window_group.get_children()
           .find(c => c.name === "parquet-thumb:${order[1]}").get_first_child().scale_x`),
         (x) => x > 1,
         { what: "the selected thumbnail enlarged" },
@@ -92,7 +109,11 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
       await waitForSelected(s, null);
       await assertReleased(s, before);
       assert.deepEqual(await strip(s), order, `${side}: the strip is unchanged`);
-      assert.equal((await s.snapshot()).focusMode![0].centred.id, ws[0].id, `${side}: the same window centred`);
+      assert.equal(
+        (await s.snapshot()).focusMode![0].centered.id,
+        ws[0].id,
+        `${side}: the same window centered`,
+      );
 
       await toggle(s);
       await waitForMode(s, false);
@@ -101,7 +122,7 @@ test("focus mode: the focus keys walk the strip on each side, and stop at its en
   });
 });
 
-test("focus mode: Return, or the swap key aimed at the centred window, promotes the selection", async (t) => {
+test("focus mode: Return, or the swap key aimed at the centered window, promotes the selection", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await open(s, 4);
     const before = await modalState(s);
@@ -111,16 +132,20 @@ test("focus mode: Return, or the swap key aimed at the centred window, promotes 
     await focusKey(s, "down");
     await waitForSelected(s, order[2]);
     await s.keys("Return");
-    await waitForCentred(s, order[2]);
+    await waitForCentered(s, order[2]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[2]);
     assert.equal(await s.focusedId(), order[2], "the promoted window has focus");
-    assert.deepEqual(await strip(s), [order[0], order[1], ws[0].id], "the old centred window takes its slot");
+    assert.deepEqual(
+      await strip(s),
+      [order[0], order[1], ws[0].id],
+      "the old centered window takes its slot",
+    );
 
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     await s.keys("Super_L", "Shift_L", "h");
-    await waitForCentred(s, order[1]);
+    await waitForCentered(s, order[1]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[1]);
     assert.equal(await s.focusedId(), order[1], "the promoted window has focus");
@@ -142,7 +167,11 @@ test("focus mode: Escape leaves everything as it was", async (t) => {
     await assertFocusMode(s, ws[0].id);
     assert.deepEqual(await strip(s), order, "the strip is unchanged");
     assert.equal(await s.focusedId(), ws[0].id, "focus is where it was");
-    assert.deepEqual((await s.windows()).map((w) => [w.id, w.frame]), frames, "nothing moved");
+    assert.deepEqual(
+      (await s.windows()).map((w) => [w.id, w.frame]),
+      frames,
+      "nothing moved",
+    );
   });
 });
 
@@ -155,7 +184,7 @@ test("focus mode: a click ends the selection, and a click on a thumbnail promote
     // On the centered window: the selection ends, nothing is swapped.
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
-    await s.click(...centre((await s.window(ws[0].title)).frame));
+    await s.click(...center((await s.window(ws[0].title)).frame));
     await waitForSelected(s, null);
     await assertReleased(s, before);
     await assertFocusMode(s, ws[0].id);
@@ -165,8 +194,8 @@ test("focus mode: a click ends the selection, and a click on a thumbnail promote
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     const other = (await s.thumbnails()).find((x) => x.id === order[0])!;
-    await s.click(...centre(other.rect));
-    await waitForCentred(s, order[0]);
+    await s.click(...center(other.rect));
+    await waitForCentered(s, order[0]);
     await assertReleased(s, before);
     await assertFocusMode(s, order[0]);
   });
@@ -193,18 +222,26 @@ test("focus mode: the pointer on another thumbnail takes the selection over, clo
     await focusKey(s, "right");
     await waitForSelected(s, order[1]);
     const other = (await s.thumbnails()).find((x) => x.id === order[2])!;
-    await s.pointTo(...centre(other.rect));
+    await s.pointTo(...center(other.rect));
     await waitForSelected(s, order[2]);
     // Still the keyboard's: it walks on from where the pointer left it.
     await focusKey(s, "up");
     await waitForSelected(s, order[1]);
 
     // Back on it, its close button shows, and closes it.
-    await s.pointTo(...centre(other.rect));
+    await s.pointTo(...center(other.rect));
     await waitForSelected(s, order[2]);
-    const close = await s.waitFor(() => closeButton(s, order[2]), (c) => c !== null, { what: "the close button" });
+    const close = await s.waitFor(
+      () => closeButton(s, order[2]),
+      (c) => c !== null,
+      { what: "the close button" },
+    );
     await s.click(close!.x, close!.y);
-    await s.waitFor(() => strip(s), (ids) => !ids.includes(order[2]), { what: "the thumbnail closed" });
+    await s.waitFor(
+      () => strip(s),
+      (ids) => !ids.includes(order[2]),
+      { what: "the thumbnail closed" },
+    );
     await waitForSelected(s, null);
     await assertReleased(s, before);
     await assertFocusMode(s, ws[0].id);
@@ -244,7 +281,11 @@ test("focus mode: the keyboard is let go when the selection's thumbnail, its mod
     // Locking. (Which of the two is nearest depends on the icons hanging
     // under the squares; any selection will do.)
     await focusKey(s, "right");
-    await s.waitFor(() => selectedId(s), (x) => typeof x === "number", { what: "a selection" });
+    await s.waitFor(
+      () => selectedId(s),
+      (x) => typeof x === "number",
+      { what: "a selection" },
+    );
     await s.lock();
     await assertReleased(s, before);
     await s.unlock();
@@ -270,9 +311,17 @@ test("focus mode: the keyboard is let go when the selection's thumbnail, its mod
     // focuses by title, so it needs the windows in their final stacking order.
     await enter(s, await s.settled());
     await focusKey(s, "right");
-    await s.waitFor(() => selectedId(s), (x) => typeof x === "number", { what: "a selection" });
+    await s.waitFor(
+      () => selectedId(s),
+      (x) => typeof x === "number",
+      { what: "a selection" },
+    );
     await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
-    await s.waitFor(() => s.extensionState(), (st) => st !== 1, { what: "the extension disabled" });
+    await s.waitFor(
+      () => s.extensionState(),
+      (st) => st !== 1,
+      { what: "the extension disabled" },
+    );
     await assertReleased(s, before);
   });
 });

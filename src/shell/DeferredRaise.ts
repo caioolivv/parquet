@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
@@ -76,8 +77,7 @@ export class DeferredRaise {
       target.raise();
     };
 
-    const animating = (): boolean =>
-      actor.__animationInfo !== undefined || ownAnimation(unmaximizing);
+    const animating = (): boolean => actor.__animationInfo !== undefined || ownAnimation(unmaximizing);
     pending.completedId = actor.connect("transitions-completed", () => {
       if (!animating()) fire("animation ended");
     });

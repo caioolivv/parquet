@@ -26,8 +26,18 @@ const tint = (fg: Rgba, share: number): string => css({ ...fg, a: fg.a * share }
 // --headerbar-fg-color, --headerbar-bg-color, --headerbar-backdrop-color
 // (the window's background), --headerbar-shade-color.
 const SCHEMES: Record<Scheme, { fg: Rgba; bar: string; backdrop: string; shade: string }> = {
-  light: { fg: { r: 0, g: 0, b: 6, a: 0.8 }, bar: "#ffffff", backdrop: "#fafafb", shade: "rgba(0, 0, 6, 0.12)" },
-  dark: { fg: { r: 255, g: 255, b: 255, a: 1 }, bar: "#2e2e32", backdrop: "#222226", shade: "rgba(0, 0, 6, 0.36)" },
+  light: {
+    fg: { r: 0, g: 0, b: 6, a: 0.8 },
+    bar: "#ffffff",
+    backdrop: "#fafafb",
+    shade: "rgba(0, 0, 6, 0.12)",
+  },
+  dark: {
+    fg: { r: 255, g: 255, b: 255, a: 1 },
+    bar: "#2e2e32",
+    backdrop: "#222226",
+    shade: "rgba(0, 0, 6, 0.36)",
+  },
 };
 
 export interface TabPalette {

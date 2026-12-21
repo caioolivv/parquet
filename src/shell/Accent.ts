@@ -1,29 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Gio from "gi://Gio";
+import St from "gi://St";
 
-// GNOME's accent color, as the drag preview and the focus-mode
-// selection draw it.
-
-// GNOME 47+ accent palette (Adwaita named colors).
-const ACCENT_HEX: Record<string, string> = {
-  blue:   "#3584e4",
-  teal:   "#2190a4",
-  green:  "#3a944a",
-  yellow: "#c88800",
-  orange: "#ed5b00",
-  red:    "#e62d42",
-  pink:   "#d56199",
-  purple: "#9141ac",
-  slate:  "#6f8396",
-};
-
+// GNOME's accent color as `#rrggbb`, the one the shell draws its own widgets
+// with (`-st-accent-color`), read fresh each call so a change in Settings
+// shows on the next drag or selection.
 export function readAccentHex(): string {
-  try {
-    const s = new Gio.Settings({ schema_id: "org.gnome.desktop.interface" });
-    const name = s.get_string("accent-color");
-    return ACCENT_HEX[name] ?? ACCENT_HEX.blue;
-  } catch {
-    return ACCENT_HEX.blue;
-  }
+  const [accent] = St.ThemeContext.get_for_stage(global.stage).get_accent_color();
+  const channel = (value: number): string => value.toString(16).padStart(2, "0");
+  return `#${channel(accent!.red)}${channel(accent!.green)}${channel(accent!.blue)}`;
 }

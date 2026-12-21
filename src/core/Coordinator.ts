@@ -1,45 +1,71 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import { describeFocusMode, describeTiles, describeTree, type Snapshot, type SnapshotTile, type SnapshotTree, type WindowRef } from "../model/DebugSnapshot.js";
+
 import { DragController } from "../input/DragController.js";
 import type { Size } from "../model/AppSizes.js";
+import {
+  describeFocusMode,
+  describeTiles,
+  describeTree,
+  type Snapshot,
+  type SnapshotTile,
+  type SnapshotTree,
+  type WindowRef,
+} from "../model/DebugSnapshot.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
-import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
+import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
+import { isCenteredOn } from "../model/Insertion.js";
+import type { EditScope } from "../model/LayoutEdits.js";
+import { LayoutModel } from "../model/LayoutModel.js";
+import {
+  copyTree,
+  type Direction,
+  extractVisibleWindows,
+  extractWindows,
+  findLeaf,
+  findNearestFrame,
+  flattenToFrames,
+  hiddenMembersOf,
+  insertBesideFocused,
+  type LeafNode,
+  membersOf,
+  stackLeaves,
+  type TreeNode,
+} from "../model/LayoutTree.js";
+import { Logger } from "../model/Logger.js";
+import { rectToString } from "../model/Rect.js";
+import { type FitEnv, fitInsertion, type InsertionFit } from "../model/Refit.js";
+import {
+  animationLog,
+  type AnimationRecord,
+  animationsSince,
+  work,
+  type WorkReport,
+} from "../model/Stats.js";
+import { transientAncestor } from "../model/Transients.js";
+import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { identifiersOf } from "../model/WindowRules.js";
+import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
+import { minFrameSize } from "../placement/FrameFit.js";
+import { LayoutApplier } from "../placement/LayoutApplier.js";
+import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
+import { KeybindingRegistry } from "../shell/Keybindings.js";
+import { LockGuard } from "../shell/LockGuard.js";
+import type { Settings } from "../shell/Settings.js";
+import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
+import { WindowHider } from "../shell/WindowHider.js";
+import { type AddedTiming, WindowTracker } from "../shell/WindowTracker.js";
+import { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
+import { Stacks } from "../ui/Stacks.js";
+import { type StackStripEntry, StackStrips } from "../ui/StackStrip.js";
 import * as Commands from "./Commands.js";
 import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
 import { ScreenModes } from "./ScreenModes.js";
-import { WindowHider } from "../shell/WindowHider.js";
-import { Stacks } from "../ui/Stacks.js";
-import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
-import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
-import { isCentredOn } from "../model/Insertion.js";
-import { KeybindingRegistry } from "../shell/Keybindings.js";
-import { minFrameSize } from "../placement/FrameFit.js";
-import { LayoutApplier } from "../placement/LayoutApplier.js";
-import { LayoutModel } from "../model/LayoutModel.js";
-import type { EditScope } from "../model/LayoutEdits.js";
-import { LockGuard } from "../shell/LockGuard.js";
-import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, flattenToFrames, hiddenMembersOf, insertBesideFocused, membersOf, stackLeaves } from "../model/LayoutTree.js";
-import type { Direction, LeafNode, TreeNode } from "../model/LayoutTree.js";
-import type { SplitAxis } from "../model/types.js";
-import { Logger } from "../model/Logger.js";
-import { fitInsertion, type FitEnv, type InsertionFit } from "../model/Refit.js";
-import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
-import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
-import { rectToString } from "../model/Rect.js";
-import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
-import { identifiersOf } from "../model/WindowRules.js";
-import { transientAncestor } from "../model/Transients.js";
-import { WindowTracker } from "../shell/WindowTracker.js";
-import type { AddedTiming } from "../shell/WindowTracker.js";
-import { WorkspaceManager } from "../shell/WorkspaceManager.js";
-import type { Settings } from "../shell/Settings.js";
-import { animationLog, type AnimationRecord, animationsSince, work, type WorkReport } from "../model/Stats.js";
-import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).
@@ -107,21 +133,25 @@ export class Coordinator {
       isDragging: (window): boolean => this.dragController.isDragging(window),
       isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
     });
-    this.focusMode = new FocusMode({
-      animationsEnabled,
-      activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
-      animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
-      revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
-      selectionEnded: (): void => this.screenModes.selectionEnded(),
-      relayout: (): void => this.relayouts.request(),
-    }, this.hider);
+    this.focusMode = new FocusMode(
+      {
+        animationsEnabled,
+        activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
+        animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
+        revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
+        selectionEnded: (): void => this.screenModes.selectionEnded(),
+        relayout: (): void => this.relayouts.request(),
+      },
+      this.hider,
+    );
     this.maximizePolicy = new MaximizePolicy({
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
       floating: this.floating,
       relayouts: this.relayouts,
       isLocked: (): boolean => this.lockGuard.isLocked(),
-      isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
+      isNoTiling: (workspaceId, monitorIndex): boolean =>
+        this.screenModes.isNoTiling(workspaceId, monitorIndex),
       isFocusMode: (workspaceId, monitorIndex): boolean => this.focusMode.isActive(workspaceId, monitorIndex),
       unmaximize: (window, motion): void => this.applier.unmaximizeForRetile(window, motion),
       isAnimating: (window): boolean => this.applier.isAnimating(window),
@@ -152,8 +182,10 @@ export class Coordinator {
       editScope: (workspaceId): EditScope => this.editScope(workspaceId),
       tileMinSize: (window): MinFrame => this.tileMinSize(window),
       readFrame: (window): WorkAreaRect => this.readFrame(window),
-      isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
-      isSuspended: (workspaceId, monitorIndex): boolean => this.screenModes.isSuspended(workspaceId, monitorIndex),
+      isNoTiling: (workspaceId, monitorIndex): boolean =>
+        this.screenModes.isNoTiling(workspaceId, monitorIndex),
+      isSuspended: (workspaceId, monitorIndex): boolean =>
+        this.screenModes.isSuspended(workspaceId, monitorIndex),
       isOnNoTilingKey: (window): boolean => this.screenModes.isOnNoTilingKey(window),
       blockedByMode: (window, command): boolean => this.screenModes.blockedByMode(window, command),
       blockedByFocusMode: (window, command): boolean => this.screenModes.blockedByFocusMode(window, command),
@@ -177,11 +209,24 @@ export class Coordinator {
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
         this.model.trySwap(this.editScope(workspaceId), "drag swap", a, b),
       tryInsertNextTo: (
-        workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
-        axis: SplitAxis, place: "before" | "after",
+        workspaceId: number,
+        window: MetaWindow,
+        targetMon: number,
+        target: MetaWindow,
+        axis: SplitAxis,
+        place: "before" | "after",
       ): boolean =>
-        this.model.tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
-      stackOnto: (window: MetaWindow, target: MetaWindow): boolean => Commands.stackOnto(this.commands, window, target, "drop"),
+        this.model.tryInsertNextTo(
+          this.editScope(workspaceId),
+          "drop",
+          window,
+          targetMon,
+          target,
+          axis,
+          place,
+        ),
+      stackOnto: (window: MetaWindow, target: MetaWindow): boolean =>
+        Commands.stackOnto(this.commands, window, target, "drop"),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
@@ -310,9 +355,7 @@ export class Coordinator {
           const ws = this.workspaceManager.getWorkspaceIdForWindow(window);
           const mon = this.workspaceManager.getMonitorIndexForWindow(window);
           if (this.model.contains(window, ws, mon)) {
-            this.log.debug(
-              "onMoved %s: already in workspace %d monitor %d", title, ws, mon,
-            );
+            this.log.debug("onMoved %s: already in workspace %d monitor %d", title, ws, mon);
             // Re-apply once it has landed: the move was constrained against the
             // monitor it left. See docs/mutter.md, "Size and position changes".
             // The layout is unchanged, so the motion is left to whatever else
@@ -342,9 +385,7 @@ export class Coordinator {
       }),
     );
 
-    this.unsubscribers.push(
-      this.tracker.onMaximized((window) => this.screenModes.activateIfHidden(window)),
-    );
+    this.unsubscribers.push(this.tracker.onMaximized((window) => this.screenModes.activateIfHidden(window)));
 
     this.unsubscribers.push(
       this.tracker.onUntrackedFocus((window) => {
@@ -354,13 +395,17 @@ export class Coordinator {
         if (ancestor && this.focusMode.promote(ancestor)) {
           this.log.debug(
             "focus mode: %s's dialog %s took focus, promoting it",
-            ancestor.get_title() ?? "unknown", window.get_title() ?? "unknown",
+            ancestor.get_title() ?? "unknown",
+            window.get_title() ?? "unknown",
           );
           this.relayouts.request();
         }
         // Likewise a dialog of a window hidden in a stack shows that window.
         const hiddenAncestor = transientAncestor(window, (w) => this.stacks.isHidden(w));
-        if (hiddenAncestor && this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)) {
+        if (
+          hiddenAncestor &&
+          this.showInStack(hiddenAncestor, `its dialog ${window.get_title() ?? "unknown"} took focus`)
+        ) {
           this.relayouts.request();
         }
         this.screenModes.refreshPanel();
@@ -405,7 +450,9 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.workspaceManager.onWorkspacesRenumbered((indexOf, workspaces) => this.handleWorkspacesRenumbered(indexOf, workspaces)),
+      this.workspaceManager.onWorkspacesRenumbered((indexOf, workspaces) =>
+        this.handleWorkspacesRenumbered(indexOf, workspaces),
+      ),
     );
 
     this.unsubscribers.push(
@@ -433,22 +480,29 @@ export class Coordinator {
       );
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
-      for (const k of ["stack-tab-height", "focus-mode-fraction", "focus-mode-side", "focus-mode-thumbnail-size"]) {
+      for (const k of [
+        "stack-tab-height",
+        "focus-mode-fraction",
+        "focus-mode-side",
+        "focus-mode-thumbnail-size",
+      ]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.relayouts.request()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
-        this.unsubscribers.push(this.settings.onChanged(k, () => this.screenModes.applyConfigured("settings changed", true)));
+        this.unsubscribers.push(
+          this.settings.onChanged(k, () => this.screenModes.applyConfigured("settings changed", true)),
+        );
       }
-      this.unsubscribers.push(this.settings.onChanged("show-panel-indicator", () => this.screenModes.syncPanel()));
+      this.unsubscribers.push(
+        this.settings.onChanged("show-panel-indicator", () => this.screenModes.syncPanel()),
+      );
       for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
         this.unsubscribers.push(this.settings.onChanged(key, () => this.screenModes.placePanel()));
       }
     }
 
     this.lockGuard.start();
-    this.unsubscribers.push(
-      this.lockGuard.onUnlocked(() => this.handleUnlocked()),
-    );
+    this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.handleUnlocked()));
     // The top bar's button is gone while locked, with any pick it had going.
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.syncPanel()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.screenModes.syncPanel()));
@@ -522,7 +576,10 @@ export class Coordinator {
     if (!own) this.presize.learn(window, { width, height });
     this.log.debug(
       "float-geometry: captured natural size for %s: %dx%d%s",
-      window.get_title() ?? "unknown", width, height, own ? " (its app's)" : "",
+      window.get_title() ?? "unknown",
+      width,
+      height,
+      own ? " (its app's)" : "",
     );
   }
 
@@ -543,10 +600,13 @@ export class Coordinator {
   // float and un-float is a round trip like any other.
   private float(window: MetaWindow): void {
     this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
-    this.floating.rememberOrigin(window, this.model.treeFor(
-      this.workspaceManager.getWorkspaceIdForWindow(window),
-      this.workspaceManager.getMonitorIndexForWindow(window),
-    ));
+    this.floating.rememberOrigin(
+      window,
+      this.model.treeFor(
+        this.workspaceManager.getWorkspaceIdForWindow(window),
+        this.workspaceManager.getMonitorIndexForWindow(window),
+      ),
+    );
     this.model.removeWindow(window);
     this.log.info("floating: %s", window.get_title() ?? "unknown");
     this.placeOnFloat(window);
@@ -573,12 +633,13 @@ export class Coordinator {
       placed ? rectToString(placed) : "none",
       rectToString(liveFrame),
       saved ? rectToString(saved) : "none",
-      String(untouched), String(savedIsUsable),
+      String(untouched),
+      String(savedIsUsable),
       usePreFloat ? "pre-float" : "live",
     );
     const origin = this.floating.takeOrigin(window);
-    const restored = usePreFloat && origin !== null
-      && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
+    const restored =
+      usePreFloat && origin !== null && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
     if (!restored) {
       this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
       this.fitInserted("un-float", workspaceId, monitorIndex, window);
@@ -605,12 +666,17 @@ export class Coordinator {
     if (origin.kind === "stack") {
       this.log.debug(
         "float-geometry: restore %s into its stack at %d (%s)",
-        window.get_title() ?? "unknown", origin.index, origin.shown ? "shown" : "hidden",
+        window.get_title() ?? "unknown",
+        origin.index,
+        origin.shown ? "shown" : "hidden",
       );
     } else {
       this.log.debug(
         "float-geometry: restore %s beside its original sibling -> split %s/%s at %s",
-        window.get_title() ?? "unknown", origin.axis, origin.place, origin.ratio.toFixed(2),
+        window.get_title() ?? "unknown",
+        origin.axis,
+        origin.place,
+        origin.ratio.toFixed(2),
       );
     }
     return true;
@@ -639,10 +705,7 @@ export class Coordinator {
   // opened it at if known, otherwise a fraction of the work area: its tile's
   // geometry would almost always need a move and a resize. No gaps: a
   // centered window has no neighbors to be spaced from.
-  private placeOnFloat(
-    window: MetaWindow,
-    options?: { rememberPlacement?: boolean },
-  ): void {
+  private placeOnFloat(window: MetaWindow, options?: { rememberPlacement?: boolean }): void {
     // Before the setting's check: it only decides whether the window is moved.
     this.maximizePolicy.release(window);
 
@@ -659,7 +722,12 @@ export class Coordinator {
 
     this.log.debug(
       "float-geometry: %s -> %dx%d+%d+%d (%s)",
-      window.get_title() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
+      window.get_title() ?? "unknown",
+      rect.width,
+      rect.height,
+      rect.x,
+      rect.y,
+      source,
     );
 
     // Lets un-float tell a window still where it was put from one the user
@@ -717,7 +785,8 @@ export class Coordinator {
     this.log.debug("stack: shows %s (%s)", window.get_title() ?? "unknown", why);
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (this.focusMode.isActive(workspaceId, monitorIndex)) this.focusMode.setCentred(workspaceId, monitorIndex, window);
+    if (this.focusMode.isActive(workspaceId, monitorIndex))
+      this.focusMode.setCentered(workspaceId, monitorIndex, window);
     return true;
   }
 
@@ -762,7 +831,11 @@ export class Coordinator {
 
   // fitInserted on a copy of a tree, which the layout does not hold.
   private fitInsertedInto(
-    what: string, root: TreeNode, workspaceId: number, monitorIndex: number, window: MetaWindow,
+    what: string,
+    root: TreeNode,
+    workspaceId: number,
+    monitorIndex: number,
+    window: MetaWindow,
   ): void {
     const leaf = findLeaf(root, window);
     if (!leaf) return;
@@ -771,7 +844,11 @@ export class Coordinator {
   }
 
   private logFit(
-    what: string, window: MetaWindow, monitorIndex: number, leaf: LeafNode, result: InsertionFit,
+    what: string,
+    window: MetaWindow,
+    monitorIndex: number,
+    leaf: LeafNode,
+    result: InsertionFit,
   ): void {
     if (result === "fits") return;
     const parent = leaf.parent;
@@ -782,7 +859,10 @@ export class Coordinator {
     }[result];
     this.log.debug(
       "%s %s (monitor %d): %s%s",
-      what, window.get_title() ?? "unknown", monitorIndex, outcome,
+      what,
+      window.get_title() ?? "unknown",
+      monitorIndex,
+      outcome,
       parent ? `, its split now ${parent.axis} at ${parent.ratio.toFixed(3)}` : "",
     );
   }
@@ -800,18 +880,25 @@ export class Coordinator {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const current = this.model.treeFor(workspaceId, monitorIndex);
     let tree = current ? copyTree(current) : null;
-    const before = ahead.filter((w) =>
-      this.willTile(w) && this.openingMonitor(w) === monitorIndex &&
-      this.workspaceManager.getWorkspaceIdForWindow(w) === workspaceId);
+    const before = ahead.filter(
+      (w) =>
+        this.willTile(w) &&
+        this.openingMonitor(w) === monitorIndex &&
+        this.workspaceManager.getWorkspaceIdForWindow(w) === workspaceId,
+    );
     for (const next of [...before, window]) {
       tree = insertBesideFocused(tree, next, this.tracker.focusAtCreationOf(next), workArea);
       this.fitInsertedInto("predict", tree, workspaceId, monitorIndex, next);
     }
-    const frame = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
+    const frame = tree
+      ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window)
+      : undefined;
     if (!frame) return null;
     const tile = {
-      x: Math.trunc(frame.x), y: Math.trunc(frame.y),
-      width: Math.max(1, Math.trunc(frame.width)), height: Math.max(1, Math.trunc(frame.height)),
+      x: Math.trunc(frame.x),
+      y: Math.trunc(frame.y),
+      width: Math.max(1, Math.trunc(frame.width)),
+      height: Math.max(1, Math.trunc(frame.height)),
     };
     return { tile, monitorIndex };
   }
@@ -819,8 +906,11 @@ export class Coordinator {
   // Whether a window that is still opening will be tiled, as far as can be
   // told: its title, which a rule may look at, can still change.
   private willTile(window: MetaWindow): boolean {
-    return shouldTile(window, this.settings) && !shouldFloatByDefault(window, this.settings) &&
-      !dependsOnTitle(window, this.settings);
+    return (
+      shouldTile(window, this.settings) &&
+      !shouldFloatByDefault(window, this.settings) &&
+      !dependsOnTitle(window, this.settings)
+    );
   }
 
   // The monitor a window will open on, which Mutter has not decided yet. See
@@ -844,14 +934,16 @@ export class Coordinator {
   // is not at its tile, so it is wherever it is.
   private monitorToTileOn(window: MetaWindow, presized: Presized | null): number {
     const live = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (!presized || window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return live;
+    if (!presized || window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen())
+      return live;
     return presized.monitorIndex < this.workspaceManager.getMonitorCount() ? presized.monitorIndex : live;
   }
 
   private hasSibling(window: MetaWindow): boolean {
     const app = identifiersOf(window)[0];
-    return this.tracker.getManagedWindows().some((w) =>
-      w !== window && this.tracker.isAdded(w) && identifiersOf(w)[0] === app);
+    return this.tracker
+      .getManagedWindows()
+      .some((w) => w !== window && this.tracker.isAdded(w) && identifiersOf(w)[0] === app);
   }
 
   // A pre-sized window that is not tiled after all: nothing else
@@ -868,7 +960,7 @@ export class Coordinator {
       fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
     });
     const parent = window.get_transient_for();
-    const at = parent ? centredOver(this.readFrame(parent), rect, workArea) : rect;
+    const at = parent ? centeredOver(this.readFrame(parent), rect, workArea) : rect;
     window.move_resize_frame(false, at.x, at.y, at.width, at.height);
   }
 
@@ -876,11 +968,17 @@ export class Coordinator {
   private isAtTile(window: MetaWindow, workspaceId: number, monitorIndex: number): boolean {
     if (this.screenModes.isSuspended(workspaceId, monitorIndex)) return false;
     const tree = this.model.treeFor(workspaceId, monitorIndex);
-    const tile = tree ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window) : undefined;
+    const tile = tree
+      ? this.tileFrames(tree, workspaceId, monitorIndex).find((f) => f.window === window)
+      : undefined;
     const frame = this.readFrame(window);
-    return tile !== undefined &&
-      Math.abs(frame.x - tile.x) <= 1 && Math.abs(frame.y - tile.y) <= 1 &&
-      Math.abs(frame.width - tile.width) <= 1 && Math.abs(frame.height - tile.height) <= 1;
+    return (
+      tile !== undefined &&
+      Math.abs(frame.x - tile.x) <= 1 &&
+      Math.abs(frame.y - tile.y) <= 1 &&
+      Math.abs(frame.width - tile.width) <= 1 &&
+      Math.abs(frame.height - tile.height) <= 1
+    );
   }
 
   private rehomeIfMoved(window: MetaWindow): void {
@@ -920,16 +1018,19 @@ export class Coordinator {
       const landed = this.readFrame(window);
       this.log.debug(
         "onMoved %s: re-homing into workspace %d monitor %d at %s (added=%s)",
-        title, workspaceId, monitorIndex, rectToString(landed), this.tracker.isAdded(window),
+        title,
+        workspaceId,
+        monitorIndex,
+        rectToString(landed),
+        this.tracker.isAdded(window),
       );
       // A window that lands in the middle of a tile gives no side: that tile
       // is split along its longer side. See docs/mutter.md,
       // "Workspaces and monitors".
       const tree = this.model.treeFor(workspaceId, monitorIndex);
-      const nearest = tree && landed.width > 0 && landed.height > 0
-        ? findNearestFrame(tree, landed, workArea)
-        : null;
-      if (nearest && !isCentredOn(landed, nearest)) {
+      const nearest =
+        tree && landed.width > 0 && landed.height > 0 ? findNearestFrame(tree, landed, workArea) : null;
+      if (nearest && !isCenteredOn(landed, nearest)) {
         this.model.insertAt(workspaceId, monitorIndex, window, landed, workArea);
       } else {
         const anchor = nearest?.window ?? focused;
@@ -998,7 +1099,9 @@ export class Coordinator {
     // would not advance and would play when the user came back (see
     // docs/mutter.md, "Workspaces and monitors"). Skipped mid-drag, which only
     // changes this one.
-    const hiddenFrames = this.dragController.anyDragging() ? [] : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
+    const hiddenFrames = this.dragController.anyDragging()
+      ? []
+      : this.hiddenWorkspaceFrames(workspaceId, monitorCount);
 
     try {
       this.relayouts.whileApplying(() => {
@@ -1017,7 +1120,10 @@ export class Coordinator {
 
   // The frames a relayout gives one screen of the active workspace, and the
   // window to draw over the others, if any.
-  private screenFrames(workspaceId: number, monitorIndex: number): { frames: WindowFrame[]; raised: MetaWindow | null } {
+  private screenFrames(
+    workspaceId: number,
+    monitorIndex: number,
+  ): { frames: WindowFrame[]; raised: MetaWindow | null } {
     const tree = this.model.treeFor(workspaceId, monitorIndex);
 
     // Tiling off: the windows are scattered once, then left alone.
@@ -1066,10 +1172,15 @@ export class Coordinator {
       if (this.screenModes.isSuspended(workspaceId, monitorIndex)) continue;
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       if (!tree) continue;
-      frames.push(...this.tileFrames(tree, workspaceId, monitorIndex).filter((f) =>
-        this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window) &&
-        !f.window.is_on_all_workspaces() &&
-        this.workspaceManager.getWorkspaceIdForWindowStrict(f.window) === workspaceId));
+      frames.push(
+        ...this.tileFrames(tree, workspaceId, monitorIndex).filter(
+          (f) =>
+            this.tracker.isManaged(f.window) &&
+            !this.isExcludedFromRelayout(f.window) &&
+            !f.window.is_on_all_workspaces() &&
+            this.workspaceManager.getWorkspaceIdForWindowStrict(f.window) === workspaceId,
+        ),
+      );
     }
     return frames;
   }
@@ -1095,11 +1206,14 @@ export class Coordinator {
   ): WindowFrame[] {
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const onContained = logContained
-      ? (frame: WindowFrame, contained: WindowFrame): void => this.log.debug(
-        "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
-        frame.window.get_title() ?? "unknown", monitorIndex,
-        rectToString(frame), rectToString(contained),
-      )
+      ? (frame: WindowFrame, contained: WindowFrame): void =>
+          this.log.debug(
+            "contain %s (monitor %d): %s -> %s, its minimum does not fit the tile",
+            frame.window.get_title() ?? "unknown",
+            monitorIndex,
+            rectToString(frame),
+            rectToString(contained),
+          )
       : undefined;
     return Frames.tileFrames(tree, workArea, this.frameSettings(), (w) => minFrameSize(w), onContained);
   }
@@ -1148,7 +1262,13 @@ export class Coordinator {
       const tiles = new Map(Frames.gappedFrames(tree, workArea, settings).map((f) => [f.window, f]));
       for (const leaf of leaves) {
         const tile = tiles.get(leaf.window);
-        if (tile) strips.push({ leaf, workspaceId, monitorIndex, layout: Frames.stackLayout(tile, membersOf(leaf).length, settings) });
+        if (tile)
+          strips.push({
+            leaf,
+            workspaceId,
+            monitorIndex,
+            layout: Frames.stackLayout(tile, membersOf(leaf).length, settings),
+          });
       }
     }
     this.stacks.sync(hidden);
@@ -1158,19 +1278,27 @@ export class Coordinator {
   // Where tiles, and focus mode's centered window and thumbnails, may go on
   // one screen.
   private innerAreaOf(workspaceId: number, monitorIndex: number): WorkAreaRect {
-    return Frames.innerArea(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex), this.frameSettings());
+    return Frames.innerArea(
+      this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
+      this.frameSettings(),
+    );
   }
 
   // Focus mode's geometry on one key for `thumbnails` thumbnails, from the
   // current settings and work area.
   private focusLayout(workspaceId: number, monitorIndex: number, thumbnails: number): FocusLayout {
     const thumbnailSize = this.settings?.focusModeThumbnailSize ?? DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE;
-    return Frames.focusLayout(this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex), this.frameSettings(), {
-      side: parseFocusSide(this.settings?.focusModeSide),
-      fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
-      thumbnailSize,
-      iconOverhang: iconOverhang(thumbnailSize),
-    }, thumbnails);
+    return Frames.focusLayout(
+      this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
+      this.frameSettings(),
+      {
+        side: parseFocusSide(this.settings?.focusModeSide),
+        fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
+        thumbnailSize,
+        iconOverhang: iconOverhang(thumbnailSize),
+      },
+      thumbnails,
+    );
   }
 
   // The frames of a key in focus mode: the centered frame for its centered
@@ -1191,15 +1319,13 @@ export class Coordinator {
       if (sync) this.focusMode.exit(workspaceId, monitorIndex, "fewer than two windows");
       return null;
     }
-    let centred = this.focusMode.centredFor(workspaceId, monitorIndex);
-    if (!centred || !members.includes(centred)) {
+    let centered = this.focusMode.centeredFor(workspaceId, monitorIndex);
+    if (!centered || !members.includes(centered)) {
       // The centered window closed or left: the focused window takes its
       // place if it is one of these, otherwise the most recently used.
       const focused = this.tracker.getFocused();
-      centred = focused && members.includes(focused)
-        ? focused
-        : this.focusMode.mostRecentFirst(members)[0];
-      if (sync) this.focusMode.setCentred(workspaceId, monitorIndex, centred);
+      centered = focused && members.includes(focused) ? focused : this.focusMode.mostRecentFirst(members)[0];
+      if (sync) this.focusMode.setCentered(workspaceId, monitorIndex, centered);
     }
     const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
@@ -1212,7 +1338,7 @@ export class Coordinator {
     return [
       ...Frames.focusFrames(
         members,
-        centred,
+        centered,
         layout,
         this.innerAreaOf(workspaceId, monitorIndex),
         (window) => minFrameSize(window),
@@ -1220,7 +1346,10 @@ export class Coordinator {
         current,
       ),
       // Not placed, but reported where they are, as parked ones are.
-      ...stackLeaves(tree).flatMap(hiddenMembersOf).filter((w) => this.tracker.isManaged(w)).flatMap(current),
+      ...stackLeaves(tree)
+        .flatMap(hiddenMembersOf)
+        .filter((w) => this.tracker.isManaged(w))
+        .flatMap(current),
     ];
   }
 
@@ -1243,8 +1372,11 @@ export class Coordinator {
   // size, as a float takes it, the focused one first and in the
   // middle, the rest around it, most recently used first.
   private scatterFrames(tree: TreeNode, workspaceId: number, monitorIndex: number): WindowFrame[] {
-    const windows = this.focusMode.mostRecentFirst(extractWindows(tree).filter((w) =>
-      this.tracker.isManaged(w) && !this.dragController.isDragging(w) && !w.is_fullscreen()));
+    const windows = this.focusMode.mostRecentFirst(
+      extractWindows(tree).filter(
+        (w) => this.tracker.isManaged(w) && !this.dragController.isDragging(w) && !w.is_fullscreen(),
+      ),
+    );
     const focused = this.tracker.getFocused();
     if (focused && windows.includes(focused)) {
       windows.splice(windows.indexOf(focused), 1);
@@ -1261,21 +1393,19 @@ export class Coordinator {
   }
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {
-    return (
-      this.dragController.isDragging(window) ||
-      this.maximizePolicy.holdsMaximized(window)
-    );
+    return this.dragController.isDragging(window) || this.maximizePolicy.holdsMaximized(window);
   }
 
   // The work counters and what is armed right now, for the scenario tests.
   // Reads nothing from Mutter, so it costs next to nothing.
   debugWork(): WorkReport {
-    const armed = this.relayouts.pendingSources()
-      + this.maximizePolicy.pendingSources()
-      + this.screenModes.pendingSources()
-      + this.applier.pendingSources()
-      + this.dragController.pendingSources()
-      + this.focusMode.pendingSources();
+    const armed =
+      this.relayouts.pendingSources() +
+      this.maximizePolicy.pendingSources() +
+      this.screenModes.pendingSources() +
+      this.applier.pendingSources() +
+      this.dragController.pendingSources() +
+      this.focusMode.pendingSources();
     return { work: { ...work }, pending: armed };
   }
 
@@ -1301,9 +1431,10 @@ export class Coordinator {
       // With tiling off there are no target tiles.
       if (!tree || monitorIndex >= this.workspaceManager.getMonitorCount()) continue;
       if (this.screenModes.isNoTiling(workspaceId, monitorIndex)) continue;
-      const frames = (this.focusMode.isActive(workspaceId, monitorIndex)
-        ? this.focusFrames(tree, workspaceId, monitorIndex, false)
-        : null) ?? this.tileFrames(tree, workspaceId, monitorIndex);
+      const frames =
+        (this.focusMode.isActive(workspaceId, monitorIndex)
+          ? this.focusFrames(tree, workspaceId, monitorIndex, false)
+          : null) ?? this.tileFrames(tree, workspaceId, monitorIndex);
       tiles.push(
         ...describeTiles(frames, workspaceId, monitorIndex, identify, (w) => this.isExcludedFromRelayout(w)),
       );
@@ -1315,7 +1446,8 @@ export class Coordinator {
       floating: [...this.floating.getFloatingWindows().keys()].map(identify),
       focusMode: describeFocusMode(this.focusMode.describe(), identify),
       noTiling: this.screenModes.noTilingScreens().map(({ workspace, monitor }) => ({
-        workspace: this.workspaceManager.indexOfWorkspace(workspace), monitor,
+        workspace: this.workspaceManager.indexOfWorkspace(workspace),
+        monitor,
       })),
     };
   }
@@ -1328,13 +1460,16 @@ export class Coordinator {
     for (const { window, keys } of duplicates) {
       this.log.warn(
         "model invariant: %s has %d leaves (trees %s)",
-        window.get_title() ?? "unknown", keys.length, keys.join(", "),
+        window.get_title() ?? "unknown",
+        keys.length,
+        keys.join(", "),
       );
     }
     for (const { window, key } of orphans) {
       this.log.warn(
         "model invariant: orphan leaf for unmanaged %s in tree %s",
-        window.get_title() ?? "unknown", key,
+        window.get_title() ?? "unknown",
+        key,
       );
     }
   }
@@ -1377,12 +1512,11 @@ export class Coordinator {
     // Not past first-frame: not in the model by design, not drift. onAdded
     // inserts it, and merging it here as well would give it two leaves.
     // Floating windows are not in the model either.
-    const laidOut = this.tracker.getManagedWindows().filter(
-      (w) => this.tracker.isAdded(w) && !this.floating.isFloating(w),
-    );
-    this.model.rehome(
-      monitorCount, laidOut, locate,
-      (ws, mon) => this.workspaceManager.getWorkAreaForMonitor(ws, mon),
+    const laidOut = this.tracker
+      .getManagedWindows()
+      .filter((w) => this.tracker.isAdded(w) && !this.floating.isFloating(w));
+    this.model.rehome(monitorCount, laidOut, locate, (ws, mon) =>
+      this.workspaceManager.getWorkAreaForMonitor(ws, mon),
     );
 
     // Focus mode follows its windows: a state whose monitor is gone
@@ -1414,8 +1548,9 @@ export class Coordinator {
 }
 
 // `size` centered over `over`, kept inside `area`.
-function centredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
-  const within = (at: number, start: number, room: number): number => Math.max(start, Math.min(at, start + room));
+function centeredOver(over: WorkAreaRect, size: Size, area: WorkAreaRect): WorkAreaRect {
+  const within = (at: number, start: number, room: number): number =>
+    Math.max(start, Math.min(at, start + room));
   return {
     x: within(Math.trunc(over.x + (over.width - size.width) / 2), area.x, area.width - size.width),
     y: within(Math.trunc(over.y + (over.height - size.height) / 2), area.y, area.height - size.height),

@@ -3,18 +3,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import type { SplitNode } from "../src/model/LayoutTree.js";
 import {
   clampRatio,
   constrainRatio,
   containFrame,
   leafGapFor,
+  type MinFrameSize,
   ratioBounds,
   subtreeMinSpan,
-  type MinFrameSize,
 } from "../src/model/MinSize.js";
-import type { SplitNode } from "../src/model/LayoutTree.js";
 import type { MetaWindow } from "../src/model/types.js";
-import { fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
+import { fakeWindow, type FakeWindow, leaf, split } from "./helpers.js";
 
 // Minimum frame sizes by window name; unlisted windows have none.
 function minSizes(table: Record<string, { width?: number; height?: number }>): MinFrameSize {
@@ -172,22 +172,37 @@ describe("containFrame", () => {
   it("shifts a right-hand tile back by its minimum's excess", () => {
     // The repro: a 1200px minimum in the right half would reach x=2164.
     const frame = { x: 964, y: 40, width: 948, height: 1032 };
-    assert.deepEqual(containFrame(frame, { width: 1200, height: 0 }, area), { x: 712, y: 40, width: 948, height: 1032 });
+    assert.deepEqual(containFrame(frame, { width: 1200, height: 0 }, area), {
+      x: 712,
+      y: 40,
+      width: 948,
+      height: 1032,
+    });
   });
 
   it("shifts a bottom tile up by its minimum's excess", () => {
     const frame = { x: 8, y: 560, width: 1904, height: 512 };
-    assert.deepEqual(containFrame(frame, { width: 0, height: 700 }, area), { x: 8, y: 372, width: 1904, height: 512 });
+    assert.deepEqual(containFrame(frame, { width: 0, height: 700 }, area), {
+      x: 8,
+      y: 372,
+      width: 1904,
+      height: 512,
+    });
   });
 
-  it("leaves a left-hand tile alone: it grows over its neighbour, inside the area", () => {
+  it("leaves a left-hand tile alone: it grows over its neighbor, inside the area", () => {
     const frame = { x: 8, y: 40, width: 948, height: 1032 };
     assert.equal(containFrame(frame, { width: 1200, height: 0 }, area), frame);
   });
 
   it("pins a minimum larger than the area to its near edge", () => {
     const frame = { x: 964, y: 560, width: 948, height: 512 };
-    assert.deepEqual(containFrame(frame, { width: 2400, height: 1200 }, area), { x: 8, y: 40, width: 948, height: 512 });
+    assert.deepEqual(containFrame(frame, { width: 2400, height: 1200 }, area), {
+      x: 8,
+      y: 40,
+      width: 948,
+      height: 512,
+    });
   });
 
   it("keeps the frame's other fields", () => {

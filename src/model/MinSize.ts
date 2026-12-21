@@ -36,10 +36,12 @@ export function subtreeMinSpan(
 ): number {
   if (node.kind === "leaf") {
     // A stack's tile must fit whichever member is shown.
-    const span = Math.max(...membersOf(node).map((w) => {
-      const min = minSize(w);
-      return axis === "vertical" ? min.width : min.height;
-    }));
+    const span = Math.max(
+      ...membersOf(node).map((w) => {
+        const min = minSize(w);
+        return axis === "vertical" ? min.width : min.height;
+      }),
+    );
     return span > 0 ? span + leafGap : 0;
   }
   const first = subtreeMinSpan(node.first, axis, minSize, leafGap, movable);
@@ -125,7 +127,13 @@ export function containFrame<T extends WorkAreaRect>(
   min: { width: number; height: number },
   area: WorkAreaRect,
 ): T {
-  const along = (start: number, size: number, minimum: number, areaStart: number, areaSize: number): number => {
+  const along = (
+    start: number,
+    size: number,
+    minimum: number,
+    areaStart: number,
+    areaSize: number,
+  ): number => {
     const drawn = Math.max(size, minimum);
     const farthest = areaStart + areaSize - drawn;
     return Math.max(areaStart, Math.min(start, farthest));

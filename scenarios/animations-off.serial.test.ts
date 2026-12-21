@@ -16,13 +16,20 @@ import { parseTrace } from "./lib/trace.js";
 const work = async (s: Session): Promise<Work | null> => (await s.cost()).report?.work ?? null;
 
 const geometry = (ws: WindowState[]): string =>
-  ws.map((w) => `${w.id}:${w.frame.width}x${w.frame.height}+${w.frame.x}+${w.frame.y}`).sort().join(" ");
+  ws
+    .map((w) => `${w.id}:${w.frame.width}x${w.frame.height}+${w.frame.x}+${w.frame.y}`)
+    .sort()
+    .join(" ");
 
 // Presses a chord and waits for some window to move, then for rest.
 async function chord(s: Session, ...names: string[]): Promise<void> {
   const before = geometry(await s.settled());
   await s.keys(...names);
-  await s.waitFor(() => s.windows(), (ws) => geometry(ws) !== before, { what: `${names.join("+")} to move a window` });
+  await s.waitFor(
+    () => s.windows(),
+    (ws) => geometry(ws) !== before,
+    { what: `${names.join("+")} to move a window` },
+  );
   await s.settled();
 }
 
@@ -43,10 +50,15 @@ test("animations off: animations off takes no snapshot", async (t) => {
     await chord(s, "Shift_L", "Super_L", "f");
     const entries = parseTrace(await s.traceStop());
     // What is seen: no stand-in, and no window hidden while it waits.
-    assert.deepEqual(entries.filter((e) => e.layer === "clone").map((e) => e.title), [], "snapshots drawn");
+    assert.deepEqual(
+      entries.filter((e) => e.layer === "clone").map((e) => e.title),
+      [],
+      "snapshots drawn",
+    );
     assert.deepEqual(
       entries.filter((e) => e.layer === "actor" && e.opacity < 255).map((e) => `${e.title} ${e.opacity}`),
-      [], "windows hidden",
+      [],
+      "windows hidden",
     );
     assert.deepEqual(await checkInvariants(s), []);
     const after = await work(s);
@@ -67,7 +79,8 @@ test("animations off: animations off takes no snapshot", async (t) => {
     if (after && held) assert.equal(held.spawnHolds - after.spawnHolds, 1, "the new window was held");
     assert.deepEqual(
       await s.eval<number[]>("global.get_window_actors().map(a => a.get_first_child().opacity)"),
-      [255, 255, 255], "no window left hidden",
+      [255, 255, 255],
+      "no window left hidden",
     );
 
     // Back on, at once: the next resize crossfades again.
@@ -93,19 +106,31 @@ test("animations off: animations off still lands an un-maximized window on its t
     const maximize = async (w: WindowState): Promise<void> => {
       await s.focus(w.title);
       await s.eval("global.display.focus_window.maximize(); 0");
-      await s.waitFor(() => byId(w.id), (x) => x.maximized, { what: `${w.title} maximized` });
+      await s.waitFor(
+        () => byId(w.id),
+        (x) => x.maximized,
+        { what: `${w.title} maximized` },
+      );
       await s.settled();
     };
     const before = await work(s);
 
     await maximize(left);
     await s.eval("global.display.focus_window.unmaximize(); 0");
-    await s.waitFor(() => byId(left.id), (x) => !x.maximized, { what: "un-maximized by its owner" });
+    await s.waitFor(
+      () => byId(left.id),
+      (x) => !x.maximized,
+      { what: "un-maximized by its owner" },
+    );
     assert.deepEqual(await checkInvariants(s), []);
 
     await maximize(left);
     await s.focus(right.title);
-    await s.waitFor(() => byId(left.id), (x) => !x.maximized, { what: "un-maximized by the policy" });
+    await s.waitFor(
+      () => byId(left.id),
+      (x) => !x.maximized,
+      { what: "un-maximized by the policy" },
+    );
     assert.deepEqual(await checkInvariants(s), []);
 
     const after = await work(s);

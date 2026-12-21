@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import { animateCascade, animationsEnabled, motionOf, type MotionKind } from "./Animations.js";
+
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
-import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
-import { SpawnGuards } from "./SpawnGuard.js";
-import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
-import { SpawnHold } from "./SpawnHold.js";
 import { isSizeChange, rectToString, sameRect, truncRect, withinPixel } from "../model/Rect.js";
-import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
 import { work } from "../model/Stats.js";
+import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { animateCascade, animationsEnabled, type MotionKind, motionOf } from "./Animations.js";
+import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
+import { SpawnGuards } from "./SpawnGuard.js";
+import { SpawnHold } from "./SpawnHold.js";
+import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
 // How long an animateFrom hint stays good: long enough for the relayout it
@@ -122,8 +123,12 @@ export class LayoutApplier {
 
   // GLib sources armed by the applier and what it owns.
   pendingSources(): number {
-    return this.settles.pendingSources() + this.spawnGuards.pendingSources() +
-      this.transitions.pendingSources() + this.spawnHold.pendingSources();
+    return (
+      this.settles.pendingSources() +
+      this.spawnGuards.pendingSources() +
+      this.transitions.pendingSources() +
+      this.spawnHold.pendingSources()
+    );
   }
 
   // Places a single *floating* window: apply() skips them, so this is the one
@@ -192,12 +197,7 @@ export class LayoutApplier {
     // animation, as in move().
     const isFirstPlacement = !this.placedWindows.has(frame.window);
     this.placedWindows.add(frame.window);
-    this.settles.unmaximize(
-      frame,
-      animate && !isFirstPlacement,
-      isFirstPlacement,
-      allowFloating,
-    );
+    this.settles.unmaximize(frame, animate && !isFirstPlacement, isFirstPlacement, allowFloating);
   }
 
   // A cascade is following this window's frame: point it at this target, sent
@@ -206,7 +206,11 @@ export class LayoutApplier {
   // change, which needs a snapshot transition. Returns whether the placement
   // is done.
   private retargetFollowingCascade(
-    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
+    window: MetaWindow,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    animate: boolean,
+    applyGeometry: () => void,
   ): boolean {
     if (!this.transitions.isFollowingCascade(window)) return false;
     if (
@@ -228,7 +232,11 @@ export class LayoutApplier {
   // frame is the one the window is leaving, so a target equal to it is a swap
   // straight back, which must still override the configure. Returns whether done.
   private supersedePendingTransition(
-    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, applyGeometry: () => void,
+    window: MetaWindow,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    animate: boolean,
+    applyGeometry: () => void,
   ): boolean {
     if (!this.transitions.isPending(window)) return false;
     const reachable = clampToMinSize(window, target);
@@ -245,7 +253,11 @@ export class LayoutApplier {
   // The window's frame is already within a pixel of its target.
   // `superseding`: our last request for it was somewhere else.
   private placeUnmoved(
-    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, superseding: boolean, applyGeometry: () => void,
+    window: MetaWindow,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    superseding: boolean,
+    applyGeometry: () => void,
   ): void {
     // Marked placed even though the frame is unchanged, so a later move uses
     // the cascade.
@@ -268,7 +280,11 @@ export class LayoutApplier {
   // A real move: a transition for a size change, a cascade otherwise, or no
   // animation at all.
   private move(
-    window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect, animate: boolean, arriving: boolean,
+    window: MetaWindow,
+    current: WorkAreaRect,
+    target: WorkAreaRect,
+    animate: boolean,
+    arriving: boolean,
     applyGeometry: () => void,
   ): void {
     this.pixelCorrections.delete(window);
@@ -294,7 +310,13 @@ export class LayoutApplier {
     const from = drawn ?? current;
     const sizeChange = isSizeChange(from, reachable);
     if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry)) {
-      this.logPlacement(window, current, target, reachable, drawn ? "transition (from mid-flight)" : "transition");
+      this.logPlacement(
+        window,
+        current,
+        target,
+        reachable,
+        drawn ? "transition (from mid-flight)" : "transition",
+      );
       return;
     }
 
@@ -320,10 +342,14 @@ export class LayoutApplier {
       // tile off its way until then. Its cascade follows the frame instead.
       const after = readFrame(window);
       const moved = Math.abs(after.x - target.x) <= 1 && Math.abs(after.y - target.y) <= 1;
-      if (moved || !this.followCascade(window, from, target)) this.animateTo(window, from, target.x, target.y);
+      if (moved || !this.followCascade(window, from, target))
+        this.animateTo(window, from, target.x, target.y);
     } else {
       this.logPlacement(
-        window, current, target, reachable,
+        window,
+        current,
+        target,
+        reachable,
         isFirstPlacement ? "none (first placement)" : mapping ? "none (mapping)" : "none (animations off)",
       );
     }
@@ -336,7 +362,10 @@ export class LayoutApplier {
   private isMapping(window: MetaWindow): boolean {
     if (!this.transitions.isMapping(window)) return false;
     // The transition's own skip line is never reached, since this runs first.
-    this.log.debug("placing %s without animation: shell map animation in flight", window.get_title() ?? "unknown");
+    this.log.debug(
+      "placing %s without animation: shell map animation in flight",
+      window.get_title() ?? "unknown",
+    );
     return true;
   }
 
@@ -369,7 +398,10 @@ export class LayoutApplier {
       "place %s (monitor %d): %s -> %s (reachable %s) via %s",
       window.get_title() ?? "unknown",
       window.get_monitor(),
-      rectToString(current), rectToString(target), rectToString(reachable), path,
+      rectToString(current),
+      rectToString(target),
+      rectToString(reachable),
+      path,
     );
   }
 
@@ -392,12 +424,7 @@ export class LayoutApplier {
   // that call: its frame, or wherever a cascade still in flight had it
   // (WindowTransitions.drawnFrame). Only for moves: a size change goes through
   // WindowTransitions instead.
-  private animateTo(
-    window: MetaWindow,
-    from: WorkAreaRect,
-    x: number,
-    y: number,
-  ): void {
+  private animateTo(window: MetaWindow, from: WorkAreaRect, x: number, y: number): void {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor) return;
 
@@ -506,8 +533,7 @@ export class LayoutApplier {
   // client's minimum and maximum sizes let it get.
   private isAtLastTarget(window: MetaWindow): boolean {
     const target = this.lastTarget.get(window);
-    return !!target &&
-      matchesTarget(window, readFrame(window), clampToMaxSize(window, target), true);
+    return !!target && matchesTarget(window, readFrame(window), clampToMaxSize(window, target), true);
   }
 
   // Sends `target` to a window that is within withinPixel's tolerance of it but

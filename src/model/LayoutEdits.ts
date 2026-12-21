@@ -3,16 +3,16 @@
 import {
   findLeaf,
   insertNextTo,
+  type LeafNode,
   makeLeaf,
   reattach,
+  type SplitNode,
   stackInto,
   swapWindowsInTrees,
-  type LeafNode,
-  type SplitNode,
   type TreeNode,
 } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
-import { ancestorSplits, measureOverflow, refit, worsened, type FitEnv, type FitTree } from "./Refit.js";
+import { ancestorSplits, type FitEnv, type FitTree, measureOverflow, refit, worsened } from "./Refit.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // The layout changes a user asks for, from the keyboard or with a drop. Each
@@ -57,11 +57,23 @@ function refitAfter(
   before: ReturnType<typeof measureOverflow>,
 ): boolean {
   const carried = splits.map((split) => split.ratio);
-  if (!refit(after.map((t) => ({ ...t, splits })), scope.fit, before)) return false;
+  if (
+    !refit(
+      after.map((t) => ({ ...t, splits })),
+      scope.fit,
+      before,
+    )
+  )
+    return false;
   splits.forEach((split, i) => {
     if (split.ratio !== carried[i]) {
-      log.debug("%s: %s split ratio %s -> %s to fit minimum sizes",
-        what, split.axis, carried[i].toFixed(3), split.ratio.toFixed(3));
+      log.debug(
+        "%s: %s split ratio %s -> %s to fit minimum sizes",
+        what,
+        split.axis,
+        carried[i].toFixed(3),
+        split.ratio.toFixed(3),
+      );
     }
   });
   return true;
@@ -69,12 +81,16 @@ function refitAfter(
 
 // The windows a refused edit would have pushed further over their tiles.
 function overflowing(before: ReturnType<typeof measureOverflow>, after: FitTree[], scope: EditScope): string {
-  return worsened(before, measureOverflow(after, scope.fit)).map((w) => w.get_title() ?? "?").join(", ");
+  return worsened(before, measureOverflow(after, scope.fit))
+    .map((w) => w.get_title() ?? "?")
+    .join(", ");
 }
 
 // Where `window` is tiled on the workspace; nulls for a floating window.
 function sourceOf(
-  held: EditTrees, scope: EditScope, window: MetaWindow,
+  held: EditTrees,
+  scope: EditScope,
+  window: MetaWindow,
 ): { monitor: number | null; leaf: LeafNode | null } {
   for (let m = 0; m < scope.monitorCount; m += 1) {
     const tree = held.treeFor(m);
@@ -106,7 +122,11 @@ export function tryLayoutChange(
   // place: name the windows it would have pushed over before undoing it.
   const names = overflowing(before, after, scope);
   revert();
-  log.debug("refused %s: no split position fits every window's minimum size (would overflow: %s)", what, names);
+  log.debug(
+    "refused %s: no split position fits every window's minimum size (would overflow: %s)",
+    what,
+    names,
+  );
   return false;
 }
 
@@ -114,7 +134,11 @@ export function tryLayoutChange(
 // refit against its own work area. False, with nothing changed, when either
 // window is not in a tree or the swap is refused.
 export function trySwap(
-  held: EditTrees, scope: EditScope, what: string, a: MetaWindow, b: MetaWindow,
+  held: EditTrees,
+  scope: EditScope,
+  what: string,
+  a: MetaWindow,
+  b: MetaWindow,
 ): boolean {
   const trees: Array<TreeNode | null> = [];
   const monitors: number[] = [];
@@ -124,23 +148,25 @@ export function trySwap(
     if (tree && (findLeaf(tree, a) || findLeaf(tree, b))) monitors.push(m);
   }
   let leaves: TreeNode[] = [];
-  return tryLayoutChange(
-    held,
-    scope,
-    what,
-    monitors,
-    () => {
-      if (!swapWindowsInTrees(trees, a, b)) return [];
-      leaves = trees.flatMap((t) => {
-        if (!t) return [];
-        return [findLeaf(t, a), findLeaf(t, b)].filter((l): l is NonNullable<typeof l> => l !== null);
-      });
-      return leaves.flatMap((leaf) => ancestorSplits(leaf));
-    },
-    () => {
-      if (leaves.length > 0) swapWindowsInTrees(trees, a, b);
-    },
-  ) && leaves.length > 0;
+  return (
+    tryLayoutChange(
+      held,
+      scope,
+      what,
+      monitors,
+      () => {
+        if (!swapWindowsInTrees(trees, a, b)) return [];
+        leaves = trees.flatMap((t) => {
+          if (!t) return [];
+          return [findLeaf(t, a), findLeaf(t, b)].filter((l): l is NonNullable<typeof l> => l !== null);
+        });
+        return leaves.flatMap((leaf) => ancestorSplits(leaf));
+      },
+      () => {
+        if (leaves.length > 0) swapWindowsInTrees(trees, a, b);
+      },
+    ) && leaves.length > 0
+  );
 }
 
 // Moves `window` (tiled anywhere on the workspace, or floating) into a new
@@ -198,7 +224,11 @@ export function tryInsertNextTo(
   undoRemove();
   log.debug(
     "refused %s: no room for %s %s %s (would overflow: %s)",
-    what, window.get_title() ?? "unknown", place, target.get_title() ?? "unknown", names,
+    what,
+    window.get_title() ?? "unknown",
+    place,
+    target.get_title() ?? "unknown",
+    names,
   );
   return false;
 }
@@ -249,7 +279,10 @@ export function tryStackOnto(
   }
   log.debug(
     "refused %s: no room for %s in %s's stack (would overflow: %s)",
-    what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", names,
+    what,
+    window.get_title() ?? "unknown",
+    target.get_title() ?? "unknown",
+    names,
   );
   return null;
 }

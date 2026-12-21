@@ -97,7 +97,7 @@ adding a class or module or moving state between them. In short:
   (`SCENARIO_FILES=…`, see the table under Testing); **run the full suite
   before committing.**
 - `npm run lint` — ESLint over `src/`, `test/` and `scenarios/`, zero warnings
-  allowed
+  allowed, then `prettier --check` over the same folders
 - `./scripts/pack.sh` — build, compile gschema and translations into
   `build/pack/`, and zip it to `build/parquet-<version>.zip`, the file for EGO
 - `./scripts/install.sh` — pack, then install what was packed to

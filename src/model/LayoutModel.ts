@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Logger } from "./Logger.js";
-import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
+import { type FloatOrigin, restoreOrigin } from "./FloatingState.js";
+import { sideOfTile } from "./Insertion.js";
 import {
+  type EditScope,
+  type EditTrees,
   tryInsertNextTo,
   tryLayoutChange,
   tryStackOnto,
   trySwap,
-  type EditScope,
-  type EditTrees,
 } from "./LayoutEdits.js";
-import type { LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import {
   cycleStack,
   exchangeChildren,
@@ -21,18 +20,21 @@ import {
   hiddenMembersOf,
   insertBesideFocused,
   insertNextTo,
+  type LeafNode,
   makeLeaf,
   membersOf,
   removeWindow,
   rotateClockwise,
   showMember,
+  type SplitNode,
   stackLeaves,
+  type TreeNode,
 } from "./LayoutTree.js";
+import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
-import { restoreOrigin, type FloatOrigin } from "./FloatingState.js";
-import { sideOfTile } from "./Insertion.js";
 import { rectToString } from "./Rect.js";
-import { ancestorSplits, fitInsertion, splitsAround, type FitEnv, type InsertionFit } from "./Refit.js";
+import { ancestorSplits, type FitEnv, fitInsertion, type InsertionFit, splitsAround } from "./Refit.js";
+import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
@@ -107,11 +109,18 @@ export class LayoutModel {
     const { axis, place } = sideOfTile(frame, nearest);
     this.log.debug(
       "insert %s at %s — nearest tile %s (%s) -> split %s/%s",
-      window.get_title() ?? "unknown", rectToString(frame),
-      rectToString(nearest), nearest.window.get_title() ?? "unknown",
-      axis, place,
+      window.get_title() ?? "unknown",
+      rectToString(frame),
+      rectToString(nearest),
+      nearest.window.get_title() ?? "unknown",
+      axis,
+      place,
     );
-    this.setTree(workspaceId, monitorIndex, insertNextTo(tree, targetLeaf, makeLeaf(window), axis, 0.5, place));
+    this.setTree(
+      workspaceId,
+      monitorIndex,
+      insertNextTo(tree, targetLeaf, makeLeaf(window), axis, 0.5, place),
+    );
   }
 
   // Puts a window that floated back where it sat in the screen's tree.
@@ -150,7 +159,11 @@ export class LayoutModel {
   }
 
   tryStackOnto(
-    scope: EditScope, what: string, window: MetaWindow, targetMon: number, target: MetaWindow,
+    scope: EditScope,
+    what: string,
+    window: MetaWindow,
+    targetMon: number,
+    target: MetaWindow,
   ): LeafNode | null {
     return tryStackOnto(this.editTrees(scope), scope, what, window, targetMon, target);
   }
@@ -158,7 +171,12 @@ export class LayoutModel {
   // Puts `leaf` first or second of the split it shares with its sibling,
   // that split turned to `axis` and halved.
   tryMoveRound(
-    scope: EditScope, what: string, monitorIndex: number, leaf: LeafNode, axis: SplitAxis, first: boolean,
+    scope: EditScope,
+    what: string,
+    monitorIndex: number,
+    leaf: LeafNode,
+    axis: SplitAxis,
+    first: boolean,
   ): boolean {
     const parent = leaf.parent;
     if (!parent) return false;
@@ -183,7 +201,11 @@ export class LayoutModel {
   // Exchanges the two sides of `split`, each keeping its size: see
   // exchangeChildren for `span`.
   tryExchange(
-    scope: EditScope, what: string, monitorIndex: number, split: SplitNode, span: number | undefined,
+    scope: EditScope,
+    what: string,
+    monitorIndex: number,
+    split: SplitNode,
+    span: number | undefined,
   ): boolean {
     const was = { ratio: split.ratio, first: split.first, second: split.second };
     return tryLayoutChange(
@@ -239,7 +261,11 @@ export class LayoutModel {
   // Makes room in the screen's tree for `leaf`, just inserted there, and for
   // the window whose tile it split: see fitInsertion.
   fitInserted(
-    workspaceId: number, monitorIndex: number, leaf: LeafNode, workArea: WorkAreaRect, env: FitEnv,
+    workspaceId: number,
+    monitorIndex: number,
+    leaf: LeafNode,
+    workArea: WorkAreaRect,
+    env: FitEnv,
   ): InsertionFit {
     const root = this.treeFor(workspaceId, monitorIndex);
     return root ? fitInsertion(root, leaf, workArea, env) : "fits";
@@ -369,11 +395,19 @@ export class LayoutModel {
       }
       group.windows.push(window);
     }
-    for (const { key: { workspaceId, monitorIndex }, windows } of groups.values()) {
+    for (const {
+      key: { workspaceId, monitorIndex },
+      windows,
+    } of groups.values()) {
       const target = this.treeFor(workspaceId, monitorIndex);
       const workArea = workAreaOf(workspaceId, monitorIndex);
       this.setTree(workspaceId, monitorIndex, mergeOrphansIntoTree(target, windows, workArea, stackOf));
-      this.log.debug("merged %d orphans into workspace %d monitor %d", windows.length, workspaceId, monitorIndex);
+      this.log.debug(
+        "merged %d orphans into workspace %d monitor %d",
+        windows.length,
+        workspaceId,
+        monitorIndex,
+      );
     }
   }
 

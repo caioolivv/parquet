@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Logger } from "../model/Logger.js";
-import type { Settings } from "./Settings.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
+import type { Settings } from "./Settings.js";
 import { shouldTile } from "./WindowFilter.js";
 
 export type WindowAddedContext = {
@@ -70,37 +70,30 @@ export class WindowTracker {
 
   start(initialWindows: MetaWindow[]): void {
     if (this.displaySignalIds.length === 0) {
-      const focusId = global.display.connect(
-        "notify::focus-window",
-        () => {
-          const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
-          // Gated on added, not tracked: a window that has not reached
-          // first-frame is not in the layout, so it must not move lastFocused,
-          // or a dialog focused in that gap would un-maximize its own parent.
-          // emitAdded catches up for the windows that do make it. See
-          // docs/mutter.md, "First frame and spawn".
-          if (focused && this.addedWindows.has(focused)) {
-            this.lastFocused = focused;
-            this.emitFocusChanged(focused);
-          } else if (focused) {
-            this.emitUntrackedFocus(focused);
-          }
-        },
-      );
+      const focusId = global.display.connect("notify::focus-window", () => {
+        const focused = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
+        // Gated on added, not tracked: a window that has not reached
+        // first-frame is not in the layout, so it must not move lastFocused,
+        // or a dialog focused in that gap would un-maximize its own parent.
+        // emitAdded catches up for the windows that do make it. See
+        // docs/mutter.md, "First frame and spawn".
+        if (focused && this.addedWindows.has(focused)) {
+          this.lastFocused = focused;
+          this.emitFocusChanged(focused);
+        } else if (focused) {
+          this.emitUntrackedFocus(focused);
+        }
+      });
       this.displaySignalIds.push(focusId);
 
-      const createdId = global.display.connect(
-        "window-created",
-        (_display: unknown, window: unknown) => {
-          const win = window as MetaWindow;
-          // Snapshot focus before the new window might steal it.
-          const focusedNow = global.display.focus_window as MetaWindow | null;
-          const focusAtCreation =
-            focusedNow && this.tracked.has(focusedNow) ? focusedNow : this.lastFocused;
-          this.pendingFocusAtCreation.set(win, focusAtCreation ?? null);
-          this.trackWindow(win, "deferred");
-        },
-      );
+      const createdId = global.display.connect("window-created", (_display: unknown, window: unknown) => {
+        const win = window as MetaWindow;
+        // Snapshot focus before the new window might steal it.
+        const focusedNow = global.display.focus_window as MetaWindow | null;
+        const focusAtCreation = focusedNow && this.tracked.has(focusedNow) ? focusedNow : this.lastFocused;
+        this.pendingFocusAtCreation.set(win, focusAtCreation ?? null);
+        this.trackWindow(win, "deferred");
+      });
       this.displaySignalIds.push(createdId);
     }
 
@@ -218,7 +211,7 @@ export class WindowTracker {
   // sticky getFocused(), a keybinding on an unmanaged window (a dialog, a
   // blacklisted app) must do nothing, not act on the last tiled one.
   getFocusedManaged(): MetaWindow | null {
-    const focused = global.display.focus_window as MetaWindow | null | undefined ?? null;
+    const focused = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
     return focused && this.tracked.has(focused) ? focused : null;
   }
 
@@ -286,7 +279,8 @@ export class WindowTracker {
       if (this.tracked.has(window)) {
         this.log.debug(
           "moved: %s workspace changed (added=%s)",
-          window.get_title() ?? "unknown", this.addedWindows.has(window),
+          window.get_title() ?? "unknown",
+          this.addedWindows.has(window),
         );
         this.emitMoved(window);
       }
@@ -346,10 +340,7 @@ export class WindowTracker {
     this.deferAddedUntilFirstFrame(window, signals);
   }
 
-  private deferAddedUntilFirstFrame(
-    window: MetaWindow,
-    signals: WindowSignals,
-  ): void {
+  private deferAddedUntilFirstFrame(window: MetaWindow, signals: WindowSignals): void {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
 
     if (!actor) {
@@ -402,10 +393,7 @@ export class WindowTracker {
     }
   }
 
-  private disconnectAllSignals(
-    window: MetaWindow,
-    signals: WindowSignals,
-  ): void {
+  private disconnectAllSignals(window: MetaWindow, signals: WindowSignals): void {
     this.safeDisconnectWindow(window, signals.unmanaged);
     this.safeDisconnectWindow(window, signals.workspaceChanged);
     this.safeDisconnectWindow(window, signals.monitorChanged);
@@ -429,7 +417,10 @@ export class WindowTracker {
     const r = window.get_frame_rect();
     this.log.debug(
       "moved: %s monitor %s -> %d via %s, frame %s (added=%s)",
-      window.get_title() ?? "unknown", String(previous), current, source,
+      window.get_title() ?? "unknown",
+      String(previous),
+      current,
+      source,
       `${r.width}x${r.height}+${r.x}+${r.y}`,
       this.addedWindows.has(window),
     );
@@ -446,10 +437,7 @@ export class WindowTracker {
   // tiled, so it is untracked without emitting removed.
   private emitAddedIfStillTileable(window: MetaWindow): void {
     if (!this.isTileable(window)) {
-      this.log.debug(
-        "no longer tileable at first-frame, dropping: %s",
-        window.get_title() ?? "unknown",
-      );
+      this.log.debug("no longer tileable at first-frame, dropping: %s", window.get_title() ?? "unknown");
       this.untrackWindow(window, false);
       return;
     }
@@ -458,11 +446,7 @@ export class WindowTracker {
     this.emitAdded(window, focusAtCreation, "first-frame");
   }
 
-  private emitAdded(
-    window: MetaWindow,
-    focusAtCreation: MetaWindow | null,
-    timing: AddedTiming,
-  ): void {
+  private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null, timing: AddedTiming): void {
     // Both add paths come through here with the identifiers populated (on
     // Wayland they are null at window-created), so this line is where a
     // blacklist or float-list entry can be read off, including for a window
@@ -484,7 +468,7 @@ export class WindowTracker {
     // docs/mutter.md, "First frame and spawn"), when the focus handler ignores it.
     // lastFocused is set before the added listeners because their relayout
     // re-runs the maximize policy against getFocused().
-    const focusedNow = global.display.focus_window as MetaWindow | null | undefined ?? null;
+    const focusedNow = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
     const caughtUpFocus = focusedNow === window;
     if (caughtUpFocus) {
       this.lastFocused = window;

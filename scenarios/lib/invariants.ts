@@ -43,7 +43,8 @@ export function violations(
     }
     if (rect(w.frame) !== rect(t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
     const mon = monitors[t.monitor]?.geometry;
-    if (mon && !inside(w.frame, mon)) out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);
+    if (mon && !inside(w.frame, mon))
+      out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);
   }
   for (let i = 0; i < tiled.length; i++) {
     for (let j = i + 1; j < tiled.length; j++) {
@@ -60,7 +61,13 @@ export function violations(
   );
   for (const w of active) {
     const isChild = w.transientFor !== null;
-    if (!isChild && !floating.has(w.id) && !free.has(w.id) && !w.maximized && !snap.tiles.some((t) => t.id === w.id)) {
+    if (
+      !isChild &&
+      !floating.has(w.id) &&
+      !free.has(w.id) &&
+      !w.maximized &&
+      !snap.tiles.some((t) => t.id === w.id)
+    ) {
       out.push(`${w.title} (${w.id}) is neither tiled, floating nor maximized`);
     }
   }

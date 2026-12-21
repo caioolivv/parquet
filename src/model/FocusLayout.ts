@@ -48,8 +48,8 @@ export interface FocusLayoutInputs {
 
 export interface FocusLayout {
   strip: WorkAreaRect;
-  centred: WorkAreaRect;
-  // The square frame every hidden window is given, centered on `centred`.
+  centered: WorkAreaRect;
+  // The square frame every hidden window is given, centered on `centered`.
   hidden: WorkAreaRect;
   // One square per thumbnail shown, along the strip, centered on its length:
   // every thumbnail while they fit, `capacity` of them when they do not.
@@ -87,24 +87,33 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     bottom: { x: area.x, y: area.y, width: area.width, height: area.height - taken },
   }[side];
 
-  const centred = centreIn(rest, inputs.fraction);
-  const square = Math.min(centred.width, centred.height);
+  const centered = centerIn(rest, inputs.fraction);
+  const square = Math.min(centered.width, centered.height);
   const hidden: WorkAreaRect = {
-    x: centred.x + Math.trunc((centred.width - square) / 2),
-    y: centred.y + Math.trunc((centred.height - square) / 2),
+    x: centered.x + Math.trunc((centered.width - square) / 2),
+    y: centered.y + Math.trunc((centered.height - square) / 2),
     width: square,
     height: square,
   };
 
-  const { slots, capacity, marks } = stripSlots({
-    strip, vertical, room, size: inputs.thumbnailSize, minShare: MIN_THUMBNAIL_SHARE, gap, overhang,
-    markPx: OVERFLOW_MARK_PX,
-  }, count);
-  return { strip, centred, hidden, slots, capacity, marks };
+  const { slots, capacity, marks } = stripSlots(
+    {
+      strip,
+      vertical,
+      room,
+      size: inputs.thumbnailSize,
+      minShare: MIN_THUMBNAIL_SHARE,
+      gap,
+      overhang,
+      markPx: OVERFLOW_MARK_PX,
+    },
+    count,
+  );
+  return { strip, centered, hidden, slots, capacity, marks };
 }
 
 // `fraction` of `rest` on each axis, never under half of it, centered.
-function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
+function centerIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
   const f = Math.min(1, Math.max(0.5, fraction));
   const width = Math.max(1, Math.trunc(rest.width * f));
   const height = Math.max(1, Math.trunc(rest.height * f));
@@ -117,5 +126,5 @@ function centreIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {
-  return (FOCUS_SIDES as readonly string[]).includes(value ?? "") ? value as FocusSide : "right";
+  return (FOCUS_SIDES as readonly string[]).includes(value ?? "") ? (value as FocusSide) : "right";
 }

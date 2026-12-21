@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
 import { Logger } from "../model/Logger.js";
 
 type VoidCallback = () => void;
@@ -47,10 +48,11 @@ export class LockGuard {
     };
   }
 
-  // Fires once per unlocked -> locked transition. The extension stays enabled
-  // on the lock screen (its session-modes include unlock-dialog), so this is
-  // where state the user must not come back to, such as hidden windows, is
-  // undone.
+  // Fires once per unlocked -> locked transition. metadata.json keeps
+  // unlock-dialog in session-modes because the shell would otherwise disable
+  // the extension here and enable it afresh on unlock, losing its modes and
+  // layouts. So it stays on, handles no input (its keybindings are NORMAL-mode
+  // only) and undoes what the user must not come back to, such as hidden windows.
   onLocked(callback: VoidCallback): () => void {
     this.lockedListeners.add(callback);
     return () => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 import { matchesTarget, readFrame } from "./FrameFit.js";
@@ -177,8 +178,14 @@ export class SpawnGuards {
       this.log.debug(
         "spawn guard for %s: committed an earlier target %dx%d+%d+%d late; waiting for %dx%d+%d+%d",
         window.get_title() ?? "unknown",
-        current.width, current.height, current.x, current.y,
-        target.width, target.height, target.x, target.y,
+        current.width,
+        current.height,
+        current.x,
+        current.y,
+        target.width,
+        target.height,
+        target.x,
+        target.y,
       );
       this.scheduleRecheck(guard);
       return;
@@ -188,8 +195,15 @@ export class SpawnGuards {
     if (guard.reapplies >= SPAWN_GUARD_MAX_REAPPLIES) {
       this.log.debug(
         "spawn guard for %s: client keeps overriding its tile (%dx%d+%d+%d, tile %dx%d+%d+%d); giving up",
-        title, current.width, current.height, current.x, current.y,
-        target.width, target.height, target.x, target.y,
+        title,
+        current.width,
+        current.height,
+        current.x,
+        current.y,
+        target.width,
+        target.height,
+        target.x,
+        target.y,
       );
       this.forget(window);
       return;
@@ -199,9 +213,17 @@ export class SpawnGuards {
       // Requested, not done: the relayout can still be deferred (session
       // locked, or a relayout already applying), so this marks the request.
       "spawn guard for %s: client resized itself to %dx%d+%d+%d, requesting a relayout to re-apply tile %dx%d+%d+%d (%d/%d)",
-      title, current.width, current.height, current.x, current.y,
-      target.width, target.height, target.x, target.y,
-      guard.reapplies, SPAWN_GUARD_MAX_REAPPLIES,
+      title,
+      current.width,
+      current.height,
+      current.x,
+      current.y,
+      target.width,
+      target.height,
+      target.x,
+      target.y,
+      guard.reapplies,
+      SPAWN_GUARD_MAX_REAPPLIES,
     );
     this.hooks.requestRelayout();
   }

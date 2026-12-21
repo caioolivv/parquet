@@ -45,7 +45,9 @@ test("damaged files are ignored, entry by entry", () => {
     assert.equal(sizes.serialize(), "{}", JSON.stringify(text));
   }
   const sizes = new AppSizes();
-  sizes.load('{"a":{"width":"640","height":400},"b":null,"c":5,"d":{"width":1,"height":2},"e":{"width":-1,"height":2}}');
+  sizes.load(
+    '{"a":{"width":"640","height":400},"b":null,"c":5,"d":{"width":1,"height":2},"e":{"width":-1,"height":2}}',
+  );
   assert.equal(sizes.serialize(), '{"d":{"width":1,"height":2}}');
 });
 
@@ -67,7 +69,7 @@ test("the least recently used app is dropped past the cap", () => {
   assert.equal(sizes.sizeOf("app1"), null);
 });
 
-test("games are recognised by their id", () => {
+test("games are recognized by their id", () => {
   assert.equal(isGame(["steam_app_570"]), true);
   assert.equal(isGame(["", "gamescope"]), true);
   assert.equal(isGame(["steam"]), false);

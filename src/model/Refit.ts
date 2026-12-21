@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { applyGaps } from "./Gaps.js";
-import { extractWindows, flattenToFrames, membersOf, splitNodeRect, stackLeaves, type SplitNode, type TreeNode } from "./LayoutTree.js";
-import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
+import {
+  extractWindows,
+  flattenToFrames,
+  membersOf,
+  type SplitNode,
+  splitNodeRect,
+  stackLeaves,
+  type TreeNode,
+} from "./LayoutTree.js";
+import { clampRatio, type MinFrameSize, ratioBounds } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // Re-fitting split ratios after a change that moves windows between tiles or
@@ -40,10 +48,7 @@ export interface Overflow {
 // of a stack is measured against the stack's tile, the hidden ones
 // too, since cycling shows any of them there. The bar along the top is
 // counted by `env.minSize`, as for the bounds.
-export function measureOverflow(
-  trees: Iterable<FitTree>,
-  env: FitEnv,
-): Map<MetaWindow, Overflow> {
+export function measureOverflow(trees: Iterable<FitTree>, env: FitEnv): Map<MetaWindow, Overflow> {
   const result = new Map<MetaWindow, Overflow>();
   for (const { root, workArea } of trees) {
     const stacks = new Map(stackLeaves(root).map((leaf) => [leaf.window, membersOf(leaf)]));

@@ -3,19 +3,34 @@
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
 import type { LeafNode } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
-import { StackTab } from "./StackTab.js";
-import {
-  dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, scrollSteps, showMarks, styleMarks,
-  type Marks,
-} from "./StripChrome.js";
 import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
 import {
-  BACKDROP_OPACITY, BAR_RADIUS_PX, schemeFor, TAB_RADIUS_PX, tabPalette, type TabPalette,
+  BACKDROP_OPACITY,
+  BAR_RADIUS_PX,
+  schemeFor,
+  TAB_RADIUS_PX,
+  tabPalette,
+  type TabPalette,
 } from "../model/TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
+import { StackTab } from "./StackTab.js";
+import {
+  dropMarks,
+  Fader,
+  forEachSlideLayer,
+  makeMarks,
+  type Marks,
+  placeMarks,
+  restackBelow,
+  scrollSteps,
+  showMarks,
+  styleMarks,
+} from "./StripChrome.js";
 
 // The bar of tabs along the top of a stack's tile, drawn as libadwaita's tab
 // bar, one tab per window, the shown one tinted. Clicking a tab focuses its
@@ -87,9 +102,18 @@ export class StackStrips {
       let strip = this.strips.get(entry.leaf);
       if (!strip) {
         strip = {
-          leaf: entry.leaf, workspaceId: entry.workspaceId, monitorIndex: entry.monitorIndex, bar: this.makeBar(),
-          tabs: new Map(), separators: [], first: 0, capacity: Number.MAX_SAFE_INTEGER, count: 0, scrollRemainder: 0,
-          marks: null, shown: null,
+          leaf: entry.leaf,
+          workspaceId: entry.workspaceId,
+          monitorIndex: entry.monitorIndex,
+          bar: this.makeBar(),
+          tabs: new Map(),
+          separators: [],
+          first: 0,
+          capacity: Number.MAX_SAFE_INTEGER,
+          count: 0,
+          scrollRemainder: 0,
+          marks: null,
+          shown: null,
         };
         this.strips.set(entry.leaf, strip);
       }
@@ -139,12 +163,17 @@ export class StackStrips {
       let tab = strip.tabs.get(window);
       const made = !tab;
       if (!tab) {
-        tab = new StackTab(window, slot, {
-          isShown: (): boolean => window === strip.leaf.window,
-          palette: (): TabPalette => this.palette,
-          scroll: (event): boolean => this.onScroll(strip, event),
-          hovered: (): void => this.styleSeparators(strip),
-        }, this.log);
+        tab = new StackTab(
+          window,
+          slot,
+          {
+            isShown: (): boolean => window === strip.leaf.window,
+            palette: (): TabPalette => this.palette,
+            scroll: (event): boolean => this.onScroll(strip, event),
+            hovered: (): void => this.styleSeparators(strip),
+          },
+          this.log,
+        );
         strip.tabs.set(window, tab);
       }
       tab.box.visible = visible;
@@ -194,7 +223,7 @@ export class StackStrips {
     const opacity = this.contentOpacity(strip);
     strip.bar.set_style(
       `background-color: ${focused ? p.bar : p.backdropBar}; border-radius: ${BAR_RADIUS_PX}px; ` +
-      `box-shadow: inset 0 -1px ${p.shade};`,
+        `box-shadow: inset 0 -1px ${p.shade};`,
     );
     for (const tab of strip.tabs.values()) {
       tab.setHighlight();
@@ -204,7 +233,7 @@ export class StackStrips {
       styleMarks(
         strip.marks,
         `background-color: transparent; color: ${p.fg}; border-radius: ${TAB_RADIUS_PX}px; ` +
-        "font-size: 9pt; font-weight: bold; padding: 0;",
+          "font-size: 9pt; font-weight: bold; padding: 0;",
       );
       for (const mark of [strip.marks.before, strip.marks.after]) {
         mark.opacity = opacity;
@@ -219,7 +248,9 @@ export class StackStrips {
     const tabs = this.tabsInOrder(strip);
     const opacity = this.contentOpacity(strip);
     strip.separators.forEach((separator, i) => {
-      const quiet = [tabs[i], tabs[i + 1]].some((t) => t !== undefined && (t.window === strip.leaf.window || t.hover));
+      const quiet = [tabs[i], tabs[i + 1]].some(
+        (t) => t !== undefined && (t.window === strip.leaf.window || t.hover),
+      );
       separator.set_style(`background-color: ${this.palette.separator};`);
       separator.opacity = quiet ? 0 : opacity;
     });
@@ -320,13 +351,16 @@ export class StackStrips {
     if (this.restackedId !== null) return;
     this.restackedId = global.display.connect("restacked", () => this.restack());
     this.focusId = global.display.connect("notify::focus-window", () => this.restyleAll());
-    this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: Clutter.Actor, child: Clutter.Actor) => {
-      try {
-        this.addToSlide(child);
-      } catch (e) {
-        this.log.debug("workspace slide: %s", String(e));
-      }
-    });
+    this.uiGroupChildAddedId = Main.uiGroup.connect(
+      "child-added",
+      (_group: Clutter.Actor, child: Clutter.Actor) => {
+        try {
+          this.addToSlide(child);
+        } catch (e) {
+          this.log.debug("workspace slide: %s", String(e));
+        }
+      },
+    );
     try {
       const desktop = new Gio.Settings({ schema_id: "org.gnome.desktop.interface" });
       const read = (): void => {
@@ -339,7 +373,7 @@ export class StackStrips {
       });
       this.desktop = desktop;
     } catch (e) {
-      this.log.debug("no colour scheme, light tabs: %s", String(e));
+      this.log.debug("no color scheme, light tabs: %s", String(e));
     }
   }
 

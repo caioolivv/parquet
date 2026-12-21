@@ -9,10 +9,7 @@ import type { MetaWindow } from "./types.js";
 
 // Parsed by parseRule like any user entry, so these must not contain a colon:
 // one would be read as an identifier:title rule rather than an identifier.
-export const BUILTIN_BLACKLIST: readonly string[] = [
-  "xdg-desktop-portal",
-  "xdg-desktop-portal-gnome",
-];
+export const BUILTIN_BLACKLIST: readonly string[] = ["xdg-desktop-portal", "xdg-desktop-portal-gnome"];
 
 // A parsed list entry. A null half places no constraint on that half, so
 // "firefox" matches any title and ":Picture-in-Picture" matches any app.
@@ -27,11 +24,9 @@ export type DiscardReporter = (reason: string, entry: string) => void;
 // get_gtk_application_id: native GTK/Wayland apps
 // get_wm_class: XWayland / X11 apps
 export function identifiersOf(window: MetaWindow): string[] {
-  return [
-    window.get_sandboxed_app_id(),
-    window.get_gtk_application_id(),
-    window.get_wm_class(),
-  ].filter((id): id is string => id !== null && id !== "");
+  return [window.get_sandboxed_app_id(), window.get_gtk_application_id(), window.get_wm_class()].filter(
+    (id): id is string => id !== null && id !== "",
+  );
 }
 
 // Null when the client has not set a title yet, as at window-created (see
@@ -132,8 +127,11 @@ export function findMatch(
 export function titleCouldMatter(entries: readonly string[], identifiers: string[]): boolean {
   return entries.some((entry) => {
     const rule = parseRule(entry);
-    return rule !== null && rule.title !== null &&
-      matchesRule({ identifier: rule.identifier, title: null }, identifiers, null);
+    return (
+      rule !== null &&
+      rule.title !== null &&
+      matchesRule({ identifier: rule.identifier, title: null }, identifiers, null)
+    );
   });
 }
 
@@ -151,7 +149,11 @@ export type BlacklistState =
   | { kind: "listed"; entries: string[] }
   | { kind: "not-listed"; appRule: string | null; windowRule: string | null };
 
-export function blacklistState(userList: readonly string[], identifiers: string[], title: string | null): BlacklistState {
+export function blacklistState(
+  userList: readonly string[],
+  identifiers: string[],
+  title: string | null,
+): BlacklistState {
   if (findMatch(BUILTIN_BLACKLIST, identifiers, title) !== null) return { kind: "builtin" };
   const entries = userList.filter((entry) => {
     const rule = parseRule(entry);

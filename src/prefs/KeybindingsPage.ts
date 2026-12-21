@@ -7,50 +7,69 @@
 import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import Gtk from "gi://Gtk";
+
 import { _, fmt, N_ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
 
 type Binding = readonly [key: string, title: string];
 
 const GROUPS: ReadonlyArray<readonly [title: string, bindings: readonly Binding[]]> = [
-  [N_("Focus"), [
-    ["focus-left", N_("Focus the window to the left")],
-    ["focus-down", N_("Focus the window below")],
-    ["focus-up", N_("Focus the window above")],
-    ["focus-right", N_("Focus the window to the right")],
-  ]],
-  [N_("Swap"), [
-    ["swap-left", N_("Swap with the window to the left")],
-    ["swap-down", N_("Swap with the window below")],
-    ["swap-up", N_("Swap with the window above")],
-    ["swap-right", N_("Swap with the window to the right")],
-  ]],
-  [N_("Move"), [
-    ["move-left", N_("Move left")],
-    ["move-down", N_("Move down")],
-    ["move-up", N_("Move up")],
-    ["move-right", N_("Move right")],
-  ]],
-  [N_("Resize"), [
-    ["resize-left", N_("Narrower")],
-    ["resize-down", N_("Taller")],
-    ["resize-up", N_("Shorter")],
-    ["resize-right", N_("Wider")],
-  ]],
-  [N_("Stacks"), [
-    ["stack-left", N_("Stack onto the window to the left")],
-    ["stack-down", N_("Stack onto the window below")],
-    ["stack-up", N_("Stack onto the window above")],
-    ["stack-right", N_("Stack onto the window to the right")],
-    ["stack-next", N_("Next window of the stack")],
-    ["stack-prev", N_("Previous window of the stack")],
-  ]],
-  [N_("Windows and modes"), [
-    ["toggle-orientation", N_("Rotate around the neighboring window")],
-    ["toggle-float", N_("Float or tile the window")],
-    ["toggle-focus-mode", N_("Focus mode")],
-    ["toggle-no-tiling", N_("Turn tiling off or on")],
-  ]],
+  [
+    N_("Focus"),
+    [
+      ["focus-left", N_("Focus the window to the left")],
+      ["focus-down", N_("Focus the window below")],
+      ["focus-up", N_("Focus the window above")],
+      ["focus-right", N_("Focus the window to the right")],
+    ],
+  ],
+  [
+    N_("Swap"),
+    [
+      ["swap-left", N_("Swap with the window to the left")],
+      ["swap-down", N_("Swap with the window below")],
+      ["swap-up", N_("Swap with the window above")],
+      ["swap-right", N_("Swap with the window to the right")],
+    ],
+  ],
+  [
+    N_("Move"),
+    [
+      ["move-left", N_("Move left")],
+      ["move-down", N_("Move down")],
+      ["move-up", N_("Move up")],
+      ["move-right", N_("Move right")],
+    ],
+  ],
+  [
+    N_("Resize"),
+    [
+      ["resize-left", N_("Narrower")],
+      ["resize-down", N_("Taller")],
+      ["resize-up", N_("Shorter")],
+      ["resize-right", N_("Wider")],
+    ],
+  ],
+  [
+    N_("Stacks"),
+    [
+      ["stack-left", N_("Stack onto the window to the left")],
+      ["stack-down", N_("Stack onto the window below")],
+      ["stack-up", N_("Stack onto the window above")],
+      ["stack-right", N_("Stack onto the window to the right")],
+      ["stack-next", N_("Next window of the stack")],
+      ["stack-prev", N_("Previous window of the stack")],
+    ],
+  ],
+  [
+    N_("Windows and modes"),
+    [
+      ["toggle-orientation", N_("Rotate around the neighboring window")],
+      ["toggle-float", N_("Float or tile the window")],
+      ["toggle-focus-mode", N_("Focus mode")],
+      ["toggle-no-tiling", N_("Turn tiling off or on")],
+    ],
+  ],
 ];
 
 const ALL: readonly Binding[] = GROUPS.flatMap(([, bindings]) => bindings);
@@ -58,7 +77,10 @@ const ALL: readonly Binding[] = GROUPS.flatMap(([, bindings]) => bindings);
 const schemaKey = (key: string): string => `keybinding-${key}`;
 
 export function keybindingsPage(ctx: PrefsContext): Adw.PreferencesPage {
-  const page = new Adw.PreferencesPage({ title: _("Shortcuts"), icon_name: "preferences-desktop-keyboard-shortcuts-symbolic" });
+  const page = new Adw.PreferencesPage({
+    title: _("Shortcuts"),
+    icon_name: "preferences-desktop-keyboard-shortcuts-symbolic",
+  });
   for (const [title, bindings] of GROUPS) {
     const group = new Adw.PreferencesGroup({ title: _(title) });
     for (const binding of bindings) group.add(shortcutRow(ctx, binding));
@@ -82,7 +104,11 @@ function defaultsOf(ctx: PrefsContext, key: string): string[] {
 function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typeof Adw.ActionRow> {
   const row = new Adw.ActionRow({ title: _(title), activatable: true });
   const chips = new Gtk.Box({
-    orientation: Gtk.Orientation.VERTICAL, spacing: 6, valign: Gtk.Align.CENTER, margin_top: 6, margin_bottom: 6,
+    orientation: Gtk.Orientation.VERTICAL,
+    spacing: 6,
+    valign: Gtk.Align.CENTER,
+    margin_top: 6,
+    margin_bottom: 6,
   });
   const reset = iconButton("edit-undo-symbolic", _("Reset to the default"), () => {
     takeChords(ctx, key, defaultsOf(ctx, key));
@@ -93,7 +119,8 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
   const sync = (): void => {
     for (let child = chips.get_first_child(); child; child = chips.get_first_child()) chips.remove(child);
     const list = shortcuts(ctx, key);
-    if (list.length === 0) chips.append(new Gtk.ShortcutLabel({ accelerator: "", disabled_text: _("Disabled") }));
+    if (list.length === 0)
+      chips.append(new Gtk.ShortcutLabel({ accelerator: "", disabled_text: _("Disabled") }));
     for (const accelerator of list) {
       chips.append(new Gtk.ShortcutLabel({ accelerator, halign: Gtk.Align.END }));
     }
@@ -111,8 +138,10 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
 function capture(ctx: PrefsContext, key: string, title: string): void {
   const status = new Adw.StatusPage({
     title: _(title),
-    description: _("Press the new shortcut, with Super, Ctrl or Alt.\nEscape cancels, Backspace disables it.\n\n" +
-      "To capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked."),
+    description: _(
+      "Press the new shortcut, with Super, Ctrl or Alt.\nEscape cancels, Backspace disables it.\n\n" +
+        "To capture a shortcut that is already in use, allow this window to inhibit shortcuts when asked.",
+    ),
     icon_name: "preferences-desktop-keyboard-shortcuts-symbolic",
   });
   const view = new Adw.ToolbarView({ content: status });

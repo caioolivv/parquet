@@ -19,9 +19,9 @@ import {
   reattach,
   removeWindow,
   rotateClockwise,
+  type SplitNode,
   splitNodeRect,
   swapWindowsInTrees,
-  type SplitNode,
   type TreeNode,
 } from "../src/model/LayoutTree.js";
 import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
@@ -226,9 +226,14 @@ describe("LayoutTree", () => {
 
   describe("exchangeChildren", () => {
     // Each window's tile size, on the split's axis, keyed by name.
-    const spans = (root: TreeNode, wa: WorkAreaRect, axis: "vertical" | "horizontal"): Record<string, number> => {
+    const spans = (
+      root: TreeNode,
+      wa: WorkAreaRect,
+      axis: "vertical" | "horizontal",
+    ): Record<string, number> => {
       const out: Record<string, number> = {};
-      for (const f of flattenToFrames(root, wa)) out[nameOf(f.window) ?? "?"] = axis === "vertical" ? f.width : f.height;
+      for (const f of flattenToFrames(root, wa))
+        out[nameOf(f.window) ?? "?"] = axis === "vertical" ? f.width : f.height;
       return out;
     };
 
@@ -407,7 +412,7 @@ describe("LayoutTree", () => {
       assert.equal(nameOf(findLargestLeaf(root, WA).leaf.window), "a");
     });
 
-    it("findNearestWindow picks the tile whose centre is closest", () => {
+    it("findNearestWindow picks the tile whose center is closest", () => {
       const [a, b] = windows("a", "b");
       const root = split("vertical", 0.5, leaf(a), leaf(b));
       assert.equal(nameOf(findNearestWindow(root, { x: 1500, y: 100, width: 200, height: 200 }, WA)), "b");
@@ -438,7 +443,7 @@ describe("LayoutTree", () => {
     const go = (from: typeof a, dir: "left" | "right" | "up" | "down"): string | null =>
       nameOf(findWindowInDirection(frames, from, dir));
 
-    it("moves between neighbours in all four directions", () => {
+    it("moves between neighbors in all four directions", () => {
       assert.equal(go(c, "right"), "d");
       assert.equal(go(d, "left"), "c");
       assert.equal(go(c, "up"), "b");
@@ -454,7 +459,7 @@ describe("LayoutTree", () => {
       assert.equal(go(b, "up"), null);
     });
 
-    it("prefers the nearest centre along the direction", () => {
+    it("prefers the nearest center along the direction", () => {
       // a -> right: c's center (x 1200) is nearer than b's (x 1440).
       assert.equal(go(a, "right"), "c");
       assert.equal(go(d, "up"), "b");

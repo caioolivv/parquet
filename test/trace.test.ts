@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { drawnOffItsWay, leaps, movesAwayFromTarget, parseTrace } from "../scenarios/lib/trace.js";
 
 // Frames: the left and right halves of a 1920px monitor.
@@ -21,7 +22,13 @@ describe("parseTrace", () => {
       "1.0ms #1 clone@3: drawn 10x10+0+0 op=255",
       "2.0ms #2 c7: gone",
     ]);
-    assert.deepEqual(entries.map((e) => [e.layer, e.id, e.frame.x]), [["actor", 7, 8], ["clone", 7, 964]]);
+    assert.deepEqual(
+      entries.map((e) => [e.layer, e.id, e.frame.x]),
+      [
+        ["actor", 7, 8],
+        ["clone", 7, 964],
+      ],
+    );
   });
 
   it("reads the shell's own size-change snapshot, and skips it while pending", () => {
@@ -30,7 +37,10 @@ describe("parseTrace", () => {
       `2.0ms #2 s7: "a" drawn 1920x1048+0+32 op=255 frame ${RIGHT} target ${RIGHT}`,
       "3.0ms #3 s7: gone",
     ]);
-    assert.deepEqual(entries.map((e) => [e.layer, e.id, e.drawn.width, e.target?.x]), [["shell", 7, 1920, 964]]);
+    assert.deepEqual(
+      entries.map((e) => [e.layer, e.id, e.drawn.width, e.target?.x]),
+      [["shell", 7, 1920, 964]],
+    );
   });
 });
 
@@ -41,7 +51,13 @@ describe("parseTrace, per monitor", () => {
       actor(46, 8, 255, LEFT),
       "2.0ms #47@0:24 w7: gone",
     ]);
-    assert.deepEqual(entries.map((e) => [e.paint, e.monitor, e.monitorPaint]), [[45, 1, 23], [46, undefined, undefined]]);
+    assert.deepEqual(
+      entries.map((e) => [e.paint, e.monitor, e.monitorPaint]),
+      [
+        [45, 1, 23],
+        [46, undefined, undefined],
+      ],
+    );
   });
 
   it("reads the drop preview, which movesAwayFromTarget does not follow", () => {
@@ -49,27 +65,29 @@ describe("parseTrace, per monitor", () => {
       `1.0ms #1@0:1 p0: "preview" drawn 948x1032+964+40 op=102 frame ${RIGHT}`,
       `2.0ms #2@0:2 p0: "preview" drawn 948x1032+8+40 op=102 frame ${LEFT}`,
     ];
-    assert.deepEqual(parseTrace(lines).map((e) => [e.layer, e.drawn.x]), [["preview", 964], ["preview", 8]]);
+    assert.deepEqual(
+      parseTrace(lines).map((e) => [e.layer, e.drawn.x]),
+      [
+        ["preview", 964],
+        ["preview", 8],
+      ],
+    );
     assert.deepEqual(movesAwayFromTarget(lines), []);
   });
 });
 
 describe("movesAwayFromTarget", () => {
   it("accepts an ease toward the frame", () => {
-    assert.deepEqual(movesAwayFromTarget([
-      actor(1, 8, 255, RIGHT),
-      actor(2, 400, 255, RIGHT),
-      actor(3, 964, 255, RIGHT),
-    ]), []);
+    assert.deepEqual(
+      movesAwayFromTarget([actor(1, 8, 255, RIGHT), actor(2, 400, 255, RIGHT), actor(3, 964, 255, RIGHT)]),
+      [],
+    );
   });
 
   it("flags a restart from the logical frame (a cascade superseded mid-flight)", () => {
     // Heading right, drawn at 600; the swap back sends it left, and the new
     // cascade starts from the old logical position (964) instead of 600.
-    const out = movesAwayFromTarget([
-      actor(1, 600, 255, RIGHT),
-      actor(2, 964, 255, LEFT),
-    ]);
+    const out = movesAwayFromTarget([actor(1, 600, 255, RIGHT), actor(2, 964, 255, LEFT)]);
     assert.equal(out.length, 1);
     assert.match(out[0], /a \(actor\): 592 -> 956px/);
   });
@@ -96,7 +114,8 @@ describe("movesAwayFromTarget", () => {
       `${paint}.0ms #${paint} w7: "a" drawn ${drawn} op=${op} scale=1.000,1.000 frame ${frame}` +
       (target ? ` target ${target}` : "");
     const c = (paint: number, drawn: string, frame: string, target?: string): string =>
-      `${paint}.0ms #${paint} c7: "a" drawn ${drawn} op=255 frame ${frame}` + (target ? ` target ${target}` : "");
+      `${paint}.0ms #${paint} c7: "a" drawn ${drawn} op=255 frame ${frame}` +
+      (target ? ` target ${target}` : "");
     const WIDE = "1332x1032+8+40";
     const NARROW = "564x1032+1348+40";
     const lines = (withTarget: boolean): string[] => [
@@ -111,15 +130,18 @@ describe("movesAwayFromTarget", () => {
   it("accepts a transition taking over in place", () => {
     // At rest on the right; the transition hides the actor behind a clone
     // where it was, then crossfades left, and the clone goes.
-    assert.deepEqual(movesAwayFromTarget([
-      actor(1, 964, 255, RIGHT),
-      actor(2, 964, 0, LEFT),
-      clone(2, 964, 255, LEFT),
-      actor(3, 700, 255, LEFT),
-      clone(3, 700, 128, LEFT),
-      actor(4, 8, 255, LEFT),
-      "4.0ms #4 c7: gone",
-    ]), []);
+    assert.deepEqual(
+      movesAwayFromTarget([
+        actor(1, 964, 255, RIGHT),
+        actor(2, 964, 0, LEFT),
+        clone(2, 964, 255, LEFT),
+        actor(3, 700, 255, LEFT),
+        clone(3, 700, 128, LEFT),
+        actor(4, 8, 255, LEFT),
+        "4.0ms #4 c7: gone",
+      ]),
+      [],
+    );
   });
 
   it("lets an ease carry on for a paint after its target changed", () => {
@@ -128,43 +150,40 @@ describe("movesAwayFromTarget", () => {
     const a = (paint: number, x: number, target: string): string =>
       `${paint}.0ms #${paint} w7: "a" drawn 976x1061+${x - 14}+28 op=255 scale=1.000,1.000 ` +
       `at 948x1032+${x}+40 frame ${RIGHT} target ${target}`;
-    assert.deepEqual(movesAwayFromTarget([
-      a(1, 500, RIGHT),
-      a(2, 560, RIGHT),
-      a(3, 610, LEFT),
-      a(4, 560, LEFT),
-    ]), []);
+    assert.deepEqual(
+      movesAwayFromTarget([a(1, 500, RIGHT), a(2, 560, RIGHT), a(3, 610, LEFT), a(4, 560, LEFT)]),
+      [],
+    );
     // ... but not a jump the same way, longer than the step before it.
-    assert.equal(movesAwayFromTarget([
-      a(1, 500, RIGHT),
-      a(2, 560, RIGHT),
-      a(3, 964, LEFT),
-    ]).length, 1);
+    assert.equal(movesAwayFromTarget([a(1, 500, RIGHT), a(2, 560, RIGHT), a(3, 964, LEFT)]).length, 1);
   });
 
   it("places an actor by its drawn frame, not its shadow-inclusive extents", () => {
     // A crossfade handing over from clone to actor at the same spot: the
     // actor's extents are off-center by its scaled shadow, its frame is not.
-    assert.deepEqual(movesAwayFromTarget([
-      clone(1, 600, 255, LEFT),
-      `2.0ms #2 w7: "a" drawn 1100x1061+560+28 op=255 scale=1.900,1.000 at 948x1032+600+40 frame ${LEFT}`,
-    ]), []);
+    assert.deepEqual(
+      movesAwayFromTarget([
+        clone(1, 600, 255, LEFT),
+        `2.0ms #2 w7: "a" drawn 1100x1061+560+28 op=255 scale=1.900,1.000 at 948x1032+600+40 frame ${LEFT}`,
+      ]),
+      [],
+    );
   });
 
   it("ignores a window with no visible layer", () => {
-    assert.deepEqual(movesAwayFromTarget([
-      actor(1, 600, 0, RIGHT),
-      actor(2, 8, 0, RIGHT),
-    ]), []);
+    assert.deepEqual(movesAwayFromTarget([actor(1, 600, 0, RIGHT), actor(2, 8, 0, RIGHT)]), []);
   });
 
   it("follows the actor, not the shell's own snapshot over it", () => {
-    assert.deepEqual(movesAwayFromTarget([
-      actor(1, 600, 255, RIGHT),
-      `1.0ms #1 s7: "a" drawn 948x1032+8+40 op=255 frame ${RIGHT}`,
-      actor(2, 800, 255, RIGHT),
-      `2.0ms #2 s7: "a" drawn 948x1032+0+40 op=200 frame ${RIGHT}`,
-    ]), []);
+    assert.deepEqual(
+      movesAwayFromTarget([
+        actor(1, 600, 255, RIGHT),
+        `1.0ms #1 s7: "a" drawn 948x1032+8+40 op=255 frame ${RIGHT}`,
+        actor(2, 800, 255, RIGHT),
+        `2.0ms #2 s7: "a" drawn 948x1032+0+40 op=200 frame ${RIGHT}`,
+      ]),
+      [],
+    );
   });
 });
 
@@ -196,6 +215,9 @@ describe("leaps", () => {
   });
 
   it("accepts an ease, whose steps are a fraction of the way", () => {
-    assert.deepEqual(leaps([at(1, 964, RIGHT, LEFT), at(2, 810, RIGHT, LEFT), at(3, 400, LEFT, LEFT), at(4, 8, LEFT, LEFT)]), []);
+    assert.deepEqual(
+      leaps([at(1, 964, RIGHT, LEFT), at(2, 810, RIGHT, LEFT), at(3, 400, LEFT, LEFT), at(4, 8, LEFT, LEFT)]),
+      [],
+    );
   });
 });

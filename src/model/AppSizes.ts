@@ -88,8 +88,10 @@ export class AppSizes {
   }
 
   serialize(): string {
-    const entries = [...this.apps].map(([app, { size, lateDialogs }]) =>
-      [app, lateDialogs ? { ...size, lateDialogs } : size]);
+    const entries = [...this.apps].map(([app, { size, lateDialogs }]) => [
+      app,
+      lateDialogs ? { ...size, lateDialogs } : size,
+    ]);
     return JSON.stringify(Object.fromEntries(entries));
   }
 

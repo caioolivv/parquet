@@ -9,15 +9,25 @@ import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
+
 import type { LayoutMode } from "../model/LayoutModes.js";
-import { LAYOUT_MODES, parseOverrides, serializeOverrides, type ModeOverride } from "../model/ModeOverrides.js";
+import {
+  LAYOUT_MODES,
+  type ModeOverride,
+  parseOverrides,
+  serializeOverrides,
+} from "../model/ModeOverrides.js";
 import { _, fmt, N_ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
 
 const KEY = "layout-mode-overrides";
 
 // Marked here, translated where shown: gettext needs the extension loaded.
-const LABELS: Record<LayoutMode, string> = { tiling: N_("Tiling"), none: N_("No tiling"), focus: N_("Focus mode") };
+const LABELS: Record<LayoutMode, string> = {
+  tiling: N_("Tiling"),
+  none: N_("No tiling"),
+  focus: N_("Focus mode"),
+};
 
 const label = (mode: LayoutMode): string => _(LABELS[mode]);
 
@@ -26,7 +36,9 @@ export function modesPage(ctx: PrefsContext): Adw.PreferencesPage {
 
   const defaults = new Adw.PreferencesGroup({
     title: _("Default"),
-    description: _("The mode every screen starts in, unless set below. Focus mode starts once a screen has two windows."),
+    description: _(
+      "The mode every screen starts in, unless set below. Focus mode starts once a screen has two windows.",
+    ),
   });
   defaults.add(modeCards(ctx));
   page.add(defaults);
@@ -118,7 +130,10 @@ function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
     for (let i = 0; i < list.get_n_items(); i += 1) {
       const monitor = list.get_item(i) as Gdk.Monitor | null;
       if (!monitor || watched.has(monitor)) continue;
-      watched.set(monitor, (["notify::connector", "notify::description"] as const).map((signal) => monitor.connect(signal, cb)));
+      watched.set(
+        monitor,
+        (["notify::connector", "notify::description"] as const).map((signal) => monitor.connect(signal, cb)),
+      );
     }
   };
   watch();
@@ -139,7 +154,10 @@ function overridesGroup(ctx: PrefsContext): Adw.PreferencesGroup {
     description: _("An entry for a monitor wins over one for every monitor."),
   });
   const items: Array<{ key: string; row: Adw.ActionRow; mode: Gtk.DropDown }> = [];
-  const empty = new Adw.ActionRow({ title: _("No overrides"), subtitle: _("Every screen starts in the default mode") });
+  const empty = new Adw.ActionRow({
+    title: _("No overrides"),
+    subtitle: _("Every screen starts in the default mode"),
+  });
   group.add(empty);
 
   const addRow = (entry: ModeOverride): void => {
@@ -157,12 +175,20 @@ function overridesGroup(ctx: PrefsContext): Adw.PreferencesGroup {
       const list = read(ctx);
       const current = list.find((o) => screenKey(o) === key);
       if (!current || current.mode === chosen) return;
-      write(ctx, list.map((o) => (o === current ? { ...o, mode: chosen } : o)));
+      write(
+        ctx,
+        list.map((o) => (o === current ? { ...o, mode: chosen } : o)),
+      );
     });
     row.add_suffix(mode);
-    row.add_suffix(iconButton("user-trash-symbolic", _("Remove"), () => {
-      write(ctx, read(ctx).filter((o) => screenKey(o) !== key));
-    }));
+    row.add_suffix(
+      iconButton("user-trash-symbolic", _("Remove"), () => {
+        write(
+          ctx,
+          read(ctx).filter((o) => screenKey(o) !== key),
+        );
+      }),
+    );
     group.add(row);
     items.push({ key, row, mode });
   };
@@ -203,7 +229,10 @@ function addGroup(ctx: PrefsContext): Adw.PreferencesGroup {
   workspace.title = _("Workspace");
   group.add(workspace);
 
-  const allChoices = (): Array<{ connector: string; label: string }> => [{ connector: "", label: _("Every monitor") }, ...monitors()];
+  const allChoices = (): Array<{ connector: string; label: string }> => [
+    { connector: "", label: _("Every monitor") },
+    ...monitors(),
+  ];
   let choices = allChoices();
   const names = (): Gtk.StringList => Gtk.StringList.new(choices.map((c) => c.label));
   const monitor = new Adw.ComboRow({ title: _("Monitor"), model: names() });
@@ -213,14 +242,21 @@ function addGroup(ctx: PrefsContext): Adw.PreferencesGroup {
     choices = allChoices();
     monitor.model = names();
     // An unplugged monitor falls back to every monitor.
-    monitor.selected = Math.max(0, choices.findIndex((c) => c.connector === connector));
+    monitor.selected = Math.max(
+      0,
+      choices.findIndex((c) => c.connector === connector),
+    );
   });
 
   const mode = new Adw.ComboRow({ title: _("Mode"), model: Gtk.StringList.new(LAYOUT_MODES.map(label)) });
   mode.selected = LAYOUT_MODES.indexOf("none");
   group.add(mode);
 
-  const add = new Gtk.Button({ label: _("Add"), valign: Gtk.Align.CENTER, css_classes: ["suggested-action"] });
+  const add = new Gtk.Button({
+    label: _("Add"),
+    valign: Gtk.Align.CENTER,
+    css_classes: ["suggested-action"],
+  });
   add.connect("clicked", () => {
     const entry: ModeOverride = {
       workspace: Math.round(workspace.value) - 1,
@@ -230,7 +266,9 @@ function addGroup(ctx: PrefsContext): Adw.PreferencesGroup {
     // One entry per workspace and monitor: a second replaces the first.
     const list = read(ctx).filter((o) => o.workspace !== entry.workspace || o.connector !== entry.connector);
     write(ctx, [...list, entry]);
-    ctx.toast(fmt(_("Workspace %d, %s: %s"), entry.workspace + 1, monitorLabel(entry.connector), label(entry.mode)));
+    ctx.toast(
+      fmt(_("Workspace %d, %s: %s"), entry.workspace + 1, monitorLabel(entry.connector), label(entry.mode)),
+    );
   });
   group.set_header_suffix(add);
   return group;

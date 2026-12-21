@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
 import { fmt, N_ } from "../src/model/Format.js";
 
 test("fmt fills its placeholders in order, and leaves extra ones", () => {

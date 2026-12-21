@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
 import { renumbering } from "../model/LayoutModes.js";
 import { wholeRect } from "../model/Rect.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "../model/types.js";
@@ -14,12 +15,9 @@ export class WorkspaceManager {
   private readonly layoutManagerSignalIds: number[] = [];
 
   onActiveWorkspaceChanged(callback: VoidCallback): () => void {
-    const id = global.workspace_manager.connect(
-      "active-workspace-changed",
-      () => {
-        callback();
-      },
-    );
+    const id = global.workspace_manager.connect("active-workspace-changed", () => {
+      callback();
+    });
 
     this.workspaceManagerSignalIds.push(id);
 
@@ -42,8 +40,8 @@ export class WorkspaceManager {
       known = workspaces;
       callback(indexOf, workspaces);
     };
-    const ids = (["workspace-added", "workspace-removed", "workspaces-reordered"] as const).map(
-      (signal) => global.workspace_manager.connect(signal, renumbered),
+    const ids = (["workspace-added", "workspace-removed", "workspaces-reordered"] as const).map((signal) =>
+      global.workspace_manager.connect(signal, renumbered),
     );
     this.workspaceManagerSignalIds.push(...ids);
 
@@ -59,9 +57,8 @@ export class WorkspaceManager {
 
   // Every workspace, at its index.
   getWorkspaces(): unknown[] {
-    return Array.from(
-      { length: global.workspace_manager.get_n_workspaces() },
-      (_, i) => global.workspace_manager.get_workspace_by_index(i),
+    return Array.from({ length: global.workspace_manager.get_n_workspaces() }, (_, i) =>
+      global.workspace_manager.get_workspace_by_index(i),
     );
   }
 
@@ -127,9 +124,7 @@ export class WorkspaceManager {
   }
 
   getWorkAreaForMonitor(workspaceId: number, monitorIndex: number): WorkAreaRect {
-    const workspace = global.workspace_manager.get_workspace_by_index(
-      workspaceId,
-    ) as MetaWorkspace | null;
+    const workspace = global.workspace_manager.get_workspace_by_index(workspaceId) as MetaWorkspace | null;
     if (!workspace) return { x: 0, y: 0, width: 1, height: 1 };
     return wholeRect(workspace.get_work_area_for_monitor(monitorIndex));
   }
@@ -139,9 +134,7 @@ export class WorkspaceManager {
     const total = global.workspace_manager.get_n_workspaces();
 
     for (let index = 0; index < total; index += 1) {
-      const workspace = global.workspace_manager.get_workspace_by_index(
-        index,
-      ) as MetaWorkspace | null;
+      const workspace = global.workspace_manager.get_workspace_by_index(index) as MetaWorkspace | null;
       if (!workspace) continue;
 
       for (const window of workspace.list_windows()) {

@@ -5,7 +5,6 @@ import { describe, it, test } from "node:test";
 
 import {
   copyTree,
-  restackAt,
   cycleStack,
   extractVisibleWindows,
   extractWindows,
@@ -13,16 +12,17 @@ import {
   findWindowInDirection,
   flattenToFrames,
   hiddenMembersOf,
+  type LeafNode,
   membersOf,
   removeWindow,
+  restackAt,
   showMember,
+  type SplitNode,
   stackInto,
   swapWindowsInTrees,
   unstackMember,
-  type LeafNode,
-  type SplitNode,
 } from "../src/model/LayoutTree.js";
-import { subtreeMinSpan, type MinFrameSize } from "../src/model/MinSize.js";
+import { type MinFrameSize, subtreeMinSpan } from "../src/model/MinSize.js";
 import { mergeOrphansIntoTree } from "../src/model/MonitorMerge.js";
 import type { WorkAreaRect } from "../src/model/types.js";
 import { assertTreeConsistent, leaf, nameOf, shape, split, windows } from "./helpers.js";

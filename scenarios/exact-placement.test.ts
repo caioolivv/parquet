@@ -53,10 +53,13 @@ test("exact placement: a window nudged 1px off its tile is put back", async (t) 
     const nudge = async (): Promise<void> => {
       await s.eval(`${meta(id)}.move_resize_frame(
         false, ${frame.x - 1}, ${frame.y}, ${frame.width}, ${frame.height}); 0`);
-      await s.waitFor(() => byId(s, id), (w) => w.frame.x === frame.x - 1, { what: "the nudge" });
+      await s.waitFor(
+        () => byId(s, id),
+        (w) => w.frame.x === frame.x - 1,
+        { what: "the nudge" },
+      );
     };
-    const corrections = (mark: number): number =>
-      s.logSince(mark).filter((l) => CORRECTION.test(l)).length;
+    const corrections = (mark: number): number => s.logSince(mark).filter((l) => CORRECTION.test(l)).length;
 
     const mark = s.logMark();
     await nudge();
@@ -83,14 +86,22 @@ test("exact placement: a window un-maximized 1px off its new tile lands on it", 
     const left = await leftOfPair(s);
     await s.focus(left.title);
     await s.eval(`${meta(left.id)}.maximize(); 0`);
-    await s.waitFor(() => byId(s, left.id), (w) => w.maximized, { what: "the window maximized" });
+    await s.waitFor(
+      () => byId(s, left.id),
+      (w) => w.maximized,
+      { what: "the window maximized" },
+    );
     await s.settled();
     // Inner gap +2: each tile loses 1px on its inner edge, and nothing else.
     await s.setSetting("gap-inner", "i", 10);
     await s.settled();
 
     await s.eval(`${meta(left.id)}.unmaximize(); 0`);
-    await s.waitFor(() => byId(s, left.id), (w) => !w.maximized, { what: "the window un-maximized" });
+    await s.waitFor(
+      () => byId(s, left.id),
+      (w) => !w.maximized,
+      { what: "the window un-maximized" },
+    );
     await s.settled();
     await assertOnTile(s, left.id);
   });

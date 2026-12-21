@@ -34,10 +34,10 @@ export function alongStrip(side: FocusSide, direction: Direction): -1 | 0 | 1 {
 // The slot whose center is nearest the centered window's center, measured
 // along the strip. Of two at the same distance (an even count), the first:
 // within a pixel, since the slots and the window are rounded separately.
-export function nearestSlot(side: FocusSide, slots: readonly WorkAreaRect[], centred: WorkAreaRect): number {
+export function nearestSlot(side: FocusSide, slots: readonly WorkAreaRect[], centered: WorkAreaRect): number {
   const vertical = side === "left" || side === "right";
   const mid = (r: WorkAreaRect): number => (vertical ? r.y + r.height / 2 : r.x + r.width / 2);
-  const target = mid(centred);
+  const target = mid(centered);
   let best = -1;
   let bestDistance = Infinity;
   slots.forEach((slot, i) => {

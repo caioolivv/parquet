@@ -3,7 +3,12 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
-import { computeStackLayout, STACK_TAB_GAP, stripSlots, type StripSlotsInputs } from "../src/model/StripLayout.js";
+import {
+  computeStackLayout,
+  STACK_TAB_GAP,
+  stripSlots,
+  type StripSlotsInputs,
+} from "../src/model/StripLayout.js";
 import { schemeFor, tabBackground, tabPalette } from "../src/model/TabStyle.js";
 
 describe("stripSlots", () => {
@@ -20,14 +25,14 @@ describe("stripSlots", () => {
     markPx: 36,
   };
 
-  it("gives square slots, centred along the strip", () => {
+  it("gives square slots, centered along the strip", () => {
     const s = stripSlots(STRIP, 3);
     assert.equal(s.capacity, 3);
     assert.equal(s.marks, null);
     for (const slot of s.slots) assert.equal(slot.width, slot.height);
     const left = s.slots[0].x - STRIP.strip.x;
     const right = STRIP.strip.x + STRIP.strip.width - (s.slots[2].x + s.slots[2].width);
-    assert.ok(Math.abs(left - right) <= 1, `centred: ${left} vs ${right}`);
+    assert.ok(Math.abs(left - right) <= 1, `centered: ${left} vs ${right}`);
   });
 });
 
@@ -42,7 +47,11 @@ describe("computeStackLayout", () => {
   function assertTiled(slots: Array<{ x: number; width: number }>, from: number, to: number): void {
     assert.equal(slots[0].x, from);
     for (let i = 1; i < slots.length; i += 1) {
-      assert.equal(slots[i].x, slots[i - 1].x + slots[i - 1].width + STACK_TAB_GAP, `tab ${i} follows tab ${i - 1}`);
+      assert.equal(
+        slots[i].x,
+        slots[i - 1].x + slots[i - 1].width + STACK_TAB_GAP,
+        `tab ${i} follows tab ${i - 1}`,
+      );
     }
     const last = slots[slots.length - 1];
     assert.equal(last.x + last.width, to);

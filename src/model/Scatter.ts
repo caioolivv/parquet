@@ -16,7 +16,12 @@ const STEP_Y = 0.11;
 
 // Opposite corners one after the other, so two or three windows already sit on
 // both sides of the middle one.
-const CORNERS: ReadonlyArray<readonly [number, number]> = [[-1, -1], [1, 1], [1, -1], [-1, 1]];
+const CORNERS: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+];
 
 // One rect per size, in order: the first is centered. Each keeps its size, cut
 // to the area, and lies within it.

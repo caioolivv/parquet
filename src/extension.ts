@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+
 import { Coordinator } from "./core/Coordinator.js";
 import type { Snapshot } from "./model/DebugSnapshot.js";
 import { pinLogLevel } from "./model/Logger.js";
-import { Settings } from "./shell/Settings.js";
 import type { AnimationRecord, WorkReport } from "./model/Stats.js";
+import { Settings } from "./shell/Settings.js";
 
 export default class ParquetExtension extends Extension {
   private coordinator: Coordinator | null = null;
@@ -35,6 +37,8 @@ export default class ParquetExtension extends Extension {
     return this.coordinator?.debugAnimations(since) ?? null;
   }
 
+  // metadata.json lists unlock-dialog so that locking does not disable the
+  // extension and lose its modes and layouts; see LockGuard.onLocked.
   disable(): void {
     this.coordinator?.destroy();
     this.coordinator = null;

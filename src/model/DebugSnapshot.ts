@@ -36,7 +36,7 @@ export type SnapshotTree = { workspace: number; monitor: number; tree: SnapshotN
 export type SnapshotFocusMode = {
   workspace: number;
   monitor: number;
-  centred: WindowRef;
+  centered: WindowRef;
   // In slot order, first slot first.
   thumbnails: WindowRef[];
   // The thumbnail selected from the keyboard, if any.
@@ -93,7 +93,7 @@ export function describeFocusMode(
   modes: ReadonlyArray<{
     workspaceId: number;
     monitorIndex: number;
-    centred: MetaWindow;
+    centered: MetaWindow;
     thumbnails: MetaWindow[];
     selected?: MetaWindow | null;
   }>,
@@ -102,7 +102,7 @@ export function describeFocusMode(
   return modes.map((m) => ({
     workspace: m.workspaceId,
     monitor: m.monitorIndex,
-    centred: identify(m.centred),
+    centered: identify(m.centered),
     thumbnails: m.thumbnails.map(identify),
     selected: m.selected ? identify(m.selected) : null,
   }));

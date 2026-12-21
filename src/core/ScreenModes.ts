@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
-import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
-import { LayoutModes, nextMode, type LayoutMode } from "../model/LayoutModes.js";
-import { extractVisibleWindows, extractWindows, findLeaf, type Direction } from "../model/LayoutTree.js";
+import { type LayoutMode, LayoutModes, nextMode } from "../model/LayoutModes.js";
+import { type Direction, extractVisibleWindows, extractWindows, findLeaf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
 import type { MetaWindow } from "../model/types.js";
@@ -14,7 +15,7 @@ import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import type { FocusMode, FocusModeInfo } from "../ui/FocusMode.js";
-import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
+import { type PanelHost, PanelIndicator } from "../ui/PanelIndicator.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
@@ -118,7 +119,9 @@ export class ScreenModes {
 
   // Whether a key's tiles are not on screen.
   isSuspended(workspaceId: number, monitorIndex: number): boolean {
-    return this.hooks.focusMode.isActive(workspaceId, monitorIndex) || this.isNoTiling(workspaceId, monitorIndex);
+    return (
+      this.hooks.focusMode.isActive(workspaceId, monitorIndex) || this.isNoTiling(workspaceId, monitorIndex)
+    );
   }
 
   private modeOf(workspaceId: number, monitorIndex: number): LayoutMode {
@@ -163,7 +166,12 @@ export class ScreenModes {
     if (!focused) return;
     const workspaceId = workspaceManager.getWorkspaceIdForWindow(focused);
     const monitorIndex = workspaceManager.getMonitorIndexForWindow(focused);
-    this.setScreenMode(workspaceId, monitorIndex, nextMode(this.modeOf(workspaceId, monitorIndex), "none"), "toggled");
+    this.setScreenMode(
+      workspaceId,
+      monitorIndex,
+      nextMode(this.modeOf(workspaceId, monitorIndex), "none"),
+      "toggled",
+    );
   }
 
   // Puts a screen in a mode, as its shortcut does, the top bar's button or the
@@ -176,8 +184,16 @@ export class ScreenModes {
     this.modes.setFocusWanted(workspace, monitorIndex, mode === "focus");
     const current = this.modeOf(workspaceId, monitorIndex);
     if (mode === current) return;
-    this.log.debug("mode %s -> %s: workspace %d monitor %d (%s)", current, mode, workspaceId, monitorIndex, reason);
-    if (current === "focus") focusMode.exit(workspaceId, monitorIndex, mode === "none" ? "tiling off" : reason);
+    this.log.debug(
+      "mode %s -> %s: workspace %d monitor %d (%s)",
+      current,
+      mode,
+      workspaceId,
+      monitorIndex,
+      reason,
+    );
+    if (current === "focus")
+      focusMode.exit(workspaceId, monitorIndex, mode === "none" ? "tiling off" : reason);
     if (mode === "none") {
       this.turnTilingOff(workspaceId, monitorIndex);
     } else {
@@ -225,7 +241,11 @@ export class ScreenModes {
     // Already in it, or turned off: nothing to do.
     if (this.modeOf(workspaceId, monitorIndex) !== "tiling") return;
     if (this.focusRefusal(workspaceId, monitorIndex, focused) !== null) return;
-    this.log.debug("focus mode: entering the wanted mode on workspace %d monitor %d", workspaceId, monitorIndex);
+    this.log.debug(
+      "focus mode: entering the wanted mode on workspace %d monitor %d",
+      workspaceId,
+      monitorIndex,
+    );
     this.enterFocus(workspaceId, monitorIndex, focused);
   }
 
@@ -247,8 +267,11 @@ export class ScreenModes {
     this.pendingConfiguredModes = false;
     this.pendingConfigChanged = false;
     const connectors = this.monitorConnectors();
-    const screens = workspaceManager.getWorkspaces().flatMap((workspace, workspaceIndex) =>
-      connectors.map((c, monitorIndex) => ({ workspace, workspaceIndex, monitorIndex, connectors: c })));
+    const screens = workspaceManager
+      .getWorkspaces()
+      .flatMap((workspace, workspaceIndex) =>
+        connectors.map((c, monitorIndex) => ({ workspace, workspaceIndex, monitorIndex, connectors: c })),
+      );
     const changes = this.configuredModes.sync(screens, settings.modeConfig, configChanged);
     for (const { screen, mode, isNew } of changes) {
       if (isNew && mode === "tiling" && this.modeOf(screen.workspaceIndex, screen.monitorIndex) === "focus") {
@@ -267,7 +290,10 @@ export class ScreenModes {
 
   // Each monitor's connectors, by index: one, or several when mirrored.
   private monitorConnectors(): string[][] {
-    const connectors: string[][] = Array.from({ length: this.hooks.workspaceManager.getMonitorCount() }, () => []);
+    const connectors: string[][] = Array.from(
+      { length: this.hooks.workspaceManager.getMonitorCount() },
+      () => [],
+    );
     for (const logical of global.backend.get_monitor_manager().get_logical_monitors() ?? []) {
       const index = logical.get_number();
       if (index >= 0 && index < connectors.length) {
@@ -337,7 +363,10 @@ export class ScreenModes {
     // transition opened here takes the frame the relayout gives it as its
     // target. Never from inside apply().
     if (focused.maximized_horizontally || focused.maximized_vertically) {
-      this.log.debug("focus mode: un-maximizing %s into the centred frame", focused.get_title() ?? "unknown");
+      this.log.debug(
+        "focus mode: un-maximizing %s into the centered frame",
+        focused.get_title() ?? "unknown",
+      );
       this.hooks.maximizePolicy.cancel(focused);
       this.hooks.unmaximize(focused);
     }
@@ -352,10 +381,13 @@ export class ScreenModes {
     const { focusMode } = this.hooks;
     if (!focusMode.isActive(workspaceId, monitorIndex)) return;
     const focused = global.display.focus_window === window;
-    if (focused) focusMode.setCentred(workspaceId, monitorIndex, window);
+    if (focused) focusMode.setCentered(workspaceId, monitorIndex, window);
     this.log.debug(
       "focus mode: %s %s on monitor %d, %s",
-      window.get_title() ?? "unknown", how, monitorIndex, focused ? "centred" : "a thumbnail",
+      window.get_title() ?? "unknown",
+      how,
+      monitorIndex,
+      focused ? "centered" : "a thumbnail",
     );
   }
 
@@ -401,14 +433,19 @@ export class ScreenModes {
     const { model, tracker, focusMode } = this.hooks;
     const saved = this.focusModeBeforeLock;
     this.focusModeBeforeLock = [];
-    for (const { workspaceId, monitorIndex, centred, thumbnails } of saved) {
+    for (const { workspaceId, monitorIndex, centered, thumbnails } of saved) {
       const tree = model.treeFor(workspaceId, monitorIndex);
       const members = tree ? extractVisibleWindows(tree).filter((w) => tracker.isManaged(w)) : [];
-      if (!members.includes(centred) || members.length < 2) {
+      if (!members.includes(centered) || members.length < 2) {
         this.log.debug("focus mode not restored on workspace %d monitor %d", workspaceId, monitorIndex);
         continue;
       }
-      focusMode.enter(workspaceId, monitorIndex, centred, thumbnails.filter((w) => members.includes(w)));
+      focusMode.enter(
+        workspaceId,
+        monitorIndex,
+        centered,
+        thumbnails.filter((w) => members.includes(w)),
+      );
     }
   }
 
@@ -417,9 +454,9 @@ export class ScreenModes {
   private forgetFromSavedFocusMode(window: MetaWindow): void {
     this.focusModeBeforeLock = this.focusModeBeforeLock.flatMap((info) => {
       const thumbnails = info.thumbnails.filter((w) => w !== window);
-      if (info.centred !== window) return [{ ...info, thumbnails }];
-      const [centred, ...rest] = thumbnails;
-      return centred ? [{ ...info, centred, thumbnails: rest }] : [];
+      if (info.centered !== window) return [{ ...info, thumbnails }];
+      const [centered, ...rest] = thumbnails;
+      return centered ? [{ ...info, centered, thumbnails: rest }] : [];
     });
   }
 
@@ -450,7 +487,7 @@ export class ScreenModes {
     // closed leaves its slot until the next relayout.
     const layout = this.hooks.focusLayout(workspaceId, monitorIndex, windows.length);
     // Among the thumbnails shown: the strip may be scrolled.
-    const shown = nearestSlot(side, layout.slots, layout.centred);
+    const shown = nearestSlot(side, layout.slots, layout.centered);
     if (shown < 0) return false;
     const index = Math.min(windows.length - 1, focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
     if (!this.selectionGrab.begin()) return false;
@@ -484,8 +521,9 @@ export class ScreenModes {
         return;
       }
       const next = step(side, index, windows.length, direction);
-      if (next.kind === "end") focusMode.clearSelection("back to the centred window");
-      else if (next.kind === "select") focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
+      if (next.kind === "end") focusMode.clearSelection("back to the centered window");
+      else if (next.kind === "select")
+        focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
       return;
     }
     // The swap shortcut aimed at the centered window swaps the selected
@@ -535,10 +573,13 @@ export class ScreenModes {
       currentScreen: () => this.panelScreen(),
       modeOf: (workspaceId, monitorIndex) => this.modeOf(workspaceId, monitorIndex),
       wantsFocus: (workspaceId, monitorIndex) => this.wantsFocus(workspaceId, monitorIndex),
-      setMode: (workspaceId, monitorIndex, mode) => this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
+      setMode: (workspaceId, monitorIndex, mode) =>
+        this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
       thumbnails: () => this.hooks.focusMode.shownThumbnails(),
       blacklist: () => settings.blacklist,
-      setBlacklist: (entries) => { settings.blacklist = entries; },
+      setBlacklist: (entries) => {
+        settings.blacklist = entries;
+      },
     };
     this.panel = new PanelIndicator(host, settings.panelPlacement);
   }
@@ -577,7 +618,8 @@ export class ScreenModes {
   // in a stack, that does is activated, and keeps its maximize: focus brings
   // it forward. Deferred to an idle, out of Mutter's notify.
   activateIfHidden(window: MetaWindow): void {
-    const hidden = (): boolean => this.hooks.focusMode.isThumbnail(window) || this.hooks.isHiddenInStack(window);
+    const hidden = (): boolean =>
+      this.hooks.focusMode.isThumbnail(window) || this.hooks.isHiddenInStack(window);
     if (!hidden() || this.pendingActivations.has(window)) return;
     const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
       this.pendingActivations.delete(window);

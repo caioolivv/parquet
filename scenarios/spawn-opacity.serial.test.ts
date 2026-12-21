@@ -39,7 +39,8 @@ async function recordOpacityAtClose(s: Session): Promise<void> {
 // at a wrong opacity after that is stuck, not fading.
 async function noFadeRunning(s: Session): Promise<void> {
   await s.waitFor(
-    () => s.eval<number>(`Main.wm._mapping.size +
+    () =>
+      s.eval<number>(`Main.wm._mapping.size +
       global.get_window_actors().filter(a => a.get_transition("opacity")).length`),
     (n) => n === 0,
     { what: "the shell's map effects and every opacity transition to end" },
@@ -97,6 +98,10 @@ test("spawn opacity: windows mapped while the overview closes end opaque", async
     await noFadeRunning(s);
     await client.close();
     const seen = await closedOpacities(s, 2);
-    assert.deepEqual(seen.filter(([, op]) => op !== 255), [], "windows left translucent");
+    assert.deepEqual(
+      seen.filter(([, op]) => op !== 255),
+      [],
+      "windows left translucent",
+    );
   });
 });

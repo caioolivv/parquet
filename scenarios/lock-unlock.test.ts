@@ -23,9 +23,13 @@ test("lock: the layout survives a lock/unlock cycle", async (t) => {
     const floated = start[2];
     await s.focus(floated.title);
     await s.keys("Super_L", "BackSpace");
-    await s.waitFor(() => s.snapshot(), (snap) => snap.floating.some((f) => f.id === floated.id), {
-      what: `${floated.title} to float`,
-    });
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => snap.floating.some((f) => f.id === floated.id),
+      {
+        what: `${floated.title} to float`,
+      },
+    );
     const before = await s.settled();
     const ratiosBefore = JSON.stringify((await s.snapshot()).trees);
 
@@ -40,7 +44,10 @@ test("lock: the layout survives a lock/unlock cycle", async (t) => {
       assert.equal(rect(now.frame), rect(w.frame), `${w.title} kept its frame`);
     }
     const snap = await s.snapshot();
-    assert.ok(snap.floating.some((f) => f.id === floated.id), `${floated.title} is still floating`);
+    assert.ok(
+      snap.floating.some((f) => f.id === floated.id),
+      `${floated.title} is still floating`,
+    );
     assert.equal(JSON.stringify(snap.trees), ratiosBefore, "the trees and their ratios are unchanged");
     assert.deepEqual(await checkInvariants(s), []);
   });

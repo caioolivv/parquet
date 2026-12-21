@@ -5,8 +5,46 @@ laid out in a binary split tree, with keyboard focus, swap, move and resize,
 drag-to-move and drag-to-resize, gaps, floating windows and a focus mode.
 
 Supported shell versions are listed in [metadata.json](metadata.json). Build,
-install and testing instructions are in [CLAUDE.md](CLAUDE.md); planned work
-and the changelog are in [ROADMAP.md](ROADMAP.md).
+install and testing instructions are in [CLAUDE.md](CLAUDE.md), and the
+changelog is [CHANGELOG.md](CHANGELOG.md).
+
+## Notes for reviewers
+
+- **`unlock-dialog` in `session-modes`.** The shell disables an extension that
+  does not list the current session mode and enables it afresh on leaving it,
+  so without `unlock-dialog` every lock would lose the modes, layouts and
+  floats the user set up. While locked Parquet handles no input: its
+  keybindings are registered for the normal action mode only, locking ends
+  focus mode and removes the top-bar button, which are the only places it
+  holds a keyboard or pointer grab, and layout work, including the handling of
+  moved windows, waits until the session is unlocked
+  ([src/shell/LockGuard.ts](src/shell/LockGuard.ts)).
+- **State file.** The size each app opens its windows at is kept in
+  `app-sizes.json` under `GLib.get_user_state_dir()`, in a `parquet` folder
+  (mode 0700). It is a JSON object from an app's identifier (its Flatpak or
+  GTK application id, or its window class) to a width and height, plus a
+  `lateDialogs` flag for an app whose dialogs name their parent late, and at
+  most 200 apps are kept. It is read and written asynchronously, one write at
+  a time, and synchronously once when the extension is disabled, to save what
+  changed since the last write
+  ([src/placement/SpawnPresize.ts](src/placement/SpawnPresize.ts)).
+- **Shell privates.** Each is read only in
+  [src/shell/ShellPrivate.ts](src/shell/ShellPrivate.ts). All but the panel
+  boxes are guarded, so a shell without them leaves the extension working:
+  - `Main.panel._leftBox`, `_centerBox` and `_rightBox` (`js/ui/panel.js`),
+    to place the panel button in the section the user chose (read
+    directly, as the shell's own `panel.js` defines them);
+  - `PopupImageMenuItem._ornamentIcon` (`js/ui/popupMenu.js`), to put a menu
+    item's dot before its label;
+  - `Main.wm._skippedActors`, `_resizePending` and `_sizeChangeWindowDone`
+    (`js/ui/windowManager.js`), to withdraw a skipped effect and end a
+    size-change effect the shell prepared and never started;
+  - `MonitorGroup._workspaceGroups` and `WorkspaceGroup._monitor`
+    (`js/ui/workspaceAnimation.js`), to draw thumbnails in the workspace-switch
+    slide.
+- **Debug hooks.** `debugSnapshot`, `debugWork` and `debugAnimations` on the
+  extension object only read state, for the scenario tests. They change
+  nothing, and the extension itself never calls them.
 
 ## Acknowledgements
 

@@ -16,7 +16,10 @@ const SIZE = process.env.COST_SIZE ?? "1920x1080";
 const SCALE = Number(process.env.COST_SCALE) || 1;
 const flags = [`size=${SIZE}`];
 
-const measure = { ok: (): boolean => process.env.COST_MEASURE === "1", reason: "a measurement: set COST_MEASURE=1" };
+const measure = {
+  ok: (): boolean => process.env.COST_MEASURE === "1",
+  reason: "a measurement: set COST_MEASURE=1",
+};
 
 // Sleeps are the measurement here: polling for a condition would be part of
 // the cost measured.
@@ -48,7 +51,13 @@ function report(t: TestContext, label: string, a: Cost, b: Cost): void {
   if (process.env.COST_OUT) appendFileSync(process.env.COST_OUT, JSON.stringify(row) + "\n");
 }
 
-async function measured(t: TestContext, s: Session, label: string, run: () => Promise<unknown>, restMs: number): Promise<void> {
+async function measured(
+  t: TestContext,
+  s: Session,
+  label: string,
+  run: () => Promise<unknown>,
+  restMs: number,
+): Promise<void> {
   const before = await s.cost();
   await run();
   await sleep(restMs);
@@ -109,10 +118,16 @@ test("cost: a scripted session", async (t) => {
     await scaled(s);
     await s.clearMinimizeBinding();
     await measured(t, s, "read cost", () => Promise.resolve(), 0);
-    await measured(t, s, "open 4", async () => {
-      s.spawn("4", "300", "1");
-      await s.waitForWindows(4);
-    }, 2000);
+    await measured(
+      t,
+      s,
+      "open 4",
+      async () => {
+        s.spawn("4", "300", "1");
+        await s.waitForWindows(4);
+      },
+      2000,
+    );
     const [first] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x || a.frame.y - b.frame.y);
     await s.focus(first.title);
     await sleep(1000);
@@ -122,23 +137,40 @@ test("cost: a scripted session", async (t) => {
     await measured(t, s, "keyboard resize", () => s.keys("Super_L", "Control_L", "l"), 1000);
     const left = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x || a.frame.y - b.frame.y)[0];
     const edge: [number, number] = [left.frame.x + left.frame.width - 2, left.frame.y + 100];
-    await measured(t, s, "drag-resize", () =>
-      s.drag(left.id, edge, [edge[0] + 200, edge[1]], { op: "RESIZING_E", steps: 60, stepMs: 16 }), 1000);
-    await measured(t, s, "close 2", async () => {
-      const ws = await s.windows();
-      await s.closeWindow(ws[0].id);
-      await s.closeWindow(ws[1].id);
-    }, 1000);
+    await measured(
+      t,
+      s,
+      "drag-resize",
+      () => s.drag(left.id, edge, [edge[0] + 200, edge[1]], { op: "RESIZING_E", steps: 60, stepMs: 16 }),
+      1000,
+    );
+    await measured(
+      t,
+      s,
+      "close 2",
+      async () => {
+        const ws = await s.windows();
+        await s.closeWindow(ws[0].id);
+        await s.closeWindow(ws[1].id);
+      },
+      1000,
+    );
   });
 });
 
 test("cost: a spawn burst", async (t) => {
   await withSession(t, { flags, requires: [measure] }, async (s) => {
     await scaled(s);
-    await measured(t, s, "burst of 8", async () => {
-      s.spawn("8", "30", "1");
-      await s.waitForWindows(8);
-    }, 3000);
+    await measured(
+      t,
+      s,
+      "burst of 8",
+      async () => {
+        s.spawn("8", "30", "1");
+        await s.waitForWindows(8);
+      },
+      3000,
+    );
     await measured(t, s, "re-tile 8 (gap change)", () => s.setSetting("gap-inner", "i", 30), 1500);
   });
 });
@@ -147,17 +179,31 @@ test("cost: a monitor unplugged and plugged back", async (t) => {
   await withSession(t, { monitors: 2, requires: [measure] }, async (s) => {
     s.spawn("6", "300", "1");
     await s.waitForWindows(6);
-    const windows = (await s.settled()).sort((a, b) => b.frame.width * b.frame.height - a.frame.width * a.frame.height);
+    const windows = (await s.settled()).sort(
+      (a, b) => b.frame.width * b.frame.height - a.frame.width * a.frame.height,
+    );
     for (const w of windows.slice(0, 3)) {
       await s.focus(w.title);
       await s.keys("Super_L", "Alt_L", "l");
       await s.settled();
     }
-    await measured(t, s, "unplug", () =>
-      s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-0" }]), 2000);
-    await measured(t, s, "replug", () => s.applyMonitors([
-      { x: 0, y: 0, primary: true, connector: "Meta-0" },
-      { x: 1920, y: 0, primary: false, connector: "Meta-1" },
-    ]), 2000);
+    await measured(
+      t,
+      s,
+      "unplug",
+      () => s.applyMonitors([{ x: 0, y: 0, primary: true, connector: "Meta-0" }]),
+      2000,
+    );
+    await measured(
+      t,
+      s,
+      "replug",
+      () =>
+        s.applyMonitors([
+          { x: 0, y: 0, primary: true, connector: "Meta-0" },
+          { x: 1920, y: 0, primary: false, connector: "Meta-1" },
+        ]),
+      2000,
+    );
   });
 });

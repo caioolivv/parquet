@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 
 import {
+  blacklistState,
   BUILTIN_BLACKLIST,
   findMatch,
   identifiersOf,
   parseRule,
   ruleProblem,
-  blacklistState,
   titleCouldMatter,
   titleOf,
 } from "../src/model/WindowRules.js";
@@ -96,14 +96,20 @@ describe("findMatch", () => {
   });
 
   it("accepts any of the window's identifiers", () => {
-    assert.equal(findMatch(["org.gnome.Nautilus"], ["com.example.App", "org.gnome.Nautilus"], null), "org.gnome.Nautilus");
+    assert.equal(
+      findMatch(["org.gnome.Nautilus"], ["com.example.App", "org.gnome.Nautilus"], null),
+      "org.gnome.Nautilus",
+    );
   });
 
   it("has builtin entries that parse as identifier-only rules", () => {
     for (const entry of BUILTIN_BLACKLIST) {
       assert.deepEqual(parseRule(entry), { identifier: entry, title: null });
     }
-    assert.equal(findMatch(BUILTIN_BLACKLIST, ["xdg-desktop-portal-gnome"], null), "xdg-desktop-portal-gnome");
+    assert.equal(
+      findMatch(BUILTIN_BLACKLIST, ["xdg-desktop-portal-gnome"], null),
+      "xdg-desktop-portal-gnome",
+    );
   });
 });
 
@@ -147,8 +153,10 @@ test("a rule the parser would ignore, or one already listed, is refused", () => 
   assert.equal(ruleProblem("  ", []), "An empty entry.");
   assert.equal(ruleProblem("firefox:", []), "An entry with a colon but no title.");
   assert.equal(ruleProblem("Firefox ", ["firefox"]), "That rule is already in the list.");
-  assert.equal(ruleProblem("firefox : picture-in-picture", ["firefox:Picture-in-Picture"]),
-    "That rule is already in the list.");
+  assert.equal(
+    ruleProblem("firefox : picture-in-picture", ["firefox:Picture-in-Picture"]),
+    "That rule is already in the list.",
+  );
   // Editing a rule in place does not clash with itself.
   assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
 });
@@ -156,14 +164,24 @@ test("a rule the parser would ignore, or one already listed, is refused", () => 
 test("a picked window is built in, listed by every matching entry, or offered both rules", () => {
   assert.deepEqual(blacklistState([], ["xdg-desktop-portal-gnome"], "Open File"), { kind: "builtin" });
   assert.deepEqual(
-    blacklistState(["firefox", "firefox:Picture-in-Picture", "gimp"], ["org.mozilla.firefox", "firefox"], "Picture-in-Picture"),
+    blacklistState(
+      ["firefox", "firefox:Picture-in-Picture", "gimp"],
+      ["org.mozilla.firefox", "firefox"],
+      "Picture-in-Picture",
+    ),
     { kind: "listed", entries: ["firefox", "firefox:Picture-in-Picture"] },
   );
-  assert.deepEqual(blacklistState(["gimp"], ["org.gnome.Nautilus"], "Home"),
-    { kind: "not-listed", appRule: "org.gnome.Nautilus", windowRule: "org.gnome.Nautilus:Home" });
+  assert.deepEqual(blacklistState(["gimp"], ["org.gnome.Nautilus"], "Home"), {
+    kind: "not-listed",
+    appRule: "org.gnome.Nautilus",
+    windowRule: "org.gnome.Nautilus:Home",
+  });
   // No title: only the app rule. An identifier with a colon cannot be written.
-  assert.deepEqual(blacklistState([], ["a:b", "nautilus"], null),
-    { kind: "not-listed", appRule: "nautilus", windowRule: null });
+  assert.deepEqual(blacklistState([], ["a:b", "nautilus"], null), {
+    kind: "not-listed",
+    appRule: "nautilus",
+    windowRule: null,
+  });
 });
 
 test("titleCouldMatter: only rules with a title, for this app or any", () => {

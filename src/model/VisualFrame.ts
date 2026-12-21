@@ -45,6 +45,10 @@ export function transformOnto(frame: WorkAreaRect, buffer: WorkAreaRect, onto: W
 // Whether a transform moves or scales anything, within half a pixel of the
 // frame's size (a finished ease can leave a float a hair off its target).
 export function isIdentity(t: ActorTransform): boolean {
-  return Math.abs(t.translationX) < 0.5 && Math.abs(t.translationY) < 0.5 &&
-    Math.abs(t.scaleX - 1) < 1e-3 && Math.abs(t.scaleY - 1) < 1e-3;
+  return (
+    Math.abs(t.translationX) < 0.5 &&
+    Math.abs(t.translationY) < 0.5 &&
+    Math.abs(t.scaleX - 1) < 1e-3 &&
+    Math.abs(t.scaleY - 1) < 1e-3
+  );
 }

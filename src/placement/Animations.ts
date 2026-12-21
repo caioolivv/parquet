@@ -3,6 +3,7 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
+
 import { Logger } from "../model/Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
@@ -27,7 +28,12 @@ export interface Motion {
 
 const MOTIONS: Record<MotionKind, Motion> = {
   quick: { name: "quick", ms: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD, growingFadeShare: 0.25 },
-  deliberate: { name: "deliberate", ms: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, growingFadeShare: 0.17 },
+  deliberate: {
+    name: "deliberate",
+    ms: 220,
+    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+    growingFadeShare: 0.17,
+  },
 };
 
 export function motionOf(kind: MotionKind): Motion {
@@ -67,9 +73,16 @@ export function finishAnimation(
   if (!log.debugEnabled) return;
   log.debug(
     "anim kind=%s win=%s mon=%d wait=%s trigger=%s snapshot=%s first=%s frames=%s gap=%s ran=%s",
-    r.kind, JSON.stringify(r.window), r.monitor, r.waitMs ?? "-", r.trigger ?? "-",
-    r.snapshotUs ?? "-", frames?.firstFrameMs ?? "-", frames?.frames ?? "-",
-    frames?.longestGapMs ?? "-", frames?.ranMs ?? "-",
+    r.kind,
+    JSON.stringify(r.window),
+    r.monitor,
+    r.waitMs ?? "-",
+    r.trigger ?? "-",
+    r.snapshotUs ?? "-",
+    frames?.firstFrameMs ?? "-",
+    frames?.frames ?? "-",
+    frames?.longestGapMs ?? "-",
+    frames?.ranMs ?? "-",
   );
 }
 

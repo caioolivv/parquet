@@ -7,7 +7,7 @@ import { originIn } from "../src/model/FloatingState.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
 import { extractWindows, type LeafNode, type TreeNode } from "../src/model/LayoutTree.js";
 import type { FitEnv } from "../src/model/Refit.js";
-import { fakeWindow, leaf, nameOf, seedTree, shape, split, windows, type FakeWindow } from "./helpers.js";
+import { fakeWindow, type FakeWindow, leaf, nameOf, seedTree, shape, split, windows } from "./helpers.js";
 
 describe("LayoutModel.placeAlone", () => {
   it("moves a window out of its tile, alone onto another screen", () => {
@@ -163,8 +163,17 @@ describe("LayoutModel.rehome", () => {
     const model = new LayoutModel();
     seedTree(model, 0, 0, split("vertical", 0.5, leaf(a), leaf(b)));
     seedTree(model, 0, 1, leaf(c));
-    const where = new Map([[a, 0], [b, 1], [c, 1]]);
-    model.rehome(2, [a, b, c], (w) => ({ workspaceId: 0, monitorIndex: where.get(w as FakeWindow) ?? 0 }), workAreaOf);
+    const where = new Map([
+      [a, 0],
+      [b, 1],
+      [c, 1],
+    ]);
+    model.rehome(
+      2,
+      [a, b, c],
+      (w) => ({ workspaceId: 0, monitorIndex: where.get(w as FakeWindow) ?? 0 }),
+      workAreaOf,
+    );
     assert.equal(shape(model.treeFor(0, 0)), "a");
     // c's tree kept: only b, which drifted, joins it.
     assert.equal(shape(model.treeFor(0, 1)), "V(c, b)");
@@ -178,8 +187,14 @@ describe("LayoutModel.rehome", () => {
       model.rehome(1, [], () => ({ workspaceId: 0, monitorIndex: 0 }), workAreaOf);
       return shape(model.treeFor(0, 0));
     };
-    assert.equal(merged(split("vertical", 0.5, leaf(b), split("horizontal", 0.5, leaf(c), leaf(d)))), "V(b, H(c, d))");
-    assert.equal(merged(split("vertical", 0.5, split("horizontal", 0.5, leaf(d), leaf(c)), leaf(b))), "V(d, H(c, b))");
+    assert.equal(
+      merged(split("vertical", 0.5, leaf(b), split("horizontal", 0.5, leaf(c), leaf(d)))),
+      "V(b, H(c, d))",
+    );
+    assert.equal(
+      merged(split("vertical", 0.5, split("horizontal", 0.5, leaf(d), leaf(c)), leaf(b))),
+      "V(d, H(c, b))",
+    );
   });
 
   it("moves a stack whole, with the window it shows", () => {

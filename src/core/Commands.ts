@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { FloatingState } from "../model/FloatingState.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import {
+  type Direction,
   directionAxis,
   extractWindows,
   findLeaf,
   findWindowInDirection,
   flattenToFrames,
-  membersOf,
-  splitNodeRect,
-  type Direction,
   type LeafNode,
+  membersOf,
   type SplitNode,
+  splitNodeRect,
   type TreeNode,
 } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
-import type { FloatingState } from "../model/FloatingState.js";
-import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN, type MinFrameSize } from "../model/MinSize.js";
+import { constrainRatio, type MinFrameSize, RATIO_MAX, RATIO_MIN, ratioBounds } from "../model/MinSize.js";
 import { rectToString } from "../model/Rect.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";
@@ -131,7 +131,10 @@ export function stackOnto(h: CommandHooks, window: MetaWindow, target: MetaWindo
   if (!stack) return false;
   log.info(
     "%s: %s joins %s's stack (%d windows)",
-    what, window.get_title() ?? "unknown", target.get_title() ?? "unknown", membersOf(stack).length,
+    what,
+    window.get_title() ?? "unknown",
+    target.get_title() ?? "unknown",
+    membersOf(stack).length,
   );
   h.relayouts.request();
   return true;
@@ -154,8 +157,11 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   // takes its place there before the relayout: left to the relayout, the
   // old one, hidden by then, would hand the center to another window
   // until the focus below brought it back.
-  if (h.focusMode.isActive(workspaceId, monitorIndex) && h.focusMode.centredFor(workspaceId, monitorIndex) === focused) {
-    h.focusMode.setCentred(workspaceId, monitorIndex, next);
+  if (
+    h.focusMode.isActive(workspaceId, monitorIndex) &&
+    h.focusMode.centeredFor(workspaceId, monitorIndex) === focused
+  ) {
+    h.focusMode.setCentered(workspaceId, monitorIndex, next);
   }
   // Shown at once, before it takes focus, so focus never sits on a hidden
   // window.
@@ -189,10 +195,12 @@ export function moveInDirection(h: CommandHooks, direction: Direction): void {
   if (!target) {
     moved = moveAtEdge(h, move, frames, focusedLeaf);
   } else {
-    const siblings = sourceTree && focusedLeaf ? siblingSplit(sourceTree, focusedLeaf, target, direction) : null;
-    moved = siblings && sourceTree
-      ? exchangeSiblings(h, move, sourceTree, siblings)
-      : insertBeside(h, move, frames, target);
+    const siblings =
+      sourceTree && focusedLeaf ? siblingSplit(sourceTree, focusedLeaf, target, direction) : null;
+    moved =
+      siblings && sourceTree
+        ? exchangeSiblings(h, move, sourceTree, siblings)
+        : insertBeside(h, move, frames, target);
   }
   if (moved) h.relayouts.request();
 }
@@ -206,7 +214,13 @@ interface Move {
 
 // Takes `window` out of its stack, into a tile of its own beside the
 // stack's in `direction`.
-function moveOutOfStack(h: CommandHooks, window: MetaWindow, workspaceId: number, monitorIndex: number, direction: Direction): void {
+function moveOutOfStack(
+  h: CommandHooks,
+  window: MetaWindow,
+  workspaceId: number,
+  monitorIndex: number,
+  direction: Direction,
+): void {
   const tree = h.model.treeFor(workspaceId, monitorIndex);
   const leaf = tree ? findLeaf(tree, window) : null;
   // Any other member names the stack's tile, which stays.
@@ -214,7 +228,17 @@ function moveOutOfStack(h: CommandHooks, window: MetaWindow, workspaceId: number
   if (!other) return;
   const place = direction === "left" || direction === "up" ? "before" : "after";
   const scope = h.editScope(workspaceId);
-  if (!h.model.tryInsertNextTo(scope, `unstack ${direction}`, window, monitorIndex, other, directionAxis(direction), place)) {
+  if (
+    !h.model.tryInsertNextTo(
+      scope,
+      `unstack ${direction}`,
+      window,
+      monitorIndex,
+      other,
+      directionAxis(direction),
+      place,
+    )
+  ) {
     return;
   }
   h.relayouts.request();
@@ -222,10 +246,17 @@ function moveOutOfStack(h: CommandHooks, window: MetaWindow, workspaceId: number
 
 // No window in `direction`: onto an adjacent empty monitor that way, or else
 // round the window's sibling, so it ends up on that side of their split.
-function moveAtEdge(h: CommandHooks, move: Move, frames: WindowFrame[], focusedLeaf: LeafNode | null): boolean {
+function moveAtEdge(
+  h: CommandHooks,
+  move: Move,
+  frames: WindowFrame[],
+  focusedLeaf: LeafNode | null,
+): boolean {
   const { focused, workspaceId, sourceMon, direction } = move;
   const srcTile = frames.find((f) => f.window === focused);
-  const emptyMon = srcTile ? findEmptyMonitorInDirection(h, workspaceId, sourceMon, srcTile, direction) : null;
+  const emptyMon = srcTile
+    ? findEmptyMonitorInDirection(h, workspaceId, sourceMon, srcTile, direction)
+    : null;
   if (emptyMon !== null) {
     h.model.placeAlone(focused, workspaceId, emptyMon);
     return true;
@@ -243,7 +274,12 @@ function moveAtEdge(h: CommandHooks, move: Move, frames: WindowFrame[], focusedL
 // The split along the move's axis whose two leaves are the focused window
 // and the target, or null. A sibling that is a subtree is not this case: the
 // target is then a leaf inside it, with another parent.
-function siblingSplit(tree: TreeNode, focusedLeaf: LeafNode, target: MetaWindow, direction: Direction): SplitNode | null {
+function siblingSplit(
+  tree: TreeNode,
+  focusedLeaf: LeafNode,
+  target: MetaWindow,
+  direction: Direction,
+): SplitNode | null {
   const targetLeaf = findLeaf(tree, target);
   const parent = focusedLeaf.parent;
   if (!targetLeaf || !parent || parent !== targetLeaf.parent) return null;
@@ -289,10 +325,16 @@ function insertBeside(h: CommandHooks, move: Move, frames: WindowFrame[], target
     : chooseInsertion(direction, srcFrame, tgtFrame);
   log.debug(
     "move %s %s: insert next to %s, %s (monitor %d) -> %s (monitor %d)%s: %s split, %s",
-    direction, focused.get_title() ?? "unknown", target.get_title() ?? "unknown",
-    rectToString(srcFrame), sourceMon, rectToString(tgtFrame), targetMon,
+    direction,
+    focused.get_title() ?? "unknown",
+    target.get_title() ?? "unknown",
+    rectToString(srcFrame),
+    sourceMon,
+    rectToString(tgtFrame),
+    targetMon,
     crossMonitor ? `, relative to work areas ${rectToString(srcArea)} / ${rectToString(tgtArea)}` : "",
-    axis, place,
+    axis,
+    place,
   );
   const scope = h.editScope(workspaceId);
   return h.model.tryInsertNextTo(scope, `move ${direction}`, focused, targetMon, target, axis, place);
@@ -349,17 +391,30 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): void {
   // Stop where the shrinking side reaches its windows' minimum size. Past it
   // the client refuses the smaller tile, so the growing side only overlaps
   // it and pushes it off the monitor.
-  const splitRect = splitNodeRect(tree, split, h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex));
+  const splitRect = splitNodeRect(
+    tree,
+    split,
+    h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
+  );
   if (splitRect) {
     const span = split.axis === "vertical" ? splitRect.width : splitRect.height;
-    const bounds = ratioBounds(split, span, h.tileMinSize, h.settings?.gapInner ?? 0, h.settings?.gapOuter ?? 0);
+    const bounds = ratioBounds(
+      split,
+      span,
+      h.tileMinSize,
+      h.settings?.gapInner ?? 0,
+      h.settings?.gapOuter ?? 0,
+    );
     const bounded = constrainRatio(split.ratio, next, bounds);
     if (bounded !== next) {
       log.debug(
         "resize %s: ratio %s -> %s capped at %s by minimum sizes (bounds %s..%s)",
         direction,
-        split.ratio.toFixed(3), next.toFixed(3), bounded.toFixed(3),
-        bounds.lo.toFixed(3), bounds.hi.toFixed(3),
+        split.ratio.toFixed(3),
+        next.toFixed(3),
+        bounded.toFixed(3),
+        bounds.lo.toFixed(3),
+        bounds.hi.toFixed(3),
       );
     }
     next = bounded;
@@ -392,7 +447,7 @@ export function rotateFocused(h: CommandHooks): void {
   log.debug(
     "rotate %s: now %s its neighbor",
     focused.get_title() ?? "unknown",
-    parent.axis === "vertical" ? (isFirst ? "left of" : "right of") : (isFirst ? "above" : "below"),
+    parent.axis === "vertical" ? (isFirst ? "left of" : "right of") : isFirst ? "above" : "below",
   );
   h.relayouts.request();
 }

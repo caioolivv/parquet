@@ -76,9 +76,9 @@ export function chooseInsertion(
     const fromFirstSide = direction === "right" || direction === "down";
     return { axis: horizontal ? "vertical" : "horizontal", place: fromFirstSide ? "before" : "after" };
   }
-  const srcCentre = (s.start + s.end) / 2;
-  const tgtCentre = (t.start + t.end) / 2;
-  return { axis: horizontal ? "horizontal" : "vertical", place: srcCentre < tgtCentre ? "before" : "after" };
+  const srcCenter = (s.start + s.end) / 2;
+  const tgtCenter = (t.start + t.end) / 2;
+  return { axis: horizontal ? "horizontal" : "vertical", place: srcCenter < tgtCenter ? "before" : "after" };
 }
 
 // Whether `frame`'s center lies in the middle of `tile`: within its middle
@@ -86,7 +86,7 @@ export function chooseInsertion(
 // says nothing about which side it wants, so the tile is split as for a new
 // window. Narrower than a drag drop's center zone: a half-width window moved
 // across monitors lands a quarter of the way in, and that is a side.
-export function isCentredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
+export function isCenteredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4): boolean {
   if (tile.width <= 0 || tile.height <= 0) return false;
   const dx = (frame.x + frame.width / 2 - tile.x) / tile.width;
   const dy = (frame.y + frame.height / 2 - tile.y) / tile.height;
@@ -110,10 +110,14 @@ export function emptyMonitorInDirection(
 ): number | null {
   const flush = ((): boolean => {
     switch (direction) {
-      case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= EDGE_TOL;
-      case "left":  return Math.abs(srcTile.x - srcArea.x) <= EDGE_TOL;
-      case "down":  return Math.abs((srcTile.y + srcTile.height) - (srcArea.y + srcArea.height)) <= EDGE_TOL;
-      case "up":    return Math.abs(srcTile.y - srcArea.y) <= EDGE_TOL;
+      case "right":
+        return Math.abs(srcTile.x + srcTile.width - (srcArea.x + srcArea.width)) <= EDGE_TOL;
+      case "left":
+        return Math.abs(srcTile.x - srcArea.x) <= EDGE_TOL;
+      case "down":
+        return Math.abs(srcTile.y + srcTile.height - (srcArea.y + srcArea.height)) <= EDGE_TOL;
+      case "up":
+        return Math.abs(srcTile.y - srcArea.y) <= EDGE_TOL;
     }
   })();
   if (!flush) return null;
@@ -157,8 +161,8 @@ export function emptyMonitorInDirection(
 // pixels: a third of the way off-center in a narrow tile beats the same
 // pixel offset in a wide one.
 export function sideOfTile(frame: WorkAreaRect, tile: WorkAreaRect): Insertion {
-  const dx = (frame.x + frame.width / 2) - (tile.x + tile.width / 2);
-  const dy = (frame.y + frame.height / 2) - (tile.y + tile.height / 2);
+  const dx = frame.x + frame.width / 2 - (tile.x + tile.width / 2);
+  const dy = frame.y + frame.height / 2 - (tile.y + tile.height / 2);
   const nx = tile.width > 0 ? dx / tile.width : 0;
   const ny = tile.height > 0 ? dy / tile.height : 0;
 

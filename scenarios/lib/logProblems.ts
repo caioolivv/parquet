@@ -14,7 +14,11 @@ const GJS_PROBLEM = /JS ERROR|JS WARNING|Gjs-CRITICAL|Gjs-WARNING/;
 const SHELL_PROBLEM = /GNOME Shell-(WARNING|CRITICAL)/;
 // The first line of a log record: "(gnome-shell:2): ...", "** Message: ...",
 // "libmutter-Message: ...".
-const NEW_RECORD = [/^\([^\s():]+:\d+\):/, /^\*\* [A-Z]\w*:/, /^[\w.-]+-(Message|DEBUG|INFO|WARNING|CRITICAL)\b/];
+const NEW_RECORD = [
+  /^\([^\s():]+:\d+\):/,
+  /^\*\* [A-Z]\w*:/,
+  /^[\w.-]+-(Message|DEBUG|INFO|WARNING|CRITICAL)\b/,
+];
 
 // Groups the log into messages: each record's first line with the lines that
 // continue it. A blank line ends a message, except before "Stack trace:":
@@ -45,7 +49,11 @@ export function logMessages(lines: readonly string[]): string[][] {
 
 // The extension's warnings and errors in `lines`, one entry per message (its
 // lines joined), except those matching `allow` or ALWAYS_ALLOWED.
-export function findProblems(lines: readonly string[], uuid: string, allow: readonly RegExp[] = []): string[] {
+export function findProblems(
+  lines: readonly string[],
+  uuid: string,
+  allow: readonly RegExp[] = [],
+): string[] {
   const allowed = [...ALWAYS_ALLOWED, ...allow];
   return logMessages(lines)
     .filter((m) => SHELL_PROBLEM.test(m[0]) || GJS_PROBLEM.test(m[0]))

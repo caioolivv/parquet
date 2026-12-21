@@ -1,22 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { clampFirst, revealFirst, type FocusLayout } from "../model/FocusLayout.js";
+
+import { clampFirst, type FocusLayout, revealFirst } from "../model/FocusLayout.js";
 import { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
-import {
-  dropMarks, Fader, forEachSlideLayer, makeMarks, placeMarks, restackBelow, showMarks, scrollSteps, type Marks,
-} from "./StripChrome.js";
-import {
-  bufferOf, copyRect, drawnNow, FADE_MS, frameOf, iconOverhangFor, Thumbnail,
-  type ThumbnailStyle,
-} from "./Thumbnail.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { belongsOnScreen, type WindowHider } from "../shell/WindowHider.js";
+import {
+  dropMarks,
+  Fader,
+  forEachSlideLayer,
+  makeMarks,
+  type Marks,
+  placeMarks,
+  restackBelow,
+  scrollSteps,
+  showMarks,
+} from "./StripChrome.js";
+import {
+  bufferOf,
+  copyRect,
+  drawnNow,
+  FADE_MS,
+  frameOf,
+  iconOverhangFor,
+  Thumbnail,
+  type ThumbnailStyle,
+} from "./Thumbnail.js";
 
 // Focus mode: on one (workspace, monitor), one window is centered and the
 // others are live square thumbnails in a strip (Thumbnail). The layout tree
@@ -48,7 +64,7 @@ interface Parked {
 interface State {
   workspaceId: number;
   monitorIndex: number;
-  centred: MetaWindow;
+  centered: MetaWindow;
   // The centered window as of the last sync, to tell a promotion from it.
   shown: MetaWindow | null;
   // Who sits in which slot, first slot first. A new thumbnail joins at the
@@ -102,7 +118,7 @@ export interface FocusModeHooks {
 export interface FocusModeInfo {
   workspaceId: number;
   monitorIndex: number;
-  centred: MetaWindow;
+  centered: MetaWindow;
   thumbnails: MetaWindow[];
   selected?: MetaWindow | null;
 }
@@ -175,23 +191,23 @@ export class FocusMode {
     return armed;
   }
 
-  centredFor(workspaceId: number, monitorIndex: number): MetaWindow | null {
-    return this.states.get(key(workspaceId, monitorIndex))?.centred ?? null;
+  centeredFor(workspaceId: number, monitorIndex: number): MetaWindow | null {
+    return this.states.get(key(workspaceId, monitorIndex))?.centered ?? null;
   }
 
   // Picks the centered window outright: for the relayout when the one it had
   // is no longer there (closed, released), and for a focused window that
   // joins the key (opened or moved there). The one it replaces becomes a
   // thumbnail at the next sync. No-op without a state.
-  setCentred(workspaceId: number, monitorIndex: number, window: MetaWindow): void {
+  setCentered(workspaceId: number, monitorIndex: number, window: MetaWindow): void {
     const state = this.states.get(key(workspaceId, monitorIndex));
-    if (state) state.centred = window;
+    if (state) state.centered = window;
   }
 
   // The key whose state holds `window`, centered or as a thumbnail.
   keyOf(window: MetaWindow): { workspaceId: number; monitorIndex: number } | null {
     for (const state of this.states.values()) {
-      if (state.centred === window || inStrip(state, window)) {
+      if (state.centered === window || inStrip(state, window)) {
         return { workspaceId: state.workspaceId, monitorIndex: state.monitorIndex };
       }
     }
@@ -224,7 +240,7 @@ export class FocusMode {
     return [...this.states.values()].map((s) => ({
       workspaceId: s.workspaceId,
       monitorIndex: s.monitorIndex,
-      centred: s.centred,
+      centered: s.centered,
       thumbnails: s.order.filter((w) => inStrip(s, w)),
       selected: this.selection?.state === s ? this.selection.window : null,
     }));
@@ -285,16 +301,18 @@ export class FocusMode {
   // The thumbnails on screen, with where each is drawn, for picking a window
   // from the top bar's button.
   shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
-    return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
-      if (!thumb.box.visible) return [];
-      const box = thumb.box as unknown as {
-        get_transformed_position(): [number, number];
-        get_transformed_size(): [number, number];
-      };
-      const [x, y] = box.get_transformed_position();
-      const [width, height] = box.get_transformed_size();
-      return [{ window: thumb.window, actor: thumb.box as unknown, rect: { x, y, width, height } }];
-    }));
+    return [...this.states.values()].flatMap((state) =>
+      [...state.thumbs.values()].flatMap((thumb) => {
+        if (!thumb.box.visible) return [];
+        const box = thumb.box as unknown as {
+          get_transformed_position(): [number, number];
+          get_transformed_size(): [number, number];
+        };
+        const [x, y] = box.get_transformed_position();
+        const [width, height] = box.get_transformed_size();
+        return [{ window: thumb.window, actor: thumb.box as unknown, rect: { x, y, width, height } }];
+      }),
+    );
   }
 
   // The pointer moved to stage point (x, y) during a selection: a thumbnail
@@ -326,7 +344,7 @@ export class FocusMode {
 
   private selectedThumb(): Thumb | null {
     const sel = this.selection;
-    return sel ? sel.state.thumbs.get(sel.window) ?? null : null;
+    return sel ? (sel.state.thumbs.get(sel.window) ?? null) : null;
   }
 
   // Ends the selection once its state, or its thumbnail, is gone.
@@ -334,7 +352,8 @@ export class FocusMode {
     const sel = this.selection;
     if (!sel) return;
     const current = this.states.get(key(sel.state.workspaceId, sel.state.monitorIndex));
-    if (current !== sel.state || !inStrip(sel.state, sel.window)) this.clearSelection("its thumbnail is gone");
+    if (current !== sel.state || !inStrip(sel.state, sel.window))
+      this.clearSelection("its thumbnail is gone");
   }
 
   // Scrolls the strip `delta` thumbnails along, as far as it goes.
@@ -382,27 +401,42 @@ export class FocusMode {
 
   // `order` seeds the thumbnails' slots (a state restored after unlock);
   // windows not in it are placed most recently used first, as usual.
-  enter(workspaceId: number, monitorIndex: number, centred: MetaWindow, order: MetaWindow[] = []): void {
+  enter(workspaceId: number, monitorIndex: number, centered: MetaWindow, order: MetaWindow[] = []): void {
     const k = key(workspaceId, monitorIndex);
     if (this.states.has(k)) return;
     this.states.set(k, {
-      workspaceId, monitorIndex, centred, shown: null, order: [...order], thumbs: new Map(),
-      parked: new Map(), first: 0, capacity: Number.MAX_SAFE_INTEGER, scrollRemainder: 0, marks: null,
-      stripArea: null, followPointer: false,
+      workspaceId,
+      monitorIndex,
+      centered,
+      shown: null,
+      order: [...order],
+      thumbs: new Map(),
+      parked: new Map(),
+      first: 0,
+      capacity: Number.MAX_SAFE_INTEGER,
+      scrollRemainder: 0,
+      marks: null,
+      stripArea: null,
+      followPointer: false,
     });
     if (this.restackedId === null) {
       this.restackedId = global.display.connect("restacked", () => this.restack());
-      this.uiGroupChildAddedId = Main.uiGroup.connect("child-added", (_group: Clutter.Actor, child: Clutter.Actor) => {
-        try {
-          this.addToSlide(child);
-        } catch (e) {
-          this.log.debug("workspace slide: %s", String(e));
-        }
-      });
+      this.uiGroupChildAddedId = Main.uiGroup.connect(
+        "child-added",
+        (_group: Clutter.Actor, child: Clutter.Actor) => {
+          try {
+            this.addToSlide(child);
+          } catch (e) {
+            this.log.debug("workspace slide: %s", String(e));
+          }
+        },
+      );
     }
     this.log.info(
-      "on: workspace %d monitor %d, centred %s",
-      workspaceId, monitorIndex, centred.get_title() ?? "unknown",
+      "on: workspace %d monitor %d, centered %s",
+      workspaceId,
+      monitorIndex,
+      centered.get_title() ?? "unknown",
     );
   }
 
@@ -542,11 +576,11 @@ export class FocusMode {
       }
       if (members.size < 2) {
         this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
-      } else if (!members.has(state.centred)) {
+      } else if (!members.has(state.centered)) {
         // The centered window left (sent to another workspace, followed
         // there): the most recently used one left takes its place, so no
         // window is named in two states and the slide finds its clone.
-        state.centred = this.mostRecentFirst([...members])[0];
+        state.centered = this.mostRecentFirst([...members])[0];
       }
     }
     this.checkSelection();
@@ -562,7 +596,7 @@ export class FocusMode {
   ): void {
     for (const state of [...this.states.values()]) {
       if (state.monitorIndex < monitorCount) continue;
-      const to = whereIs(state.centred);
+      const to = whereIs(state.centered);
       const from = key(state.workspaceId, state.monitorIndex);
       if (this.states.has(key(to.workspaceId, to.monitorIndex))) {
         this.exit(state.workspaceId, state.monitorIndex, "its monitor is gone");
@@ -572,7 +606,12 @@ export class FocusMode {
       state.workspaceId = to.workspaceId;
       state.monitorIndex = to.monitorIndex;
       this.states.set(key(to.workspaceId, to.monitorIndex), state);
-      this.log.info("moved: %s -> workspace %d monitor %d (its monitor is gone)", from, to.workspaceId, to.monitorIndex);
+      this.log.info(
+        "moved: %s -> workspace %d monitor %d (its monitor is gone)",
+        from,
+        to.workspaceId,
+        to.monitorIndex,
+      );
     }
   }
 
@@ -608,9 +647,9 @@ export class FocusMode {
   // whether anything changed.
   promote(window: MetaWindow): boolean {
     for (const state of this.states.values()) {
-      if (inStrip(state, window) && state.centred !== window) {
+      if (inStrip(state, window) && state.centered !== window) {
         this.log.debug("promote %s", window.get_title() ?? "unknown");
-        state.centred = window;
+        state.centered = window;
         return true;
       }
     }
@@ -661,7 +700,7 @@ export class FocusMode {
     this.releasePromoted(state, animate);
 
     // Read before slotOrder sets `shown` to the centered window, as `entering` is.
-    const swappedOut = state.shown !== state.centred ? state.shown : null;
+    const swappedOut = state.shown !== state.centered ? state.shown : null;
     const others = this.slotOrder(state, memberSet, members);
     const visible = workspaceId === this.hooks.activeWorkspaceId();
     state.capacity = Math.max(1, layout.capacity);
@@ -669,9 +708,10 @@ export class FocusMode {
     if (entering) state.first = 0;
     // The window swapped out takes the promoted one's slot, kept in view.
     const swappedAt = swappedOut ? others.indexOf(swappedOut) : -1;
-    state.first = swappedAt >= 0
-      ? revealFirst(state.first, swappedAt, others.length, state.capacity)
-      : clampFirst(state.first, others.length, state.capacity);
+    state.first =
+      swappedAt >= 0
+        ? revealFirst(state.first, swappedAt, others.length, state.capacity)
+        : clampFirst(state.first, others.length, state.capacity);
 
     others.forEach((window, i) => {
       this.syncSlot(state, window, layout.slots[i - state.first] ?? null, animate, visible, entering);
@@ -707,18 +747,18 @@ export class FocusMode {
   private releasePromoted(state: State, animate: boolean): void {
     // Promotion: shown at its square frame, its placement to the centered
     // frame starting from where its thumbnail is drawn.
-    const promoted = state.thumbs.get(state.centred);
+    const promoted = state.thumbs.get(state.centered);
     if (promoted) {
-      state.thumbs.delete(state.centred);
+      state.thumbs.delete(state.centered);
       const from = animate && !keepsFrame(promoted.window) ? promoted.drawnRect() : null;
       this.release(promoted, true);
       if (from) this.hooks.animateFrom(promoted.window, from);
     }
     // One scrolled out of sight (Alt+Tab, the dock) has nowhere to grow
     // from: it fades in at the centered frame once drawn there.
-    const promotedParked = state.parked.get(state.centred);
+    const promotedParked = state.parked.get(state.centered);
     if (promotedParked) {
-      state.parked.delete(state.centred);
+      state.parked.delete(state.centered);
       const w = promotedParked.window;
       if (animate && !keepsFrame(w) && belongsOnScreen(w)) this.hooks.revealOnNextPlacement(w);
       this.unpark(promotedParked, true);
@@ -728,8 +768,12 @@ export class FocusMode {
   // Puts one strip window in its slot as a thumbnail, or parks it when its
   // slot is out of sight (`slot` null).
   private syncSlot(
-    state: State, window: MetaWindow, slot: WorkAreaRect | null,
-    animate: boolean, visible: boolean, entering: boolean,
+    state: State,
+    window: MetaWindow,
+    slot: WorkAreaRect | null,
+    animate: boolean,
+    visible: boolean,
+    entering: boolean,
   ): void {
     if (!slot) {
       // Out of sight. A window there as the mode starts fades out where it
@@ -741,7 +785,7 @@ export class FocusMode {
         this.scrollOut(thumb, animate);
       }
       if (!state.parked.has(window)) {
-        const ghostBelow = !thumb && entering && animate && visible ? state.centred : null;
+        const ghostBelow = !thumb && entering && animate && visible ? state.centered : null;
         const p = this.park(window, ghostBelow);
         if (p) state.parked.set(window, p);
       }
@@ -759,7 +803,9 @@ export class FocusMode {
         this.unpark(p, false);
       }
       appear = (entering || p !== undefined) && animate && visible;
-      thumb = this.makeThumbnail(window, slot, entering && appear ? state.centred : null, p !== undefined) ?? undefined;
+      thumb =
+        this.makeThumbnail(window, slot, entering && appear ? state.centered : null, p !== undefined) ??
+        undefined;
       if (!thumb) return;
       state.thumbs.set(window, thumb);
     }
@@ -776,8 +822,8 @@ export class FocusMode {
   // at the end, most recently used first.
   private slotOrder(state: State, memberSet: Set<MetaWindow>, members: MetaWindow[]): MetaWindow[] {
     const previous = state.shown;
-    if (previous !== state.centred) {
-      const i = state.order.indexOf(state.centred);
+    if (previous !== state.centered) {
+      const i = state.order.indexOf(state.centered);
       const stays = previous !== null && memberSet.has(previous);
       if (i >= 0) {
         if (stays) state.order[i] = previous;
@@ -786,13 +832,13 @@ export class FocusMode {
         state.order.unshift(previous);
       }
     }
-    const order = state.order.filter((w) => memberSet.has(w) && w !== state.centred);
+    const order = state.order.filter((w) => memberSet.has(w) && w !== state.centered);
     const placed = new Set(order);
     for (const window of this.mostRecentFirst(members)) {
-      if (window !== state.centred && !placed.has(window)) order.push(window);
+      if (window !== state.centered && !placed.has(window)) order.push(window);
     }
     state.order = order;
-    state.shown = state.centred;
+    state.shown = state.centered;
     return order;
   }
 
@@ -842,8 +888,12 @@ export class FocusMode {
   }
 
   private disconnectIfIdle(): void {
-    if (this.states.size === 0 && this.pendingReleases.length === 0 && this.pendingUnparks.length === 0 &&
-      this.restackedId !== null) {
+    if (
+      this.states.size === 0 &&
+      this.pendingReleases.length === 0 &&
+      this.pendingUnparks.length === 0 &&
+      this.restackedId !== null
+    ) {
       global.display.disconnect(this.restackedId);
       this.restackedId = null;
       if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
@@ -860,12 +910,15 @@ export class FocusMode {
     forEachSlideLayer(child, (layer) => {
       const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
       if (!state) return;
-      const anchor = layer.cloneOf(state.centred.get_compositor_private());
+      const anchor = layer.cloneOf(state.centered.get_compositor_private());
       for (const thumb of state.thumbs.values()) {
         layer.addCopy(thumb.box, anchor);
       }
       this.log.debug(
-        "workspace slide: %d thumbnails on workspace %d monitor %d", state.thumbs.size, layer.workspaceId, layer.monitor.index,
+        "workspace slide: %d thumbnails on workspace %d monitor %d",
+        state.thumbs.size,
+        layer.workspaceId,
+        layer.monitor.index,
       );
     });
   }
@@ -885,17 +938,23 @@ export class FocusMode {
     if (!actor || actor.is_destroyed()) return null;
     // Where the window is drawn, its own animation included.
     const drawn = drawnNow(actor, frame, bufferOf(window));
-    const thumb = Thumbnail.create(window, slot, FOCUS_STYLE, {
-      animationsEnabled: () => this.hooks.animationsEnabled(),
-      selection: (t) => ({
-        selected: this.selection?.window === t.window && this.selectedThumb() === t,
-        pointed: this.selection?.pointed === true,
-      }),
-      scroll: (event) => {
-        const state = this.stateOf(window);
-        return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
+    const thumb = Thumbnail.create(
+      window,
+      slot,
+      FOCUS_STYLE,
+      {
+        animationsEnabled: () => this.hooks.animationsEnabled(),
+        selection: (t) => ({
+          selected: this.selection?.window === t.window && this.selectedThumb() === t,
+          pointed: this.selection?.pointed === true,
+        }),
+        scroll: (event) => {
+          const state = this.stateOf(window);
+          return state ? this.onScroll(state, event) : Clutter.EVENT_PROPAGATE;
+        },
       },
-    }, this.log);
+      this.log,
+    );
     if (!thumb) return null;
     if (appearBelow || inSlot) {
       thumb.placeInSlot();
@@ -949,7 +1008,10 @@ export class FocusMode {
     const height = Math.round((actor.height || buffer.height) * ky);
     clone.set_size(width, height);
     ghost.set_size(width, height);
-    ghost.set_position(Math.round(drawn.x - (frame.x - buffer.x) * kx), Math.round(drawn.y - (frame.y - buffer.y) * ky));
+    ghost.set_position(
+      Math.round(drawn.x - (frame.x - buffer.x) * kx),
+      Math.round(drawn.y - (frame.y - buffer.y) * ky),
+    );
     this.fadeGhost(ghost, actor, below);
   }
 
@@ -985,7 +1047,8 @@ export class FocusMode {
     const sel = this.selection;
     if (sel?.state === state) {
       const under = [...state.thumbs.values()].find((t) => within(t.slot, x, y));
-      if (under && under.window !== sel.window) this.select(state.workspaceId, state.monitorIndex, under.window, true);
+      if (under && under.window !== sel.window)
+        this.select(state.workspaceId, state.monitorIndex, under.window, true);
       return;
     }
     for (const thumb of state.thumbs.values()) {
@@ -1008,7 +1071,7 @@ export class FocusMode {
     const marks = state.marks ? [state.marks.before, state.marks.after] : [];
     const area = state.marks ? [state.marks.area] : [];
     restackBelow(
-      state.centred.get_compositor_private(),
+      state.centered.get_compositor_private(),
       [...area, ...[...state.thumbs.values()].map((t) => t.box), ...marks],
       this.log,
     );
@@ -1031,7 +1094,10 @@ function within(r: WorkAreaRect, x: number, y: number): boolean {
 
 // Whether the stage point (x, y) falls in the actor's drawn extents.
 function hits(actor: unknown, x: number, y: number): boolean {
-  const a = actor as { get_transformed_position(): [number, number]; get_transformed_size(): [number, number] };
+  const a = actor as {
+    get_transformed_position(): [number, number];
+    get_transformed_size(): [number, number];
+  };
   const [ax, ay] = a.get_transformed_position();
   const [aw, ah] = a.get_transformed_size();
   return x >= ax && x < ax + aw && y >= ay && y < ay + ah;

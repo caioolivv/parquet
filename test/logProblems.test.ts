@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { findProblems, logMessages } from "../scenarios/lib/logProblems.js";
 
 const UUID = "parquet@caioolivv.github.io";
@@ -10,7 +11,7 @@ const EXT = `file:///home/u/.local/share/gnome-shell/extensions/${UUID}`;
 describe("logMessages", () => {
   it("keeps a GJS exception's stack with its first line", () => {
     const lines = [
-      '(gnome-shell:2): Gjs-CRITICAL **: 19:15:22.919: JS ERROR: TypeError: this is null',
+      "(gnome-shell:2): Gjs-CRITICAL **: 19:15:22.919: JS ERROR: TypeError: this is null",
       `debugSnapshot@${EXT}/extension.js:15:9`,
       "@resource:///org/gnome/shell/ui/shellDBus.js line 81 > eval:1:162",
       "(gnome-shell:2): GNOME Shell-Message: 19:15:23.000: next",
@@ -70,7 +71,9 @@ describe("findProblems", () => {
   });
 
   it("reports the extension's own warnings", () => {
-    const lines = ["(gnome-shell:2): GNOME Shell-WARNING **: 17:21:12.000: [parquet][Coordinator] relayout storm"];
+    const lines = [
+      "(gnome-shell:2): GNOME Shell-WARNING **: 17:21:12.000: [parquet][Coordinator] relayout storm",
+    ];
     assert.equal(findProblems(lines, UUID).length, 1);
   });
 

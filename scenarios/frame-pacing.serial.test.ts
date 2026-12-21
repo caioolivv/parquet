@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { type Session, type WindowState, withSession } from "./lib/session.js";
 import { putOnRight } from "./lib/steps.js";
 import { parseTrace, type TraceEntry } from "./lib/trace.js";
-import { withSession, type Session, type WindowState } from "./lib/session.js";
 
 const OPTS = { flags: ["size=1920x1080@144"] };
 
@@ -26,7 +26,7 @@ function changes(entries: TraceEntry[], key: (e: TraceEntry) => string): TraceEn
   return entries.filter((e, i) => i > 0 && key(e) !== key(entries[i - 1]));
 }
 
-test("frame pacing: a drag-resize moves the neighbour on the same frame", async (t) => {
+test("frame pacing: a drag-resize moves the neighbor on the same frame", async (t) => {
   await withSession(t, OPTS, async (s) => {
     const [left, right] = await twoWindows(s);
     const x = left.frame.x + left.frame.width - 1;
@@ -42,7 +42,7 @@ test("frame pacing: a drag-resize moves the neighbour on the same frame", async 
     const onTime = sizes.filter((f) => moves.some((m) => m.monitorPaint === f.monitorPaint)).length;
     assert.ok(
       onTime >= 0.8 * sizes.length,
-      `the neighbour followed on the same frame ${onTime} times out of ${sizes.length}`,
+      `the neighbor followed on the same frame ${onTime} times out of ${sizes.length}`,
     );
   });
 });
@@ -54,7 +54,10 @@ test("frame pacing: the drop preview follows the pointer at the display's rate",
     const y = right.frame.y + Math.floor(right.frame.height / 2);
     // Alternating between the right tile's left and right edge zones, each for
     // 10ms: longer than a frame, shorter than a 16ms tick.
-    const zones: Array<[number, number]> = [[right.frame.x + 20, y], [right.frame.x + right.frame.width - 20, y]];
+    const zones: Array<[number, number]> = [
+      [right.frame.x + 20, y],
+      [right.frame.x + right.frame.width - 20, y],
+    ];
     const path = Array.from({ length: 100 }, (_, i) => zones[i % 2]);
     await s.traceStart();
     await s.drag(left.id, from, from, { path, stepMs: 10 });
@@ -80,7 +83,10 @@ test("frame pacing: a cascade and a crossfade draw a new state on most frames", 
       // From the second change on: the first may be the clone taking over,
       // ahead of the client's commit.
       const span = drawn[drawn.length - 1].monitorPaint! - drawn[1].monitorPaint! + 1;
-      assert.ok(drawn.length - 1 >= 0.8 * span, `${what}: ${drawn.length - 1} drawn states in ${span} frames`);
+      assert.ok(
+        drawn.length - 1 >= 0.8 * span,
+        `${what}: ${drawn.length - 1} drawn states in ${span} frames`,
+      );
     }
   });
 });

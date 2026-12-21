@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type Gio from "gi://Gio";
-import { getLogLevel, isLogLevelPinnedByEnv, Logger, setLogLevel, type LogLevel } from "../model/Logger.js";
-import { parseMode, parseOverrides, type ModeConfig } from "../model/ModeOverrides.js";
+
+import { getLogLevel, isLogLevelPinnedByEnv, Logger, type LogLevel, setLogLevel } from "../model/Logger.js";
+import { type ModeConfig, parseMode, parseOverrides } from "../model/ModeOverrides.js";
 
 // Where the panel button goes in the top bar.
 export interface PanelPlacement {
@@ -20,9 +21,7 @@ export class Settings {
   constructor(gsettings: Gio.Settings) {
     this.gsettings = gsettings;
     this.applyLogLevel();
-    this.handlerIds.push(
-      this.gsettings.connect("changed::log-level", () => this.applyLogLevel()),
-    );
+    this.handlerIds.push(this.gsettings.connect("changed::log-level", () => this.applyLogLevel()));
   }
 
   get raw(): Gio.Settings {
