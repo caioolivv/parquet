@@ -224,13 +224,6 @@
     </key>
 
     <!-- Focus mode -->
-    <key type="d" name="focus-mode-fraction">
-      <range min="0.5" max="1.0"/>
-      <default>0.97</default>
-      <summary>Size of the centered window in focus mode</summary>
-      <description>Share of the work area beside the thumbnail strip that the centered window takes in focus mode, on each axis.</description>
-    </key>
-
     <key type="s" name="focus-mode-side">
       <choices>
         <choice value="left"/>

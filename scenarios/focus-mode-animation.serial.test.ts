@@ -129,7 +129,7 @@ test("focus mode: entering, swapping and leaving focus mode draw nothing magnifi
     assert.equal(f.reactiveInFlight, false, "no thumbnail takes the pointer in flight");
     // Under LARGE_AREA_RATIO the crossfade is the ordinary one, which
     // stretches a little: the centered window, from a 948x1032 tile to
-    // 1526x928, starts 1.11 times as tall.
+    // the full height beside the strip, starts no taller than it ends.
     assert.ok(
       f.actorScale <= 1.2,
       `no window is drawn magnified (max ${f.actorScale.toFixed(2)}: ${f.actorAt})`,

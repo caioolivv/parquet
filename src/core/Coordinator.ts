@@ -71,8 +71,7 @@ import { type SavedScreenModes, ScreenModes } from "./ScreenModes.js";
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).
 const DEFAULT_FLOAT_FRACTION = 0.4;
-// Likewise for focus-mode-fraction and focus-mode-thumbnail-size.
-const DEFAULT_FOCUS_MODE_FRACTION = 0.97;
+// Likewise for focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 // And for stack-tab-height.
 const DEFAULT_STACK_TAB_HEIGHT = 34;
@@ -497,12 +496,7 @@ export class Coordinator {
       );
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
-      for (const k of [
-        "stack-tab-height",
-        "focus-mode-fraction",
-        "focus-mode-side",
-        "focus-mode-thumbnail-size",
-      ]) {
+      for (const k of ["stack-tab-height", "focus-mode-side", "focus-mode-thumbnail-size"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.relayouts.request()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
@@ -1385,7 +1379,6 @@ export class Coordinator {
       this.frameSettings(),
       {
         side: parseFocusSide(this.settings?.focusModeSide),
-        fraction: this.settings?.focusModeFraction ?? DEFAULT_FOCUS_MODE_FRACTION,
         thumbnailSize,
         iconOverhang: iconOverhang(thumbnailSize),
       },

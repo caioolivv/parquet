@@ -6,7 +6,7 @@ import type { WorkAreaRect } from "./types.js";
 export { clampFirst, revealFirst } from "./StripLayout.js";
 
 // Geometry of focus mode for one (workspace, monitor): a strip of square
-// thumbnails along one side of the work area, and the centered window in the
+// thumbnails along one side of the work area, and the window filling the
 // rest. Pure; FocusMode turns the slots into clones. The thumbnails' windows
 // are hidden at a square frame (`hidden`) so each app draws itself square;
 // past `capacity` thumbnails the strip scrolls.
@@ -35,9 +35,6 @@ export interface FocusLayoutInputs {
   // The thumbnails' size, in pixels: the strip's thickness, and each square's
   // side while they all fit along it.
   thumbnailSize: number;
-  // Share of the rest of the area (beside the strip) the centered window
-  // takes, on each axis.
-  fraction: number;
   // Between the strip and the rest, and between thumbnails.
   gap: number;
   // How far each thumbnail's app icon hangs below its square. Reserved under
@@ -87,7 +84,8 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     bottom: { x: area.x, y: area.y, width: area.width, height: area.height - taken },
   }[side];
 
-  const centered = centerIn(rest, inputs.fraction);
+  // The window fills what the strip leaves; `area` is already inset by the outer gap.
+  const centered = rest;
   const square = Math.min(centered.width, centered.height);
   const hidden: WorkAreaRect = {
     x: centered.x + Math.trunc((centered.width - square) / 2),
@@ -110,19 +108,6 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     count,
   );
   return { strip, centered, hidden, slots, capacity, marks };
-}
-
-// `fraction` of `rest` on each axis, never under half of it, centered.
-function centerIn(rest: WorkAreaRect, fraction: number): WorkAreaRect {
-  const f = Math.min(1, Math.max(0.5, fraction));
-  const width = Math.max(1, Math.trunc(rest.width * f));
-  const height = Math.max(1, Math.trunc(rest.height * f));
-  return {
-    x: rest.x + Math.trunc((rest.width - width) / 2),
-    y: rest.y + Math.trunc((rest.height - height) / 2),
-    width,
-    height,
-  };
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {

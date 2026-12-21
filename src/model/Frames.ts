@@ -24,7 +24,6 @@ export interface FrameSettings {
 
 export interface FocusSettings {
   side: FocusSide;
-  fraction: number;
   thumbnailSize: number;
   // How far a thumbnail's icon hangs below it, as the thumbnail draws it.
   iconOverhang: number;
@@ -132,7 +131,6 @@ export function focusLayout(
       area: innerArea(workArea, settings),
       side: focus.side,
       thumbnailSize: focus.thumbnailSize,
-      fraction: focus.fraction,
       gap: Math.max(0, settings.gapInner),
       iconOverhang: focus.iconOverhang,
     },
