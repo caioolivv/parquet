@@ -615,74 +615,66 @@ export class Coordinator {
   toggleFloat(window: MetaWindow): void {
     if (!this.tracker.isManaged(window)) return;
     if (this.blockedByMode(window, "float")) return;
-
-    if (this.floating.isFloating(window)) {
-      const saved = this.floating.restore(window);
-      const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-      const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-      const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-      const liveFrame = window.get_frame_rect();
-      // Re-tile where the window *is*, unless it is still sitting exactly
-      // where we centred it on float — that position carries no intent (it is
-      // just the middle of the screen), so fall back to the tile it came from
-      // and make float/un-float a round trip. A float the user has dragged
-      // somewhere re-tiles there instead.
-      //
-      // A window that was maximized when floated has no usable pre-float tile
-      // (its saved frame is the whole work area), so it re-tiles from its
-      // live position like a moved one.
-      const placed = this.floating.takePlacement(window);
-      const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
-      const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
-      const usePreFloat = untouched && savedIsUsable;
-      const floatFrame = usePreFloat && saved ? saved : liveFrame;
-      this.log.debug(
-        "float-geometry: un-float %s — placed=%s live=%s saved=%s untouched=%s savedUsable=%s -> %s",
-        window.get_title() ?? "unknown",
-        placed ? rectToString(placed) : "none",
-        rectToString(liveFrame),
-        saved ? rectToString(saved) : "none",
-        String(untouched), String(savedIsUsable),
-        usePreFloat ? "pre-float" : "live",
-      );
-      // An untouched float goes back to the tree position it left, not to the
-      // tile its saved rect describes: with the window gone the tree re-flows,
-      // so that rect can name a tile nobody occupies any more. Re-splitting the
-      // sibling it was parted from restores the original layout exactly, and
-      // reaches interior nodes that no frame-based search can (the sibling is
-      // often a whole subtree, not a single tile).
-      const origin = this.floating.takeOrigin(window);
-      const restored = usePreFloat && origin !== null
-        && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
-      if (!restored) {
-        this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
-        this.fitInserted("un-float", workspaceId, monitorIndex, window);
-      }
-      this.log.info(
-        "re-tiled: %s (%s)",
-        window.get_title() ?? "unknown",
-        restored
-          ? "restored to its original tree position"
-          : `anchored on ${usePreFloat ? "pre-float" : "live"} frame`,
-      );
-    } else {
-      // Save the tile to come back to, not necessarily the window's current
-      // frame: a maximized window's frame is the whole work area, whose centre
-      // is just the centre of the screen and tells us nothing about where it
-      // belongs. Its tile is still in the tree at this point, so read that
-      // instead — which is what makes maximize -> float -> un-float a round
-      // trip like any other.
-      this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
-      this.floating.rememberOrigin(window, this.model.treeFor(
-        this.workspaceManager.getWorkspaceIdForWindow(window),
-        this.workspaceManager.getMonitorIndexForWindow(window),
-      ));
-      this.model.removeWindow(window);
-      this.log.info("floating: %s", window.get_title() ?? "unknown");
-      this.placeOnFloat(window);
-    }
-
+    if (this.floating.isFloating(window)) this.unfloat(window);
+    else this.float(window);
     this.relayouts.request();
+  }
+
+  // Takes `window` out of the layout and centres it. The frame saved to come
+  // back to is its tile, not its frame: a maximized window's frame is the
+  // whole work area, which says nothing about where it belongs, so maximize,
+  // float and un-float is a round trip like any other.
+  private float(window: MetaWindow): void {
+    this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
+    this.floating.rememberOrigin(window, this.model.treeFor(
+      this.workspaceManager.getWorkspaceIdForWindow(window),
+      this.workspaceManager.getMonitorIndexForWindow(window),
+    ));
+    this.model.removeWindow(window);
+    this.log.info("floating: %s", window.get_title() ?? "unknown");
+    this.placeOnFloat(window);
+  }
+
+  // Puts `window` back in the layout. A float still where it was centred
+  // carries no intent, so it goes back to the tree position it left: the
+  // sibling it was split from, which its saved tile may no longer name, as
+  // the tree re-flowed without it. A float the user moved, or one that was
+  // maximized when floated (its saved frame is the whole work area),
+  // re-tiles where it is.
+  private unfloat(window: MetaWindow): void {
+    const saved = this.floating.restore(window);
+    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
+    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
+    const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const liveFrame = window.get_frame_rect();
+    const placed = this.floating.takePlacement(window);
+    const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
+    const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
+    const usePreFloat = untouched && savedIsUsable;
+    const floatFrame = usePreFloat && saved ? saved : liveFrame;
+    this.log.debug(
+      "float-geometry: un-float %s — placed=%s live=%s saved=%s untouched=%s savedUsable=%s -> %s",
+      window.get_title() ?? "unknown",
+      placed ? rectToString(placed) : "none",
+      rectToString(liveFrame),
+      saved ? rectToString(saved) : "none",
+      String(untouched), String(savedIsUsable),
+      usePreFloat ? "pre-float" : "live",
+    );
+    const origin = this.floating.takeOrigin(window);
+    const restored = usePreFloat && origin !== null
+      && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
+    if (!restored) {
+      this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
+      this.fitInserted("un-float", workspaceId, monitorIndex, window);
+    }
+    this.log.info(
+      "re-tiled: %s (%s)",
+      window.get_title() ?? "unknown",
+      restored
+        ? "restored to its original tree position"
+        : `anchored on ${usePreFloat ? "pre-float" : "live"} frame`,
+    );
   }
 
   // Puts `window` back where it sat before it floated. Returns false when
@@ -723,28 +715,22 @@ export class Coordinator {
 
   // Copies field by field: Mutter hands back an Mtk.Rectangle whose fields are
   // prototype getters, so anything that later spreads it gets an empty object.
-  // That has already caused two silent bugs on this branch.
   private readFrame(window: MetaWindow): WorkAreaRect {
     const rect = window.get_frame_rect();
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
   }
 
-  // Centres a just-floated window on its own monitor and gives it a sensible
-  // size: the size the app spawned at when we captured one, otherwise a
-  // fraction of the work area. Without this a float keeps its tile geometry,
-  // which almost always needs a manual move and resize straight afterwards.
-  //
-  // Gaps are deliberately not applied: they are a tiling concern, and a
+  // Centres a just-floated window on its own monitor, at the size its app
+  // opened it at if known, otherwise a fraction of the work area: its tile's
+  // geometry would almost always need a move and a resize. No gaps: a
   // centred window has no neighbours to be spaced from.
   private placeOnFloat(
     window: MetaWindow,
     options?: { rememberPlacement?: boolean },
   ): void {
-    // The window is leaving the layout, so it must also leave the maximize
-    // policy's state — otherwise it stays in the kept set and a later focus
-    // change tries to un-maximize a window the policy no longer governs.
-    // Above the kill switch, not below it: the window leaves the layout either
-    // way, and float-center-enabled only decides whether we re-place it.
+    // The window leaves the maximize policy with the layout, or a later
+    // focus change would un-maximize a window the policy no longer governs.
+    // Before the setting's check: it only decides whether the window is moved.
     this.cancelPendingUnmaximize(window);
     this.tracker.clearMaximized(window);
 
@@ -764,10 +750,9 @@ export class Coordinator {
       window.get_title() ?? "unknown", rect.width, rect.height, rect.x, rect.y, source,
     );
 
-    // Remembering the placement is what lets un-float tell "still where we put
-    // it" (anchor on the pre-float tile) from "the user moved it" (anchor
-    // where it sits). A window that floated from birth has no pre-float tile,
-    // so it must always take the second branch.
+    // Lets un-float tell a window still where it was put from one the user
+    // moved. One floating from birth has no tile to go back to, so it keeps
+    // none and always re-tiles where it is.
     if (options?.rememberPlacement !== false) {
       this.floating.setPlacement(window, rect);
     }
