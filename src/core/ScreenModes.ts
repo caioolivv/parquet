@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
+import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import { LayoutModes, nextMode, type LayoutMode } from "../model/LayoutModes.js";
-import { extractVisibleWindows, extractWindows, findLeaf } from "../model/LayoutTree.js";
+import { extractVisibleWindows, extractWindows, findLeaf, type Direction } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
 import type { MetaWindow } from "../model/types.js";
@@ -26,6 +29,10 @@ export interface ScreenModesHooks {
   workspaceAt: (workspaceId: number) => unknown;
   // Un-maximizes a window as one transition from full screen to its frame.
   unmaximize: (window: MetaWindow) => void;
+  // The shortcut bound to a Mutter keybinding action, read under the grab.
+  nameOfAction: (action: number) => string | null;
+  // Focus mode's geometry on one screen for a number of thumbnails.
+  focusLayout: (workspaceId: number, monitorIndex: number, thumbnails: number) => FocusLayout;
 }
 
 // Each screen's mode: tiling, tiling off, or focus mode, and whether it wants
@@ -44,9 +51,21 @@ export class ScreenModes {
   // Focus mode as it was when the screen locked, restored on unlock. The
   // windows are shown for the lock, so nothing hidden sits under it.
   private focusModeBeforeLock: FocusModeInfo[] = [];
+  // Holds the keyboard while a thumbnail is selected.
+  private readonly selectionGrab: FocusSelectionGrab;
   private started = false;
 
-  constructor(private readonly hooks: ScreenModesHooks) {}
+  constructor(private readonly hooks: ScreenModesHooks) {
+    const { focusMode } = hooks;
+    this.selectionGrab = new FocusSelectionGrab(hooks.nameOfAction, {
+      keybinding: (name): void => this.onSelectionKeybinding(name),
+      activate: (): void => this.promoteSelection(),
+      cancel: (reason): void => focusMode.clearSelection(reason),
+      click: (x, y): void => this.onSelectionClick(x, y),
+      motion: (x, y): void => focusMode.pointerMoved(x, y),
+      scroll: (event, x, y): void => focusMode.scrollDuringSelection(event, x, y),
+    });
+  }
 
   // Every screen takes its configured mode.
   start(): void {
@@ -387,5 +406,102 @@ export class ScreenModes {
       const [centred, ...rest] = thumbnails;
       return centred ? [{ ...info, centred, thumbnails: rest }] : [];
     });
+  }
+
+  // Ends a thumbnail selection and lets the keyboard go.
+  endSelection(reason: string): void {
+    this.hooks.focusMode.clearSelection(reason);
+    this.selectionGrab.end();
+  }
+
+  // Focus mode ended its selection: the keyboard goes with it.
+  selectionEnded(): void {
+    this.selectionGrab.end();
+  }
+
+  // The focus key pointing at the strip selects the thumbnail nearest the
+  // centred window, and holds the keyboard until the selection ends.
+  // Returns whether it did.
+  startSelection(focused: MetaWindow, direction: Direction): boolean {
+    const { workspaceManager, focusMode } = this.hooks;
+    const workspaceId = workspaceManager.getWorkspaceIdForWindow(focused);
+    const monitorIndex = workspaceManager.getMonitorIndexForWindow(focused);
+    if (!focusMode.isActive(workspaceId, monitorIndex)) return false;
+    const side = parseFocusSide(this.hooks.settings?.focusModeSide);
+    if (direction !== towardStrip(side)) return false;
+    const windows = focusMode.strip(workspaceId, monitorIndex);
+    if (windows.length === 0) return false;
+    // Computed now, not kept from the last sync: a thumbnail that just
+    // closed leaves its slot until the next relayout.
+    const layout = this.hooks.focusLayout(workspaceId, monitorIndex, windows.length);
+    // Among the thumbnails shown: the strip may be scrolled.
+    const shown = nearestSlot(side, layout.slots, layout.centred);
+    if (shown < 0) return false;
+    const index = Math.min(windows.length - 1, focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
+    if (!this.selectionGrab.begin()) return false;
+    if (!focusMode.select(workspaceId, monitorIndex, windows[index])) {
+      this.selectionGrab.end();
+      return false;
+    }
+    return true;
+  }
+
+  // One of our shortcuts, pressed while a thumbnail is selected.
+  private onSelectionKeybinding(name: string): void {
+    const { focusMode } = this.hooks;
+    const sel = focusMode.selected();
+    if (!sel) {
+      this.selectionGrab.end();
+      return;
+    }
+    const side = parseFocusSide(this.hooks.settings?.focusModeSide);
+    const [command, direction] = name.split("-") as [string, Direction | undefined];
+    if (name === "toggle-focus-mode") {
+      focusMode.clearSelection("toggle");
+      this.toggleFocusMode();
+      return;
+    }
+    if (command === "focus" && direction) {
+      const windows = focusMode.strip(sel.workspaceId, sel.monitorIndex);
+      const index = windows.indexOf(sel.window);
+      if (index < 0) {
+        focusMode.clearSelection("strip gone");
+        return;
+      }
+      const next = step(side, index, windows.length, direction);
+      if (next.kind === "end") focusMode.clearSelection("back to the centred window");
+      else if (next.kind === "select") focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
+      return;
+    }
+    // The swap shortcut aimed at the centred window swaps the selected
+    // thumbnail with it, as Return does.
+    if (command === "swap" && direction === awayFromStrip(side)) {
+      this.promoteSelection();
+      return;
+    }
+    this.log.debug("focus mode selection: %s does nothing here", name);
+  }
+
+  // Promotes the selected thumbnail, as a click does: the keyboard is
+  // released first, so the activated window gets it.
+  private promoteSelection(): void {
+    const sel = this.hooks.focusMode.selected();
+    this.endSelection("promoted");
+    sel?.window.activate(global.get_current_time());
+  }
+
+  // A click while a thumbnail is selected ends the selection; on a
+  // thumbnail, it also promotes that one, as it would without a selection.
+  private onSelectionClick(x: number, y: number): void {
+    const { focusMode } = this.hooks;
+    // Read before the selection ends, while the close button still shows.
+    const closing = focusMode.closeButtonAt(x, y);
+    this.endSelection("click");
+    if (closing) {
+      closing.delete(global.get_current_time());
+      return;
+    }
+    const window = focusMode.thumbnailAt(x, y);
+    window?.activate(global.get_current_time());
   }
 }

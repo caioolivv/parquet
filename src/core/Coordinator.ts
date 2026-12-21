@@ -17,8 +17,6 @@ import { ScreenModes } from "./ScreenModes.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { Stacks } from "../ui/Stacks.js";
 import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
-import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
-import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
 import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
 import { isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
@@ -105,8 +103,6 @@ export class Coordinator {
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.relayouts.request(),
   });
-  // Holds the keyboard while a thumbnail is selected (PR-57c).
-  private readonly selectionGrab: FocusSelectionGrab;
   // The top bar's button (PR-70), while shown.
   private panel: PanelIndicator | null = null;
 
@@ -128,20 +124,9 @@ export class Coordinator {
       activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
       animateFrom: (window, rect): void => this.applier.animateFrom(window, rect),
       revealOnNextPlacement: (window): void => this.applier.revealOnNextPlacement(window),
-      selectionEnded: (): void => this.selectionGrab.end(),
+      selectionEnded: (): void => this.screenModes.selectionEnded(),
       relayout: (): void => this.relayouts.request(),
     }, this.hider);
-    this.selectionGrab = new FocusSelectionGrab(
-      (action) => this.keybindings.nameOfAction(action),
-      {
-        keybinding: (name): void => this.onSelectionKeybinding(name),
-        activate: (): void => this.promoteSelection(),
-        cancel: (reason): void => this.focusMode.clearSelection(reason),
-        click: (x, y): void => this.onSelectionClick(x, y),
-        motion: (x, y): void => this.focusMode.pointerMoved(x, y),
-        scroll: (event, x, y): void => this.focusMode.scrollDuringSelection(event, x, y),
-      },
-    );
     this.maximizePolicy = new MaximizePolicy({
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
@@ -164,6 +149,9 @@ export class Coordinator {
       isLocked: (): boolean => this.lockGuard.isLocked(),
       workspaceAt: (workspaceId): unknown => this.workspaceAt(workspaceId),
       unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
+      nameOfAction: (action): string | null => this.keybindings.nameOfAction(action),
+      focusLayout: (workspaceId, monitorIndex, thumbnails): FocusLayout =>
+        this.focusLayout(workspaceId, monitorIndex, thumbnails),
     });
     this.commands = {
       model: this.model,
@@ -181,7 +169,7 @@ export class Coordinator {
       isOnNoTilingKey: (window): boolean => this.screenModes.isOnNoTilingKey(window),
       blockedByMode: (window, command): boolean => this.screenModes.blockedByMode(window, command),
       blockedByFocusMode: (window, command): boolean => this.screenModes.blockedByFocusMode(window, command),
-      startSelection: (focused, direction): boolean => this.startSelection(focused, direction),
+      startSelection: (focused, direction): boolean => this.screenModes.startSelection(focused, direction),
       raise: (window): void => this.maximizePolicy.raise(window),
     };
     this.dragController = new DragController({
@@ -532,8 +520,7 @@ export class Coordinator {
     // tiles at once. Left at the centred frame they share, they would all
     // overlap once the extension is off. Not while locked: no geometry is
     // written behind the lock screen, and locking already ended the mode.
-    this.focusMode.clearSelection("disabled");
-    this.selectionGrab.end();
+    this.screenModes.endSelection("disabled");
     this.endFocusModeForDisable();
     this.panel?.destroy();
     this.panel = null;
@@ -757,7 +744,7 @@ export class Coordinator {
 
   // What each of the shortcuts does, by its name in the schema, less the
   // "keybinding-" prefix. The directional ones are `<command>-<direction>`,
-  // which a thumbnail selection reads back (onSelectionKeybinding).
+  // which a thumbnail selection reads back (ScreenModes.onSelectionKeybinding).
   private bindings(): Record<string, () => void> {
     const c = this.commands;
     const bindings: Record<string, () => void> = {
@@ -1417,91 +1404,6 @@ export class Coordinator {
     if (sourceId === undefined) return;
     GLib.source_remove(sourceId);
     this.pendingThumbnailActivations.delete(window);
-  }
-
-  // The focus key pointing at the strip selects the thumbnail nearest the
-  // centred window, and holds the keyboard until the selection ends
-  // (PR-57c). Returns whether it did.
-  private startSelection(focused: MetaWindow, direction: Direction): boolean {
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(focused);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(focused);
-    if (!this.focusMode.isActive(workspaceId, monitorIndex)) return false;
-    const side = parseFocusSide(this.settings?.focusModeSide);
-    if (direction !== towardStrip(side)) return false;
-    const windows = this.focusMode.strip(workspaceId, monitorIndex);
-    if (windows.length === 0) return false;
-    // Computed now, not kept from the last sync: a thumbnail that just
-    // closed leaves its slot until the next relayout.
-    const layout = this.focusLayout(workspaceId, monitorIndex, windows.length);
-    // Among the thumbnails shown: the strip may be scrolled (PR-57c).
-    const shown = nearestSlot(side, layout.slots, layout.centred);
-    if (shown < 0) return false;
-    const index = Math.min(windows.length - 1, this.focusMode.scrollOffset(workspaceId, monitorIndex) + shown);
-    if (!this.selectionGrab.begin()) return false;
-    if (!this.focusMode.select(workspaceId, monitorIndex, windows[index])) {
-      this.selectionGrab.end();
-      return false;
-    }
-    return true;
-  }
-
-  // One of our shortcuts, pressed while a thumbnail is selected.
-  private onSelectionKeybinding(name: string): void {
-    const sel = this.focusMode.selected();
-    if (!sel) {
-      this.selectionGrab.end();
-      return;
-    }
-    const side = parseFocusSide(this.settings?.focusModeSide);
-    const [command, direction] = name.split("-") as [string, Direction | undefined];
-    if (name === "toggle-focus-mode") {
-      this.focusMode.clearSelection("toggle");
-      this.screenModes.toggleFocusMode();
-      return;
-    }
-    if (command === "focus" && direction) {
-      const windows = this.focusMode.strip(sel.workspaceId, sel.monitorIndex);
-      const index = windows.indexOf(sel.window);
-      if (index < 0) {
-        this.focusMode.clearSelection("strip gone");
-        return;
-      }
-      const next = step(side, index, windows.length, direction);
-      if (next.kind === "end") this.focusMode.clearSelection("back to the centred window");
-      else if (next.kind === "select") this.focusMode.select(sel.workspaceId, sel.monitorIndex, windows[next.index]);
-      return;
-    }
-    // The swap shortcut aimed at the centred window swaps the selected
-    // thumbnail with it, as Return does.
-    if (command === "swap" && direction === awayFromStrip(side)) {
-      this.promoteSelection();
-      return;
-    }
-    this.log.debug("focus mode selection: %s does nothing here", name);
-  }
-
-  // Promotes the selected thumbnail, as a click does: the keyboard is
-  // released first, so the activated window gets it.
-  private promoteSelection(): void {
-    const sel = this.focusMode.selected();
-    this.focusMode.clearSelection("promoted");
-    this.selectionGrab.end();
-    sel?.window.activate(global.get_current_time());
-  }
-
-  // A click while a thumbnail is selected ends the selection; on a
-  // thumbnail, it also promotes that one, as it would without a selection.
-  private onSelectionClick(x: number, y: number): void {
-    // Read before the selection ends, while the close button still shows.
-    const closing = this.focusMode.closeButtonAt(x, y);
-    this.focusMode.clearSelection("click");
-    this.selectionGrab.end();
-    if (closing) {
-      closing.delete(global.get_current_time());
-      return;
-    }
-    const window = this.focusMode.thumbnailAt(x, y);
-    window?.activate(global.get_current_time());
   }
 
   private isExcludedFromRelayout(window: MetaWindow): boolean {
