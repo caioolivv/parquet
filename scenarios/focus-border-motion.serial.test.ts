@@ -17,10 +17,10 @@ import { openInTurn } from "./lib/steps.js";
 
 // Hooked to the stage's after-paint: for each paint, how far the ring is
 // drawn from where the focused window's actor puts its frame (ring outset
-// included, the actor's scale applied), the ring's and the actor's opacity,
-// and whether the actor is fading (the shell's open animation; a resize's
-// hold behind its snapshot sets opacity without a transition). Kept in a
-// global the test reads back.
+// included, the actor's scale applied), the focused window's id, the ring's
+// and the actor's opacity, and whether the actor is fading (the shell's open
+// animation; a resize's hold behind its snapshot sets opacity without a
+// transition). Kept in a global the test reads back.
 const PROBE = `(() => {
   globalThis.__parquetBorderProbe = [];
   globalThis.__parquetBorderProbeId = global.stage.connect("after-paint", () => {
@@ -34,6 +34,7 @@ const PROBE = `(() => {
     const sx = ae.get_width() / a.width, sy = ae.get_height() / a.height;
     const x = ae.get_x() + (f.x - b.x - 3) * sx, y = ae.get_y() + (f.y - b.y - 3) * sy;
     __parquetBorderProbe.push({
+      id: Number(w.get_id()),
       dx: re.get_x() - x,
       dy: re.get_y() - y,
       dw: re.get_width() - (f.width + 6) * sx,
@@ -48,6 +49,7 @@ const PROBE = `(() => {
 })()`;
 
 type Sample = {
+  id: number;
   dx: number;
   dy: number;
   dw: number;
@@ -81,6 +83,7 @@ test("focus border: drawn on its window at every paint of a swap, a resize, an o
     s.spawn("1", "0", "1", "--first-index", "3", "--slow-commit", "70");
     await s.waitForWindows(3);
     await s.settled();
+    const third = await s.window("test-window r1 w3 slow70");
     await s.keys("Super_L", "Control_L", "h");
     await s.settled();
     const samples = await s.eval<Sample[]>(STOP);
@@ -96,8 +99,8 @@ test("focus border: drawn on its window at every paint of a swap, a resize, an o
     assert.ok(fading.length > 0, "the open's fade was sampled");
     for (const p of fading) assert.equal(p.ring, p.window, "the ring fades in with its window");
     // Once opaque, it no longer follows the window's opacity: held at 0
-    // behind its snapshot, the window keeps its ring.
-    const held = samples.filter((p) => p.window === 0 && !p.fading);
+    // behind its snapshot, the window that faded in keeps its ring.
+    const held = samples.filter((p) => p.id === third.id && p.window === 0 && !p.fading);
     assert.ok(held.length > 0, "a resize's hold was sampled");
     for (const p of held) assert.equal(p.ring, 255, "the ring stays opaque while its window is held");
   });
