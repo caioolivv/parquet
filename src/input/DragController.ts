@@ -564,7 +564,7 @@ export class DragController {
     // requestRelayout() finds every window within a pixel of its tile.
     this.dragging.add(window);
     // The overlay is built lazily on first engagement (see engage), so a plain
-    // click costs no St.Widget and no accent-color Gio.Settings read.
+    // click costs no St.Widget and no accent lookup.
     this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
   }
