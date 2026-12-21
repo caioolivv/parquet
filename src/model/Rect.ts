@@ -36,3 +36,8 @@ function firstSpan(span: number, ratio: number): number {
   if (span <= 1) return span;
   return Math.max(1, Math.min(span - 1, Math.round(ratio * span)));
 }
+
+// A rect as X geometry, "WxH+X+Y", for the log.
+export function rectToString(rect: WorkAreaRect): string {
+  return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
+}
