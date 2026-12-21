@@ -145,8 +145,9 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
 
   | Changed | `SCENARIO_FILES=` |
   |---|---|
-  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode` |
-  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random` |
+  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile` |
+  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random,never-tile` |
+  | `WindowHider` | `focus-mode,stacking,never-tile` |
   | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
   | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
   | `LayoutEdits` | `min-size,refit,stacking,random` |
@@ -157,7 +158,7 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
   | `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
   | `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
-  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize` |
+  | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
   | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
   | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
   | `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |
