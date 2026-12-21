@@ -3,7 +3,10 @@
 import { Logger } from "./Logger.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 import type { LeafNode, TreeNode } from "./LayoutTree.js";
-import { extractWindows, findLeaf, insertBesideFocused, makeLeaf, removeWindow } from "./LayoutTree.js";
+import { extractWindows, findLeaf, findNearestFrame, findNearestWindow, insertBesideFocused, insertNextTo, makeLeaf, removeWindow } from "./LayoutTree.js";
+import { restoreOrigin, type FloatOrigin } from "./FloatingState.js";
+import { sideOfTile } from "./Insertion.js";
+import { rectToString } from "./Rect.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
@@ -54,6 +57,47 @@ export class LayoutModel {
       }
       if (root !== start) this.trees.set(key, root);
     }
+  }
+
+  // Inserts `window` into the screen's tree where `frame` puts it: splitting
+  // the tile the frame sits over, on the side it sits on. insertWindow would
+  // split the anchor's tile along its longer side, so a window dropped in the
+  // top-right corner of a tall tile would land in its bottom half. An empty
+  // screen, or a frame over no tile, inserts beside the nearest window.
+  insertAt(
+    workspaceId: number,
+    monitorIndex: number,
+    window: MetaWindow,
+    frame: WorkAreaRect,
+    workArea: WorkAreaRect,
+  ): void {
+    const tree = this.treeFor(workspaceId, monitorIndex);
+    const nearest = tree ? findNearestFrame(tree, frame, workArea) : null;
+    const targetLeaf = tree && nearest ? findLeaf(tree, nearest.window) : null;
+    if (!tree || !nearest || !targetLeaf) {
+      const anchor = tree ? findNearestWindow(tree, frame, workArea) : null;
+      this.insertWindow(workspaceId, monitorIndex, window, anchor, workArea);
+      return;
+    }
+    const { axis, place } = sideOfTile(frame, nearest);
+    this.log.debug(
+      "insert %s at %s — nearest tile %s (%s) -> split %s/%s",
+      window.get_title() ?? "unknown", rectToString(frame),
+      rectToString(nearest), nearest.window.get_title() ?? "unknown",
+      axis, place,
+    );
+    this.setTree(workspaceId, monitorIndex, insertNextTo(tree, targetLeaf, makeLeaf(window), axis, 0.5, place));
+  }
+
+  // Puts a window that floated back where it sat in the screen's tree.
+  // Returns false, with nothing changed, when what it went back beside has
+  // left that tree.
+  restoreOrigin(workspaceId: number, monitorIndex: number, window: MetaWindow, origin: FloatOrigin): boolean {
+    const tree = this.treeFor(workspaceId, monitorIndex);
+    const root = tree ? restoreOrigin(tree, origin, window) : null;
+    if (!root) return false;
+    this.setTree(workspaceId, monitorIndex, root);
+    return true;
   }
 
   // Moves `window` out of whatever tile it has, alone onto a screen with no
