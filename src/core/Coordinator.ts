@@ -461,7 +461,6 @@ export class Coordinator {
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
-        this.stackStrips.onActiveWorkspaceChanged();
         this.relayouts.request();
       }),
     );

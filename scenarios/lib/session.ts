@@ -647,11 +647,15 @@ export class Session {
   // Focus mode's thumbnails: each clone's window id and where it is
   // drawn on the stage, read from the clone actors themselves.
   thumbnails(prefix = "parquet-thumb:"): Promise<Array<{ id: number; rect: Rect; visible: boolean }>> {
-    return this.eval(`global.window_group.get_children()
+    // Visible when its parents are too: a stack's tabs sit in a holder that
+    // goes with its window.
+    return this.eval(`const all = (a) => [a, ...a.get_children().flatMap(all)];
+      const shown = (a) => a === null || (a.visible && shown(a.get_parent()));
+      all(global.window_group)
       .filter(c => (c.name ?? "").startsWith(${JSON.stringify(prefix)}))
       .map(c => {
         const [x, y] = c.get_transformed_position(), [w, h] = c.get_transformed_size();
-        return { id: Number(c.name.split(":")[1]), visible: c.visible,
+        return { id: Number(c.name.split(":")[1]), visible: shown(c),
           rect: { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) } };
       })`);
   }

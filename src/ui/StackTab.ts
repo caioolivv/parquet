@@ -45,7 +45,13 @@ export class StackTab {
   // The opacity the tab is at or fading to.
   private opacity = 255;
 
-  constructor(window: MetaWindow, slot: WorkAreaRect, hooks: StackTabHooks, log: Logger) {
+  constructor(
+    parent: Clutter.Actor,
+    window: MetaWindow,
+    slot: WorkAreaRect,
+    hooks: StackTabHooks,
+    log: Logger,
+  ) {
     this.window = window;
     this.hooks = hooks;
     const id = String(window.get_id());
@@ -80,7 +86,7 @@ export class StackTab {
     box.add_child(close);
     this.close = close;
 
-    global.window_group.add_child(box);
+    parent.add_child(box);
     this.place(slot);
 
     const press = (event: Clutter.Event): boolean => {

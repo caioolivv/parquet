@@ -543,6 +543,7 @@ export class FocusMode {
       return;
     }
     state.marks ??= makeMarks(
+      global.window_group,
       (direction) => this.scrollBy(state, direction * Math.max(1, state.capacity)),
       (event) => this.onScroll(state, event),
     );

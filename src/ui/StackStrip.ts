@@ -2,12 +2,14 @@
 
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
+import type GObject from "gi://GObject";
 import St from "gi://St";
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import type { LeafNode } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
+import { sameRect } from "../model/Rect.js";
 import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
 import {
   BACKDROP_OPACITY,
@@ -17,7 +19,8 @@ import {
   tabPalette,
   type TabPalette,
 } from "../model/TabStyle.js";
-import type { MetaWindow, WorkAreaRect } from "../model/types.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { followActor } from "./ActorFollow.js";
 import { StackTab } from "./StackTab.js";
 import {
   dropMarks,
@@ -28,7 +31,6 @@ import {
   placeMarks,
   restackBelow,
   scrollSteps,
-  showMarks,
   styleMarks,
 } from "./StripChrome.js";
 
@@ -39,6 +41,15 @@ import {
 
 // A separator's inset from the top and bottom of the tabs beside it.
 const SEPARATOR_INSET_PX = 6;
+
+// The window's actor the bar follows, and what follows it.
+interface Followed {
+  window: MetaWindow;
+  actor: MetaWindowActor;
+  bindings: GObject.Binding[];
+  windowId: number;
+  actorId: number;
+}
 
 // One stack's bar as the relayout lays it out.
 export interface StackStripEntry {
@@ -59,7 +70,16 @@ interface Strip {
   leaf: LeafNode;
   workspaceId: number;
   monitorIndex: number;
+  // Holds the bar and all that goes on it, in the coordinates of the shown
+  // window's actor, and is drawn as that actor is: through every move, resize
+  // and cascade of its window. See ActorFollow.
+  holder: Clutter.Actor;
   bar: St.Widget;
+  followed: Followed | null;
+  // The last layout, and how far the shown window's frame sits inside its
+  // actor (the client's shadow), which its coordinates add.
+  layout: StackLayout;
+  margin: { x: number; y: number };
   tabs: Map<MetaWindow, StackTab>;
   // One between each two tabs in sight, first to last.
   separators: St.Widget[];
@@ -101,11 +121,16 @@ export class StackStrips {
       live.add(entry.leaf);
       let strip = this.strips.get(entry.leaf);
       if (!strip) {
+        const holder = this.makeHolder();
         strip = {
           leaf: entry.leaf,
           workspaceId: entry.workspaceId,
           monitorIndex: entry.monitorIndex,
-          bar: this.makeBar(),
+          holder,
+          bar: this.makeBar(holder),
+          followed: null,
+          layout: entry.layout,
+          margin: { x: 0, y: 0 },
           tabs: new Map(),
           separators: [],
           first: 0,
@@ -126,10 +151,78 @@ export class StackStrips {
     }
   }
 
-  private makeBar(): St.Widget {
+  // Not reactive: its children are, and it has no size of its own to take
+  // clicks with.
+  private makeHolder(): Clutter.Actor {
+    const holder = new Clutter.Actor({ name: "parquet-stack-strip", reactive: false, visible: false });
+    global.window_group.add_child(holder);
+    return holder;
+  }
+
+  private makeBar(holder: Clutter.Actor): St.Widget {
     const bar = new St.Widget({ reactive: true, name: "parquet-stack-bar" });
-    global.window_group.add_child(bar);
+    holder.add_child(bar);
     return bar;
+  }
+
+  // Where `rect`, in the stage's coordinates once the window is at its tile,
+  // is in the holder's: relative to the tile's window, from its actor's
+  // corner.
+  private local(strip: Strip, rect: WorkAreaRect): WorkAreaRect {
+    const { window } = strip.layout;
+    return {
+      x: rect.x - window.x + strip.margin.x,
+      y: rect.y - window.y + strip.margin.y,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  // Makes the holder follow the actor of the window the stack shows, or,
+  // while it has none, stand at the tile.
+  private follow(strip: Strip, visible: boolean): void {
+    const window = strip.leaf.window;
+    if (strip.followed?.window !== window) {
+      this.unfollow(strip);
+      const actor = window.get_compositor_private() as MetaWindowActor | null;
+      if (actor && !actor.is_destroyed()) {
+        strip.followed = {
+          window,
+          actor,
+          bindings: followActor(actor, strip.holder),
+          windowId: window.connect("size-changed", () => this.onSizeChanged(strip)),
+          actorId: actor.connect("destroy", () => this.unfollow(strip)),
+        };
+      }
+    }
+    const frame = window.get_frame_rect();
+    const buffer = window.get_buffer_rect();
+    strip.margin = { x: frame.x - buffer.x, y: frame.y - buffer.y };
+    if (strip.followed) return;
+    const { holder } = strip;
+    holder.set_position(strip.layout.window.x - strip.margin.x, strip.layout.window.y - strip.margin.y);
+    holder.set_scale(1, 1);
+    holder.set_translation(0, 0, 0);
+    holder.visible = visible;
+  }
+
+  private unfollow(strip: Strip): void {
+    const followed = strip.followed;
+    if (!followed) return;
+    strip.followed = null;
+    for (const binding of followed.bindings) binding.unbind();
+    followed.window.disconnect(followed.windowId);
+    if (!followed.actor.is_destroyed()) followed.actor.disconnect(followed.actorId);
+    // Nothing to be drawn as until the next sync says where it stands.
+    strip.holder.visible = false;
+  }
+
+  // A client's shadow appears or goes at a commit, which moves its frame in
+  // its actor: the layout is the same, so lay it out again where it stands.
+  private onSizeChanged(strip: Strip): void {
+    const frame = strip.leaf.window.get_frame_rect();
+    const buffer = strip.leaf.window.get_buffer_rect();
+    if (frame.x - buffer.x !== strip.margin.x || frame.y - buffer.y !== strip.margin.y) this.hooks.relayout();
   }
 
   private syncStrip(strip: Strip, layout: StackLayout, visible: boolean, animate: boolean): void {
@@ -144,28 +237,35 @@ export class StackStrips {
       strip.first = revealFirst(strip.first, members.indexOf(strip.shown), members.length, strip.capacity);
     }
 
+    // Tabs glide to their slots when only the tabs changed; when the tile
+    // did, the holder's own move or resize is the animation.
+    const tileMoved = !sameRect(strip.layout.window, layout.window);
+    strip.layout = layout;
+    this.follow(strip, visible);
     const { bar } = strip;
-    bar.set_position(layout.strip.x, layout.strip.y);
-    bar.set_size(layout.strip.width, layout.strip.height);
-    bar.visible = visible;
+    const at = this.local(strip, layout.strip);
+    bar.set_position(at.x, at.y);
+    bar.set_size(at.width, at.height);
 
     const inSight = new Set(members.slice(strip.first, strip.first + strip.capacity));
     for (const [window, tab] of [...strip.tabs]) {
       if (inSight.has(window)) continue;
       strip.tabs.delete(window);
-      this.release(tab, animate && visible);
+      this.release(tab, animate && strip.holder.visible);
     }
     const slots: WorkAreaRect[] = [];
     members.forEach((window, i) => {
       const slot = layout.slots[i - strip.first];
       if (!slot || !inSight.has(window)) return;
-      slots.push(slot);
+      const spot = this.local(strip, slot);
+      slots.push(spot);
       let tab = strip.tabs.get(window);
       const made = !tab;
       if (!tab) {
         tab = new StackTab(
+          strip.holder,
           window,
-          slot,
+          spot,
           {
             isShown: (): boolean => window === strip.leaf.window,
             palette: (): TabPalette => this.palette,
@@ -176,34 +276,41 @@ export class StackStrips {
         );
         strip.tabs.set(window, tab);
       }
-      tab.box.visible = visible;
-      tab.moveTo(slot, animate && !made);
-      if (made && animate && visible) tab.appear(this.contentOpacity(strip));
+      tab.moveTo(spot, animate && !made && !tileMoved);
+      if (made && animate && strip.holder.visible) tab.appear(this.contentOpacity(strip));
     });
-    this.placeSeparators(strip, slots, visible);
+    this.placeSeparators(strip, slots);
 
     if (layout.marks) {
       strip.marks ??= makeMarks(
+        strip.holder,
         (direction) => this.scrollBy(strip, direction * strip.capacity),
         (event) => this.onScroll(strip, event),
       );
       const after = Math.max(0, members.length - strip.first - layout.slots.length);
-      placeMarks(strip.marks, layout.strip, layout.marks, { before: strip.first, after }, visible);
+      placeMarks(
+        strip.marks,
+        at,
+        { before: this.local(strip, layout.marks.before), after: this.local(strip, layout.marks.after) },
+        { before: strip.first, after },
+        true,
+      );
     } else if (strip.marks) {
       dropMarks(strip.marks, animate ? this.fader : null);
       strip.marks = null;
     }
     this.styleStrip(strip);
+    this.orderChildren(strip);
     this.restackStrip(strip);
   }
 
   // A separator in the gap between each two tabs, `slots` first to last.
-  private placeSeparators(strip: Strip, slots: WorkAreaRect[], visible: boolean): void {
+  private placeSeparators(strip: Strip, slots: WorkAreaRect[]): void {
     const wanted = Math.max(0, slots.length - 1);
     while (strip.separators.length > wanted) strip.separators.pop()?.destroy();
     while (strip.separators.length < wanted) {
       const separator = new St.Widget({ reactive: false });
-      global.window_group.add_child(separator);
+      strip.holder.add_child(separator);
       strip.separators.push(separator);
     }
     strip.separators.forEach((separator, i) => {
@@ -211,7 +318,6 @@ export class StackStrips {
       const height = Math.max(1, left.height - 2 * SEPARATOR_INSET_PX);
       separator.set_position(left.x + left.width, left.y + Math.trunc((left.height - height) / 2));
       separator.set_size(1, height);
-      separator.visible = visible;
     });
   }
 
@@ -288,18 +394,6 @@ export class StackStrips {
     this.hooks.relayout();
   }
 
-  // Shows or hides each bar with its workspace.
-  onActiveWorkspaceChanged(): void {
-    const active = this.hooks.activeWorkspaceId();
-    for (const strip of this.strips.values()) {
-      const visible = strip.workspaceId === active;
-      for (const actor of [strip.bar, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box)]) {
-        actor.visible = visible;
-      }
-      if (strip.marks) showMarks(strip.marks, visible);
-    }
-  }
-
   // Drops every bar at once (disable).
   destroy(): void {
     for (const strip of [...this.strips.values()]) this.drop(strip, false);
@@ -309,16 +403,17 @@ export class StackStrips {
 
   private drop(strip: Strip, animate: boolean): void {
     this.strips.delete(strip.leaf);
-    for (const tab of strip.tabs.values()) this.release(tab, animate && tab.box.visible);
+    // What fades is taken out of the holder, which goes at once.
+    const fade = animate && strip.holder.visible;
+    this.unfollow(strip);
+    for (const tab of strip.tabs.values()) this.release(tab, fade);
     strip.tabs.clear();
-    for (const separator of strip.separators) {
-      separator.destroy();
-    }
+    // The separators go with the holder.
     strip.separators = [];
-    if (animate && strip.bar.visible) this.fader.fadeAway(strip.bar);
-    else strip.bar.destroy();
-    if (strip.marks) dropMarks(strip.marks, animate ? this.fader : null);
+    if (fade) this.fader.fadeAway(strip.bar);
+    if (strip.marks) dropMarks(strip.marks, fade ? this.fader : null);
     strip.marks = null;
+    strip.holder.destroy();
     if (this.strips.size === 0) this.disconnect();
   }
 
@@ -331,20 +426,24 @@ export class StackStrips {
     this.fader.fadeAway(tab.box);
   }
 
-  // Keeps each bar just below the window its stack shows, so what covers
+  // Keeps each holder just below the window its stack shows, so what covers
   // that window covers its bar too.
   private restack(): void {
     for (const strip of this.strips.values()) this.restackStrip(strip);
   }
 
   private restackStrip(strip: Strip): void {
-    const marks = strip.marks ? [strip.marks.before, strip.marks.after] : [];
-    const area = strip.marks ? [strip.marks.area] : [];
-    restackBelow(
-      strip.leaf.window.get_compositor_private(),
-      [strip.bar, ...area, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box), ...marks],
-      this.log,
-    );
+    restackBelow(strip.leaf.window.get_compositor_private(), [strip.holder], this.log);
+  }
+
+  // Each of the holder's children above the one before it: the bar at the
+  // bottom, then the scroll area, the separators, the tabs and the marks.
+  private orderChildren(strip: Strip): void {
+    const marks = strip.marks ? [strip.marks.area, strip.marks.before, strip.marks.after] : [];
+    const tabs = [...strip.tabs.values()].map((t) => t.box);
+    for (const child of [strip.bar, ...marks.slice(0, 1), ...strip.separators, ...tabs, ...marks.slice(1)]) {
+      strip.holder.set_child_above_sibling(child, null);
+    }
   }
 
   private connectIfNeeded(): void {
@@ -396,10 +495,7 @@ export class StackStrips {
       for (const strip of this.strips.values()) {
         if (strip.workspaceId !== layer.workspaceId || strip.monitorIndex !== layer.monitor.index) continue;
         const anchor = layer.cloneOf(strip.leaf.window.get_compositor_private());
-        const actors = [strip.bar, ...strip.separators, ...[...strip.tabs.values()].map((t) => t.box)];
-        for (const actor of actors) {
-          layer.addCopy(actor, anchor);
-        }
+        layer.addCopy(strip.holder, anchor);
       }
     });
   }

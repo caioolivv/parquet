@@ -8,6 +8,7 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
 import type { Settings } from "../shell/Settings.js";
+import { followActor } from "./ActorFollow.js";
 
 // A ring in the accent color around the focused window's frame, drawn just
 // outside it, over the gap.
@@ -17,23 +18,6 @@ const BORDER_PX = 3;
 // libadwaita's window corner radius (--window-radius), which the ring's
 // inner edge follows. See docs/mutter.md, "Window properties".
 const WINDOW_RADIUS_PX = 15;
-
-// What the border copies from the window's actor, so it is drawn wherever
-// the actor is: moved by Mutter, eased by a cascade or a crossfade, scaled
-// by the shell's own effects, hidden with its workspace. See docs/mutter.md,
-// "Window actors and visibility".
-const FOLLOWED = [
-  "x",
-  "y",
-  "width",
-  "height",
-  "translation-x",
-  "translation-y",
-  "scale-x",
-  "scale-y",
-  "pivot-point",
-  "visible",
-] as const;
 
 export interface FocusBorderHooks {
   // Whether `window`, focused, gets the border: one Parquet manages, on a
@@ -161,9 +145,7 @@ export class FocusBorder {
   private attach(window: MetaWindow, actor: MetaWindowActor): void {
     this.detach();
     const holder = this.holder!;
-    const bindings = FOLLOWED.map((property) =>
-      actor.bind_property(property, holder, property, GObject.BindingFlags.SYNC_CREATE),
-    );
+    const bindings = followActor(actor, holder);
     const resync = (): void => this.sync();
     this.attached = {
       window,
