@@ -22,6 +22,15 @@ export type FloatOrigin =
   | { kind: "split"; sibling: TreeNode; axis: SplitAxis; ratio: number; place: "before" | "after" }
   | { kind: "stack"; leaf: LeafNode; index: number; shown: boolean };
 
+// What un-floating a window reads: the tile it left, the frame it was centered
+// to (null when nothing centered it) and where it sat in its tree (null when
+// it was alone there, or never tiled).
+export interface Unfloated {
+  frame: WorkAreaRect;
+  placement: WorkAreaRect | null;
+  origin: FloatOrigin | null;
+}
+
 // The floating windows, and what placing them reads: the tile each left, where
 // it was centered, where it sat in its tree, and the size its app opened it at.
 // Every map holds strong MetaWindow refs, so forget() is called for each
@@ -56,12 +65,23 @@ export class FloatingState {
     );
   }
 
-  restore(window: MetaWindow): WorkAreaRect | null {
+  // Ends `window`'s float and returns what the shortcut reads to put it back.
+  // A drop discards it, since the window goes where it was dropped, but all of
+  // it goes either way: a kept origin pins a detached subtree, and a kept
+  // centered frame can make a later float look untouched.
+  unfloat(window: MetaWindow): Unfloated | null {
     const frame = this.windows.get(window);
     if (!frame) return null;
+    const unfloated = {
+      frame,
+      placement: this.placements.get(window) ?? null,
+      origin: this.origins.get(window) ?? null,
+    };
     this.windows.delete(window);
-    this.log.debug("restore: %s", window.get_title() ?? "unknown");
-    return frame;
+    this.placements.delete(window);
+    this.origins.delete(window);
+    this.log.debug("unfloat: %s", window.get_title() ?? "unknown");
+    return unfloated;
   }
 
   getFloatingWindows(): Map<MetaWindow, WorkAreaRect> {
@@ -84,32 +104,12 @@ export class FloatingState {
     this.placements.set(window, copyRect(frame));
   }
 
-  // The frame `window` was centered to, which is then forgotten.
-  takePlacement(window: MetaWindow): WorkAreaRect | null {
-    const placed = this.placements.get(window) ?? null;
-    this.placements.delete(window);
-    return placed;
-  }
-
   // Records where `window` sits in `tree`, to be called while it is still
   // there. A sole window has no sibling to anchor to and records nothing:
   // removing it empties the tree, and re-inserting it is the empty case.
   rememberOrigin(window: MetaWindow, tree: TreeNode | null): void {
     const origin = tree ? originIn(tree, window) : null;
     if (origin) this.origins.set(window, origin);
-  }
-
-  // Where `window` sat before it floated, which is then forgotten.
-  takeOrigin(window: MetaWindow): FloatOrigin | null {
-    const origin = this.origins.get(window) ?? null;
-    this.origins.delete(window);
-    return origin;
-  }
-
-  // A window dropped back into the layout goes where it was dropped, not
-  // where it came from, and a kept origin would pin a detached subtree.
-  forgetOrigin(window: MetaWindow): void {
-    this.origins.delete(window);
   }
 
   // Drops everything kept for a window that is gone, and every origin whose

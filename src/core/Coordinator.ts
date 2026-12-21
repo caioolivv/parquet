@@ -200,11 +200,6 @@ export class Coordinator {
       settings: this.settings,
       requestRelayout: (): void => this.relayouts.request(),
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
-      // A drag that drops a floating window back into the layout un-floats it
-      // without going through toggleFloat, so it has to drop the record too —
-      // the window is being placed where it was dropped, not where it came
-      // from, and a kept record would pin a detached subtree.
-      forgetFloatOrigin: (w: MetaWindow): void => this.floating.forgetOrigin(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
         this.model.trySwap(this.editScope(workspaceId), "drag swap", a, b),
@@ -617,12 +612,13 @@ export class Coordinator {
   // tile may no longer name that sibling). A float the user moved, or one
   // maximized when floated, re-tiles where it is.
   private unfloat(window: MetaWindow): void {
-    const saved = this.floating.restore(window);
+    const record = this.floating.unfloat(window);
+    const saved = record?.frame ?? null;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const liveFrame = window.get_frame_rect();
-    const placed = this.floating.takePlacement(window);
+    const placed = record?.placement ?? null;
     const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
     const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
     const usePreFloat = untouched && savedIsUsable;
@@ -637,7 +633,7 @@ export class Coordinator {
       String(savedIsUsable),
       usePreFloat ? "pre-float" : "live",
     );
-    const origin = this.floating.takeOrigin(window);
+    const origin = record?.origin ?? null;
     const restored =
       usePreFloat && origin !== null && this.restoreToFloatOrigin(workspaceId, monitorIndex, window, origin);
     if (!restored) {
