@@ -12,14 +12,10 @@ import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { drawnFrame } from "../model/VisualFrame.js";
 
-// One live thumbnail of a window: a Clutter.Clone of its actor, with rounded
-// corners, a drop shadow and its app's icon on the bottom edge, growing a
-// little and showing its title and a close button under the pointer, as the
-// overview's previews do. Focus mode's strip (PR-57) is made of these; the
-// strip that owns one decides its slot, its selection and whether its window
-// is hidden (WindowHider), which a thumbnail never does itself.
-//
-// The thumbnails are inspired by MosaicWM's miniatures
+// One live thumbnail of a window: a Clutter.Clone with rounded corners, a
+// shadow, its app's icon, and a title and close button under the pointer.
+// The strip that owns it decides its slot, selection and whether its window
+// is hidden (WindowHider). Inspired by MosaicWM's miniatures
 // (https://github.com/CleoMenezesJr/MosaicWM); no code is taken from it.
 
 // How a strip's thumbnails look, which depends on how large they are.
@@ -39,17 +35,14 @@ export interface ThumbnailStyle {
 }
 
 const SHADOW = "0 6px 18px rgba(0, 0, 0, 0.55)";
-// The keyboard selection's border (PR-57c).
+// The keyboard selection's border.
 export const SELECTION_BORDER_PX = 4;
 const HOVER_MS = 150;
 // How long a thumbnail takes to fly between its window and its slot.
 const ANIMATION_MS = 200;
 // How long a thumbnail fades in or out where it is. Entering and leaving
-// focus mode (PR-57c): the windows going to the strip fade out where they
-// are and their thumbnails fade in at their slots, growing from
-// APPEAR_SCALE; leaving, the thumbnails fade out the same way and each
-// window fades in at its tile. Nothing flies across the screen: only the
-// centred window moves, as any tiled window does.
+// focus mode, windows and thumbnails cross-fade in place, the thumbnails
+// growing from APPEAR_SCALE; only the centered window moves.
 export const FADE_MS = 150;
 export const APPEAR_SCALE = 0.85;
 
@@ -102,7 +95,7 @@ export class Thumbnail {
   // itself. It is never scaled: in flight it is laid out at the size it is
   // drawn, so the corners, shadow and icon keep their own size.
   readonly box: St.Widget;
-  // Everything drawn, at the box's size, scaled about its centre on hover:
+  // Everything drawn, at the box's size, scaled about its center on hover:
   // the shadow, the clone, the icon, the caption and the close button.
   readonly content: St.Widget;
   readonly close: St.Button;
@@ -246,8 +239,8 @@ export class Thumbnail {
   private connectSignals(): void {
     const { box, close, window, actor, caption } = this;
     const activate = (event: Clutter.Event): boolean => {
-      // St.Button takes its clicks through a gesture, which leaves the press
-      // to bubble up here: a press on the close button is the button's.
+      // A press on the close button is the button's: it bubbles up here too.
+      // See docs/mutter.md, "Shell internals".
       const target = global.stage.get_event_actor(event) ?? null;
       if (target !== null ? close.contains(target) : close.hover) return Clutter.EVENT_PROPAGATE;
       // Focus is the one way a thumbnail is chosen: clicking only focuses
@@ -290,9 +283,9 @@ export class Thumbnail {
       target: window,
       id: window.connect("size-changed", () => this.onSizeChanged()),
     });
-    // The actor takes its new size only once the window's new buffer is
-    // committed, after size-changed: the rounded clip maps the clone's own
-    // pixels, so it is refitted then too.
+    // The rounded clip maps the clone's own pixels, so it is refitted when
+    // the actor takes its new size. See docs/mutter.md, "Size and position
+    // changes".
     for (const prop of ["notify::width", "notify::height"] as const) {
       this.signals.push({ target: actor, id: actor.connect(prop, () => this.onSizeChanged()) });
     }
@@ -346,8 +339,8 @@ export class Thumbnail {
   }
 
   // Lays the box out for its size: the window's frame fitted inside it,
-  // centred, with its aspect ratio kept (a window of the slot's shape fills
-  // it exactly), rounded and shadowed; the icon centred on its bottom edge,
+  // centered, with its aspect ratio kept (a window of the slot's shape fills
+  // it exactly), rounded and shadowed; the icon centered on its bottom edge,
   // half over it, as the overview places a window's icon; the caption above
   // the icon and the close button in the top right corner.
   layout(): void {
@@ -364,15 +357,10 @@ export class Thumbnail {
 
     box.set_size(bw, bh);
     content.set_size(bw, bh);
-    // The clone is sized by hand: a hidden source does not pass its
-    // relayouts on, so a clone left to follow it keeps the window's size
-    // from when it was hidden, and draws the grown window cropped. It is
-    // given the size it is drawn at, and draws its source scaled to fit,
-    // rather than given the window's size and scaled down: the rounded
-    // corners' effect paints it offscreen at its own size, which was the
-    // window's whole buffer (a 2600px square, for each thumbnail, on a 4K
-    // monitor at 150%, the shell rendering clients at twice the size), and
-    // stalled the shell for up to a quarter of a second on entering.
+    // Sized by hand to what is drawn, not to the window's size and scaled down:
+    // the corners' effect would paint the whole buffer of each thumbnail, and
+    // a hidden source does not pass its relayouts on. See docs/mutter.md,
+    // "Window actors and visibility" and "Stage painting".
     const sourceW = this.actor.width || buffer.width;
     const sourceH = this.actor.height || buffer.height;
     this.cloneScale = scale;
@@ -423,10 +411,9 @@ export class Thumbnail {
     close.set_position(Math.round(x + w - closeW - inset), y + inset);
   }
 
-  // Grows the thumbnail under the pointer, or selected from the keyboard
-  // (PR-57c), and shows its caption; the close button only under the
-  // pointer, the accent border only on the selection. Puts it back when
-  // neither holds.
+  // Grows the thumbnail under the pointer, or selected from the keyboard,
+  // and shows its caption; the close button only under the pointer, the
+  // accent border only on the selection. Puts it back when neither holds.
   setHighlight(): void {
     const { box, content, caption, close, selectionBorder } = this;
     const hover = box.hover;
@@ -465,7 +452,7 @@ export class Thumbnail {
   }
 
   // Where, inside the box, the window's frame is drawn: the clone's frame
-  // rect, through the content's hover scale about its centre.
+  // rect, through the content's hover scale about its center.
   private innerRect(): WorkAreaRect {
     const { content, clone, frame, buffer } = this;
     const { w: bw, h: bh } = this.boxSize();
@@ -504,12 +491,10 @@ export class Thumbnail {
     box.set_position(Math.round(rect.x - inner.x), Math.round(rect.y - inner.y));
   }
 
-  // Flies the box to `slot`. It is laid out afresh at every frame, at the
-  // size it is drawn, rather than scaled: a box laid out for the slot and
-  // scaled up to the window's size (seven times, for a window the screen's
-  // width) scales its corners, shadow and icon with it. It takes no pointer
-  // in flight, so it neither grows nor shows its title under a pointer it
-  // crosses on the way.
+  // Flies the box to `slot`, laid out afresh every frame at the size it is
+  // drawn, not scaled, which would scale its corners, shadow and icon too. It
+  // takes no pointer in flight, so it neither grows nor shows its title under
+  // a pointer it crosses.
   moveTo(slot: WorkAreaRect, animate: boolean): void {
     const { box } = this;
     this.stopFlight();
@@ -554,7 +539,7 @@ export class Thumbnail {
     flight.start();
   }
 
-  // Whether a flight's timeline is running (PR-67).
+  // Whether a flight's timeline is running.
   isFlying(): boolean {
     return this.flight !== null;
   }
@@ -566,9 +551,8 @@ export class Thumbnail {
   }
 
   // In its slot: it takes the pointer again, and the hover it missed. Read
-  // from a fresh pick: the shell's own idea of what is under a pointer that
-  // did not move goes stale while thumbnails move under it (a scroll), and
-  // would leave a thumbnail that moved away highlighted.
+  // from a fresh pick, since the hover state goes stale under a pointer that
+  // did not move. See docs/mutter.md, "Shell internals".
   land(): void {
     const { box } = this;
     box.reactive = true;

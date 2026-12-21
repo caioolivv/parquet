@@ -18,22 +18,13 @@ import {
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { belongsOnScreen, type WindowHider } from "../shell/WindowHider.js";
 
-// Focus mode (PR-57): on one (workspace, monitor), one window is centred and
-// every other tiled window there is shown as a small square, live thumbnail
-// in a strip along one side, with its app's icon (Thumbnail).
-//
-// The layout tree is never touched. While the mode is on, the Coordinator
-// gives the centred window its frame and every other window of that key a
-// square frame of its own, hidden behind the centred one: each app draws
-// itself square, and its clone fills a square thumbnail. Promoting a
-// thumbnail, or leaving the mode, is then an ordinary animated placement,
-// told to start from where the thumbnail is drawn (LayoutApplier.animateFrom).
-//
-// A thumbnail is a Clutter.Clone of the window actor, with the actor hidden
-// through WindowHider (`visible = false`, kept hidden across workspace
-// switches).
+// Focus mode: on one (workspace, monitor), one window is centered and the
+// others are live square thumbnails in a strip (Thumbnail). The layout tree
+// is untouched: every other window gets a square frame hidden behind the
+// centered one, and promoting one or leaving the mode is an ordinary placement
+// animated from where the thumbnail is drawn (LayoutApplier.animateFrom).
 
-// How focus mode's thumbnails look: 200px by default (PR-57a).
+// How focus mode's thumbnails look: 200px by default.
 const FOCUS_STYLE: ThumbnailStyle = {
   iconShare: 0.3,
   iconMinPx: 24,
@@ -46,7 +37,7 @@ const FOCUS_STYLE: ThumbnailStyle = {
 
 type Thumb = Thumbnail;
 
-// A strip window scrolled out of sight (PR-57c): hidden, with no thumbnail,
+// A strip window scrolled out of sight: hidden, with no thumbnail,
 // no clone and no square frame (the Coordinator gives it no frame at all,
 // so it keeps its tile's until it is scrolled into view or the mode ends).
 interface Parked {
@@ -58,7 +49,7 @@ interface State {
   workspaceId: number;
   monitorIndex: number;
   centred: MetaWindow;
-  // The centred window as of the last sync, to tell a promotion from it.
+  // The centered window as of the last sync, to tell a promotion from it.
   shown: MetaWindow | null;
   // Who sits in which slot, first slot first. A new thumbnail joins at the
   // end; a promoted one leaves its slot to the window it replaces, so
@@ -101,7 +92,7 @@ export interface FocusModeHooks {
   // it.
   revealOnNextPlacement(window: MetaWindow): void;
   // The keyboard selection ended, for any reason: whoever holds the keyboard
-  // for it lets go (PR-57c).
+  // for it lets go.
   selectionEnded(): void;
   // The strip scrolled: lay its key out again, which mounts the thumbnails
   // scrolled into view and gives their windows their square frames.
@@ -154,7 +145,7 @@ export class FocusMode {
   // Main.uiGroup `child-added`, connected with `restacked`: where the
   // workspace-switch slide adds its layers (addToSlide).
   private uiGroupChildAddedId: number | null = null;
-  // The thumbnail selected from the keyboard (PR-57c): one at most, in one
+  // The thumbnail selected from the keyboard: one at most, in one
   // state. Cleared whenever that thumbnail or its state goes away.
   // `pointed`: the pointer is over the selected thumbnail, which then shows
   // its close button as on hover (the grab keeps the thumbnails' own hover
@@ -175,7 +166,7 @@ export class FocusMode {
   }
 
   // Thumbnail flights in progress: their timelines are the only sources
-  // focus mode arms (PR-67).
+  // focus mode arms.
   pendingSources(): number {
     let armed = 0;
     for (const state of this.states.values()) {
@@ -188,7 +179,7 @@ export class FocusMode {
     return this.states.get(key(workspaceId, monitorIndex))?.centred ?? null;
   }
 
-  // Picks the centred window outright: for the relayout when the one it had
+  // Picks the centered window outright: for the relayout when the one it had
   // is no longer there (closed, released), and for a focused window that
   // joins the key (opened or moved there). The one it replaces becomes a
   // thumbnail at the next sync. No-op without a state.
@@ -197,7 +188,7 @@ export class FocusMode {
     if (state) state.centred = window;
   }
 
-  // The key whose state holds `window`, centred or as a thumbnail.
+  // The key whose state holds `window`, centered or as a thumbnail.
   keyOf(window: MetaWindow): { workspaceId: number; monitorIndex: number } | null {
     for (const state of this.states.values()) {
       if (state.centred === window || inStrip(state, window)) {
@@ -292,7 +283,7 @@ export class FocusMode {
   }
 
   // The thumbnails on screen, with where each is drawn, for picking a window
-  // from the top bar's button (PR-70).
+  // from the top bar's button.
   shownThumbnails(): Array<{ window: MetaWindow; actor: unknown; rect: WorkAreaRect }> {
     return [...this.states.values()].flatMap((state) => [...state.thumbs.values()].flatMap((thumb) => {
       if (!thumb.box.visible) return [];
@@ -455,13 +446,11 @@ export class FocusMode {
     this.disconnectIfIdle();
   }
 
-  // A thumbnail of a mode that ended fades out in its slot, showing a still
-  // image of its window, while the window is shown again: the relayout
-  // places it at its tile unanimated, and it fades in there once its client
-  // has redrawn at the tile. The thumbnail cannot keep its live clone: the
-  // window is hidden, clone and all, until that redraw. Growing the window
-  // out of its thumbnail instead drew it stretched on the way, and with
-  // every window at once, more than one frame can carry.
+  // A thumbnail of a mode that ended fades out in its slot as a still of its
+  // window, while the window is placed at its tile unanimated and fades in
+  // once its client has redrawn there. The live clone cannot stay: the window
+  // is hidden, clone and all, until then. Growing it out of its thumbnail
+  // would draw it stretched, for every window at once.
   private retire(thumb: Thumb): void {
     const { box, window } = thumb;
     if (!this.hooks.animationsEnabled() || !box.visible || !belongsOnScreen(window)) {
@@ -487,7 +476,7 @@ export class FocusMode {
   }
 
   // Hides a strip window scrolled out of sight. With `ghostBelow` (the
-  // centred window, as the mode starts), it fades out where it is drawn,
+  // centered window, as the mode starts), it fades out where it is drawn,
   // under that one.
   private park(window: MetaWindow, ghostBelow: MetaWindow | null): Parked | null {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
@@ -534,13 +523,10 @@ export class FocusMode {
     dropMarks(marks, fade ? this.fader : null);
   }
 
-  // Drops thumbnails whose windows are no longer in their key's tree (moved
-  // to another monitor or workspace), on every state, re-picks a centred
-  // window that left, and ends any state left with fewer than two windows.
-  // The relayout's sync does the same for the states it lays out, which are
-  // on the active workspace only; this keeps a state on another workspace
-  // from holding on to a window that left it. `membersOf` gives a key's tree
-  // windows.
+  // Drops thumbnails of windows no longer in their key's tree, re-picks a
+  // centered window that left, and ends states left with fewer than two
+  // windows. The sync does the same for the active workspace only; this keeps
+  // other workspaces' states from holding a window that left.
   prune(membersOf: (workspaceId: number, monitorIndex: number) => MetaWindow[]): void {
     for (const state of [...this.states.values()]) {
       const members = new Set(membersOf(state.workspaceId, state.monitorIndex));
@@ -557,7 +543,7 @@ export class FocusMode {
       if (members.size < 2) {
         this.exit(state.workspaceId, state.monitorIndex, "fewer than two windows");
       } else if (!members.has(state.centred)) {
-        // The centred window left (sent to another workspace, followed
+        // The centered window left (sent to another workspace, followed
         // there): the most recently used one left takes its place, so no
         // window is named in two states and the slide finds its clone.
         state.centred = this.mostRecentFirst([...members])[0];
@@ -567,7 +553,7 @@ export class FocusMode {
   }
 
   // Monitors changed. A state whose monitor is gone (its index is now past
-  // the last one) moves, thumbnails and all, to the key its centred window
+  // the last one) moves, thumbnails and all, to the key its centered window
   // was merged into. If that key has a state of its own, the moved state
   // ends instead, and its windows join that one's strip at the next sync.
   rehome(
@@ -609,7 +595,7 @@ export class FocusMode {
 
   // Shows a thumbnail's window again, its next placement starting from where
   // the thumbnail is drawn, so it grows out of it rather than jumping out
-  // from behind the centred window. The relayout that places it must follow
+  // from behind the centered window. The relayout that places it must follow
   // in the same turn (it does: every caller runs inside one).
   private releaseFromThumbnail(thumb: Thumb): void {
     const from = this.hooks.animationsEnabled() ? thumb.drawnRect() : null;
@@ -617,7 +603,7 @@ export class FocusMode {
     if (from && belongsOnScreen(thumb.window)) this.hooks.animateFrom(thumb.window, from);
   }
 
-  // Makes `window` the centred window of the state it belongs to, if it is a
+  // Makes `window` the centered window of the state it belongs to, if it is a
   // thumbnail there. The swap itself happens at the next sync. Returns
   // whether anything changed.
   promote(window: MetaWindow): boolean {
@@ -659,7 +645,7 @@ export class FocusMode {
     this.checkSelection();
   }
 
-  // Brings one key's actors in line with its state: the centred window shown,
+  // Brings one key's actors in line with its state: the centered window shown,
   // every other member a thumbnail in `layout`'s slots, in the state's slot
   // order. Called by the Coordinator's relayout, before it applies frames.
   sync(workspaceId: number, monitorIndex: number, members: MetaWindow[], layout: FocusLayout): void {
@@ -674,7 +660,7 @@ export class FocusMode {
     this.dropDeparted(state, memberSet);
     this.releasePromoted(state, animate);
 
-    // Read before slotOrder sets `shown` to the centred window, as `entering` is.
+    // Read before slotOrder sets `shown` to the centered window, as `entering` is.
     const swappedOut = state.shown !== state.centred ? state.shown : null;
     const others = this.slotOrder(state, memberSet, members);
     const visible = workspaceId === this.hooks.activeWorkspaceId();
@@ -716,10 +702,10 @@ export class FocusMode {
     }
   }
 
-  // Shows the window promoted to the centre, from its thumbnail or from out
+  // Shows the window promoted to the center, from its thumbnail or from out
   // of sight.
   private releasePromoted(state: State, animate: boolean): void {
-    // Promotion: shown at its square frame, its placement to the centred
+    // Promotion: shown at its square frame, its placement to the centered
     // frame starting from where its thumbnail is drawn.
     const promoted = state.thumbs.get(state.centred);
     if (promoted) {
@@ -729,7 +715,7 @@ export class FocusMode {
       if (from) this.hooks.animateFrom(promoted.window, from);
     }
     // One scrolled out of sight (Alt+Tab, the dock) has nowhere to grow
-    // from: it fades in at the centred frame once drawn there.
+    // from: it fades in at the centered frame once drawn there.
     const promotedParked = state.parked.get(state.centred);
     if (promotedParked) {
       state.parked.delete(state.centred);
@@ -784,12 +770,10 @@ export class FocusMode {
     if (made && this.selection?.state === state && this.selection.window === window) thumb.setHighlight();
   }
 
-  // The thumbnails' order after a sync, kept in the state. The window that
-  // was centred takes over the slot of the one that replaced it, or the first
-  // slot when that one had none (it opened or moved in centred); windows that
-  // left free their slots, and the rest close up behind them; windows that
-  // joined are added at the end, most recently used first (as all of them
-  // are when the mode starts).
+  // The thumbnails' order after a sync. The window that was centered takes the
+  // slot of the one that replaced it (the first if that had none); windows
+  // that left free their slots and the rest close up; windows that joined go
+  // at the end, most recently used first.
   private slotOrder(state: State, memberSet: Set<MetaWindow>, members: MetaWindow[]): MetaWindow[] {
     const previous = state.shown;
     if (previous !== state.centred) {
@@ -867,16 +851,11 @@ export class FocusMode {
     }
   }
 
-  // The shell's workspace-switch slide (workspaceAnimation.js) draws each
-  // monitor as a MonitorGroup, added to Main.uiGroup above the window group,
-  // holding a WorkspaceGroup per workspace made of clones of window actors.
-  // The thumbnails are not window actors, so they would be missing from the
-  // slide, and only appear once it ends (PR-57b). Each state's thumbnails are
-  // cloned into its workspace's layer, just below the centred window's clone
-  // as in the window group. That holds when the slide starts: a restack
-  // during it re-stacks the window clones and may put the thumbnails' above
-  // the centred one, which is harmless since they do not overlap. The layer
-  // is destroyed, clones and all, when the slide ends.
+  // Thumbnails are not window actors, so the workspace-switch slide would not
+  // draw them. Each state's are copied into its workspace's layer, just below
+  // the centered window's clone as in the window group. A restack during the
+  // slide may put them above it, which is harmless since they do not overlap.
+  // See docs/mutter.md, "Workspace-switch slide".
   private addToSlide(child: Clutter.Actor): void {
     forEachSlideLayer(child, (layer) => {
       const state = this.states.get(key(layer.workspaceId, layer.monitor.index));
@@ -891,12 +870,10 @@ export class FocusMode {
     });
   }
 
-  // Hides `window` behind a thumbnail that starts drawn exactly where the
-  // window is drawn now, and eases to its slot from there. With
-  // `appearBelow` (the centred window, as the mode starts) it starts in its
-  // slot instead, and the window fades out where it is, under that one.
-  // With `inSlot` (a window scrolled into view, already hidden) it starts in
-  // its slot, with nothing to fade out.
+  // Hides `window` behind a thumbnail that starts where the window is drawn
+  // and eases to its slot. With `appearBelow` (as the mode starts) or `inSlot`
+  // (scrolled into view) it starts in its slot instead; with `appearBelow` the
+  // window fades out where it is, under that one.
   private makeThumbnail(
     window: MetaWindow,
     slot: WorkAreaRect,
@@ -934,8 +911,8 @@ export class FocusMode {
 
   // A still image of the window, where it is drawn, fading out: the window
   // itself is hidden at once, and resized to its square frame behind the
-  // centred one. Stacked just below `below`'s actor, as thumbnails are, so
-  // the centred window grows over it. Without a snapshot (the shell cannot
+  // centered one. Stacked just below `below`'s actor, as thumbnails are, so
+  // the centered window grows over it. Without a snapshot (the shell cannot
   // paint the window) it just goes.
   private ghost(window: MetaWindow, actor: MetaWindowActor, drawn: WorkAreaRect, below: MetaWindow): void {
     let content: Clutter.Content | null = null;
@@ -956,8 +933,8 @@ export class FocusMode {
 
   // A window scrolled out of sight as the mode starts fades out through a
   // live clone instead of a still: it keeps its frame (it gets no square
-  // one), so the clone shows it as it was, and costs no copy of the window
-  // (PR-57c: the stills were most of the mode's start with many windows).
+  // one), so the clone shows it as it was, and costs no copy of the window,
+  // which with many windows would be most of the mode's start.
   private cloneGhost(window: MetaWindow, actor: MetaWindowActor, below: MetaWindow): void {
     const frame = frameOf(window);
     if (frame.width <= 0 || frame.height <= 0) return;
@@ -1018,13 +995,9 @@ export class FocusMode {
     }
   }
 
-  // Keeps every thumbnail directly below its centred window in the window
-  // group. An actor added to the group lands on top of everything, and
-  // Mutter only reorders window actors when it restacks, so anything else
-  // drifts to the top: thumbnails would cover a centred window that
-  // maximizes or goes fullscreen, and any dialog or floating window over the
-  // strip, and take their clicks. Just below the centred window, they are
-  // covered by what covers it.
+  // Keeps every thumbnail directly below its centered window in the window
+  // group, so what covers that window covers them too. See docs/mutter.md,
+  // "Window actors and visibility".
   private restack(): void {
     for (const state of this.states.values()) this.restackState(state);
   }

@@ -7,8 +7,8 @@ import { slideGroups } from "../shell/ShellPrivate.js";
 import { APPEAR_SCALE, FADE_MS } from "./Thumbnail.js";
 import type { MetaWindowActor, WorkAreaRect } from "../model/types.js";
 
-// What a strip of thumbnails has around them, shared by focus mode (PR-57)
-// and stacks (PR-39): the overflow marks and the scroll area of a strip that
+// What a strip of thumbnails has around them, shared by focus mode
+// and stacks: the overflow marks and the scroll area of a strip that
 // does not fit, fading boxes out, keeping a strip just below the window it
 // belongs to, and its copy in the workspace-switch slide.
 
@@ -78,8 +78,8 @@ function placeMark(mark: Mark, rect: WorkAreaRect, count: number, visible: boole
   mark.visible = visible && count > 0;
 }
 
-// Restyles a strip's marks: a stack's bar draws them in its own colours
-// (PR-39); focus mode's keep the dark pills they are made with.
+// Restyles a strip's marks: a stack's bar draws them in its own colors, focus
+// mode's keep the dark pills they are made with.
 export function styleMarks(marks: Marks, style: string): void {
   for (const mark of [marks.before, marks.after]) {
     mark.set_style(style);
@@ -163,11 +163,8 @@ export class Fader {
 }
 
 // Keeps `actors` directly below `anchor` in the window group, the first of
-// them lowest. An actor added to the group lands on top of everything, and
-// Mutter only reorders window actors when it restacks, so anything else
-// drifts to the top: a strip would cover a window over it that maximizes or
-// goes fullscreen, and any dialog or floating window over it, and take their
-// clicks. Just below its window, it is covered by what covers that window.
+// them lowest, so they are covered by what covers that window. See
+// docs/mutter.md, "Window actors and visibility".
 export function restackBelow(anchor: MetaWindowActor | null, actors: St.Widget[], log: Logger): void {
   if (!anchor || anchor.is_destroyed()) return;
   for (const actor of actors) {
@@ -191,12 +188,10 @@ export interface SlideLayer {
   addCopy(box: St.Widget, below: Clutter.Actor | null): void;
 }
 
-// The shell's workspace-switch slide draws each monitor as a group of
-// clones of window actors, added to Main.uiGroup above the window group. A
-// strip is not made of window actors, so it would be missing from the slide,
-// and only appear once it ends (PR-57b). For each layer of `child`, if it is
-// such a group, `fill` adds the strips of that workspace and monitor. The
-// layer is destroyed, copies and all, when the slide ends.
+// A strip is not made of window actors, so the workspace-switch slide would
+// not draw it. For each layer of `child`, if it is such a group, `fill` adds
+// the strips of that workspace and monitor. See docs/mutter.md,
+// "Workspace-switch slide".
 export function forEachSlideLayer(child: Clutter.Actor, fill: (layer: SlideLayer) => void): void {
   for (const { workspaceId, monitor, actor: group } of slideGroups(child)) {
     fill({

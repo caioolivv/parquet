@@ -33,28 +33,28 @@ export interface DragHooks {
   floating: FloatingState;
   settings: Settings | undefined;
   requestRelayout: () => void;
-  // Ends an animation of ours that follows the window's frame (PR-79), which
+  // Ends an animation of ours that follows the window's frame, which
   // would otherwise go on drawing it toward a tile while the grab moves it.
   endFollowingAnimation: (w: MetaWindow) => void;
   forgetFloatOrigin: (w: MetaWindow) => void;
   minFrameSize: (w: MetaWindow) => { width: number; height: number };
   trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow) => boolean;
   // Moves a window beside a target tile, or refuses with nothing changed
-  // when it would not fit there (PR-35).
+  // when it would not fit there.
   tryInsertNextTo: (
     workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
     axis: SplitAxis, place: "before" | "after",
   ) => boolean;
-  // Puts a window in a stack with a tiled window (PR-39), or refuses with
+  // Puts a window in a stack with a tiled window, or refuses with
   // nothing changed.
   stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
   // How far a stack's shown window sits below the top of its tile, its
-  // strip and a gap (PR-39); 0 for a window in no stack.
+  // strip and a gap; 0 for a window in no stack.
   stackInset: (window: MetaWindow) => number;
-  // Whether a (workspace, monitor) is in focus mode (PR-57): its layout is
+  // Whether a (workspace, monitor) is in focus mode: its layout is
   // suspended, so drags neither start from it nor drop onto it.
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
-  // Whether tiling is off on a (workspace, monitor) (PR-15): drags there are
+  // Whether tiling is off on a (workspace, monitor): drags there are
   // Mutter's own, and a drop there stays where it lands.
   isNoTiling: (workspaceId: number, monitorIndex: number) => boolean;
   // Moves a window's leaf to the tree of where the window now is, if it is
@@ -75,7 +75,7 @@ type DropResolution =
   | { kind: "snap-back"; previewRect: Rect }
   | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
   | { kind: "swap"; targetMon: number; target: MetaWindow; previewRect: Rect }
-  // Ctrl held over a tile's centre: the window joins its stack (PR-39).
+  // Ctrl held over a tile's center: the window joins its stack.
   | { kind: "stack"; targetMon: number; target: MetaWindow; previewRect: Rect }
   | {
       kind: "split-insert";
@@ -92,10 +92,10 @@ type DragSession = {
   sourceMon: number;
   sourceFrame: Rect | null;
   wasFloating: boolean;
-  // Tiled in the model, but dragged as a floating window (PR-15).
+  // Tiled in the model, but dragged as a floating window.
   fromNoTiling: boolean;
   resolved: DropResolution;
-  // Pointer position at grab-begin, and whether the pointer has since travelled
+  // Pointer position at grab-begin, and whether the pointer has since traveled
   // far enough for this grab to count as a drag. Until it has, the grab is
   // treated as a plain click: no overlay, no drop resolution.
   startX: number;
@@ -106,9 +106,8 @@ type DragSession = {
   // the drop is in flight, and keeps what the last tick resolved, whatever
   // the modifiers do meanwhile (a Ctrl let go with the button).
   buttonSeen: boolean;
-  // Hit-test cache valid for the duration of a drag: while DragController owns
-  // grab-op state, the BSP model is not mutated, so per-monitor frame lists
-  // can be cached and reused across ticks instead of rebuilt every frame.
+  // Hit-test cache for the drag: the model is not mutated while a grab runs,
+  // so per-monitor frame lists are reused across ticks.
   framesByMonitor: Map<number, WindowFrame[]>;    // gapped — used for hit-testing
   rawFramesByMonitor: Map<number, WindowFrame[]>; // un-gapped — used for split-preview math
 };
@@ -136,16 +135,15 @@ type ResizeLocked = {
   splitLineTotal: number;  // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
   // How far the dragged edge sits inside the window's tile: a stack's strip
-  // and its gap above its shown window's top edge (PR-39), else 0.
+  // and its gap above its shown window's top edge, else 0.
   edgeInset: number;
-  // When the node subtree containing the dragged window is itself a SplitNode
-  // with the same axis, we adjust its ratio in tandem so the "far" child (the
-  // window at the opposite end) stays stationary. This prevents W3 from
-  // shifting when only the W1|W2 boundary is being dragged.
+  // When the subtree containing the dragged window is itself a SplitNode on
+  // the same axis, its ratio is adjusted in tandem so its far child (the one
+  // at the opposite end) stays stationary.
   companionSplit?: SplitNode;
   companionFarWidth?: number; // original pixel span of the far child (stays fixed)
   // How far targetSplit's ratio may go before a window on either side is
-  // asked for less than its minimum size (PR-36). Fixed for the grab: neither
+  // asked for less than its minimum size. Fixed for the grab: neither
   // the windows' minimums nor the gaps change mid-drag.
   bounds: RatioBounds;
 };
@@ -176,9 +174,9 @@ const DRAG_ENGAGE_THRESHOLD_PX = 8;
 const RATIO_EPSILON = 1 / 4096;
 // Clutter.ModifierType.CONTROL_MASK — matches the third return of
 // global.get_pointer(). Floating windows only auto-tile while this is held,
-// and a drop in a tile's centre with it held stacks the window there
-// (PR-39). Not Shift: during a move drag Mutter snaps the window to other
-// windows' edges while Shift is held.
+// and a drop in a tile's center with it held stacks the window there. Not
+// Shift, which Mutter uses for edge snapping during a move (see docs/mutter.md,
+// "Size and position changes").
 const CTRL_MASK = 1 << 2;
 // Clutter.ModifierType.BUTTON1_MASK: the primary button, held through a
 // pointer drag (a keyboard move holds none, and never sets buttonSeen).
@@ -230,11 +228,9 @@ function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
 }
 
 function overlayStyle(accentHex: string, stacking = false): string {
-  // 2 px solid border at full alpha + translucent fill.
-  // Fill alpha is fixed at ~30% in the style; the widget's set_opacity
-  // multiplies on top, so the user-controlled `drag-preview-opacity`
-  // dims the whole overlay (border + fill) uniformly. A stack drop (PR-39)
-  // covers the same tile as a swap, so it is told apart by a thicker
+  // The widget's set_opacity multiplies on top of the fill's alpha, so the
+  // `drag-preview-opacity` setting dims border and fill uniformly. A stack
+  // drop covers the same tile as a swap, so it is told apart by a thicker
   // border over a lighter fill.
   const r = parseInt(accentHex.slice(1, 3), 16);
   const g = parseInt(accentHex.slice(3, 5), 16);
@@ -246,7 +242,7 @@ function overlayStyle(accentHex: string, stacking = false): string {
   );
 }
 
-// The zone of a tile the pointer is over: its centre, or the edge it is
+// The zone of a tile the pointer is over: its center, or the edge it is
 // nearest. `f` is the share of the tile's width or height each edge zone takes.
 function zoneFor(hit: WindowFrame, px: number, py: number, f: number): Zone {
   const dx = (px - hit.x) / hit.width;
@@ -319,13 +315,10 @@ function splitInsertAt(
 // the dragged window; null when no ancestor has that edge as its line.
 function splitForEdge(leaf: LeafNode, edge: Edge): { split: SplitNode; node: TreeNode } | null {
   const wantedAxis = axisForEdge(edge);
-  // The dragged edge corresponds to a split line only when the focused leaf
-  // sits on the correct side of that split: e/s edges → leaf descended via
-  // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
-  // descended via `second` (split line is to the left/top). Without this
-  // check we'd lock onto the nearest matching-axis ancestor regardless of
-  // which side the leaf is on, which produces wrong ratios (the dragged
-  // edge would be at the SplitNode's outer boundary, not its split line).
+  // The dragged edge is a split line only when the leaf sits on the matching
+  // side of that split: e/s edges need the leaf under `first`, w/n edges under
+  // `second`. Otherwise the nearest same-axis ancestor would be locked onto
+  // although the dragged edge is at its outer boundary, giving wrong ratios.
   const wantsFirst = edgeOnFirst(edge);
 
   let node: TreeNode = leaf;
@@ -342,12 +335,9 @@ function splitForEdge(leaf: LeafNode, edge: Edge): { split: SplitNode; node: Tre
 
 type Companion = { split: SplitNode; farWidth: number };
 
-// If the subtree that contains the dragged window (node) is itself a
-// SplitNode on the same axis, track it as a "companion". When the outer
-// split ratio changes, the companion's ratio is also updated to keep the
-// far child (the window at the opposite end of the companion) stationary.
-// Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
-// onto Root; Inner is the companion and W3 is the far child that stays put.
+// If the subtree holding the dragged window (node) is itself a SplitNode on
+// the same axis, it is the "companion": its ratio follows the outer split's
+// so that its far child, at the opposite end, stays stationary.
 function companionOf(tree: TreeNode, node: TreeNode, edge: Edge, workArea: WorkAreaRect): Companion | null {
   const wantedAxis = axisForEdge(edge);
   const wantsFirst = edgeOnFirst(edge);
@@ -355,9 +345,8 @@ function companionOf(tree: TreeNode, node: TreeNode, edge: Edge, workArea: WorkA
   const companionRect = splitNodeRect(tree, node, workArea);
   if (!companionRect) return null;
   const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
-  // Far child = opposite end from the dragged edge.
-  // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
-  // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
+  // The far child is at the opposite end from the dragged edge: node.second
+  // for "w", node.first for "e".
   const firstSpan = Math.round(node.ratio * totalSpan);
   const secondSpan = totalSpan - firstSpan;
   const farSpan = wantsFirst ? firstSpan : secondSpan;
@@ -373,7 +362,7 @@ export class DragController {
 
   private grabBeginId: number | null = null;
   private grabEndId: number | null = null;
-  // A centred focus-mode window under a move grab, put back at grab end.
+  // A centered focus-mode window under a move grab, put back at grab end.
   private pinnedMove: MetaWindow | null = null;
   private timeline: Clutter.Timeline | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
@@ -439,8 +428,8 @@ export class DragController {
     const isCorner = op === RESIZING_NE || op === RESIZING_NW || op === RESIZING_SE || op === RESIZING_SW;
 
     // A cascade following the window's frame would hold the window at its
-    // tile while the grab moves the frame (PR-79). Any grab: a resize drag is
-    // also caught by the cascade's own size check, but only once it resizes.
+    // tile while the grab moves the frame. Any grab: the cascade's own size
+    // check catches a resize drag only once it resizes.
     if (isMove || isCardinal || isCorner) this.hooks.endFollowingAnimation(window);
 
     if (isCardinal || isCorner) {
@@ -448,10 +437,8 @@ export class DragController {
       return;
     }
 
-    // Explicit allowlist: only pointer-driven move ops. A bitmask test against
-    // MOVING is too permissive — depending on Mutter version it can match
-    // resize ops that share the WINDOW_BASE bit. Plain titlebar drag is
-    // MOVING; Super+drag is MOVING_UNCONSTRAINED.
+    // Explicit allowlist of the pointer-driven move ops: a bitmask test is too
+    // permissive. See docs/mutter.md, "Size and position changes".
     if (!isMove) {
       return;
     }
@@ -464,9 +451,9 @@ export class DragController {
     const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
     const sourceMon = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
     const wasFloating = this.hooks.floating.isFloating(window);
-    // Focus mode (PR-57): the centred window is held like a tile, but has no
-    // tiles to be dropped on. Mutter moves it for the grab, and the relayout
-    // at its end puts it back.
+    // Focus mode: the centered window is held like a tile but has no tiles
+    // to be dropped on. Mutter moves it, and the relayout at the end puts it
+    // back.
     if (!wasFloating && this.hooks.isFocusMode(workspaceId, sourceMon)) {
       this.dragging.add(window);
       this.pinnedMove = window;
@@ -474,7 +461,7 @@ export class DragController {
       return;
     }
 
-    // Dragged off a monitor with tiling off (PR-15), a window is handled as a
+    // Dragged off a monitor with tiling off, a window is handled as a
     // floating one: tiled only with Ctrl, floating where it is dropped
     // otherwise.
     const fromNoTiling = !wasFloating && this.hooks.isNoTiling(workspaceId, sourceMon);
@@ -523,7 +510,7 @@ export class DragController {
     // requestRelayout() finds every window within a pixel of its tile.
     this.dragging.add(window);
     // The overlay is built lazily on first engagement (see engage), so a plain
-    // click costs no St.Widget and no accent-colour Gio.Settings read.
+    // click costs no St.Widget and no accent-color Gio.Settings read.
     this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
   }
@@ -570,10 +557,9 @@ export class DragController {
         return;
 
       case "swap": {
-        // Both windows must still live in trees on this workspace, and the
-        // incoming windows must fit their new tiles once the splits make
-        // what room they can (PR-55). Otherwise nothing changes and the
-        // relayout snaps the dragged window back to its own tile.
+        // Both windows must still be in trees on this workspace and fit their
+        // new tiles once the splits make what room they can. Otherwise
+        // nothing changes and the relayout snaps the dragged window back.
         if (!this.hooks.trySwap(session.workspaceId, session.window, resolved.target)) {
           this.hooks.requestRelayout();
           return;
@@ -602,7 +588,7 @@ export class DragController {
           this.hooks.floating.restore(session.window);
           this.hooks.forgetFloatOrigin(session.window);
         }
-        // Also for one dragged as floating from a tree (PR-15); a floating
+        // Also for one dragged as floating from a tree; a floating
         // window has no leaf to remove.
         this.hooks.model.placeAlone(session.window, session.workspaceId, resolved.targetMon);
         this.hooks.requestRelayout();
@@ -610,12 +596,9 @@ export class DragController {
       }
 
       case "split-insert": {
-        // The splits above the new tile are refit to make room for it. A
-        // window that would not fit on the side the preview showed, even
-        // then, is refused rather than stacked some other way (PR-35): the
-        // model is left exactly as it was, and the relayout snaps a tiled
-        // window back to its tile. A floating one stays floating where it
-        // was dropped, and is un-floated only once the insert is accepted.
+        // A refused insert (no room even after refitting the splits above)
+        // leaves the model as it was: a tiled window snaps back, a floating
+        // one stays where it was dropped, un-floated only once accepted.
         if (!this.hooks.tryInsertNextTo(
           session.workspaceId, session.window, resolved.targetMon, resolved.target,
           resolved.axis, resolved.place,
@@ -634,13 +617,11 @@ export class DragController {
     }
   }
 
-  // Ticks once per frame of the display the dragged window is on (PR-66), and
-  // only while a grab needs it. A timeline, not a before-redraw later: it
-  // keeps the frame clock running, where a later waits for something else to
-  // repaint, and a pointer moving over a still scene repaints nothing. Its
-  // actor is the window's own, which is mapped for the whole grab. The drop
-  // preview would not do: it is built only once a move drag engages, and a
-  // resize has none.
+  // Ticks once per frame of the display the dragged window is on, and only
+  // while a grab needs it. A timeline, not a before-redraw later, since a
+  // pointer moving over a still scene repaints nothing (see docs/mutter.md,
+  // "Stage painting"). Its actor is the window's own, which is mapped for the
+  // whole grab; the drop preview is built only once a move drag engages.
   private startTick(window: MetaWindow): void {
     if (this.timeline !== null) return;
     // The fallback is defensive only: a managed window has an actor.
@@ -656,7 +637,7 @@ export class DragController {
     timeline?.stop();
   }
 
-  // The drag tick's timeline, while a grab runs it (PR-67).
+  // The drag tick's timeline, while a grab runs it.
   pendingSources(): number {
     return this.timeline !== null ? 1 : 0;
   }
@@ -683,11 +664,10 @@ export class DragController {
     else this.showOverlay(resolved.previewRect, resolved.kind === "stack");
   }
 
-  // Require real pointer travel before the drop preview engages, so that
-  // merely holding a click is not a drag. Engagement is sticky for the life
-  // of the grab — re-testing the distance every tick would make the overlay
-  // flicker off whenever the cursor wandered back toward the press point.
-  // Returns whether the drag is engaged.
+  // Real pointer travel is required before the drop preview engages, so that
+  // merely holding a click is not a drag. Engagement is sticky: re-testing
+  // every tick would flicker the overlay off whenever the pointer wandered
+  // back toward the press point. Returns whether the drag is engaged.
   private engage(session: DragSession, px: number, py: number): boolean {
     if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
       session.resolved = { kind: "none" };
@@ -705,12 +685,10 @@ export class DragController {
 
   // Where the window would go if dropped at the pointer now.
   private resolveDrop(session: DragSession, px: number, py: number, mods: number): DropResolution {
-    // Floating windows drag freely by default. Only engage drop-preview /
-    // auto-tile when the user is explicitly holding Ctrl. Tiled drags are
-    // always live (the user already opted into tiling for those windows).
+    // Floating windows drag freely unless Ctrl is held; tiled drags are
+    // always live.
     if (session.wasFloating && (mods & CTRL_MASK) === 0) return { kind: "none" };
 
-    // Find which monitor the cursor is over (work-area hit test).
     const monitorCount = this.hooks.workspaceManager.getMonitorCount();
     let cursorMon = -1;
     let workArea: WorkAreaRect | null = null;
@@ -738,8 +716,8 @@ export class DragController {
 
     const tree = this.hooks.model.treeFor(session.workspaceId, cursorMon);
     if (!tree) {
-      // Empty monitor: dragged window becomes the root tile. Preview matches
-      // the actual post-relayout position (single tile → all sides flush → gapOuter).
+      // Empty monitor: the dragged window becomes the root tile, so the
+      // preview has only the outer gap around it.
       const [gappedArea] = applyGaps([{ window: session.window, ...workArea }], workArea, gapInner, gapOuter);
       const previewRect: Rect = { x: gappedArea.x, y: gappedArea.y, width: gappedArea.width, height: gappedArea.height };
       return { kind: "empty-monitor", targetMon: cursorMon, previewRect };
@@ -764,7 +742,7 @@ export class DragController {
     }
     let hit: WindowFrame | null = null;
     for (const f of frames) {
-      // Skip the dragged window itself; it should not be a drop target.
+      // The dragged window is not a drop target.
       if (f.window === session.window) continue;
       if (px >= f.x && px < f.x + f.width && py >= f.y && py < f.y + f.height) {
         hit = f;
@@ -773,8 +751,8 @@ export class DragController {
     }
 
     if (!hit) {
-      // Cursor over our own source tile? That's snap-back.
-      // For floating sources there's no source tile to compare against.
+      // Over the window's own source tile: snap back. A floating source has
+      // no tile.
       if (!session.wasFloating && session.sourceFrame) {
         const sf = session.sourceFrame;
         if (px >= sf.x && px < sf.x + sf.width && py >= sf.y && py < sf.y + sf.height) {
@@ -786,14 +764,10 @@ export class DragController {
 
     const zone = zoneFor(hit, px, py, this.hooks.settings?.dragZoneEdgeFraction ?? 0.25);
 
-    // (Self-hit is impossible — the loop above skips session.window. Snap-back
-    // for cursor-over-source-tile is handled by the no-hit branch above using
-    // session.sourceFrame.)
-
     if (zone === "center") {
       const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
-      // Ctrl turns the centre into a stack drop (PR-39). A floating window
-      // drops only with Ctrl held, so it always stacks there.
+      // A floating window is only resolved with Ctrl held, so it always
+      // stacks here.
       if (session.wasFloating || (mods & CTRL_MASK) !== 0) {
         return { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
       }
@@ -814,14 +788,13 @@ export class DragController {
 
     const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
-    // Tiling off (PR-15): no splits to resize, and nothing to snap back to.
+    // Tiling off: no splits to resize, and nothing to snap back to.
     if (this.hooks.isNoTiling(workspaceId, monitorIndex)) return;
     let session: ResizeSession;
     let needsTick = true;
     if (this.hooks.isFocusMode(workspaceId, monitorIndex)) {
-      // Focus mode (PR-57): no splits to resize. The centred window is held
-      // like a tile: Mutter resizes it for the grab, and the relayout at its
-      // end puts it back.
+      // Focus mode: no splits to resize. Mutter resizes the centered window
+      // and the relayout at the end puts it back.
       session = { kind: "snap-back", window };
       needsTick = false;
     } else if (isCorner) {
@@ -844,8 +817,8 @@ export class DragController {
       if (locked) {
         session = locked;
       } else {
-        // No matching ancestor split — Mutter resizes freely; finalizeResize
-        // on grab-op-end will snap the window back to its tile rect.
+        // No split to resize: Mutter resizes freely and finalizeResize snaps
+        // the window back at grab-op-end.
         session = { kind: "snap-back", window };
         needsTick = false;
       }
@@ -879,9 +852,8 @@ export class DragController {
     if (!splitRect) return null;
 
     const splitLineTotal = wantedAxis === "vertical" ? splitRect.width : splitRect.height;
-    // Degenerate span would make ratio derivation produce ±Infinity or NaN
-    // and corrupt SplitNode.ratio for all subsequent layouts. Reject and let
-    // the caller fall through to snap-back.
+    // A degenerate span would make the ratio ±Infinity or NaN and corrupt
+    // SplitNode.ratio; the caller falls through to snap-back.
     if (splitLineTotal <= 0) return null;
 
     const companion = companionOf(tree, node, edge, workArea);
@@ -916,20 +888,17 @@ export class DragController {
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const gapOuter = this.hooks.settings?.gapOuter ?? 0;
     const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
-    // ratioBounds treats the companion's side as a split that keeps its ratio,
-    // but tickResize changes the companion's ratio on every tick so that its
-    // far child keeps a fixed pixel width. What bounds that side is the near
-    // child's minimum plus that fixed width. The share formula is badly off
-    // here: with the far child at its minimum it pins the bound to the
-    // current ratio, and the drag does nothing at all.
+    // ratioBounds assumes the companion keeps its ratio, but tickResize
+    // changes it so the far child keeps a fixed width: that side is bounded
+    // by the near child's minimum plus that width, else the drag would do
+    // nothing with the far child at its minimum.
     if (companion) {
       // The companion's child next to the dragged edge.
       const near = wantsFirst ? companion.split.second : companion.split.first;
       const sideMin =
         subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
         companion.farWidth;
-      // The companion is the side the dragged edge belongs to: split.first
-      // when the edge is e/s, split.second when it is w/n.
+      // The companion is split.first for an e/s edge, split.second for w/n.
       if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
       else bounds.hi = 1 - sideMin / splitLineTotal;
     }
@@ -946,31 +915,26 @@ export class DragController {
       return; // a locked session applies its ratio from the next tick
     }
 
-    // Read the dragged window's actual frame — Mutter's truth — and derive the
-    // ratio from where the dragged edge has landed. Because we compute the
-    // ratio FROM the window's frame, the dragged window's tile matches where
-    // it already is; the relayout leaves it out while it is dragged, so there
-    // is no fight and no jitter. Only the sibling subtree gets repositioned.
+    // The ratio is derived from where the dragged edge has landed, so the
+    // dragged window's tile matches where it already is: no fight with Mutter
+    // and no jitter. Only the sibling subtree is repositioned.
     const frame = session.window.get_frame_rect();
     // The tile's edge: a stack's shown window starts below its strip.
     const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
-    // The gapped window edge sits inside the un-gapped split line by the same
-    // amount applyGaps applied: ceilHalf for right/bottom (E/S) sides,
-    // floorHalf for left/top (N/W) sides. Add it back to recover the split line.
+    // The gapped edge sits inside the split line by what applyGaps took:
+    // ceilHalf on the e/s sides, floorHalf on w/n. Adding it back recovers the
+    // split line.
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const floorHalf = Math.floor(gapInner / 2);
     const ceilHalf = gapInner - floorHalf;
     const wantsFirst = edgeOnFirst(session.edge);
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
-    // At hard boundaries (RATIO_MIN, RATIO_MAX) and where a window on the shrinking side
-    // reaches its minimum size, the split stops at the bound itself, not at
-    // the last tick before it: one tick of a fast drag can jump from well
-    // inside to well past a bound, and the release must still land the
-    // neighbour exactly at it. Mutter keeps resizing the dragged window past
-    // the bound for the rest of the grab, over its neighbour; the relayout at
-    // grab-op-end snaps it back. Once there, the RATIO_EPSILON check below
-    // keeps further ticks from relayouting.
+    // The split stops at the bound itself, not the last tick before it: one
+    // tick of a fast drag can jump well past it, and the release must still
+    // land the neighbor exactly there. Mutter keeps resizing the dragged window
+    // past the bound until grab-op-end snaps it back (see docs/mutter.md,
+    // "Size and position changes").
     const proposed = Math.min(RATIO_MAX, Math.max(RATIO_MIN, computed));
     const ratio = constrainRatio(session.targetSplit.ratio, proposed, session.bounds);
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
@@ -991,9 +955,8 @@ export class DragController {
     const lockedEdge = edgeForCorner(session.corner, wantedAxis);
     const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
     if (!locked) {
-      // Locked axis has no matching ancestor — keep dragging marked so
-      // Mutter's free resize doesn't trigger relayout fights, and snap back
-      // on grab-op-end.
+      // No split on that axis: keep the window marked as dragged so no
+      // relayout fights Mutter's free resize, and snap back at grab-op-end.
       this.resizeSession = { kind: "snap-back", window: session.window };
       this.stopTick();
       return;
@@ -1001,17 +964,16 @@ export class DragController {
     this.resizeSession = locked;
   }
 
-  // Adjust companion split to keep its far child stationary. The companion's
-  // new total span is derived from the same integer-split formula that
-  // flattenToFrames will use, so companion.ratio stays in sync.
+  // Adjusts the companion split to keep its far child stationary. Its new
+  // total span comes from the same integer-split formula flattenToFrames
+  // uses, so the ratio stays in sync.
   private moveCompanion(session: ResizeLocked, ratio: number, wantsFirst: boolean): void {
     if (session.companionSplit === undefined || session.companionFarWidth === undefined) return;
     const firstSpan = Math.round(ratio * session.splitLineTotal);
     const secondSpan = session.splitLineTotal - firstSpan;
     const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
     if (companionNewTotal > 0) {
-      // wantsFirst=true: far = companion.first → ratio = farWidth / total
-      // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
+      // The far child is companion.first when wantsFirst, else .second.
       const raw = wantsFirst
         ? session.companionFarWidth / companionNewTotal
         : 1 - session.companionFarWidth / companionNewTotal;
@@ -1024,9 +986,8 @@ export class DragController {
     if (!session) return;
     this.resizeSession = null;
     this.stopTick();
-    // Order matters: unmark before relayout so the dragged window is included
-    // in the final frames and snapped back to its tile rect (the relayout
-    // filter in performRelayout otherwise excludes it).
+    // Unmarked before the relayout, which leaves out dragged windows, so the
+    // window is snapped back to its tile.
     this.dragging.delete(session.window);
     this.hooks.requestRelayout();
     this.log.debug("resize end (%s): %s", session.kind, session.window.get_title() ?? "?");

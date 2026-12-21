@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The top bar's button (PR-70): sets the current screen's layout mode, and
+// The top bar's button: sets the current screen's layout mode, and
 // picks a window with the pointer to stop or start tiling it, in a dialog.
 // Its menu is rebuilt each time it opens, from what the Coordinator reports
 // then.
@@ -373,7 +373,7 @@ class WindowPicker {
   }
 }
 
-// The pick outline: the accent colour, a thick border over a light fill.
+// The pick outline: the accent color, a thick border over a light fill.
 function highlightStyle(accentHex: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(accentHex.slice(i, i + 2), 16));
   return `background-color: rgba(${r}, ${g}, ${b}, 0.15); border: 4px solid ${accentHex}; border-radius: 12px;`;

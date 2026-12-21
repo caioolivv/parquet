@@ -17,14 +17,10 @@ import {
 } from "../model/TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
-// The bar of tabs along the top of a stack's tile (PR-39), drawn as
-// libadwaita's tab bar, light or dark with the desktop's colour scheme: one
-// tab per window of the stack, in its order, sharing the bar's length, the
-// one shown tinted. While the stack's window does not have the focus the
-// bar is drawn as an unfocused libadwaita window's. Clicking a tab focuses
-// its window, which the Coordinator's focus handler then shows. Tabs
-// narrower than a minimum give way to overflow marks at both ends, and the
-// bar scrolls (a wheel, or a touchpad or tilt wheel sideways).
+// The bar of tabs along the top of a stack's tile, drawn as libadwaita's tab
+// bar, one tab per window, the shown one tinted. Clicking a tab focuses its
+// window, which the Coordinator's focus handler then shows. Tabs narrower
+// than a minimum give way to overflow marks and the bar scrolls.
 
 // A separator's inset from the top and bottom of the tabs beside it.
 const SEPARATOR_INSET_PX = 6;
@@ -190,7 +186,7 @@ export class StackStrips {
     });
   }
 
-  // The bar's colours, each tab's tint and close button, the marks, and
+  // The bar's colors, each tab's tint and close button, the marks, and
   // the separators.
   private styleStrip(strip: Strip): void {
     const p = this.palette;
