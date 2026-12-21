@@ -671,6 +671,37 @@ export class FocusMode {
     // than flying there (see retire, its way out).
     const entering = state.shown === null;
 
+    this.dropDeparted(state, memberSet);
+    this.releasePromoted(state, animate);
+
+    // Read before slotOrder sets `shown` to the centred window, as `entering` is.
+    const swappedOut = state.shown !== state.centred ? state.shown : null;
+    const others = this.slotOrder(state, memberSet, members);
+    const visible = workspaceId === this.hooks.activeWorkspaceId();
+    state.capacity = Math.max(1, layout.capacity);
+    state.stripArea = copyRect(layout.strip);
+    if (entering) state.first = 0;
+    // The window swapped out takes the promoted one's slot, kept in view.
+    const swappedAt = swappedOut ? others.indexOf(swappedOut) : -1;
+    state.first = swappedAt >= 0
+      ? revealFirst(state.first, swappedAt, others.length, state.capacity)
+      : clampFirst(state.first, others.length, state.capacity);
+
+    others.forEach((window, i) => {
+      this.syncSlot(state, window, layout.slots[i - state.first] ?? null, animate, visible, entering);
+    });
+    this.syncMarks(state, layout, others.length, visible);
+    if (state.followPointer) {
+      state.followPointer = false;
+      this.followPointer(state);
+    }
+    this.restackState(state);
+    this.checkSelection();
+  }
+
+  // Drops the thumbnails and parked windows of windows no longer in the key,
+  // each shown again at its tile.
+  private dropDeparted(state: State, memberSet: Set<MetaWindow>): void {
     for (const [window, thumb] of [...state.thumbs]) {
       if (!memberSet.has(window)) {
         this.releaseFromThumbnail(thumb);
@@ -683,7 +714,11 @@ export class FocusMode {
         this.unpark(p, true);
       }
     }
+  }
 
+  // Shows the window promoted to the centre, from its thumbnail or from out
+  // of sight.
+  private releasePromoted(state: State, animate: boolean): void {
     // Promotion: shown at its square frame, its placement to the centred
     // frame starting from where its thumbnail is drawn.
     const promoted = state.thumbs.get(state.centred);
@@ -702,66 +737,51 @@ export class FocusMode {
       if (animate && !keepsFrame(w) && belongsOnScreen(w)) this.hooks.revealOnNextPlacement(w);
       this.unpark(promotedParked, true);
     }
+  }
 
-    const swappedOut = state.shown !== state.centred ? state.shown : null;
-    const others = this.slotOrder(state, memberSet, members);
-    const visible = workspaceId === this.hooks.activeWorkspaceId();
-    state.capacity = Math.max(1, layout.capacity);
-    state.stripArea = copyRect(layout.strip);
-    if (entering) state.first = 0;
-    // The window swapped out takes the promoted one's slot, kept in view.
-    const swappedAt = swappedOut ? others.indexOf(swappedOut) : -1;
-    state.first = swappedAt >= 0
-      ? revealFirst(state.first, swappedAt, others.length, state.capacity)
-      : clampFirst(state.first, others.length, state.capacity);
-
-    others.forEach((window, i) => {
-      const slot = layout.slots[i - state.first] ?? null;
-      if (!slot) {
-        // Out of sight. A window there as the mode starts fades out where it
-        // is, through a live clone: it keeps its frame, so no still is
-        // needed.
-        const thumb = state.thumbs.get(window);
-        if (thumb) {
-          state.thumbs.delete(window);
-          this.scrollOut(thumb, animate);
-        }
-        if (!state.parked.has(window)) {
-          const ghostBelow = !thumb && entering && animate && visible ? state.centred : null;
-          const p = this.park(window, ghostBelow);
-          if (p) state.parked.set(window, p);
-        }
-        return;
+  // Puts one strip window in its slot as a thumbnail, or parks it when its
+  // slot is out of sight (`slot` null).
+  private syncSlot(
+    state: State, window: MetaWindow, slot: WorkAreaRect | null,
+    animate: boolean, visible: boolean, entering: boolean,
+  ): void {
+    if (!slot) {
+      // Out of sight. A window there as the mode starts fades out where it
+      // is, through a live clone: it keeps its frame, so no still is
+      // needed.
+      const thumb = state.thumbs.get(window);
+      if (thumb) {
+        state.thumbs.delete(window);
+        this.scrollOut(thumb, animate);
       }
-      let thumb = state.thumbs.get(window);
-      let appear = false;
-      const made = !thumb;
-      if (!thumb) {
-        // Scrolled into view: it appears in its slot, as the mode's first
-        // thumbnails do, its window resizing to its square frame meanwhile.
-        const p = state.parked.get(window);
-        if (p) {
-          state.parked.delete(window);
-          this.unpark(p, false);
-        }
-        appear = (entering || p !== undefined) && animate && visible;
-        thumb = this.makeThumbnail(window, slot, entering && appear ? state.centred : null, p !== undefined) ?? undefined;
-        if (!thumb) return;
-        state.thumbs.set(window, thumb);
+      if (!state.parked.has(window)) {
+        const ghostBelow = !thumb && entering && animate && visible ? state.centred : null;
+        const p = this.park(window, ghostBelow);
+        if (p) state.parked.set(window, p);
       }
-      thumb.box.visible = visible;
-      thumb.moveTo(slot, animate);
-      if (appear) thumb.appear();
-      // A selection that scrolled it into view shows on it now.
-      if (made && this.selection?.state === state && this.selection.window === window) thumb.setHighlight();
-    });
-    this.syncMarks(state, layout, others.length, visible);
-    if (state.followPointer) {
-      state.followPointer = false;
-      this.followPointer(state);
+      return;
     }
-    this.restackState(state);
-    this.checkSelection();
+    let thumb = state.thumbs.get(window);
+    let appear = false;
+    const made = !thumb;
+    if (!thumb) {
+      // Scrolled into view: it appears in its slot, as the mode's first
+      // thumbnails do, its window resizing to its square frame meanwhile.
+      const p = state.parked.get(window);
+      if (p) {
+        state.parked.delete(window);
+        this.unpark(p, false);
+      }
+      appear = (entering || p !== undefined) && animate && visible;
+      thumb = this.makeThumbnail(window, slot, entering && appear ? state.centred : null, p !== undefined) ?? undefined;
+      if (!thumb) return;
+      state.thumbs.set(window, thumb);
+    }
+    thumb.box.visible = visible;
+    thumb.moveTo(slot, animate);
+    if (appear) thumb.appear();
+    // A selection that scrolled it into view shows on it now.
+    if (made && this.selection?.state === state && this.selection.window === window) thumb.setHighlight();
   }
 
   // The thumbnails' order after a sync, kept in the state. The window that

@@ -12,7 +12,7 @@ import {
   leafRect,
   splitNodeRect,
 } from "../model/LayoutTree.js";
-import type { SplitNode, TreeNode } from "../model/LayoutTree.js";
+import type { LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
 import { constrainRatio, leafGapFor, ratioBounds, RATIO_MAX, RATIO_MIN, subtreeMinSpan } from "../model/MinSize.js";
 import type { RatioBounds } from "../model/MinSize.js";
 import type { FloatingState } from "../model/FloatingState.js";
@@ -214,6 +214,12 @@ function axisForEdge(edge: Edge): SplitAxis {
   return (edge === "e" || edge === "w") ? "vertical" : "horizontal";
 }
 
+// Whether the dragged edge is the line after the window's side of its split:
+// its right or bottom edge, the window being in the split's first child.
+function edgeOnFirst(edge: Edge): boolean {
+  return edge === "e" || edge === "s";
+}
+
 function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
   switch (edge) {
     case "n": return frame.y;
@@ -238,6 +244,125 @@ function overlayStyle(accentHex: string, stacking = false): string {
     `border: ${stacking ? 6 : 2}px solid ${accentHex};` +
     `border-radius: ${OVERLAY_BORDER_RADIUS_PX}px;`
   );
+}
+
+// The zone of a tile the pointer is over: its centre, or the edge it is
+// nearest. `f` is the share of the tile's width or height each edge zone takes.
+function zoneFor(hit: WindowFrame, px: number, py: number, f: number): Zone {
+  const dx = (px - hit.x) / hit.width;
+  const dy = (py - hit.y) / hit.height;
+
+  if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
+    return "center";
+  }
+  const dists = [
+    { z: "left" as Zone, d: dx },
+    { z: "right" as Zone, d: 1 - dx },
+    { z: "top" as Zone, d: dy },
+    { z: "bottom" as Zone, d: 1 - dy },
+  ];
+  dists.sort((a, b) => a.d - b.d);
+  return dists[0].z;
+}
+
+// Edge zone: split-insert. Derive preview from the un-gapped tile rect so
+// the split math matches the BSP tree, then apply gaps to the halves so the
+// overlay reflects the final post-relayout positions (not the gapped hit rect
+// divided by 2, which would be too small).
+function splitInsertAt(
+  hit: WindowFrame, zone: Exclude<Zone, "center">, rawFrames: WindowFrame[], workArea: WorkAreaRect,
+  gapInner: number, gapOuter: number, targetMon: number,
+): DropResolution {
+  let axis: SplitAxis;
+  let place: "before" | "after";
+  const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
+  const rawHit = rawFrames.find((f) => f.window === hit.window) ?? hit;
+  const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
+  const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea, gapInner, gapOuter);
+  const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea, gapInner, gapOuter);
+  let previewRect: Rect;
+  switch (zone) {
+    case "left":
+      axis = "vertical";
+      place = "before";
+      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      break;
+    case "right":
+      axis = "vertical";
+      place = "after";
+      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      break;
+    case "top":
+      axis = "horizontal";
+      place = "before";
+      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      break;
+    case "bottom":
+    default:
+      axis = "horizontal";
+      place = "after";
+      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      break;
+  }
+
+  return {
+    kind: "split-insert",
+    targetMon,
+    target: hit.window,
+    axis,
+    place,
+    previewRect,
+  };
+}
+
+// The split whose line the dragged edge is, and the child of it that holds
+// the dragged window; null when no ancestor has that edge as its line.
+function splitForEdge(leaf: LeafNode, edge: Edge): { split: SplitNode; node: TreeNode } | null {
+  const wantedAxis = axisForEdge(edge);
+  // The dragged edge corresponds to a split line only when the focused leaf
+  // sits on the correct side of that split: e/s edges → leaf descended via
+  // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
+  // descended via `second` (split line is to the left/top). Without this
+  // check we'd lock onto the nearest matching-axis ancestor regardless of
+  // which side the leaf is on, which produces wrong ratios (the dragged
+  // edge would be at the SplitNode's outer boundary, not its split line).
+  const wantsFirst = edgeOnFirst(edge);
+
+  let node: TreeNode = leaf;
+  let split: SplitNode | null = leaf.parent;
+  while (split) {
+    if (split.axis === wantedAxis && (split.first === node) === wantsFirst) {
+      break;
+    }
+    node = split;
+    split = split.parent;
+  }
+  return split ? { split, node } : null;
+}
+
+type Companion = { split: SplitNode; farWidth: number };
+
+// If the subtree that contains the dragged window (node) is itself a
+// SplitNode on the same axis, track it as a "companion". When the outer
+// split ratio changes, the companion's ratio is also updated to keep the
+// far child (the window at the opposite end of the companion) stationary.
+// Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
+// onto Root; Inner is the companion and W3 is the far child that stays put.
+function companionOf(tree: TreeNode, node: TreeNode, edge: Edge, workArea: WorkAreaRect): Companion | null {
+  const wantedAxis = axisForEdge(edge);
+  const wantsFirst = edgeOnFirst(edge);
+  if (node.kind !== "split" || node.axis !== wantedAxis) return null;
+  const companionRect = splitNodeRect(tree, node, workArea);
+  if (!companionRect) return null;
+  const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
+  // Far child = opposite end from the dragged edge.
+  // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
+  // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
+  const firstSpan = Math.round(node.ratio * totalSpan);
+  const secondSpan = totalSpan - firstSpan;
+  const farSpan = wantsFirst ? firstSpan : secondSpan;
+  if (farSpan > 0 && farSpan < totalSpan) return { split: node, farWidth: farSpan };
+  return null;
 }
 
 export class DragController {
@@ -330,6 +455,10 @@ export class DragController {
     if (!isMove) {
       return;
     }
+    this.onMoveGrabBegin(window);
+  }
+
+  private onMoveGrabBegin(window: MetaWindow): void {
     if (!this.hooks.tracker.isManaged(window)) return;
 
     const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
@@ -393,7 +522,7 @@ export class DragController {
     // there would fight it. A never-engaged grab ends as "none", whose
     // requestRelayout() finds every window within a pixel of its tile.
     this.dragging.add(window);
-    // The overlay is built lazily on first engagement (see tick), so a plain
+    // The overlay is built lazily on first engagement (see engage), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.
     this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
@@ -421,7 +550,13 @@ export class DragController {
     this.dragging.delete(window);
     const resolved = session.resolved;
     this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
+    this.applyDrop(session, resolved);
+  }
 
+  // Carries out the drop the last tick resolved. The grab's own state is
+  // already torn down, so the dragged window is in the relayouts this asks for.
+  private applyDrop(session: DragSession, resolved: DropResolution): void {
+    const window = session.window;
     switch (resolved.kind) {
       case "release":
         this.hooks.rehome(window);
@@ -540,32 +675,40 @@ export class DragController {
     if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
     else if (session.buttonSeen) return;
 
-    // Require real pointer travel before the drop preview engages, so that
-    // merely holding a click is not a drag. Engagement is sticky for the life
-    // of the grab — re-testing the distance every tick would make the overlay
-    // flicker off whenever the cursor wandered back toward the press point.
-    if (!session.engaged) {
-      if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
-        session.resolved = { kind: "none" };
-        return;
-      }
-      session.engaged = true;
-      const accent = readAccentHex();
-      this.overlay ??= makeOverlay(
-        this.hooks.settings?.dragPreviewOpacity ?? 0.4,
-        (stacking) => overlayStyle(accent, stacking),
-      );
-      this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
-    }
+    if (!session.engaged && !this.engage(session, px, py)) return;
 
+    const resolved = this.resolveDrop(session, px, py, mods);
+    session.resolved = resolved;
+    if (resolved.kind === "none" || resolved.kind === "release") this.hideOverlay();
+    else this.showOverlay(resolved.previewRect, resolved.kind === "stack");
+  }
+
+  // Require real pointer travel before the drop preview engages, so that
+  // merely holding a click is not a drag. Engagement is sticky for the life
+  // of the grab — re-testing the distance every tick would make the overlay
+  // flicker off whenever the cursor wandered back toward the press point.
+  // Returns whether the drag is engaged.
+  private engage(session: DragSession, px: number, py: number): boolean {
+    if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
+      session.resolved = { kind: "none" };
+      return false;
+    }
+    session.engaged = true;
+    const accent = readAccentHex();
+    this.overlay ??= makeOverlay(
+      this.hooks.settings?.dragPreviewOpacity ?? 0.4,
+      (stacking) => overlayStyle(accent, stacking),
+    );
+    this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
+    return true;
+  }
+
+  // Where the window would go if dropped at the pointer now.
+  private resolveDrop(session: DragSession, px: number, py: number, mods: number): DropResolution {
     // Floating windows drag freely by default. Only engage drop-preview /
     // auto-tile when the user is explicitly holding Ctrl. Tiled drags are
     // always live (the user already opted into tiling for those windows).
-    if (session.wasFloating && (mods & CTRL_MASK) === 0) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (session.wasFloating && (mods & CTRL_MASK) === 0) return { kind: "none" };
 
     // Find which monitor the cursor is over (work-area hit test).
     const monitorCount = this.hooks.workspaceManager.getMonitorCount();
@@ -580,27 +723,17 @@ export class DragController {
       }
     }
 
-    if (cursorMon < 0 || !workArea) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (cursorMon < 0 || !workArea) return { kind: "none" };
 
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const gapOuter = this.hooks.settings?.gapOuter ?? 0;
 
     // A monitor in focus mode takes no drops: its tiles are not on screen.
-    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) return { kind: "none" };
 
     // A tiled window dropped where tiling is off stays where it is dropped.
     if (this.hooks.isNoTiling(session.workspaceId, cursorMon)) {
-      session.resolved = session.wasFloating ? { kind: "none" } : { kind: "release" };
-      this.hideOverlay();
-      return;
+      return session.wasFloating ? { kind: "none" } : { kind: "release" };
     }
 
     const tree = this.hooks.model.treeFor(session.workspaceId, cursorMon);
@@ -609,11 +742,18 @@ export class DragController {
       // the actual post-relayout position (single tile → all sides flush → gapOuter).
       const [gappedArea] = applyGaps([{ window: session.window, ...workArea }], workArea, gapInner, gapOuter);
       const previewRect: Rect = { x: gappedArea.x, y: gappedArea.y, width: gappedArea.width, height: gappedArea.height };
-      session.resolved = { kind: "empty-monitor", targetMon: cursorMon, previewRect };
-      this.showOverlay(previewRect);
-      return;
+      return { kind: "empty-monitor", targetMon: cursorMon, previewRect };
     }
 
+    return this.resolveOnTiles(session, tree, cursorMon, workArea, gapInner, gapOuter, px, py, mods);
+  }
+
+  // A drop on a monitor with tiles: onto the tile under the pointer, or back
+  // onto the window's own.
+  private resolveOnTiles(
+    session: DragSession, tree: TreeNode, cursorMon: number, workArea: WorkAreaRect,
+    gapInner: number, gapOuter: number, px: number, py: number, mods: number,
+  ): DropResolution {
     let frames = session.framesByMonitor.get(cursorMon);
     let rawFrames = session.rawFramesByMonitor.get(cursorMon);
     if (!frames || !rawFrames) {
@@ -638,102 +778,34 @@ export class DragController {
       if (!session.wasFloating && session.sourceFrame) {
         const sf = session.sourceFrame;
         if (px >= sf.x && px < sf.x + sf.width && py >= sf.y && py < sf.y + sf.height) {
-          session.resolved = { kind: "snap-back", previewRect: sf };
-          this.showOverlay(sf);
-          return;
+          return { kind: "snap-back", previewRect: sf };
         }
       }
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
+      return { kind: "none" };
     }
 
-    const f = this.hooks.settings?.dragZoneEdgeFraction ?? 0.25;
-    const dx = (px - hit.x) / hit.width;
-    const dy = (py - hit.y) / hit.height;
-
-    let zone: Zone;
-    if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
-      zone = "center";
-    } else {
-      const dists = [
-        { z: "left" as Zone, d: dx },
-        { z: "right" as Zone, d: 1 - dx },
-        { z: "top" as Zone, d: dy },
-        { z: "bottom" as Zone, d: 1 - dy },
-      ];
-      dists.sort((a, b) => a.d - b.d);
-      zone = dists[0].z;
-    }
+    const zone = zoneFor(hit, px, py, this.hooks.settings?.dragZoneEdgeFraction ?? 0.25);
 
     // (Self-hit is impossible — the loop above skips session.window. Snap-back
-     // for cursor-over-source-tile is handled by the no-hit branch above using
-     // session.sourceFrame.)
+    // for cursor-over-source-tile is handled by the no-hit branch above using
+    // session.sourceFrame.)
 
     if (zone === "center") {
       const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
       // Ctrl turns the centre into a stack drop (PR-39). A floating window
       // drops only with Ctrl held, so it always stacks there.
       if (session.wasFloating || (mods & CTRL_MASK) !== 0) {
-        session.resolved = { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
-        this.showOverlay(fullRect, true);
-        return;
+        return { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
       }
-      session.resolved = {
+      return {
         kind: "swap",
         targetMon: cursorMon,
         target: hit.window,
         previewRect: fullRect,
       };
-      this.showOverlay(fullRect);
-      return;
     }
 
-    // Edge zone: split-insert. Derive preview from the un-gapped tile rect so
-    // the split math matches the BSP tree, then apply gaps to the halves so the
-    // overlay reflects the final post-relayout positions (not the gapped hit rect
-    // divided by 2, which would be too small).
-    let axis: SplitAxis;
-    let place: "before" | "after";
-    const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
-    const rawHit = rawFrames!.find((f) => f.window === hit.window) ?? hit;
-    const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
-    const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea!, gapInner, gapOuter);
-    const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea!, gapInner, gapOuter);
-    let previewRect: Rect;
-    switch (zone) {
-      case "left":
-        axis = "vertical";
-        place = "before";
-        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
-        break;
-      case "right":
-        axis = "vertical";
-        place = "after";
-        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
-        break;
-      case "top":
-        axis = "horizontal";
-        place = "before";
-        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
-        break;
-      case "bottom":
-      default:
-        axis = "horizontal";
-        place = "after";
-        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
-        break;
-    }
-
-    session.resolved = {
-      kind: "split-insert",
-      targetMon: cursorMon,
-      target: hit.window,
-      axis,
-      place,
-      previewRect,
-    };
-    this.showOverlay(previewRect);
+    return splitInsertAt(hit, zone, rawFrames, workArea, gapInner, gapOuter, cursorMon);
   }
 
   private onResizeGrabBegin(window: MetaWindow, op: number, isCorner: boolean): void {
@@ -798,25 +870,9 @@ export class DragController {
     if (!focusedLeaf) return null;
 
     const wantedAxis = axisForEdge(edge);
-    // The dragged edge corresponds to a split line only when the focused leaf
-    // sits on the correct side of that split: e/s edges → leaf descended via
-    // `first` (split line is to the right/bottom of leaf); w/n edges → leaf
-    // descended via `second` (split line is to the left/top). Without this
-    // check we'd lock onto the nearest matching-axis ancestor regardless of
-    // which side the leaf is on, which produces wrong ratios (the dragged
-    // edge would be at the SplitNode's outer boundary, not its split line).
-    const wantsFirst = edge === "e" || edge === "s";
-
-    let node: TreeNode = focusedLeaf;
-    let split: SplitNode | null = focusedLeaf.parent;
-    while (split) {
-      if (split.axis === wantedAxis && (split.first === node) === wantsFirst) {
-        break;
-      }
-      node = split;
-      split = split.parent;
-    }
-    if (!split) return null; // no ancestor where this edge is a split line — no-op
+    const found = splitForEdge(focusedLeaf, edge);
+    if (!found) return null; // no ancestor where this edge is a split line — no-op
+    const { split, node } = found;
 
     const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const splitRect = splitNodeRect(tree, split, workArea);
@@ -828,51 +884,10 @@ export class DragController {
     // the caller fall through to snap-back.
     if (splitLineTotal <= 0) return null;
 
-    // If the subtree that contains the dragged window (node) is itself a
-    // SplitNode on the same axis, track it as a "companion". When the outer
-    // split ratio changes, the companion's ratio is also updated to keep the
-    // far child (the window at the opposite end of the companion) stationary.
-    // Example: tree Root(W1, Inner(W2, W3)) — dragging W2's left border locks
-    // onto Root; Inner is the companion and W3 is the far child that stays put.
-    let companionSplit: SplitNode | undefined;
-    let companionFarWidth: number | undefined;
-    if (node.kind === "split" && node.axis === wantedAxis) {
-      const companionRect = splitNodeRect(tree, node, workArea);
-      if (companionRect) {
-        const totalSpan = wantedAxis === "vertical" ? companionRect.width : companionRect.height;
-        // Far child = opposite end from the dragged edge.
-        // wantsFirst=false (e.g. "w"): node=split.second, far = node.second
-        // wantsFirst=true  (e.g. "e"): node=split.first,  far = node.first
-        const firstSpan = Math.round(node.ratio * totalSpan);
-        const secondSpan = totalSpan - firstSpan;
-        const farSpan = wantsFirst ? firstSpan : secondSpan;
-        if (farSpan > 0 && farSpan < totalSpan) {
-          companionSplit = node;
-          companionFarWidth = farSpan;
-        }
-      }
-    }
-
-    const gapInner = this.hooks.settings?.gapInner ?? 0;
-    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
-    const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
-    // ratioBounds treats the companion's side as a split that keeps its ratio,
-    // but tickResize changes the companion's ratio on every tick so that its
-    // far child keeps a fixed pixel width. What bounds that side is the near
-    // child's minimum plus that fixed width. The share formula is badly off
-    // here: with the far child at its minimum it pins the bound to the
-    // current ratio, and the drag does nothing at all.
-    if (companionSplit !== undefined && companionFarWidth !== undefined) {
-      // The companion's child next to the dragged edge.
-      const near = wantsFirst ? companionSplit.second : companionSplit.first;
-      const sideMin =
-        subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
-        companionFarWidth;
-      // The companion is the side the dragged edge belongs to: split.first
-      // when the edge is e/s, split.second when it is w/n.
-      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
-      else bounds.hi = 1 - sideMin / splitLineTotal;
-    }
+    const companion = companionOf(tree, node, edge, workArea);
+    const companionSplit = companion?.split;
+    const companionFarWidth = companion?.farWidth;
+    const bounds = this.lockedBounds(split, splitLineTotal, edge, companion);
 
     return {
       kind: "locked",
@@ -891,30 +906,44 @@ export class DragController {
     };
   }
 
+  // How far a locked split's ratio may go before a window on either side is
+  // asked for less than its minimum size.
+  private lockedBounds(
+    split: SplitNode, splitLineTotal: number, edge: Edge, companion: Companion | null,
+  ): RatioBounds {
+    const wantedAxis = axisForEdge(edge);
+    const wantsFirst = edgeOnFirst(edge);
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
+    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
+    const bounds = ratioBounds(split, splitLineTotal, this.hooks.minFrameSize, gapInner, gapOuter);
+    // ratioBounds treats the companion's side as a split that keeps its ratio,
+    // but tickResize changes the companion's ratio on every tick so that its
+    // far child keeps a fixed pixel width. What bounds that side is the near
+    // child's minimum plus that fixed width. The share formula is badly off
+    // here: with the far child at its minimum it pins the bound to the
+    // current ratio, and the drag does nothing at all.
+    if (companion) {
+      // The companion's child next to the dragged edge.
+      const near = wantsFirst ? companion.split.second : companion.split.first;
+      const sideMin =
+        subtreeMinSpan(near, wantedAxis, this.hooks.minFrameSize, leafGapFor(gapInner, gapOuter)) +
+        companion.farWidth;
+      // The companion is the side the dragged edge belongs to: split.first
+      // when the edge is e/s, split.second when it is w/n.
+      if (wantsFirst) bounds.lo = sideMin / splitLineTotal;
+      else bounds.hi = 1 - sideMin / splitLineTotal;
+    }
+    return bounds;
+  }
+
   private tickResize(): void {
     const session = this.resizeSession;
     if (!session) return;
     if (session.kind === "snap-back") return; // no work until grab-op-end
 
     if (session.kind === "pending-corner") {
-      const [px, py] = global.get_pointer();
-      const dx = Math.abs(px - session.startX);
-      const dy = Math.abs(py - session.startY);
-      // Wait until one axis clearly dominates before locking.
-      if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
-      const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
-      const lockedEdge = edgeForCorner(session.corner, wantedAxis);
-      const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
-      if (!locked) {
-        // Locked axis has no matching ancestor — keep dragging marked so
-        // Mutter's free resize doesn't trigger relayout fights, and snap back
-        // on grab-op-end.
-        this.resizeSession = { kind: "snap-back", window: session.window };
-        this.stopTick();
-        return;
-      }
-      this.resizeSession = locked;
-      return; // next tick applies ratio with locked session
+      this.lockCorner(session);
+      return; // a locked session applies its ratio from the next tick
     }
 
     // Read the dragged window's actual frame — Mutter's truth — and derive the
@@ -931,7 +960,7 @@ export class DragController {
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const floorHalf = Math.floor(gapInner / 2);
     const ceilHalf = gapInner - floorHalf;
-    const wantsFirst = session.edge === "e" || session.edge === "s";
+    const wantsFirst = edgeOnFirst(session.edge);
     const splitEdge = edgePos + (wantsFirst ? ceilHalf : -floorHalf);
     const computed = (splitEdge - session.splitLineOrigin) / session.splitLineTotal;
     // At hard boundaries (RATIO_MIN, RATIO_MAX) and where a window on the shrinking side
@@ -947,24 +976,47 @@ export class DragController {
     if (Math.abs(ratio - session.targetSplit.ratio) < RATIO_EPSILON) return;
     session.targetSplit.ratio = ratio;
 
-    // Adjust companion split to keep its far child stationary. The companion's
-    // new total span is derived from the same integer-split formula that
-    // flattenToFrames will use, so companion.ratio stays in sync.
-    if (session.companionSplit !== undefined && session.companionFarWidth !== undefined) {
-      const firstSpan = Math.round(ratio * session.splitLineTotal);
-      const secondSpan = session.splitLineTotal - firstSpan;
-      const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
-      if (companionNewTotal > 0) {
-        // wantsFirst=true: far = companion.first → ratio = farWidth / total
-        // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
-        const raw = wantsFirst
-          ? session.companionFarWidth / companionNewTotal
-          : 1 - session.companionFarWidth / companionNewTotal;
-        session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
-      }
-    }
-
+    this.moveCompanion(session, ratio, wantsFirst);
     this.hooks.requestRelayout();
+  }
+
+  // A corner grab locks to the axis the pointer has clearly moved along.
+  private lockCorner(session: ResizePendingCorner): void {
+    const [px, py] = global.get_pointer();
+    const dx = Math.abs(px - session.startX);
+    const dy = Math.abs(py - session.startY);
+    // Wait until one axis clearly dominates before locking.
+    if (Math.abs(dx - dy) < CORNER_LOCK_THRESHOLD_PX) return;
+    const wantedAxis: SplitAxis = dx > dy ? "vertical" : "horizontal";
+    const lockedEdge = edgeForCorner(session.corner, wantedAxis);
+    const locked = this.buildLockedSession(session.window, session.workspaceId, session.monitorIndex, lockedEdge);
+    if (!locked) {
+      // Locked axis has no matching ancestor — keep dragging marked so
+      // Mutter's free resize doesn't trigger relayout fights, and snap back
+      // on grab-op-end.
+      this.resizeSession = { kind: "snap-back", window: session.window };
+      this.stopTick();
+      return;
+    }
+    this.resizeSession = locked;
+  }
+
+  // Adjust companion split to keep its far child stationary. The companion's
+  // new total span is derived from the same integer-split formula that
+  // flattenToFrames will use, so companion.ratio stays in sync.
+  private moveCompanion(session: ResizeLocked, ratio: number, wantsFirst: boolean): void {
+    if (session.companionSplit === undefined || session.companionFarWidth === undefined) return;
+    const firstSpan = Math.round(ratio * session.splitLineTotal);
+    const secondSpan = session.splitLineTotal - firstSpan;
+    const companionNewTotal = wantsFirst ? firstSpan : secondSpan;
+    if (companionNewTotal > 0) {
+      // wantsFirst=true: far = companion.first → ratio = farWidth / total
+      // wantsFirst=false: far = companion.second → ratio = 1 - farWidth / total
+      const raw = wantsFirst
+        ? session.companionFarWidth / companionNewTotal
+        : 1 - session.companionFarWidth / companionNewTotal;
+      session.companionSplit.ratio = Math.max(RATIO_MIN, Math.min(RATIO_MAX, raw));
+    }
   }
 
   private finalizeResize(): void {
