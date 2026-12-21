@@ -165,6 +165,7 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
   | `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |
   | `PanelIndicator`, `WindowPick` | `panel,rules` |
+  | `FocusBorder` | `focus-border,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
   | `ShellPrivate` | `serial,random,panel,focus-mode,stacking` |
   | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
   | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |

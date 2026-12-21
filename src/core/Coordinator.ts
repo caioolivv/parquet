@@ -59,6 +59,7 @@ import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/Windo
 import { WindowHider } from "../shell/WindowHider.js";
 import { type AddedTiming, WindowTracker } from "../shell/WindowTracker.js";
 import { WorkspaceManager } from "../shell/WorkspaceManager.js";
+import { FocusBorder } from "../ui/FocusBorder.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
 import { Stacks } from "../ui/Stacks.js";
 import { type StackStripEntry, StackStrips } from "../ui/StackStrip.js";
@@ -130,10 +131,16 @@ export class Coordinator {
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.relayouts.request(),
   });
+  // The ring around the focused window.
+  private readonly focusBorder: FocusBorder;
 
   constructor(settings?: Settings) {
     this.settings = settings;
     this.tracker = new WindowTracker(settings);
+    this.focusBorder = new FocusBorder(
+      { wantsBorder: (window): boolean => this.wantsFocusBorder(window) },
+      settings,
+    );
     this.applier = new LayoutApplier({
       floating: this.floating,
       isManaged: (window): boolean => this.tracker.isManaged(window),
@@ -325,6 +332,7 @@ export class Coordinator {
         // stays open is shown once the last of the two lets it go.
         this.focusMode.forget(window, !closed);
         this.stacks.forget(window, !closed);
+        this.focusBorder.forget(window);
         this.hider.forget(window);
         this.applier.forget(window);
         this.model.removeWindow(window);
@@ -518,11 +526,14 @@ export class Coordinator {
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.screenModes.syncPanel()));
     // Nothing is left hidden behind the lock screen.
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.focusBorder.sync()));
+    this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.focusBorder.sync()));
 
     this.dragController.start();
     this.applier.start();
 
     this.screenModes.start();
+    this.focusBorder.start();
     // Restored, at once: disable() showed every hidden window (stacks, focus
     // mode), which would otherwise be drawn for a frame before an idle one.
     this.relayouts.request({ immediate: saved !== null });
@@ -597,6 +608,7 @@ export class Coordinator {
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
     this.stackStrips.destroy();
+    this.focusBorder.destroy();
     this.stacks.destroy();
     this.hider.destroy();
 
@@ -1182,6 +1194,19 @@ export class Coordinator {
     }
 
     this.screenModes.refreshPanel();
+    // A window that just opened, floated, or moved to a screen in another
+    // mode: none of it changes the focus, which the border follows itself.
+    this.focusBorder.sync();
+  }
+
+  // The focused window has a border if it is one Parquet manages, on a screen
+  // it lays out: tiled, floating, alone or centered in focus mode, as the
+  // border is also what shows which screen has the focus.
+  private wantsFocusBorder(window: MetaWindow): boolean {
+    if (this.lockGuard.isLocked() || !this.tracker.isAdded(window) || !this.tracker.isManaged(window)) {
+      return false;
+    }
+    return !this.screenModes.isOnNoTilingKey(window);
   }
 
   // The frames a relayout gives one screen of the active workspace, and the
@@ -1536,6 +1561,7 @@ export class Coordinator {
         workspace: this.workspaceManager.indexOfWorkspace(workspace),
         monitor,
       })),
+      focusBorder: this.focusBorder.describe(),
     };
   }
 

@@ -93,6 +93,10 @@ export class Settings {
     };
   }
 
+  get showFocusBorder(): boolean {
+    return this.gsettings.get_boolean("show-focus-border");
+  }
+
   get showPanelIndicator(): boolean {
     return this.gsettings.get_boolean("show-panel-indicator");
   }

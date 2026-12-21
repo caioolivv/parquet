@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Clutter from "gi://Clutter";
+import GObject from "gi://GObject";
+import St from "gi://St";
+
+import { Logger } from "../model/Logger.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { readAccentHex } from "../shell/Accent.js";
+import type { Settings } from "../shell/Settings.js";
+
+// A ring in the accent color around the focused window's frame, drawn just
+// outside it, over the gap.
+
+// The ring's width, in logical pixels.
+const BORDER_PX = 3;
+// libadwaita's window corner radius (--window-radius), which the ring's
+// inner edge follows. See docs/mutter.md, "Window properties".
+const WINDOW_RADIUS_PX = 15;
+
+// What the border copies from the window's actor, so it is drawn wherever
+// the actor is: moved by Mutter, eased by a cascade or a crossfade, scaled
+// by the shell's own effects, hidden with its workspace. See docs/mutter.md,
+// "Window actors and visibility".
+const FOLLOWED = [
+  "x",
+  "y",
+  "width",
+  "height",
+  "translation-x",
+  "translation-y",
+  "scale-x",
+  "scale-y",
+  "pivot-point",
+  "visible",
+] as const;
+
+export interface FocusBorderHooks {
+  // Whether `window`, focused, gets the border: one Parquet manages, on a
+  // screen it lays out.
+  wantsBorder(window: MetaWindow): boolean;
+}
+
+// The window the border is on, and what follows it.
+interface Attached {
+  window: MetaWindow;
+  actor: MetaWindowActor;
+  bindings: GObject.Binding[];
+  windowIds: number[];
+  actorIds: number[];
+}
+
+export class FocusBorder {
+  private readonly log = new Logger("FocusBorder");
+  private readonly hooks: FocusBorderHooks;
+  private readonly settings: Settings | undefined;
+  private unsubscribe: (() => void) | null = null;
+  // Sized and moved with the window's actor, so the ring inside it is
+  // placed in the actor's own coordinates.
+  private holder: Clutter.Actor | null = null;
+  private ring: St.Widget | null = null;
+  private displayIds: number[] = [];
+  private accentId: number | null = null;
+  private attached: Attached | null = null;
+
+  constructor(hooks: FocusBorderHooks, settings: Settings | undefined) {
+    this.hooks = hooks;
+    this.settings = settings;
+  }
+
+  start(): void {
+    if (this.unsubscribe) return;
+    if (this.settings) {
+      this.unsubscribe = this.settings.onChanged("show-focus-border", () => this.applySetting());
+    } else {
+      this.unsubscribe = (): void => {};
+    }
+    this.applySetting();
+  }
+
+  destroy(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.turnOff();
+  }
+
+  // Puts the border on the focused window, or takes it away, after anything
+  // that changes which window gets one.
+  sync(): void {
+    if (!this.holder) return;
+    const focused = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
+    const actor = focused ? (focused.get_compositor_private() as MetaWindowActor | null) : null;
+    if (!focused || !actor || actor.is_destroyed() || !this.shows(focused)) {
+      this.detach();
+      return;
+    }
+    if (this.attached?.window !== focused) this.attach(focused, actor);
+    this.restack();
+  }
+
+  // A window that is gone loses the border without touching its actor.
+  forget(window: MetaWindow): void {
+    if (this.attached?.window === window) this.detach();
+  }
+
+  // Where the ring is drawn and whose it is, for the scenario tests.
+  describe(): { windowId: number; rect: WorkAreaRect; mapped: boolean } | null {
+    if (!this.attached || !this.ring) return null;
+    const extents = this.ring.get_transformed_extents();
+    return {
+      windowId: Number(this.attached.window.get_id()),
+      rect: {
+        x: extents.get_x(),
+        y: extents.get_y(),
+        width: extents.get_width(),
+        height: extents.get_height(),
+      },
+      mapped: this.ring.is_mapped(),
+    };
+  }
+
+  // Maximized or full screen, a window has no edge to mark.
+  private shows(window: MetaWindow): boolean {
+    if (window.is_fullscreen()) return false;
+    if (window.maximized_horizontally && window.maximized_vertically) return false;
+    return this.hooks.wantsBorder(window);
+  }
+
+  private applySetting(): void {
+    if (this.settings?.showFocusBorder ?? true) this.turnOn();
+    else this.turnOff();
+  }
+
+  private turnOn(): void {
+    if (this.holder) return;
+    this.holder = new Clutter.Actor({ name: "parquet-focus-border", reactive: false, visible: false });
+    // Not reactive: the ring lies over the client's resize edges.
+    this.ring = new St.Widget({ reactive: false });
+    this.holder.add_child(this.ring);
+    global.window_group.add_child(this.holder);
+    this.style();
+    this.displayIds = [
+      global.display.connect("notify::focus-window", () => this.sync()),
+      global.display.connect("restacked", () => this.restack()),
+    ];
+    this.accentId = St.Settings.get().connect("notify::accent-color", () => this.style());
+    this.sync();
+  }
+
+  private turnOff(): void {
+    this.detach();
+    for (const id of this.displayIds) global.display.disconnect(id);
+    this.displayIds = [];
+    if (this.accentId !== null) St.Settings.get().disconnect(this.accentId);
+    this.accentId = null;
+    this.holder?.destroy();
+    this.holder = null;
+    this.ring = null;
+  }
+
+  private attach(window: MetaWindow, actor: MetaWindowActor): void {
+    this.detach();
+    const holder = this.holder!;
+    const bindings = FOLLOWED.map((property) =>
+      actor.bind_property(property, holder, property, GObject.BindingFlags.SYNC_CREATE),
+    );
+    const resync = (): void => this.sync();
+    this.attached = {
+      window,
+      actor,
+      bindings,
+      windowIds: [
+        window.connect("size-changed", () => this.place()),
+        window.connect("notify::maximized-horizontally", resync),
+        window.connect("notify::maximized-vertically", resync),
+        window.connect("notify::fullscreen", resync),
+      ],
+      actorIds: [
+        actor.connect("notify::width", () => this.place()),
+        actor.connect("notify::height", () => this.place()),
+        actor.connect("destroy", () => this.detach()),
+      ],
+    };
+    this.fadeInWith(this.attached, holder);
+    this.place();
+    this.log.debug("on %s", window.get_title() ?? "unknown");
+  }
+
+  // A window still fading in (the shell's open animation) takes its border
+  // with it, until it is opaque. Only until then: a resize hides the window
+  // while its snapshot stands in, and a border kept in step would blink.
+  private fadeInWith(attached: Attached, holder: Clutter.Actor): void {
+    const { actor } = attached;
+    holder.opacity = 255;
+    if (actor.opacity === 255) return;
+    const binding = actor.bind_property("opacity", holder, "opacity", GObject.BindingFlags.SYNC_CREATE);
+    attached.bindings.push(binding);
+    const id = actor.connect("notify::opacity", () => {
+      if (actor.opacity !== 255) return;
+      binding.unbind();
+      holder.opacity = 255;
+      actor.disconnect(id);
+      attached.bindings = attached.bindings.filter((other) => other !== binding);
+      attached.actorIds = attached.actorIds.filter((other) => other !== id);
+    });
+    attached.actorIds.push(id);
+  }
+
+  private detach(): void {
+    const attached = this.attached;
+    if (!attached) return;
+    this.attached = null;
+    for (const binding of attached.bindings) binding.unbind();
+    for (const id of attached.windowIds) attached.window.disconnect(id);
+    if (!attached.actor.is_destroyed()) {
+      for (const id of attached.actorIds) attached.actor.disconnect(id);
+    }
+    if (this.holder) this.holder.visible = false;
+  }
+
+  // The ring goes around the frame, which sits inside the actor's buffer by
+  // the client's shadow margins.
+  private place(): void {
+    if (!this.attached || !this.ring) return;
+    const { window } = this.attached;
+    const frame = window.get_frame_rect();
+    const buffer = window.get_buffer_rect();
+    const t = BORDER_PX * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    this.ring.set_position(frame.x - buffer.x - t, frame.y - buffer.y - t);
+    this.ring.set_size(frame.width + 2 * t, frame.height + 2 * t);
+  }
+
+  private style(): void {
+    this.ring?.set_style(
+      `border: ${BORDER_PX}px solid ${readAccentHex()}; border-radius: ${WINDOW_RADIUS_PX + BORDER_PX}px;`,
+    );
+  }
+
+  // Just above the window, so what covers the window covers its border too.
+  // See docs/mutter.md, "Window actors and visibility".
+  private restack(): void {
+    const actor = this.attached?.actor;
+    if (!actor || !this.holder || actor.is_destroyed()) return;
+    const parent = actor.get_parent();
+    if (parent !== this.holder.get_parent() || actor.get_next_sibling() === this.holder) return;
+    parent!.set_child_above_sibling(this.holder, actor);
+  }
+}
