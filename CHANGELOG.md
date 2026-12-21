@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #150 The window picker shows a crosshair.** The pointer turns into a crosshair while the top bar button waits for a click, and back to the arrow when the pick ends.
 - **2026-12-21 — #160 A window dragged out of floating forgets where it was centered.** Floated again later and moved there, it now re-tiles from where it is rather than from where it was dropped.
 
 ## 0.1.0 — 2026-12-19

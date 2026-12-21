@@ -246,6 +246,42 @@ test("panel: while picking, the window under the pointer is outlined", async (t)
   });
 });
 
+// Headless Mutter draws no pointer and reports no cursor, so this reads the
+// cursor type of the actor the stage finds under the pointer, which is what
+// Mutter shows. Clutter.CursorType: INHERIT 0, CROSSHAIR 9.
+test("panel: while picking, the pointer is a crosshair, and an arrow again after", async (t) => {
+  await withSession(t, {}, async (s) => {
+    s.spawn("1", "100", "1");
+    const [a] = await s.waitForWindows(1);
+    const frame = (await s.settled()).find((w) => w.id === a.id)!.frame;
+    const [x, y] = [frame.x + Math.round(frame.width / 2), frame.y + Math.round(frame.height / 2)];
+    const underPointer = (): Promise<string> =>
+      s.eval<string>(`(() => {
+      const [px, py] = global.get_pointer();
+      let actor = global.stage.get_actor_at_pos(2, px, py); // PickMode.REACTIVE
+      while (actor && actor.cursor_type === 0) actor = actor.get_parent();
+      return actor ? actor.name + ":" + actor.cursor_type : "none";
+    })()`);
+    const letGo = (): Promise<number> => s.eval<number>("Main.modalCount");
+
+    await s.eval(`${BUTTON}.menu.close(); 0`);
+    for (const ending of ["Escape", "click"]) {
+      const mark = s.logMark();
+      await choose(s, "Pick a Window…");
+      await s.waitForLog(/picking a window/, mark);
+      await s.pointTo(x, y);
+      await s.waitFor(underPointer, (c) => c === "parquet-window-picker:9", {
+        what: "a crosshair under the pointer",
+      });
+      if (ending === "Escape") await s.keys("Escape");
+      // A click off every window picks nothing, so no dialog follows it.
+      else await slowClick(s, 5, 5);
+      await s.waitFor(letGo, (n) => n === 0, { what: "the grab let go" });
+      assert.notEqual(await underPointer(), "parquet-window-picker:9", `after ${ending}`);
+    }
+  });
+});
+
 test("panel: picking leaves the overview, which draws windows elsewhere", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "100", "1");
