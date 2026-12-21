@@ -240,6 +240,75 @@ function overlayStyle(accentHex: string, stacking = false): string {
   );
 }
 
+// The zone of a tile the pointer is over: its centre, or the edge it is
+// nearest. `f` is the share of the tile's width or height each edge zone takes.
+function zoneFor(hit: WindowFrame, px: number, py: number, f: number): Zone {
+  const dx = (px - hit.x) / hit.width;
+  const dy = (py - hit.y) / hit.height;
+
+  if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
+    return "center";
+  }
+  const dists = [
+    { z: "left" as Zone, d: dx },
+    { z: "right" as Zone, d: 1 - dx },
+    { z: "top" as Zone, d: dy },
+    { z: "bottom" as Zone, d: 1 - dy },
+  ];
+  dists.sort((a, b) => a.d - b.d);
+  return dists[0].z;
+}
+
+// Edge zone: split-insert. Derive preview from the un-gapped tile rect so
+// the split math matches the BSP tree, then apply gaps to the halves so the
+// overlay reflects the final post-relayout positions (not the gapped hit rect
+// divided by 2, which would be too small).
+function splitInsertAt(
+  hit: WindowFrame, zone: Exclude<Zone, "center">, rawFrames: WindowFrame[], workArea: WorkAreaRect,
+  gapInner: number, gapOuter: number, targetMon: number,
+): DropResolution {
+  let axis: SplitAxis;
+  let place: "before" | "after";
+  const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
+  const rawHit = rawFrames.find((f) => f.window === hit.window) ?? hit;
+  const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
+  const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea, gapInner, gapOuter);
+  const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea, gapInner, gapOuter);
+  let previewRect: Rect;
+  switch (zone) {
+    case "left":
+      axis = "vertical";
+      place = "before";
+      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      break;
+    case "right":
+      axis = "vertical";
+      place = "after";
+      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      break;
+    case "top":
+      axis = "horizontal";
+      place = "before";
+      previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
+      break;
+    case "bottom":
+    default:
+      axis = "horizontal";
+      place = "after";
+      previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
+      break;
+  }
+
+  return {
+    kind: "split-insert",
+    targetMon,
+    target: hit.window,
+    axis,
+    place,
+    previewRect,
+  };
+}
+
 export class DragController {
   private readonly log = new Logger("DragController");
   private readonly hooks: DragHooks;
@@ -393,7 +462,7 @@ export class DragController {
     // there would fight it. A never-engaged grab ends as "none", whose
     // requestRelayout() finds every window within a pixel of its tile.
     this.dragging.add(window);
-    // The overlay is built lazily on first engagement (see tick), so a plain
+    // The overlay is built lazily on first engagement (see engage), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.
     this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
@@ -540,32 +609,40 @@ export class DragController {
     if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
     else if (session.buttonSeen) return;
 
-    // Require real pointer travel before the drop preview engages, so that
-    // merely holding a click is not a drag. Engagement is sticky for the life
-    // of the grab — re-testing the distance every tick would make the overlay
-    // flicker off whenever the cursor wandered back toward the press point.
-    if (!session.engaged) {
-      if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
-        session.resolved = { kind: "none" };
-        return;
-      }
-      session.engaged = true;
-      const accent = readAccentHex();
-      this.overlay ??= makeOverlay(
-        this.hooks.settings?.dragPreviewOpacity ?? 0.4,
-        (stacking) => overlayStyle(accent, stacking),
-      );
-      this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
-    }
+    if (!session.engaged && !this.engage(session, px, py)) return;
 
+    const resolved = this.resolveDrop(session, px, py, mods);
+    session.resolved = resolved;
+    if (resolved.kind === "none" || resolved.kind === "release") this.hideOverlay();
+    else this.showOverlay(resolved.previewRect, resolved.kind === "stack");
+  }
+
+  // Require real pointer travel before the drop preview engages, so that
+  // merely holding a click is not a drag. Engagement is sticky for the life
+  // of the grab — re-testing the distance every tick would make the overlay
+  // flicker off whenever the cursor wandered back toward the press point.
+  // Returns whether the drag is engaged.
+  private engage(session: DragSession, px: number, py: number): boolean {
+    if (Math.hypot(px - session.startX, py - session.startY) < DRAG_ENGAGE_THRESHOLD_PX) {
+      session.resolved = { kind: "none" };
+      return false;
+    }
+    session.engaged = true;
+    const accent = readAccentHex();
+    this.overlay ??= makeOverlay(
+      this.hooks.settings?.dragPreviewOpacity ?? 0.4,
+      (stacking) => overlayStyle(accent, stacking),
+    );
+    this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
+    return true;
+  }
+
+  // Where the window would go if dropped at the pointer now.
+  private resolveDrop(session: DragSession, px: number, py: number, mods: number): DropResolution {
     // Floating windows drag freely by default. Only engage drop-preview /
     // auto-tile when the user is explicitly holding Ctrl. Tiled drags are
     // always live (the user already opted into tiling for those windows).
-    if (session.wasFloating && (mods & CTRL_MASK) === 0) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (session.wasFloating && (mods & CTRL_MASK) === 0) return { kind: "none" };
 
     // Find which monitor the cursor is over (work-area hit test).
     const monitorCount = this.hooks.workspaceManager.getMonitorCount();
@@ -580,27 +657,17 @@ export class DragController {
       }
     }
 
-    if (cursorMon < 0 || !workArea) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (cursorMon < 0 || !workArea) return { kind: "none" };
 
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const gapOuter = this.hooks.settings?.gapOuter ?? 0;
 
     // A monitor in focus mode takes no drops: its tiles are not on screen.
-    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) {
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
-    }
+    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) return { kind: "none" };
 
     // A tiled window dropped where tiling is off stays where it is dropped.
     if (this.hooks.isNoTiling(session.workspaceId, cursorMon)) {
-      session.resolved = session.wasFloating ? { kind: "none" } : { kind: "release" };
-      this.hideOverlay();
-      return;
+      return session.wasFloating ? { kind: "none" } : { kind: "release" };
     }
 
     const tree = this.hooks.model.treeFor(session.workspaceId, cursorMon);
@@ -609,11 +676,18 @@ export class DragController {
       // the actual post-relayout position (single tile → all sides flush → gapOuter).
       const [gappedArea] = applyGaps([{ window: session.window, ...workArea }], workArea, gapInner, gapOuter);
       const previewRect: Rect = { x: gappedArea.x, y: gappedArea.y, width: gappedArea.width, height: gappedArea.height };
-      session.resolved = { kind: "empty-monitor", targetMon: cursorMon, previewRect };
-      this.showOverlay(previewRect);
-      return;
+      return { kind: "empty-monitor", targetMon: cursorMon, previewRect };
     }
 
+    return this.resolveOnTiles(session, tree, cursorMon, workArea, gapInner, gapOuter, px, py, mods);
+  }
+
+  // A drop on a monitor with tiles: onto the tile under the pointer, or back
+  // onto the window's own.
+  private resolveOnTiles(
+    session: DragSession, tree: TreeNode, cursorMon: number, workArea: WorkAreaRect,
+    gapInner: number, gapOuter: number, px: number, py: number, mods: number,
+  ): DropResolution {
     let frames = session.framesByMonitor.get(cursorMon);
     let rawFrames = session.rawFramesByMonitor.get(cursorMon);
     if (!frames || !rawFrames) {
@@ -638,102 +712,34 @@ export class DragController {
       if (!session.wasFloating && session.sourceFrame) {
         const sf = session.sourceFrame;
         if (px >= sf.x && px < sf.x + sf.width && py >= sf.y && py < sf.y + sf.height) {
-          session.resolved = { kind: "snap-back", previewRect: sf };
-          this.showOverlay(sf);
-          return;
+          return { kind: "snap-back", previewRect: sf };
         }
       }
-      session.resolved = { kind: "none" };
-      this.hideOverlay();
-      return;
+      return { kind: "none" };
     }
 
-    const f = this.hooks.settings?.dragZoneEdgeFraction ?? 0.25;
-    const dx = (px - hit.x) / hit.width;
-    const dy = (py - hit.y) / hit.height;
-
-    let zone: Zone;
-    if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
-      zone = "center";
-    } else {
-      const dists = [
-        { z: "left" as Zone, d: dx },
-        { z: "right" as Zone, d: 1 - dx },
-        { z: "top" as Zone, d: dy },
-        { z: "bottom" as Zone, d: 1 - dy },
-      ];
-      dists.sort((a, b) => a.d - b.d);
-      zone = dists[0].z;
-    }
+    const zone = zoneFor(hit, px, py, this.hooks.settings?.dragZoneEdgeFraction ?? 0.25);
 
     // (Self-hit is impossible — the loop above skips session.window. Snap-back
-     // for cursor-over-source-tile is handled by the no-hit branch above using
-     // session.sourceFrame.)
+    // for cursor-over-source-tile is handled by the no-hit branch above using
+    // session.sourceFrame.)
 
     if (zone === "center") {
       const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
       // Ctrl turns the centre into a stack drop (PR-39). A floating window
       // drops only with Ctrl held, so it always stacks there.
       if (session.wasFloating || (mods & CTRL_MASK) !== 0) {
-        session.resolved = { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
-        this.showOverlay(fullRect, true);
-        return;
+        return { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
       }
-      session.resolved = {
+      return {
         kind: "swap",
         targetMon: cursorMon,
         target: hit.window,
         previewRect: fullRect,
       };
-      this.showOverlay(fullRect);
-      return;
     }
 
-    // Edge zone: split-insert. Derive preview from the un-gapped tile rect so
-    // the split math matches the BSP tree, then apply gaps to the halves so the
-    // overlay reflects the final post-relayout positions (not the gapped hit rect
-    // divided by 2, which would be too small).
-    let axis: SplitAxis;
-    let place: "before" | "after";
-    const splitAxis: SplitAxis = (zone === "left" || zone === "right") ? "vertical" : "horizontal";
-    const rawHit = rawFrames!.find((f) => f.window === hit.window) ?? hit;
-    const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
-    const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea!, gapInner, gapOuter);
-    const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea!, gapInner, gapOuter);
-    let previewRect: Rect;
-    switch (zone) {
-      case "left":
-        axis = "vertical";
-        place = "before";
-        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
-        break;
-      case "right":
-        axis = "vertical";
-        place = "after";
-        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
-        break;
-      case "top":
-        axis = "horizontal";
-        place = "before";
-        previewRect = { x: gappedFirst.x, y: gappedFirst.y, width: gappedFirst.width, height: gappedFirst.height };
-        break;
-      case "bottom":
-      default:
-        axis = "horizontal";
-        place = "after";
-        previewRect = { x: gappedSecond.x, y: gappedSecond.y, width: gappedSecond.width, height: gappedSecond.height };
-        break;
-    }
-
-    session.resolved = {
-      kind: "split-insert",
-      targetMon: cursorMon,
-      target: hit.window,
-      axis,
-      place,
-      previewRect,
-    };
-    this.showOverlay(previewRect);
+    return splitInsertAt(hit, zone, rawFrames, workArea, gapInner, gapOuter, cursorMon);
   }
 
   private onResizeGrabBegin(window: MetaWindow, op: number, isCorner: boolean): void {
