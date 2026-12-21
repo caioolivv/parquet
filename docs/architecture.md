@@ -25,9 +25,11 @@ UI and input.
    bars, thumbnails, the panel button), and pointer and keyboard grabs. These
    three sit side by side and don't import each other.
 4. **Core** (`core/`): the coordinator, which builds the rest and routes
-   events between them, and the schedule of its relayouts. `extension.ts`
-   builds the coordinator in `enable()` and destroys it in `disable()`; it
-   and `prefs.ts`, the entry points, sit at the root of `src/`.
+   events between them, the schedule of its relayouts, and the user's
+   commands, a function module the coordinator hands its components to.
+   `extension.ts` builds the coordinator in `enable()` and destroys it in
+   `disable()`; it and `prefs.ts`, the entry points, sit at the root of
+   `src/`.
 
 The preferences window is a separate process. It shares only the model and
 the GSettings schema with the extension.

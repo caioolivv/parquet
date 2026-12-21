@@ -103,3 +103,61 @@ export function isCentredOn(frame: WorkAreaRect, tile: WorkAreaRect, edge = 0.4)
   const dy = (frame.y + frame.height / 2 - tile.y) / tile.height;
   return dx >= edge && dx <= 1 - edge && dy >= edge && dy <= 1 - edge;
 }
+
+// How far, in pixels, a tile's edge may be from its monitor's and still
+// count as on it, and a monitor from the source's side and still be beyond it.
+const EDGE_TOL = 4;
+
+// The nearest of `candidates` that a tile shares a border with in
+// `direction`, or null. The tile must sit on its monitor's edge in
+// `direction`, and the candidate lie beyond that edge, overlapping the tile
+// across it: an interior tile (the top-left of a 2x2 grid) cannot escape to
+// a side monitor by moving up, as they share no border.
+export function emptyMonitorInDirection(
+  srcArea: WorkAreaRect,
+  srcTile: WorkAreaRect,
+  direction: Direction,
+  candidates: Array<{ monitorIndex: number; area: WorkAreaRect }>,
+): number | null {
+  const flush = ((): boolean => {
+    switch (direction) {
+      case "right": return Math.abs((srcTile.x + srcTile.width) - (srcArea.x + srcArea.width)) <= EDGE_TOL;
+      case "left":  return Math.abs(srcTile.x - srcArea.x) <= EDGE_TOL;
+      case "down":  return Math.abs((srcTile.y + srcTile.height) - (srcArea.y + srcArea.height)) <= EDGE_TOL;
+      case "up":    return Math.abs(srcTile.y - srcArea.y) <= EDGE_TOL;
+    }
+  })();
+  if (!flush) return null;
+
+  let best: { monitorIndex: number; dist: number } | null = null;
+  for (const { monitorIndex, area } of candidates) {
+    let inDir = false;
+    let perpOverlap = false;
+    let dist = 0;
+    switch (direction) {
+      case "right":
+        inDir = area.x + EDGE_TOL >= srcArea.x + srcArea.width;
+        perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
+        dist = area.x - (srcArea.x + srcArea.width);
+        break;
+      case "left":
+        inDir = area.x + area.width <= srcArea.x + EDGE_TOL;
+        perpOverlap = srcTile.y < area.y + area.height && srcTile.y + srcTile.height > area.y;
+        dist = srcArea.x - (area.x + area.width);
+        break;
+      case "down":
+        inDir = area.y + EDGE_TOL >= srcArea.y + srcArea.height;
+        perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
+        dist = area.y - (srcArea.y + srcArea.height);
+        break;
+      case "up":
+        inDir = area.y + area.height <= srcArea.y + EDGE_TOL;
+        perpOverlap = srcTile.x < area.x + area.width && srcTile.x + srcTile.width > area.x;
+        dist = srcArea.y - (area.y + area.height);
+        break;
+    }
+    if (!inDir || !perpOverlap) continue;
+    if (best === null || dist < best.dist) best = { monitorIndex, dist };
+  }
+  return best ? best.monitorIndex : null;
+}

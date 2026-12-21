@@ -281,6 +281,11 @@ export function findLargestLeaf(
 
 export type Direction = "left" | "right" | "up" | "down";
 
+// The axis of the split a move in `direction` crosses.
+export function directionAxis(direction: Direction): SplitAxis {
+  return (direction === "left" || direction === "right") ? "vertical" : "horizontal";
+}
+
 // Returns the window in `direction` from `from` among the given frames.
 // Requires the candidate's perpendicular range to strictly overlap the source's
 // (so edge-touching siblings in a different subtree are rejected). Returns null

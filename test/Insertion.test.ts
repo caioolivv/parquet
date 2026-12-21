@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chooseInsertion, isCentredOn, PERP_TOL } from "../src/model/Insertion.js";
+import { chooseInsertion, emptyMonitorInDirection, isCentredOn, PERP_TOL } from "../src/model/Insertion.js";
 import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";
 import { fakeWindow } from "./helpers.js";
 
@@ -172,5 +172,31 @@ describe("isCentredOn", () => {
 
   it("is false for an empty tile", () => {
     assert.equal(isCentredOn({ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 0, width: 0, height: 0 }), false);
+  });
+});
+
+describe("emptyMonitorInDirection", () => {
+  const left = area(0, 0, 1920, 1080);
+  const right = { monitorIndex: 1, area: area(1920, 0, 1920, 1080) };
+  const below = { monitorIndex: 2, area: area(0, 1080, 1920, 1080) };
+
+  it("finds the monitor beyond the edge a tile sits on", () => {
+    assert.equal(emptyMonitorInDirection(left, area(960, 0, 960, 1080), "right", [right, below]), 1);
+    assert.equal(emptyMonitorInDirection(left, area(0, 540, 960, 540), "down", [right, below]), 2);
+  });
+
+  it("finds none for a tile away from that edge", () => {
+    // The top-left of a 2x2 grid shares no border with the monitor to the right.
+    assert.equal(emptyMonitorInDirection(left, area(0, 0, 960, 540), "right", [right, below]), null);
+  });
+
+  it("finds none beyond an edge with no monitor across from the tile", () => {
+    const farBelow = { monitorIndex: 3, area: area(3000, 1080, 800, 600) };
+    assert.equal(emptyMonitorInDirection(left, area(0, 540, 960, 540), "down", [farBelow]), null);
+  });
+
+  it("takes the nearer of two monitors on that side", () => {
+    const far = { monitorIndex: 4, area: area(4000, 0, 1920, 1080) };
+    assert.equal(emptyMonitorInDirection(left, area(960, 0, 960, 1080), "right", [far, right]), 1);
   });
 });
