@@ -147,9 +147,9 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
 
   | Changed | `SCENARIO_FILES=` |
   |---|---|
-  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile` |
-  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random,never-tile` |
-  | `WindowHider` | `focus-mode,stacking,never-tile` |
+  | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
+  | `Stacks`, `StackStrip`, `StackTab` | `stacking,random,never-tile,stack-hidden-switch` |
+  | `WindowHider` | `focus-mode,stacking,never-tile,stack-hidden-switch` |
   | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
   | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
   | `LayoutEdits` | `min-size,refit,stacking,random` |

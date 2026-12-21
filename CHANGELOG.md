@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #78 Hidden windows stay hidden in the workspace slide.** Switching workspaces no longer draws a stack's hidden windows, or the windows behind focus mode's thumbnails, over the shown ones while the workspaces slide.
+
 ## 0.2.0 — 2026-12-21
 
 - **2026-12-21 — #107 Layouts survive another extension being turned off.** When GNOME briefly turns Parquet off and on because an extension enabled before it was disabled or uninstalled, or the screen locked with one there, each screen keeps its mode, splits, stacks, floating windows, focus mode and maximized windows. Turning Parquet itself off and on still starts afresh.
