@@ -8,6 +8,7 @@ import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "../shell/ShellPrivate.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { SpawnGuards } from "./SpawnGuard.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { isSizeChange, rectToString, sameRect, truncRect, withinPixel } from "../model/Rect.js";
 import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
@@ -33,28 +34,6 @@ const SETTLE_TRANSITION_TIMEOUT_MS = UNMAXIMIZE_SETTLE_CAP_MS + 100;
 
 // How often the same 1px miss is corrected (see correctPixels).
 const MAX_PIXEL_CORRECTIONS = 3;
-
-// How long after a window's first placement a resize it makes on its own is
-// treated as the client overriding its tile (PR-50). Firefox re-applies its
-// saved window size about 30ms after committing the tile, 120-200ms after
-// window-created on a laptop on battery; this leaves room for slower clients
-// without second-guessing the window for the rest of its life.
-const SPAWN_GUARD_MS = 1500;
-
-// How many times the spawn guard re-applies a window's tile before giving up,
-// so a client that keeps fighting the tile cannot start a loop.
-const SPAWN_GUARD_MAX_REAPPLIES = 2;
-
-// How many superseded targets a spawn guard remembers (see SpawnGuard.issued).
-// A window rarely gets more than one or two placements inside the guard's
-// lifetime; this only bounds the list.
-const SPAWN_GUARD_MAX_ISSUED = 4;
-
-// How long a spawn guard waits before looking again at a window it could not
-// judge yet: one that something else owned (a settle, a transition, a drag),
-// or one showing a target we have already replaced. Long enough for a 250ms
-// transition to make progress, short enough to land well inside the guard.
-const SPAWN_GUARD_RECHECK_MS = 150;
 
 export interface ApplyOptions {
   skipAnimation?: boolean;
@@ -121,25 +100,6 @@ interface Settle {
   idleId: number;
 }
 
-// A window that has just been placed for the first time, watched for the
-// client resizing it away from its tile (see armSpawnGuard).
-interface SpawnGuard {
-  window: MetaWindow;
-  reapplies: number;
-  // Targets we gave the window while the guard was armed and have since
-  // replaced. A client can commit one of these after we have already sent a
-  // newer one (seen with Firefox: retargeted twice 17ms apart, it committed
-  // the older rect), and that commit is ours arriving late, not the client
-  // overriding its tile. Each entry excuses one such commit, then is dropped.
-  issued: WorkAreaRect[];
-  sizeChangedId: number;
-  positionChangedId: number;
-  timeoutId: number;
-  idleId: number;
-  // A deferred re-check (see scheduleSpawnRecheck), or 0.
-  recheckId: number;
-}
-
 export interface LayoutApplierHooks {
   floating: FloatingState;
   isManaged: (window: MetaWindow) => boolean;
@@ -190,8 +150,18 @@ export class LayoutApplier {
   // (the session locked before the relayout) must not animate a window from
   // a thumbnail long gone.
   private readonly animateFromHints = new Map<MetaWindow, { rect: WorkAreaRect; at: number }>();
-  // At most one per window, from its first placement until SPAWN_GUARD_MS.
-  private readonly spawnGuards = new Map<MetaWindow, SpawnGuard>();
+  // Watches each window's first placement for its client overriding it.
+  private readonly spawnGuards = new SpawnGuards({
+    lastTarget: (window): WorkAreaRect | undefined => this.lastTarget.get(window),
+    isTiled: (window): boolean =>
+      !isMaximized(window) &&
+      !this.hooks.floating.isFloating(window) &&
+      this.hooks.isManaged(window) &&
+      this.hooks.isLaidOut(window),
+    isBusy: (window): boolean =>
+      this.settles.has(window) || this.transitions.isActive(window) || this.hooks.isDragging(window),
+    requestRelayout: (): void => this.hooks.requestRelayout(),
+  });
   // Our ShellWM `size-change` handler (see start()), or 0.
   private shellSizeChangeId = 0;
 
@@ -218,10 +188,7 @@ export class LayoutApplier {
   pendingSources(): number {
     let armed = 0;
     for (const s of this.settles.values()) armed += (s.capId !== 0 ? 1 : 0) + (s.idleId !== 0 ? 1 : 0);
-    for (const g of this.spawnGuards.values()) {
-      armed += (g.timeoutId !== 0 ? 1 : 0) + (g.idleId !== 0 ? 1 : 0) + (g.recheckId !== 0 ? 1 : 0);
-    }
-    return armed + this.transitions.pendingSources() + this.spawnHold.pendingSources();
+    return armed + this.spawnGuards.pendingSources() + this.transitions.pendingSources() + this.spawnHold.pendingSources();
   }
 
   // Places a single *floating* window. Floating windows are invisible to
@@ -247,15 +214,11 @@ export class LayoutApplier {
     const previous = this.lastTarget.get(frame.window);
     this.lastTarget.set(frame.window, wanted);
     const arriving = !this.placedWindows.has(frame.window) && this.arriving.delete(frame.window);
-    const guard = this.spawnGuards.get(frame.window);
-    if (guard && previous && !sameRect(previous, wanted)) {
-      guard.issued.push(previous);
-      if (guard.issued.length > SPAWN_GUARD_MAX_ISSUED) guard.issued.shift();
-    }
+    if (previous && !sameRect(previous, wanted)) this.spawnGuards.superseded(frame.window, previous);
     // Armed before anything below writes geometry: a pure move emits its
     // position-changed from inside move_resize_frame.
     if (!this.placedWindows.has(frame.window) && !allowFloating && !isMaximized(frame.window)) {
-      this.armSpawnGuard(frame.window);
+      this.spawnGuards.arm(frame.window);
     }
     if (isMaximized(frame.window)) {
       // Any transition in flight is superseded by this placement, and its
@@ -601,7 +564,7 @@ export class LayoutApplier {
     this.spawnHold.forget(window);
     this.lastTarget.delete(window);
     this.pixelCorrections.delete(window);
-    this.endSpawnGuard(window);
+    this.spawnGuards.forget(window);
     this.transitions.cancel(window);
     this.endSettle(window);
   }
@@ -628,9 +591,7 @@ export class LayoutApplier {
       this.endSettle(window);
     }
     this.placedWindows.clear();
-    for (const window of [...this.spawnGuards.keys()]) {
-      this.endSpawnGuard(window);
-    }
+    this.spawnGuards.destroy();
     this.lastTarget.clear();
     this.pixelCorrections.clear();
     this.animateFromHints.clear();
@@ -638,156 +599,6 @@ export class LayoutApplier {
     this.arriving.clear();
     this.spawnHold.destroy();
     this.transitions.destroy();
-  }
-
-  // Watches a window for SPAWN_GUARD_MS after its first placement, and
-  // re-applies its tile if the client resizes it away on its own.
-  //
-  // A client can restore its own saved window size *after* acknowledging the
-  // tile: in a real session Firefox committed its 1712x1032 tile, then about
-  // 30ms later resized itself to 1694x1032 (or 1694x1048, ignoring the gaps),
-  // the size it had saved, and nothing ever moved it back (PR-50). Nothing
-  // else would: a relayout only happens when the layout changes.
-  //
-  // Only a window that has drifted from the target we last gave it counts, so
-  // our own later relayouts (a second window splitting the tile) are not
-  // mistaken for the client's. A window being animated, settled, dragged,
-  // floated or maximized is left alone: each of those owns its geometry. The
-  // re-apply goes through a relayout, which moves the window like any other,
-  // and is capped at SPAWN_GUARD_MAX_REAPPLIES.
-  private armSpawnGuard(window: MetaWindow): void {
-    if (this.spawnGuards.has(window)) return;
-    const guard: SpawnGuard = {
-      window,
-      reapplies: 0,
-      issued: [],
-      sizeChangedId: 0,
-      positionChangedId: 0,
-      timeoutId: 0,
-      idleId: 0,
-      recheckId: 0,
-    };
-    // Checked on an idle, outside the signal emission (the re-entrancy PR-34
-    // hit), and after any relayout the same change has already queued.
-    const onChange = (): void => {
-      if (this.spawnGuards.get(window) !== guard || guard.idleId !== 0) return;
-      guard.idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-        guard.idleId = 0;
-        this.checkSpawnGuard(guard);
-        return GLib.SOURCE_REMOVE;
-      });
-    };
-    guard.sizeChangedId = window.connect("size-changed", onChange);
-    guard.positionChangedId = window.connect("position-changed", onChange);
-    guard.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SPAWN_GUARD_MS, () => {
-      guard.timeoutId = 0;
-      this.endSpawnGuard(window);
-      return GLib.SOURCE_REMOVE;
-    });
-    this.spawnGuards.set(window, guard);
-  }
-
-  private checkSpawnGuard(guard: SpawnGuard): void {
-    const { window } = guard;
-    if (this.spawnGuards.get(window) !== guard) return;
-    const target = this.lastTarget.get(window);
-    if (!target) return;
-    // No longer a tiled window: its geometry is not ours to defend. A
-    // maximized window is re-tiled through a settle when it un-maximizes.
-    if (
-      isMaximized(window) ||
-      this.hooks.floating.isFloating(window) ||
-      !this.hooks.isManaged(window) ||
-      !this.hooks.isLaidOut(window)
-    ) {
-      this.endSpawnGuard(window);
-      return;
-    }
-    // Something of ours, or the user, owns the geometry for now. An override
-    // that lands meanwhile, and is not itself the commit that ends the
-    // owner's work, would otherwise never be looked at again: nothing
-    // re-checks once the owner is done.
-    if (
-      this.settles.has(window) ||
-      this.transitions.isActive(window) ||
-      this.hooks.isDragging(window)
-    ) {
-      this.scheduleSpawnRecheck(guard);
-      return;
-    }
-
-    const current = readFrame(window);
-    if (matchesTarget(window, current, target, true)) return;
-
-    // One of our own earlier targets, committed after we sent a newer one.
-    // Mutter has the newer configure out; the client's commit of it will
-    // bring the next check. Not counted, so late commits of our own cannot
-    // spend the re-applies a real override needs. The entry is dropped, so
-    // if the window is still sitting there at the re-check, it counts.
-    const late = guard.issued.findIndex((rect) => matchesTarget(window, current, rect, true));
-    if (late >= 0) {
-      guard.issued.splice(late, 1);
-      this.log.debug(
-        "spawn guard for %s: committed an earlier target %dx%d+%d+%d late; waiting for %dx%d+%d+%d",
-        window.get_title() ?? "unknown",
-        current.width, current.height, current.x, current.y,
-        target.width, target.height, target.x, target.y,
-      );
-      this.scheduleSpawnRecheck(guard);
-      return;
-    }
-
-    const title = window.get_title() ?? "unknown";
-    if (guard.reapplies >= SPAWN_GUARD_MAX_REAPPLIES) {
-      this.log.debug(
-        "spawn guard for %s: client keeps overriding its tile (%dx%d+%d+%d, tile %dx%d+%d+%d); giving up",
-        title, current.width, current.height, current.x, current.y,
-        target.width, target.height, target.x, target.y,
-      );
-      this.endSpawnGuard(window);
-      return;
-    }
-    guard.reapplies++;
-    this.log.debug(
-      // Requested, not done: the relayout can still be deferred (session
-      // locked, or a relayout already applying), so this marks the request.
-      "spawn guard for %s: client resized itself to %dx%d+%d+%d, requesting a relayout to re-apply tile %dx%d+%d+%d (%d/%d)",
-      title, current.width, current.height, current.x, current.y,
-      target.width, target.height, target.x, target.y,
-      guard.reapplies, SPAWN_GUARD_MAX_REAPPLIES,
-    );
-    this.hooks.requestRelayout();
-  }
-
-  // Looks at the window again after SPAWN_GUARD_RECHECK_MS, unless a check is
-  // already pending. Bounded by the guard's own lifetime: endSpawnGuard
-  // removes it.
-  private scheduleSpawnRecheck(guard: SpawnGuard): void {
-    if (guard.recheckId !== 0) return;
-    guard.recheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SPAWN_GUARD_RECHECK_MS, () => {
-      guard.recheckId = 0;
-      this.checkSpawnGuard(guard);
-      return GLib.SOURCE_REMOVE;
-    });
-  }
-
-  private endSpawnGuard(window: MetaWindow): void {
-    const guard = this.spawnGuards.get(window);
-    if (!guard) return;
-    this.spawnGuards.delete(window);
-    // Only our own handlers: settles and transitions listen to the same
-    // signals on the same window.
-    for (const id of [guard.sizeChangedId, guard.positionChangedId]) {
-      if (id === 0) continue;
-      try {
-        window.disconnect(id);
-      } catch {
-        // The window was finalized under us; nothing left to disconnect.
-      }
-    }
-    if (guard.timeoutId !== 0) GLib.source_remove(guard.timeoutId);
-    if (guard.idleId !== 0) GLib.source_remove(guard.idleId);
-    if (guard.recheckId !== 0) GLib.source_remove(guard.recheckId);
   }
 
   // Called when a window we did not un-maximize ourselves has just been
