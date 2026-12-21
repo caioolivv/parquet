@@ -387,7 +387,7 @@ export class LayoutModel {
     return out;
   }
 
-  setTree(workspaceId: number, monitorIndex: number, root: TreeNode | null): void {
+  private setTree(workspaceId: number, monitorIndex: number, root: TreeNode | null): void {
     if (root === null) {
       this.trees.delete(this.key(workspaceId, monitorIndex));
     } else {
@@ -395,7 +395,7 @@ export class LayoutModel {
     }
   }
 
-  deleteTree(workspaceId: number, monitorIndex: number): void {
+  private deleteTree(workspaceId: number, monitorIndex: number): void {
     this.trees.delete(this.key(workspaceId, monitorIndex));
   }
 

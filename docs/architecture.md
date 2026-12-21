@@ -69,6 +69,12 @@ size, and that change goes through step 2 like any other.
 - **Pure and shell-bound is a separate question.** A class that owns state
   and needs no Mutter call, like the layout model, has no `gi://` import
   and is tested under Node like the function modules.
+- **State handed out for reading is still written by its owner.** The
+  layout model hands out its trees, and the functions of `model/` change
+  a tree in place: an insert, a refit, an edit's undo. Only the layout
+  model calls them on the trees it holds. Any other code changes a tree
+  through the model's methods. A copy, such as the one a tile prediction
+  works on, belongs to whoever made it.
 - **A class is named after the thing it stands for**, in the user's terms
   or Mutter's: a stack, a tab, a drag, the lock screen. Don't use a suffix
   that names an activity instead of a thing (`Helper`, `Utils`, `Handler`,
