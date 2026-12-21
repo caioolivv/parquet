@@ -4,9 +4,10 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
 import {
-  animateCascade, currentMotion, finishAnimation, meterEase, meteringAnimations, type Motion,
+  animateCascade, finishAnimation, meterEase, meteringAnimations, type Motion,
 } from "./Animations.js";
 import { Logger } from "../model/Logger.js";
+import { sameRect } from "../model/Rect.js";
 import { FrameMeter, work } from "../model/Stats.js";
 import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
@@ -61,7 +62,7 @@ const LARGE_AREA_RATIO = 2.5;
 const SHRINKING_FADE_SHARE = 0.2;
 
 // Minimum size delta, per axis, that counts as the client having committed the
-// resize. Matches LayoutApplier's threshold for taking this path at all.
+// resize. Matches isSizeChange's threshold for taking this path at all.
 const SIZE_LANDED_EPSILON_PX = 8;
 
 // What let the crossfade start, for logging: a scale of (1.00, 1.00) against a
@@ -170,11 +171,18 @@ interface FollowedCascade {
 // in between is the same one GNOME's own un-maximize shows.
 export class WindowTransitions {
   private readonly log = new Logger("WindowTransition");
+  // The motion of a window starting to move now: what its owner is placing
+  // with, which a transition or cascade keeps for its whole run.
+  private readonly motion: () => Motion;
   private readonly active = new Map<MetaWindow, Transition>();
   // Snapshots of superseded transitions, fading out (see retire).
   private readonly retiring = new Set<St.Widget>();
   // Cascades following their window's frame (see FollowedCascade).
   private readonly cascades = new Map<MetaWindow, FollowedCascade>();
+
+  constructor(motion: () => Motion) {
+    this.motion = motion;
+  }
 
   get count(): number {
     return this.active.size;
@@ -368,7 +376,7 @@ export class WindowTransitions {
       from: copyRect(from),
       target: target ? copyRect(target) : null,
       awaitArrival: options?.awaitArrival ?? false,
-      motion: currentMotion(),
+      motion: this.motion(),
       originalOpacity: actor.opacity,
       sizeChangedId: 0,
       positionChangedId: 0,
@@ -497,7 +505,7 @@ export class WindowTransitions {
       timeoutId: null,
       startedAt: GLib.get_monotonic_time() / 1000,
       meter: null,
-      motion: currentMotion(),
+      motion: this.motion(),
     };
     c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
@@ -645,7 +653,7 @@ export class WindowTransitions {
     const drawn = this.cascadeDrawn(c);
     const frame = window.get_frame_rect();
     this.dropCascade(window, true);
-    if (drawn) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y);
+    if (drawn) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y, this.motion());
   }
 
   private stopCascadeClock(c: FollowedCascade): void {
@@ -987,8 +995,4 @@ function restorableOpacity(recorded: number): number {
 // the animation rather than failing.
 function copyRect(rect: WorkAreaRect): WorkAreaRect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-}
-
-function sameRect(a: WorkAreaRect, b: WorkAreaRect): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

@@ -391,7 +391,7 @@ export class DragController {
     // Marked unconditionally, threshold or not: the window is under a real
     // Mutter grab even during a sub-threshold hold, and a relayout landing
     // there would fight it. A never-engaged grab ends as "none", whose
-    // requestRelayout() hits LayoutApplier's isEqual short-circuit.
+    // requestRelayout() finds every window within a pixel of its tile.
     this.dragging.add(window);
     // The overlay is built lazily on first engagement (see tick), so a plain
     // click costs no St.Widget and no accent-colour Gio.Settings read.

@@ -41,3 +41,45 @@ function firstSpan(span: number, ratio: number): number {
 export function rectToString(rect: WorkAreaRect): string {
   return `${rect.width}x${rect.height}+${rect.x}+${rect.y}`;
 }
+
+// The rect at whole pixels, at least one pixel each way: what a frame asked
+// of Mutter becomes.
+export function truncRect(rect: WorkAreaRect): WorkAreaRect {
+  return {
+    x: Math.trunc(rect.x),
+    y: Math.trunc(rect.y),
+    width: Math.max(1, Math.trunc(rect.width)),
+    height: Math.max(1, Math.trunc(rect.height)),
+  };
+}
+
+export function sameRect(a: WorkAreaRect | null, b: WorkAreaRect): boolean {
+  return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+// Whether `current`, a frame Mutter reports, is `next` give or take a pixel
+// each way: too small a change to animate or to wait for. Mutter's frame is
+// occasionally 1px off what was asked (min/max size clamping, decoration
+// insets, gap rounding), and without this slack every relayout would animate
+// every such window, a pulse across the grid on each open and close.
+export function withinPixel(current: WorkAreaRect, next: WorkAreaRect): boolean {
+  return (
+    Math.abs(current.x - Math.trunc(next.x)) <= 1 &&
+    Math.abs(current.y - Math.trunc(next.y)) <= 1 &&
+    Math.abs(current.width - Math.trunc(next.width)) <= 1 &&
+    Math.abs(current.height - Math.trunc(next.height)) <= 1
+  );
+}
+
+// Minimum size change, in pixels on either axis, worth animating with a
+// snapshot transition rather than a plain slide.
+const SIZE_CHANGE_MIN_PX = 8;
+
+// Whether a size change is worth a snapshot: a few pixels of gap rounding
+// should not buy one for every window on the monitor at every relayout.
+export function isSizeChange(current: { width: number; height: number }, next: { width: number; height: number }): boolean {
+  return (
+    Math.abs(current.width - next.width) > SIZE_CHANGE_MIN_PX ||
+    Math.abs(current.height - next.height) > SIZE_CHANGE_MIN_PX
+  );
+}

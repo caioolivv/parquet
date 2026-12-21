@@ -18,6 +18,7 @@ import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
 import { isCentredOn } from "../model/Insertion.js";
 import { KeybindingRegistry } from "../shell/Keybindings.js";
+import { minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
 import { tryInsertNextTo, trySwap, type EditScope } from "../model/LayoutEdits.js";
@@ -99,16 +100,13 @@ export class Coordinator {
   constructor(settings?: Settings) {
     this.settings = settings;
     this.tracker = new WindowTracker(settings);
-    this.applier = new LayoutApplier(
-      this.floating,
-      settings,
-      (window) => this.tracker.isManaged(window),
-      {
-        requestRelayout: (): void => this.relayouts.request(),
-        isDragging: (window): boolean => this.dragController.isDragging(window),
-        isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
-      },
-    );
+    this.applier = new LayoutApplier({
+      floating: this.floating,
+      isManaged: (window): boolean => this.tracker.isManaged(window),
+      requestRelayout: (): void => this.relayouts.request(),
+      isDragging: (window): boolean => this.dragController.isDragging(window),
+      isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
+    });
     this.focusMode = new FocusMode({
       animationsEnabled,
       activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
@@ -125,7 +123,7 @@ export class Coordinator {
       isLocked: (): boolean => this.lockGuard.isLocked(),
       isNoTiling: (workspaceId, monitorIndex): boolean => this.screenModes.isNoTiling(workspaceId, monitorIndex),
       isFocusMode: (workspaceId, monitorIndex): boolean => this.focusMode.isActive(workspaceId, monitorIndex),
-      unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
+      unmaximize: (window, motion): void => this.applier.unmaximizeForRetile(window, motion),
       isAnimating: (window): boolean => this.applier.isAnimating(window),
     });
     this.screenModes = new ScreenModes({
@@ -1149,12 +1147,12 @@ export class Coordinator {
         rectToString(frame), rectToString(contained),
       )
       : undefined;
-    return Frames.tileFrames(tree, workArea, this.frameSettings(), (w) => this.applier.minFrameSize(w), onContained);
+    return Frames.tileFrames(tree, workArea, this.frameSettings(), (w) => minFrameSize(w), onContained);
   }
 
   // `window`'s minimum size as the bounds on a tile count it.
   private tileMinSize(window: MetaWindow): MinFrame {
-    const min = this.applier.minFrameSize(window);
+    const min = minFrameSize(window);
     return this.model.leafOf(window)?.stack ? Frames.stackedMinSize(min, this.frameSettings()) : min;
   }
 
@@ -1264,7 +1262,7 @@ export class Coordinator {
         centred,
         layout,
         this.innerAreaOf(workspaceId, monitorIndex),
-        (window) => this.applier.minFrameSize(window),
+        (window) => minFrameSize(window),
         (window) => this.focusMode.isParked(window),
         current,
       ),
@@ -1305,7 +1303,7 @@ export class Coordinator {
       inner,
       (window) => this.floating.naturalSize(window),
       this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
-      (window) => this.applier.minFrameSize(window),
+      (window) => minFrameSize(window),
     );
   }
 

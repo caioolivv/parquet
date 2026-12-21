@@ -55,7 +55,7 @@ export class DeferredRaise {
     stillWanted: (target: MetaWindow) => boolean,
     // Whether one of our own transitions is animating the window, which on
     // the policy path replaces the shell's effect (see
-    // LayoutApplier.unmaximizeForRetile).
+    // UnmaximizeSettles.unmaximizeForRetile).
     ownAnimation: (window: MetaWindow) => boolean,
   ): void {
     this.cancel();
