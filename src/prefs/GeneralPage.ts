@@ -6,8 +6,9 @@
 import Adw from "gi://Adw";
 import Gio from "gi://Gio";
 import Gtk from "gi://Gtk";
+
 import { _ } from "./i18n.js";
-import { choiceRow, spinRow, switchRow, type PrefsContext } from "./rows.js";
+import { choiceRow, type PrefsContext, spinRow, switchRow } from "./rows.js";
 import { showWelcome } from "./Welcome.js";
 
 const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";

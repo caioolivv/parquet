@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { drawnOffItsWay, leaps, movesAwayFromTarget, parseTrace } from "../scenarios/lib/trace.js";
 
 // Frames: the left and right halves of a 1920px monitor.

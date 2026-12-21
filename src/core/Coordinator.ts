@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
+import { DragController } from "../input/DragController.js";
+import type { Size } from "../model/AppSizes.js";
 import {
   describeFocusMode,
   describeTiles,
@@ -10,29 +13,16 @@ import {
   type SnapshotTree,
   type WindowRef,
 } from "../model/DebugSnapshot.js";
-import { DragController } from "../input/DragController.js";
-import type { Size } from "../model/AppSizes.js";
 import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
-import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
-import * as Frames from "../model/Frames.js";
-import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
-import * as Commands from "./Commands.js";
-import { MaximizePolicy } from "./MaximizePolicy.js";
-import { RelayoutSchedule } from "./RelayoutSchedule.js";
-import { ScreenModes } from "./ScreenModes.js";
-import { WindowHider } from "../shell/WindowHider.js";
-import { Stacks } from "../ui/Stacks.js";
-import { StackStrips, type StackStripEntry } from "../ui/StackStrip.js";
 import { FloatingState, type FloatOrigin } from "../model/FloatingState.js";
+import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
+import * as Frames from "../model/Frames.js";
 import { isCentredOn } from "../model/Insertion.js";
-import { KeybindingRegistry } from "../shell/Keybindings.js";
-import { minFrameSize } from "../placement/FrameFit.js";
-import { LayoutApplier } from "../placement/LayoutApplier.js";
-import { LayoutModel } from "../model/LayoutModel.js";
 import type { EditScope } from "../model/LayoutEdits.js";
-import { LockGuard } from "../shell/LockGuard.js";
+import { LayoutModel } from "../model/LayoutModel.js";
 import {
   copyTree,
+  type Direction,
   extractVisibleWindows,
   extractWindows,
   findLeaf,
@@ -40,23 +30,14 @@ import {
   flattenToFrames,
   hiddenMembersOf,
   insertBesideFocused,
+  type LeafNode,
   membersOf,
   stackLeaves,
+  type TreeNode,
 } from "../model/LayoutTree.js";
-import type { Direction, LeafNode, TreeNode } from "../model/LayoutTree.js";
-import type { SplitAxis } from "../model/types.js";
 import { Logger } from "../model/Logger.js";
-import { fitInsertion, type FitEnv, type InsertionFit } from "../model/Refit.js";
-import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
-import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { rectToString } from "../model/Rect.js";
-import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
-import { identifiersOf } from "../model/WindowRules.js";
-import { transientAncestor } from "../model/Transients.js";
-import { WindowTracker } from "../shell/WindowTracker.js";
-import type { AddedTiming } from "../shell/WindowTracker.js";
-import { WorkspaceManager } from "../shell/WorkspaceManager.js";
-import type { Settings } from "../shell/Settings.js";
+import { type FitEnv, fitInsertion, type InsertionFit } from "../model/Refit.js";
 import {
   animationLog,
   type AnimationRecord,
@@ -64,7 +45,27 @@ import {
   work,
   type WorkReport,
 } from "../model/Stats.js";
+import { transientAncestor } from "../model/Transients.js";
+import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
+import { minFrameSize } from "../placement/FrameFit.js";
+import { LayoutApplier } from "../placement/LayoutApplier.js";
+import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
+import { KeybindingRegistry } from "../shell/Keybindings.js";
+import { LockGuard } from "../shell/LockGuard.js";
+import type { Settings } from "../shell/Settings.js";
+import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
+import { WindowHider } from "../shell/WindowHider.js";
+import { type AddedTiming, WindowTracker } from "../shell/WindowTracker.js";
+import { WorkspaceManager } from "../shell/WorkspaceManager.js";
+import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
+import { Stacks } from "../ui/Stacks.js";
+import { type StackStripEntry, StackStrips } from "../ui/StackStrip.js";
+import * as Commands from "./Commands.js";
+import { MaximizePolicy } from "./MaximizePolicy.js";
+import { RelayoutSchedule } from "./RelayoutSchedule.js";
+import { ScreenModes } from "./ScreenModes.js";
 
 // Mirrors the gschema default for float-default-fraction; only reached when
 // the Coordinator was constructed without Settings (tests / bare embedding).

@@ -11,8 +11,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Session, withSession } from "./lib/session.js";
 import { checkInvariants } from "./lib/invariants.js";
+import { type Session, withSession } from "./lib/session.js";
 import { movesAwayFromTarget } from "./lib/trace.js";
 
 type Case = {

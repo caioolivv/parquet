@@ -9,12 +9,13 @@ import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk";
+
 import type { LayoutMode } from "../model/LayoutModes.js";
 import {
   LAYOUT_MODES,
+  type ModeOverride,
   parseOverrides,
   serializeOverrides,
-  type ModeOverride,
 } from "../model/ModeOverrides.js";
 import { _, fmt, N_ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";

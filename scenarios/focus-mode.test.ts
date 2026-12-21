@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { assertFocusMode, centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { UUID, withSession, type Rect } from "./lib/session.js";
+import { type Rect, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 test("focus mode: focus mode centres the focused window, thumbnails the rest, and restores the layout", async (t) => {

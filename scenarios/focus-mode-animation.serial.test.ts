@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { centre, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
-import { withSession, type Session } from "./lib/session.js";
+import { type Session, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 interface Samples {

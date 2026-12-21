@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
-import { withSession, type Session, type WindowState } from "./lib/session.js";
+import { type Session, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 type Key = { workspace: number; monitor: number };

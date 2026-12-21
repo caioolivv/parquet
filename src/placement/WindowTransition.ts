@@ -3,19 +3,20 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
-import {
-  animateCascade,
-  finishAnimation,
-  meterEase,
-  meteringAnimations,
-  type AnimationContext,
-  type Motion,
-} from "./Animations.js";
+
 import { Logger } from "../model/Logger.js";
 import { sameRect } from "../model/Rect.js";
 import { FrameMeter, work } from "../model/Stats.js";
-import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
+import {
+  animateCascade,
+  type AnimationContext,
+  finishAnimation,
+  meterEase,
+  meteringAnimations,
+  type Motion,
+} from "./Animations.js";
 
 // How long to wait for the client to commit the new size before giving up. A
 // client that never commits (it refused, is at its minimum, or is wedged) must

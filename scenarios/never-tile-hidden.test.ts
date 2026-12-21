@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { withSession, type Session } from "./lib/session.js";
+import { type Session, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 const todo = "known failure, tracked by #77";

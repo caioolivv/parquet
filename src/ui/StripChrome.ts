@@ -2,10 +2,11 @@
 
 import Clutter from "gi://Clutter";
 import St from "gi://St";
+
 import type { Logger } from "../model/Logger.js";
+import type { MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { slideGroups } from "../shell/ShellPrivate.js";
 import { APPEAR_SCALE, FADE_MS } from "./Thumbnail.js";
-import type { MetaWindowActor, WorkAreaRect } from "../model/types.js";
 
 // What a strip of thumbnails has around them, shared by focus mode
 // and stacks: the overflow marks and the scroll area of a strip that

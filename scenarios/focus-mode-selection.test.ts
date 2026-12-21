@@ -19,7 +19,7 @@ import {
   waitForCentred,
   waitForMode,
 } from "./lib/focus.js";
-import { UUID, withSession, type Session, type WindowState } from "./lib/session.js";
+import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 type Side = "left" | "right" | "top" | "bottom";

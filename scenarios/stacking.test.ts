@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { shapeOf, short, treeOn } from "./lib/assert.js";
 import { toggle, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { UUID, withSession, type Rect, type Session, type WindowState } from "./lib/session.js";
+import { type Rect, type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 async function waitForShape(s: Session, shape: string): Promise<void> {

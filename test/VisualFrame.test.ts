@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { drawnFrame, IDENTITY, isIdentity, transformOnto } from "../src/model/VisualFrame.js";
 
 // A GTK window on Wayland: shadow margins of 14px left and right, 12px on top

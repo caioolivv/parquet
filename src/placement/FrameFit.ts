@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Mtk from "gi://Mtk";
+
 import { withinPixel } from "../model/Rect.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 

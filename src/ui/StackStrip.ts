@@ -3,22 +3,11 @@
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
 import type { LeafNode } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
-import { StackTab } from "./StackTab.js";
-import {
-  dropMarks,
-  Fader,
-  forEachSlideLayer,
-  makeMarks,
-  placeMarks,
-  restackBelow,
-  scrollSteps,
-  showMarks,
-  styleMarks,
-  type Marks,
-} from "./StripChrome.js";
 import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
 import {
   BACKDROP_OPACITY,
@@ -29,6 +18,19 @@ import {
   type TabPalette,
 } from "../model/TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
+import { StackTab } from "./StackTab.js";
+import {
+  dropMarks,
+  Fader,
+  forEachSlideLayer,
+  makeMarks,
+  type Marks,
+  placeMarks,
+  restackBelow,
+  scrollSteps,
+  showMarks,
+  styleMarks,
+} from "./StripChrome.js";
 
 // The bar of tabs along the top of a stack's tile, drawn as libadwaita's tab
 // bar, one tab per window, the shown one tinted. Clicking a tab focuses its

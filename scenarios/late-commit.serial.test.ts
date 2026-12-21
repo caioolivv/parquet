@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseTrace } from "./lib/trace.js";
 import { type Rect, withSession } from "./lib/session.js";
+import { parseTrace } from "./lib/trace.js";
 
 const rect = (r: Rect): string => `${r.width}x${r.height}+${r.x}+${r.y}`;
 

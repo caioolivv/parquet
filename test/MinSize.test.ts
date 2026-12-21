@@ -3,18 +3,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import type { SplitNode } from "../src/model/LayoutTree.js";
 import {
   clampRatio,
   constrainRatio,
   containFrame,
   leafGapFor,
+  type MinFrameSize,
   ratioBounds,
   subtreeMinSpan,
-  type MinFrameSize,
 } from "../src/model/MinSize.js";
-import type { SplitNode } from "../src/model/LayoutTree.js";
 import type { MetaWindow } from "../src/model/types.js";
-import { fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
+import { fakeWindow, type FakeWindow, leaf, split } from "./helpers.js";
 
 // Minimum frame sizes by window name; unlisted windows have none.
 function minSizes(table: Record<string, { width?: number; height?: number }>): MinFrameSize {

@@ -6,6 +6,7 @@
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
+
 import { BUILTIN_BLACKLIST, ruleProblem } from "../model/WindowRules.js";
 import { _ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";

@@ -19,9 +19,9 @@ import {
   reattach,
   removeWindow,
   rotateClockwise,
+  type SplitNode,
   splitNodeRect,
   swapWindowsInTrees,
-  type SplitNode,
   type TreeNode,
 } from "../src/model/LayoutTree.js";
 import type { WindowFrame, WorkAreaRect } from "../src/model/types.js";

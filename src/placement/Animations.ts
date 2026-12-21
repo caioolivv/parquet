@@ -3,6 +3,7 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
+
 import { Logger } from "../model/Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";

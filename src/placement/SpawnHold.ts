@@ -3,10 +3,11 @@
 import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
-import { finishAnimation, meteringAnimations } from "./Animations.js";
+
 import { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
+import { finishAnimation, meteringAnimations } from "./Animations.js";
 
 // The longest a new window is kept hidden waiting for its client to redraw at
 // its tile, however often it is given a new tile meanwhile. Clears the slowest

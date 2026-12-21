@@ -4,8 +4,9 @@
 // preview.
 
 import Adw from "gi://Adw";
+
 import { _ } from "./i18n.js";
-import { choiceRow, spinRow, type PrefsContext } from "./rows.js";
+import { choiceRow, type PrefsContext, spinRow } from "./rows.js";
 
 export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({

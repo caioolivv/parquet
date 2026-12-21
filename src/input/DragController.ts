@@ -3,27 +3,36 @@
 import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { readAccentHex } from "../shell/Accent.js";
+
+import type { FloatingState } from "../model/FloatingState.js";
 import { applyGaps } from "../model/Gaps.js";
-import { findLeaf, flattenToFrames, leafRect, splitNodeRect } from "../model/LayoutTree.js";
-import type { LeafNode, SplitNode, TreeNode } from "../model/LayoutTree.js";
+import type { LayoutModel } from "../model/LayoutModel.js";
+import {
+  findLeaf,
+  flattenToFrames,
+  type LeafNode,
+  leafRect,
+  type SplitNode,
+  splitNodeRect,
+  type TreeNode,
+} from "../model/LayoutTree.js";
+import { Logger } from "../model/Logger.js";
 import {
   constrainRatio,
   leafGapFor,
-  ratioBounds,
   RATIO_MAX,
   RATIO_MIN,
+  ratioBounds,
+  type RatioBounds,
   subtreeMinSpan,
 } from "../model/MinSize.js";
-import type { RatioBounds } from "../model/MinSize.js";
-import type { FloatingState } from "../model/FloatingState.js";
-import type { LayoutModel } from "../model/LayoutModel.js";
-import { Logger } from "../model/Logger.js";
 import { splitRect } from "../model/Rect.js";
-import type { Settings } from "../shell/Settings.js";
 import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { readAccentHex } from "../shell/Accent.js";
+import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 

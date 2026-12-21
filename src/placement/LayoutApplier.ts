@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
-import { animateCascade, animationsEnabled, motionOf, type MotionKind } from "./Animations.js";
+
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
-import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
-import { SpawnGuards } from "./SpawnGuard.js";
-import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
-import { SpawnHold } from "./SpawnHold.js";
 import { isSizeChange, rectToString, sameRect, truncRect, withinPixel } from "../model/Rect.js";
-import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
 import { work } from "../model/Stats.js";
+import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
+import { animateCascade, animationsEnabled, type MotionKind, motionOf } from "./Animations.js";
+import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
+import { SpawnGuards } from "./SpawnGuard.js";
+import { SpawnHold } from "./SpawnHold.js";
+import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
 // How long an animateFrom hint stays good: long enough for the relayout it

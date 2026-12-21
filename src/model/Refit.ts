@@ -5,12 +5,12 @@ import {
   extractWindows,
   flattenToFrames,
   membersOf,
+  type SplitNode,
   splitNodeRect,
   stackLeaves,
-  type SplitNode,
   type TreeNode,
 } from "./LayoutTree.js";
-import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
+import { clampRatio, type MinFrameSize, ratioBounds } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // Re-fitting split ratios after a change that moves windows between tiles or

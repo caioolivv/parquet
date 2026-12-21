@@ -3,19 +3,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { stackInto, swapWindowsInTrees, type SplitNode } from "../src/model/LayoutTree.js";
+import { type SplitNode, stackInto, swapWindowsInTrees } from "../src/model/LayoutTree.js";
 import type { MinFrameSize } from "../src/model/MinSize.js";
 import {
   ancestorSplits,
+  type FitEnv,
   fitInsertion,
   measureOverflow,
   refit,
   splitsAround,
   worsened,
-  type FitEnv,
 } from "../src/model/Refit.js";
 import type { MetaWindow, WorkAreaRect } from "../src/model/types.js";
-import { assertTreeConsistent, fakeWindow, leaf, split, type FakeWindow } from "./helpers.js";
+import { assertTreeConsistent, fakeWindow, type FakeWindow, leaf, split } from "./helpers.js";
 
 const AREA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };
 const AREA_2: WorkAreaRect = { x: 1920, y: 0, width: 1920, height: 1080 };

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Logger } from "./Logger.js";
-import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
+import { type FloatOrigin, restoreOrigin } from "./FloatingState.js";
+import { sideOfTile } from "./Insertion.js";
 import {
+  type EditScope,
+  type EditTrees,
   tryInsertNextTo,
   tryLayoutChange,
   tryStackOnto,
   trySwap,
-  type EditScope,
-  type EditTrees,
 } from "./LayoutEdits.js";
-import type { LeafNode, SplitNode, TreeNode } from "./LayoutTree.js";
 import {
   cycleStack,
   exchangeChildren,
@@ -21,18 +20,21 @@ import {
   hiddenMembersOf,
   insertBesideFocused,
   insertNextTo,
+  type LeafNode,
   makeLeaf,
   membersOf,
   removeWindow,
   rotateClockwise,
   showMember,
+  type SplitNode,
   stackLeaves,
+  type TreeNode,
 } from "./LayoutTree.js";
+import { Logger } from "./Logger.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
-import { restoreOrigin, type FloatOrigin } from "./FloatingState.js";
-import { sideOfTile } from "./Insertion.js";
 import { rectToString } from "./Rect.js";
-import { ancestorSplits, fitInsertion, splitsAround, type FitEnv, type InsertionFit } from "./Refit.js";
+import { ancestorSplits, type FitEnv, fitInsertion, type InsertionFit, splitsAround } from "./Refit.js";
+import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 

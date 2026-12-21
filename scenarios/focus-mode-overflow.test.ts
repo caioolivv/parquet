@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { assertFocusMode, centre, selectedId, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
-import { UUID, withSession, type Session } from "./lib/session.js";
+import { type Session, UUID, withSession } from "./lib/session.js";
 
 // Half the thumbnail size the scenarios set (200px).
 const FLOOR = 100;

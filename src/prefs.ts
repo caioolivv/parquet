@@ -5,7 +5,9 @@
 // the key live.
 
 import type Adw from "gi://Adw";
+
 import { ExtensionPreferences } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
+
 import { appearancePage } from "./prefs/AppearancePage.js";
 import { blacklistPage } from "./prefs/BlacklistPage.js";
 import { generalPage } from "./prefs/GeneralPage.js";

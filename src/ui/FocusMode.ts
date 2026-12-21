@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import St from "gi://St";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { clampFirst, revealFirst, type FocusLayout } from "../model/FocusLayout.js";
+
+import { clampFirst, type FocusLayout, revealFirst } from "../model/FocusLayout.js";
 import { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
+import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
+import { belongsOnScreen, type WindowHider } from "../shell/WindowHider.js";
 import {
   dropMarks,
   Fader,
   forEachSlideLayer,
   makeMarks,
+  type Marks,
   placeMarks,
   restackBelow,
-  showMarks,
   scrollSteps,
-  type Marks,
+  showMarks,
 } from "./StripChrome.js";
 import {
   bufferOf,
@@ -29,8 +33,6 @@ import {
   Thumbnail,
   type ThumbnailStyle,
 } from "./Thumbnail.js";
-import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
-import { belongsOnScreen, type WindowHider } from "../shell/WindowHider.js";
 
 // Focus mode: on one (workspace, monitor), one window is centered and the
 // others are live square thumbnails in a strip (Thumbnail). The layout tree

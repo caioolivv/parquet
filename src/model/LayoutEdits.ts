@@ -3,16 +3,16 @@
 import {
   findLeaf,
   insertNextTo,
+  type LeafNode,
   makeLeaf,
   reattach,
+  type SplitNode,
   stackInto,
   swapWindowsInTrees,
-  type LeafNode,
-  type SplitNode,
   type TreeNode,
 } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
-import { ancestorSplits, measureOverflow, refit, worsened, type FitEnv, type FitTree } from "./Refit.js";
+import { ancestorSplits, type FitEnv, type FitTree, measureOverflow, refit, worsened } from "./Refit.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // The layout changes a user asks for, from the keyboard or with a drop. Each

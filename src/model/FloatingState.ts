@@ -4,10 +4,10 @@ import {
   containsNode,
   findLeaf,
   insertNextTo,
+  type LeafNode,
   makeLeaf,
   membersOf,
   restackAt,
-  type LeafNode,
   type TreeNode,
 } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";

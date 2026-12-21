@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import { transientAncestor } from "../model/Transients.js";

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { withSession, type Session } from "./lib/session.js";
+import { type Session, withSession } from "./lib/session.js";
 
 const BUTTON = `Main.panel.statusArea["parquet"]`;
 

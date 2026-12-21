@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { FloatingState, originIn, restoreOrigin } from "../src/model/FloatingState.js";
-import { membersOf, removeWindow, unstackMember, type LeafNode } from "../src/model/LayoutTree.js";
+import { type LeafNode, membersOf, removeWindow, unstackMember } from "../src/model/LayoutTree.js";
 import { assertTreeConsistent, fakeWindow, leaf, nameOf, shape, split } from "./helpers.js";
 
 const [a, b, c] = ["a", "b", "c"].map((name) => fakeWindow(name, { get_title: () => name }));

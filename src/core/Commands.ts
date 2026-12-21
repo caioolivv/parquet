@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { FloatingState } from "../model/FloatingState.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
 import {
+  type Direction,
   directionAxis,
   extractWindows,
   findLeaf,
   findWindowInDirection,
   flattenToFrames,
-  membersOf,
-  splitNodeRect,
-  type Direction,
   type LeafNode,
+  membersOf,
   type SplitNode,
+  splitNodeRect,
   type TreeNode,
 } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
-import type { FloatingState } from "../model/FloatingState.js";
-import { constrainRatio, ratioBounds, RATIO_MAX, RATIO_MIN, type MinFrameSize } from "../model/MinSize.js";
+import { constrainRatio, type MinFrameSize, RATIO_MAX, RATIO_MIN, ratioBounds } from "../model/MinSize.js";
 import { rectToString } from "../model/Rect.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";

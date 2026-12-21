@@ -7,7 +7,7 @@ import { originIn } from "../src/model/FloatingState.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
 import { extractWindows, type LeafNode, type TreeNode } from "../src/model/LayoutTree.js";
 import type { FitEnv } from "../src/model/Refit.js";
-import { fakeWindow, leaf, nameOf, seedTree, shape, split, windows, type FakeWindow } from "./helpers.js";
+import { fakeWindow, type FakeWindow, leaf, nameOf, seedTree, shape, split, windows } from "./helpers.js";
 
 describe("LayoutModel.placeAlone", () => {
   it("moves a window out of its tile, alone onto another screen", () => {

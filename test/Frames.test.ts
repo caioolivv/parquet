@@ -3,18 +3,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { computeFocusLayout, type FocusLayout } from "../src/model/FocusLayout.js";
 import {
   focusFrames,
   focusLayout,
+  type FrameSettings,
   gappedFrames,
   innerArea,
   scatterFrames,
   stackedMinSize,
   stackInset,
   tileFrames,
-  type FrameSettings,
 } from "../src/model/Frames.js";
-import { computeFocusLayout, type FocusLayout } from "../src/model/FocusLayout.js";
 import { applyGaps } from "../src/model/Gaps.js";
 import { flattenToFrames, type LeafNode } from "../src/model/LayoutTree.js";
 import { scatterRects } from "../src/model/Scatter.js";

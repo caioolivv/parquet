@@ -2,7 +2,9 @@
 
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
 import { isSizeChange, sameRect, truncRect, withinPixel } from "../model/Rect.js";

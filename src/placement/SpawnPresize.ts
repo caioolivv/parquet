@@ -5,6 +5,7 @@ import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import Meta from "gi://Meta";
 import Mtk from "gi://Mtk";
+
 import { AppSizes, isGame, type Size } from "../model/AppSizes.js";
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor, MetaWindowConfig, WorkAreaRect } from "../model/types.js";

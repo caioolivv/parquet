@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St from "gi://St";
-import { readAccentHex } from "../shell/Accent.js";
+
 import type { Logger } from "../model/Logger.js";
 import { work } from "../model/Stats.js";
-import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { drawnFrame } from "../model/VisualFrame.js";
+import { readAccentHex } from "../shell/Accent.js";
+import { makeRoundedClip, type RoundedClip } from "./RoundedClip.js";
 
 // One live thumbnail of a window: a Clutter.Clone with rounded corners, a
 // shadow, its app's icon, and a title and close button under the pointer.

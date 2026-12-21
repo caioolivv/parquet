@@ -7,6 +7,7 @@
 import Adw from "gi://Adw";
 import Gdk from "gi://Gdk";
 import Gtk from "gi://Gtk";
+
 import { _, fmt, N_ } from "./i18n.js";
 import { iconButton, type PrefsContext } from "./rows.js";
 

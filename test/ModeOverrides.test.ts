@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  ConfiguredModes,
   configuredMode,
-  parseOverrides,
-  serializeOverrides,
+  ConfiguredModes,
   type ModeConfig,
+  parseOverrides,
   type Screen,
+  serializeOverrides,
 } from "../src/model/ModeOverrides.js";
 
 test("overrides parse from the key's triples, dropping malformed entries", () => {

@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { withSession, type Rect, type Session, type WindowState } from "./lib/session.js";
+import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 const toggleOff = (s: Session): Promise<void> => s.keys("Shift_L", "Super_L", "t");

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+
 import { Coordinator } from "./core/Coordinator.js";
 import type { Snapshot } from "./model/DebugSnapshot.js";
 import { pinLogLevel } from "./model/Logger.js";
-import { Settings } from "./shell/Settings.js";
 import type { AnimationRecord, WorkReport } from "./model/Stats.js";
+import { Settings } from "./shell/Settings.js";
 
 export default class ParquetExtension extends Extension {
   private coordinator: Coordinator | null = null;

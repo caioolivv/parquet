@@ -7,10 +7,10 @@ import {
   clampFirst,
   computeFocusLayout,
   FOCUS_SIDES,
+  type FocusLayoutInputs,
   OVERFLOW_MARK_PX,
   parseFocusSide,
   revealFirst,
-  type FocusLayoutInputs,
 } from "../src/model/FocusLayout.js";
 import type { WorkAreaRect } from "../src/model/types.js";
 

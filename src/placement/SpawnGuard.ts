@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 import { matchesTarget, readFrame } from "./FrameFit.js";

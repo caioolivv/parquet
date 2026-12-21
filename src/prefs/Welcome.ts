@@ -6,6 +6,7 @@
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
+
 import { _, fmt } from "./i18n.js";
 import type { PrefsContext } from "./rows.js";
 

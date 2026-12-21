@@ -3,19 +3,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { tryLayoutChange, type EditScope, type EditTrees } from "../src/model/LayoutEdits.js";
+import { type EditScope, type EditTrees, tryLayoutChange } from "../src/model/LayoutEdits.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
-import { membersOf, type LeafNode } from "../src/model/LayoutTree.js";
+import { type LeafNode, membersOf } from "../src/model/LayoutTree.js";
 import type { MetaWindow, WorkAreaRect } from "../src/model/types.js";
 import {
   assertTreeConsistent,
   fakeWindow,
+  type FakeWindow,
   leaf,
   nameOf,
   seedTree,
   shape,
   split,
-  type FakeWindow,
 } from "./helpers.js";
 
 const AREAS: WorkAreaRect[] = [

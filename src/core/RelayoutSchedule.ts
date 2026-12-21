@@ -2,6 +2,7 @@
 
 import GLib from "gi://GLib";
 import Meta from "gi://Meta";
+
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow } from "../model/types.js";
 import type { MotionKind } from "../placement/Animations.js";

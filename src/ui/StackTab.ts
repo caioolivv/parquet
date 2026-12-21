@@ -4,6 +4,7 @@ import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import Shell from "gi://Shell";
 import St from "gi://St";
+
 import type { Logger } from "../model/Logger.js";
 import { CLOSE_BUTTON_PX, TAB_RADIUS_PX, tabBackground, type TabPalette } from "../model/TabStyle.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";

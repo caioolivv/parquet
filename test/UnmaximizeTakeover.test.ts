@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { decideUnmaximizeTakeover, type UnmaximizeTakeoverState } from "../src/model/UnmaximizeTakeover.js";
 
 // A manual un-maximize of a tiled window that the shell is about to stretch.

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import GLib from "gi://GLib";
+
 import { FocusSelectionGrab } from "../input/FocusSelectionGrab.js";
-import { parseFocusSide, type FocusLayout } from "../model/FocusLayout.js";
+import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import { awayFromStrip, nearestSlot, step, towardStrip } from "../model/FocusSelection.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
-import { LayoutModes, nextMode, type LayoutMode } from "../model/LayoutModes.js";
-import { extractVisibleWindows, extractWindows, findLeaf, type Direction } from "../model/LayoutTree.js";
+import { type LayoutMode, LayoutModes, nextMode } from "../model/LayoutModes.js";
+import { type Direction, extractVisibleWindows, extractWindows, findLeaf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { configuredMode, ConfiguredModes } from "../model/ModeOverrides.js";
 import type { MetaWindow } from "../model/types.js";
@@ -14,7 +15,7 @@ import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import type { FocusMode, FocusModeInfo } from "../ui/FocusMode.js";
-import { PanelIndicator, type PanelHost } from "../ui/PanelIndicator.js";
+import { type PanelHost, PanelIndicator } from "../ui/PanelIndicator.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 

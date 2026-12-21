@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 
 import { transientAncestor } from "../src/model/Transients.js";
 import type { MetaWindow } from "../src/model/types.js";
-import { fakeWindow, nameOf, type FakeWindow } from "./helpers.js";
+import { fakeWindow, type FakeWindow, nameOf } from "./helpers.js";
 
 // Windows whose parents are set after they are made, so a chain can loop.
 function chain(...names: string[]): FakeWindow[] {

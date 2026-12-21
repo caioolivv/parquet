@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { type Session, type WindowState, withSession } from "./lib/session.js";
 import { putOnRight } from "./lib/steps.js";
 import { parseTrace, type TraceEntry } from "./lib/trace.js";
-import { withSession, type Session, type WindowState } from "./lib/session.js";
 
 const OPTS = { flags: ["size=1920x1080@144"] };
 
