@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { shapeOf, short, treeOn } from "./lib/assert.js";
-import { toggle, waitForMode } from "./lib/focus.js";
+import { toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Rect, type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
@@ -289,7 +289,7 @@ test("stacking: a stack survives a lock/unlock cycle, its hidden window still hi
   });
 });
 
-test("stacking: focus mode with a stack leaves its hidden windows alone, and disable shows every window", async (t) => {
+test("stacking: focus mode with a stack thumbnails its hidden windows too, and disable shows every window", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     const [w1, w2, w3] = ws;
@@ -302,10 +302,10 @@ test("stacking: focus mode with a stack leaves its hidden windows alone, and dis
     await toggle(s);
     await waitForMode(s, true);
     await s.settled();
-    // Only the stack's shown window is a thumbnail; its hidden one stays
-    // hidden and no stack strip is drawn over focus mode.
-    const thumbs = (await s.thumbnails()).map((th) => th.id);
-    assert.deepEqual(thumbs, [w3.id]);
+    // Every window of the stack is a thumbnail, hidden itself, and no stack
+    // strip is drawn over focus mode.
+    const thumbs = (await s.thumbnails()).map((th) => th.id).sort();
+    assert.deepEqual(thumbs, [w2.id, w3.id].sort());
     assert.equal((await s.window(w2.title)).actor?.visible, false, "the hidden window stays hidden");
     assert.deepEqual(await s.stackThumbnails(), [], "no stack strip in focus mode");
 
@@ -350,26 +350,24 @@ test("stacking: cycling a stack in focus mode centers the next window straight a
     await waitForMode(s, true);
     await s.settled();
     assert.deepEqual(
-      (await s.thumbnails()).map((th) => th.id),
-      [w1.id],
-      "w1 is the only thumbnail",
+      (await s.thumbnails()).map((th) => th.id).sort(),
+      [w1.id, w2.id].sort(),
+      "w1 and the stack's hidden w2 are the thumbnails",
     );
 
-    const mark = s.logMark();
     await s.keys("Super_L", "bracketright");
     await s.waitFor(
       () => s.focusedId(),
       (id) => id === w2.id,
       { what: "w2 focused" },
     );
+    await waitForCentered(s, w2.id);
     await s.settled();
     assert.deepEqual(
-      (await s.thumbnails()).map((th) => th.id),
-      [w1.id],
-      "w1 is still the only thumbnail",
+      (await s.thumbnails()).map((th) => th.id).sort(),
+      [w1.id, w3.id].sort(),
+      "w3 swapped into w2's slot",
     );
-    const churn = s.logSince(mark).filter((l) => /\[FocusMode\] (thumbnail for|promote) /.test(l));
-    assert.deepEqual(churn, [], "no window became a thumbnail or was promoted");
     assert.deepEqual(await checkInvariants(s), []);
   });
 });

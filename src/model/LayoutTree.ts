@@ -457,13 +457,6 @@ export function extractWindows(root: TreeNode | null): MetaWindow[] {
   return [...extractWindows(root.first), ...extractWindows(root.second)];
 }
 
-// Like extractWindows, but only the windows shown: one per tile.
-export function extractVisibleWindows(root: TreeNode | null): MetaWindow[] {
-  if (!root) return [];
-  if (root.kind === "leaf") return [root.window];
-  return [...extractVisibleWindows(root.first), ...extractVisibleWindows(root.second)];
-}
-
 // Every stack of the tree, depth-first left-then-right.
 export function stackLeaves(root: TreeNode | null): LeafNode[] {
   if (!root) return [];

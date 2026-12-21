@@ -6,7 +6,6 @@ import { describe, it, test } from "node:test";
 import {
   copyTree,
   cycleStack,
-  extractVisibleWindows,
   extractWindows,
   findLeaf,
   findWindowInDirection,
@@ -47,7 +46,6 @@ describe("stacks in the layout tree", () => {
     assert.equal(findLeaf(root, b), right);
     assert.equal(findLeaf(root, c), right);
     assert.deepEqual(names(extractWindows(root)), ["a", "b", "c"]);
-    assert.deepEqual(names(extractVisibleWindows(root)), ["a", "c"]);
     assertTreeConsistent(root);
   });
 

@@ -102,7 +102,7 @@ async function setUp(s: Session): Promise<Picture> {
   await s.settled();
   const before = await picture(s);
   assert.match(before.tree, /^V@0\.\d+\(w1, S\(w3, \*w4\)\)$/, "the state set up");
-  assert.equal(before.focus, "w1 | w4");
+  assert.equal(before.focus, "w1 | w4,w3", "the stack's hidden window is a thumbnail too");
   return before;
 }
 

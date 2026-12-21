@@ -960,7 +960,8 @@ export class FocusMode {
     if (!thumb) return null;
     if (appearBelow || inSlot) {
       thumb.placeInSlot();
-      if (appearBelow) this.ghost(window, actor, drawn, appearBelow);
+      // A stack's hidden member was not drawn, so it has nothing to fade out.
+      if (appearBelow && actor.visible) this.ghost(window, actor, drawn, appearBelow);
     } else {
       // It flies in from the window, still looking like one.
       thumb.flyInFromWindow();
