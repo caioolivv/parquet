@@ -15,6 +15,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 - **2026-12-21 — #198 Stacked windows in focus mode.** Every window of a stack is a thumbnail in focus mode, not only the one the stack shows; focusing one centers it and makes it the stack's shown window when the mode ends.
 
+- **2026-12-21 — #197 Focus border waits for slow windows.** A new window whose app is slow to draw no longer shows an empty focus border first; the border appears with the window.
+
 - **2026-12-21 — #105 Stack bar fades in after the overview.** Coming back from the overview, a stack's tab bar fades in instead of appearing all at once.
 
 - **2026-12-21 — #105 Stack bar fits its window while it resizes.** While a window waits for its app to take a new size, its tab bar is as wide as the window is, not as the new tile, so it no longer sticks out past it.
