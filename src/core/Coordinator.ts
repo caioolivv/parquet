@@ -21,7 +21,7 @@ import { KeybindingRegistry } from "../shell/Keybindings.js";
 import { minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { LayoutModel } from "../model/LayoutModel.js";
-import { tryInsertNextTo, trySwap, type EditScope } from "../model/LayoutEdits.js";
+import type { EditScope } from "../model/LayoutEdits.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import { copyTree, extractVisibleWindows, extractWindows, findLeaf, findNearestFrame, flattenToFrames, hiddenMembersOf, insertBesideFocused, membersOf, showMember, stackLeaves } from "../model/LayoutTree.js";
 import type { Direction, TreeNode } from "../model/LayoutTree.js";
@@ -175,11 +175,12 @@ export class Coordinator {
       forgetFloatOrigin: (w: MetaWindow): void => this.floating.forgetOrigin(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
-        trySwap(this.editScope(workspaceId), "drag swap", a, b),
+        this.model.trySwap(this.editScope(workspaceId), "drag swap", a, b),
       tryInsertNextTo: (
         workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow,
         axis: SplitAxis, place: "before" | "after",
-      ): boolean => tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
+      ): boolean =>
+        this.model.tryInsertNextTo(this.editScope(workspaceId), "drop", window, targetMon, target, axis, place),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean => Commands.stackOnto(this.commands, window, target, "drop"),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
@@ -766,7 +767,6 @@ export class Coordinator {
   // The trees of `workspaceId`, for an edit the user asked for.
   private editScope(workspaceId: number): EditScope {
     return {
-      model: this.model,
       workspaceId,
       monitorCount: this.workspaceManager.getMonitorCount(),
       workAreaFor: (m) => this.workspaceManager.getWorkAreaForMonitor(workspaceId, m),

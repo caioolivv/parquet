@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { tryInsertNextTo, tryLayoutChange, tryStackOnto, trySwap, type EditScope } from "../src/model/LayoutEdits.js";
+import { tryLayoutChange, type EditScope, type EditTrees } from "../src/model/LayoutEdits.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
 import { membersOf, type LeafNode } from "../src/model/LayoutTree.js";
 import type { MetaWindow, WorkAreaRect } from "../src/model/types.js";
@@ -15,12 +15,13 @@ const AREAS: WorkAreaRect[] = [
 ];
 
 // Windows with a title, which a refusal logs, and the minimum widths given.
-function setup(minWidths: Record<string, number>): { model: LayoutModel; scope: EditScope; w: Record<string, FakeWindow> } {
+function setup(minWidths: Record<string, number>): {
+  model: LayoutModel; scope: EditScope; trees: EditTrees; w: Record<string, FakeWindow>;
+} {
   const model = new LayoutModel();
   const w: Record<string, FakeWindow> = {};
   for (const name of ["a", "b", "c", "d"]) w[name] = fakeWindow(name, { get_title: () => name });
   const scope: EditScope = {
-    model,
     workspaceId: 0,
     monitorCount: AREAS.length,
     workAreaFor: (m) => AREAS[m],
@@ -30,7 +31,13 @@ function setup(minWidths: Record<string, number>): { model: LayoutModel; scope: 
       gapOuter: 0,
     },
   };
-  return { model, scope, w };
+  // Workspace 0's trees, as LayoutModel hands them to an edit.
+  const trees: EditTrees = {
+    treeFor: (m) => model.treeFor(0, m),
+    setTree: (m, root) => model.setTree(0, m, root),
+    removeWindow: (window) => model.removeWindow(window),
+  };
+  return { model, scope, trees, w };
 }
 
 function shapes(model: LayoutModel): string[] {
@@ -43,19 +50,19 @@ function shapes(model: LayoutModel): string[] {
 
 describe("tryLayoutChange", () => {
   it("moves the splits the change returns so every window fits", () => {
-    const { model, scope, w } = setup({ b: 1200 });
+    const { model, scope, trees, w } = setup({ b: 1200 });
     const root = split("vertical", 0.5, leaf(w.a), leaf(w.b));
     model.setTree(0, 0, root);
-    assert.equal(tryLayoutChange(scope, "test", [0], () => [root], () => assert.fail("reverted")), true);
+    assert.equal(tryLayoutChange(trees, scope, "test", [0], () => [root], () => assert.fail("reverted")), true);
     assert.equal(root.ratio, 0.375);
   });
 
   it("reverts the change and keeps the ratios when nothing fits", () => {
-    const { model, scope, w } = setup({ a: 1000, b: 1000 });
+    const { model, scope, trees, w } = setup({ a: 1000, b: 1000 });
     const root = split("horizontal", 0.5, leaf(w.a), leaf(w.b));
     model.setTree(0, 0, root);
     let reverted = false;
-    const ok = tryLayoutChange(scope, "rotate", [0], () => {
+    const ok = tryLayoutChange(trees, scope, "rotate", [0], () => {
       root.axis = "vertical";
       return [root];
     }, () => {
@@ -68,12 +75,12 @@ describe("tryLayoutChange", () => {
   });
 });
 
-describe("trySwap", () => {
+describe("LayoutModel.trySwap", () => {
   it("swaps two windows on different monitors", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
     model.setTree(0, 1, leaf(w.c));
-    assert.equal(trySwap(scope, "swap", w.a, w.c), true);
+    assert.equal(model.trySwap(scope, "swap", w.a, w.c), true);
     assert.deepEqual(shapes(model), ["V(c, b)", "a"]);
   });
 
@@ -83,24 +90,24 @@ describe("trySwap", () => {
     model.setTree(0, 0, leaf(w.a));
     model.setTree(0, 1, split("vertical", 0.5, leaf(w.c), leaf(w.d)));
     const before = shapes(model);
-    assert.equal(trySwap(scope, "swap", w.a, w.d), false);
+    assert.equal(model.trySwap(scope, "swap", w.a, w.d), false);
     assert.deepEqual(shapes(model), before);
   });
 
   it("refuses a window that is in no tree", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
-    assert.equal(trySwap(scope, "swap", w.a, w.c), false);
+    assert.equal(model.trySwap(scope, "swap", w.a, w.c), false);
     assert.deepEqual(shapes(model), ["V(a, b)", "null"]);
   });
 });
 
-describe("tryInsertNextTo", () => {
+describe("LayoutModel.tryInsertNextTo", () => {
   it("moves a window beside the target, on the side asked for", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
     model.setTree(0, 1, leaf(w.c));
-    assert.equal(tryInsertNextTo(scope, "move", w.c, 0, w.b, "horizontal", "before"), true);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.c, 0, w.b, "horizontal", "before"), true);
     assert.deepEqual(shapes(model), ["V(a, H(c, b))", "null"]);
   });
 
@@ -109,7 +116,7 @@ describe("tryInsertNextTo", () => {
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
     model.setTree(0, 1, split("vertical", 0.6, leaf(w.c), leaf(w.d)));
     const before = shapes(model);
-    assert.equal(tryInsertNextTo(scope, "move", w.c, 0, w.b, "vertical", "after"), false);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.c, 0, w.b, "vertical", "after"), false);
     assert.deepEqual(shapes(model), before);
     assert.deepEqual(before, ["V(a, b)", "V@0.6(c, d)"]);
   });
@@ -119,7 +126,7 @@ describe("tryInsertNextTo", () => {
     const stack: LeafNode = { ...leaf(w.c), stack: [w.c, w.d] };
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
     model.setTree(0, 1, stack);
-    assert.equal(tryInsertNextTo(scope, "move", w.c, 0, w.b, "vertical", "after"), false);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.c, 0, w.b, "vertical", "after"), false);
     assert.equal(model.treeFor(0, 1), stack);
     assert.equal(nameOf(stack.window), "c");
     assert.deepEqual(membersOf(stack).map(nameOf), ["c", "d"]);
@@ -128,17 +135,17 @@ describe("tryInsertNextTo", () => {
   it("changes nothing when the target is in no tree", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
-    assert.equal(tryInsertNextTo(scope, "move", w.a, 1, w.c, "vertical", "after"), false);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.a, 1, w.c, "vertical", "after"), false);
     assert.deepEqual(shapes(model), ["V(a, b)", "null"]);
   });
 });
 
-describe("tryStackOnto", () => {
+describe("LayoutModel.tryStackOnto", () => {
   it("moves a window into the target's tile, shown there", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
     model.setTree(0, 1, leaf(w.c));
-    const stack = tryStackOnto(scope, "stack", w.c, 0, w.b);
+    const stack = model.tryStackOnto(scope, "stack", w.c, 0, w.b);
     assert.ok(stack);
     assert.equal(nameOf(stack.window), "c");
     assert.deepEqual(membersOf(stack).map(nameOf).sort(), ["b", "c"]);
@@ -150,7 +157,7 @@ describe("tryStackOnto", () => {
     const root = split("vertical", 0.5, leaf(w.a), leaf(w.b));
     model.setTree(0, 0, root);
     model.setTree(0, 1, leaf(w.c));
-    assert.equal(tryStackOnto(scope, "stack", w.c, 0, w.b), null);
+    assert.equal(model.tryStackOnto(scope, "stack", w.c, 0, w.b), null);
     assert.deepEqual(shapes(model), ["V(a, b)", "c"]);
     assert.equal((root.second as LeafNode).stack, undefined);
   });
@@ -158,6 +165,78 @@ describe("tryStackOnto", () => {
   it("refuses a window already in the target's stack", () => {
     const { model, scope, w } = setup({});
     model.setTree(0, 0, { ...leaf(w.a), stack: [w.a, w.b] });
-    assert.equal(tryStackOnto(scope, "stack", w.b, 0, w.a), null);
+    assert.equal(model.tryStackOnto(scope, "stack", w.b, 0, w.a), null);
+  });
+});
+
+describe("LayoutModel.tryMoveRound", () => {
+  it("puts the leaf on the side asked for, along the axis asked for, at half", () => {
+    const { model, scope, w } = setup({});
+    const root = split("vertical", 0.3, leaf(w.a), leaf(w.b));
+    model.setTree(0, 0, root);
+    assert.equal(model.tryMoveRound(scope, "move", 0, root.first as LeafNode, "horizontal", false), true);
+    assert.deepEqual(shapes(model), ["H(b, a)", "null"]);
+    assert.equal(model.treeFor(0, 0), root);
+  });
+
+  it("puts the split back as it was when the windows would not fit", () => {
+    const { model, scope, w } = setup({ a: 1000, b: 1000 });
+    const root = split("horizontal", 0.3, leaf(w.a), leaf(w.b));
+    const [a, b] = [root.first, root.second];
+    model.setTree(0, 0, root);
+    assert.equal(model.tryMoveRound(scope, "move", 0, a as LeafNode, "vertical", false), false);
+    assert.deepEqual(shapes(model), ["H@0.3(a, b)", "null"]);
+    assert.equal(root.first, a);
+    assert.equal(root.second, b);
+  });
+});
+
+describe("LayoutModel.tryExchange", () => {
+  it("exchanges the split's sides, each keeping its size", () => {
+    const { model, scope, w } = setup({});
+    const root = split("vertical", 0.7, leaf(w.a), leaf(w.b));
+    model.setTree(0, 0, root);
+    assert.equal(model.tryExchange(scope, "move", 0, root, 1920), true);
+    assert.deepEqual(shapes(model), ["V@0.3(b, a)", "null"]);
+  });
+
+  it("puts the split back as it was when the windows would not fit", () => {
+    const { model, scope, w } = setup({});
+    const root = split("vertical", 0.7, leaf(w.a), leaf(w.b));
+    const [a, b] = [root.first, root.second];
+    model.setTree(0, 0, root);
+    // An exchange keeps every tile's size, so only a minimum that depends on
+    // the side a window is on can refuse it.
+    const minSize = (window: MetaWindow): { width: number; height: number } =>
+      ({ width: window === w.b ? 500 : window === w.a && root.second === a ? 1500 : 0, height: 0 });
+    assert.equal(model.tryExchange({ ...scope, fit: { ...scope.fit, minSize } }, "move", 0, root, 1920), false);
+    assert.deepEqual(shapes(model), ["V@0.7(a, b)", "null"]);
+    assert.equal(root.first, a);
+    assert.equal(root.second, b);
+  });
+});
+
+describe("LayoutModel.tryRotate", () => {
+  it("turns the leaf a quarter turn clockwise round its sibling", () => {
+    const { model, scope, w } = setup({});
+    const root = split("vertical", 0.5, leaf(w.a), leaf(w.b));
+    model.setTree(0, 0, root);
+    assert.equal(model.tryRotate(scope, 0, root.first as LeafNode, 1920), true);
+    assert.deepEqual(shapes(model), ["H(a, b)", "null"]);
+  });
+
+  it("puts the split back as it was when the windows would not fit", () => {
+    const { model, scope, w } = setup({ a: 1000, b: 1000 });
+    const root = split("horizontal", 0.3, leaf(w.a), leaf(w.b));
+    model.setTree(0, 0, root);
+    assert.equal(model.tryRotate(scope, 0, root.first as LeafNode, 1920), false);
+    assert.deepEqual(shapes(model), ["H@0.3(a, b)", "null"]);
+  });
+
+  it("refuses a leaf alone on its screen", () => {
+    const { model, scope, w } = setup({});
+    model.setTree(0, 0, leaf(w.a));
+    assert.equal(model.tryRotate(scope, 0, model.treeFor(0, 0) as LeafNode, 1920), false);
+    assert.deepEqual(shapes(model), ["a", "null"]);
   });
 });
