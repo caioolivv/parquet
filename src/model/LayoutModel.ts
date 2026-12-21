@@ -25,13 +25,14 @@ import {
   membersOf,
   removeWindow,
   rotateClockwise,
+  showMember,
   stackLeaves,
 } from "./LayoutTree.js";
 import { mergeOrphansIntoTree } from "./MonitorMerge.js";
 import { restoreOrigin, type FloatOrigin } from "./FloatingState.js";
 import { sideOfTile } from "./Insertion.js";
 import { rectToString } from "./Rect.js";
-import { ancestorSplits, splitsAround } from "./Refit.js";
+import { ancestorSplits, fitInsertion, splitsAround, type FitEnv, type InsertionFit } from "./Refit.js";
 
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
@@ -227,6 +228,22 @@ export class LayoutModel {
   // Shows the member `steps` places along the stack `leaf`: see cycleStack.
   cycleStack(leaf: LeafNode, steps: number): MetaWindow | null {
     return cycleStack(leaf, steps);
+  }
+
+  // Shows `window` in its stack, if it is hidden in one. Returns whether the
+  // shown window changed.
+  showInStack(window: MetaWindow): boolean {
+    const leaf = this.leafOf(window);
+    return leaf !== null && showMember(leaf, window);
+  }
+
+  // Makes room in the screen's tree for `leaf`, just inserted there, and for
+  // the window whose tile it split: see fitInsertion.
+  fitInserted(
+    workspaceId: number, monitorIndex: number, leaf: LeafNode, workArea: WorkAreaRect, env: FitEnv,
+  ): InsertionFit {
+    const root = this.treeFor(workspaceId, monitorIndex);
+    return root ? fitInsertion(root, leaf, workArea, env) : "fits";
   }
 
   private editTrees(scope: EditScope): EditTrees {

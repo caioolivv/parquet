@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { originIn } from "../src/model/FloatingState.js";
 import { LayoutModel } from "../src/model/LayoutModel.js";
 import { extractWindows, type LeafNode, type TreeNode } from "../src/model/LayoutTree.js";
+import type { FitEnv } from "../src/model/Refit.js";
 import { fakeWindow, leaf, nameOf, shape, split, windows, type FakeWindow } from "./helpers.js";
 
 describe("LayoutModel.placeAlone", () => {
@@ -98,6 +99,45 @@ describe("LayoutModel.cycleStack", () => {
     model.setTree(0, 0, alone);
     assert.equal(model.cycleStack(alone, 1), null);
     assert.equal(nameOf(alone.window), "a");
+  });
+});
+
+describe("LayoutModel.showInStack", () => {
+  it("shows a window hidden in a stack, in whichever tree it is", () => {
+    const [a, b, c] = windows("a", "b", "c");
+    const model = new LayoutModel();
+    const stack: LeafNode = { ...leaf(b), stack: [b, c] };
+    model.setTree(0, 0, leaf(a));
+    model.setTree(1, 0, stack);
+    assert.equal(model.showInStack(c), true);
+    assert.equal(nameOf(stack.window), "c");
+  });
+
+  it("changes nothing for a window already shown or in no stack", () => {
+    const [a, b, c] = windows("a", "b", "c");
+    const model = new LayoutModel();
+    model.setTree(0, 0, split("vertical", 0.5, leaf(a), { ...leaf(b), stack: [b, c] }));
+    assert.equal(model.showInStack(a), false);
+    assert.equal(model.showInStack(b), false);
+    assert.equal(nameOf(model.leafOf(c)?.window), "b");
+  });
+});
+
+describe("LayoutModel.fitInserted", () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+
+  it("moves the inserted window's split so its minimum size fits", () => {
+    const [a, b] = windows("a", "b");
+    const model = new LayoutModel();
+    const root = split("vertical", 0.5, leaf(a), leaf(b));
+    model.setTree(0, 0, root);
+    const env: FitEnv = {
+      minSize: (w) => ({ width: w === b ? 1200 : 0, height: 0 }),
+      gapInner: 0,
+      gapOuter: 0,
+    };
+    assert.equal(model.fitInserted(0, 0, root.second as LeafNode, workArea, env), "refit");
+    assert.equal(shape(model.treeFor(0, 0)), "V@0.375(a, b)");
   });
 });
 
