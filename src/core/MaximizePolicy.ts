@@ -196,9 +196,9 @@ export class MaximizePolicy {
   // Un-maximizes a kept window on its own main-loop turn: never inside a
   // relayout, nor inside notify::focus-window, where it could re-enter
   // Mutter. It stays in the kept set until Mutter's falling edge, which
-  // re-tiles it as a manual un-maximize does; LayoutApplier's
-  // unmaximizeForRetile says how it animates. `motion` is quick when the
-  // window makes room for one that has just opened.
+  // re-tiles it as a manual un-maximize does;
+  // UnmaximizeSettles.unmaximizeForRetile says how it animates. `motion` is
+  // quick when the window makes room for one that has just opened.
   private schedule(km: MetaWindow, motion: MotionKind): void {
     if (this.pending.has(km)) return;
     const { tracker, relayouts } = this.hooks;

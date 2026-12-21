@@ -156,6 +156,7 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
   | `FrameFit` | `min-size,refit,serial,random` |
   | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
   | `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
+  | `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
   | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize` |
   | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
   | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
