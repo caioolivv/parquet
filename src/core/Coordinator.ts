@@ -2108,49 +2108,9 @@ export class Coordinator {
     const allFrames: WindowFrame[] = [];
     const scattered: MetaWindow[] = [];
     for (let monitorIndex = 0; monitorIndex < monitorCount; monitorIndex += 1) {
-      const tree = this.model.treeFor(workspaceId, monitorIndex);
-
-      // Tiling off (PR-15): the windows are scattered once, then left alone.
-      // Once also with nothing to scatter, or the next window to open there
-      // would be moved.
-      if (this.isNoTiling(workspaceId, monitorIndex)) {
-        if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
-          const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
-          allFrames.push(...frames);
-          if (frames.length > 0) scattered.push(frames[0].window);
-        }
-        continue;
-      }
-      if (!tree) continue;
-
-      // Focus mode: the tree is left alone and every window gets the
-      // centred frame instead, all but the centred one hidden (PR-57).
-      if (this.focusMode.isActive(workspaceId, monitorIndex)) {
-        const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
-        if (focusFrames) {
-          // A fullscreen window is left where it is: forced back to the
-          // centred frame, it would leave fullscreen in all but name.
-          allFrames.push(...focusFrames.filter(
-            (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
-          ));
-          continue;
-        }
-      }
-
-      // Skip windows currently being drag-resized (or drag-moved): Mutter
-      // owns their geometry during the grab. Calling move_resize_frame on
-      // them mid-drag would fight Mutter on the unlocked axis (e.g. height
-      // when locked to a vertical-axis split) and produce visible flicker.
-      // finalizeResize / drag finalize unmark before requesting the snap-back
-      // relayout, so the dragged window is included in that final pass.
-      // Exclude every kept-maximized window: each stays full-screen across
-      // relayouts (incl. workspace round-trips) until focus moves to a
-      // different window on its own workspace and monitor, it is moved, or
-      // it is un-maximized.
-      const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
-        (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
-      );
-      allFrames.push(...frames);
+      const screen = this.screenFrames(workspaceId, monitorIndex);
+      allFrames.push(...screen.frames);
+      if (screen.raised) scattered.push(screen.raised);
     }
 
     this.log.debug(
@@ -2184,6 +2144,53 @@ export class Coordinator {
     }
 
     this.panel?.refresh();
+  }
+
+  // The frames a relayout gives one screen of the active workspace, and the
+  // window to draw over the others, if any.
+  private screenFrames(workspaceId: number, monitorIndex: number): { frames: WindowFrame[]; raised: MetaWindow | null } {
+    const tree = this.model.treeFor(workspaceId, monitorIndex);
+
+    // Tiling off (PR-15): the windows are scattered once, then left alone.
+    // Once also with nothing to scatter, or the next window to open there
+    // would be moved.
+    if (this.isNoTiling(workspaceId, monitorIndex)) {
+      if (this.modes.takePendingScatter(this.workspaceAt(workspaceId), monitorIndex) && tree) {
+        const frames = this.scatterFrames(tree, workspaceId, monitorIndex);
+        return { frames, raised: frames.length > 0 ? frames[0].window : null };
+      }
+      return { frames: [], raised: null };
+    }
+    if (!tree) return { frames: [], raised: null };
+
+    // Focus mode: the tree is left alone and every window gets the
+    // centred frame instead, all but the centred one hidden (PR-57).
+    if (this.focusMode.isActive(workspaceId, monitorIndex)) {
+      const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
+      if (focusFrames) {
+        // A fullscreen window is left where it is: forced back to the
+        // centred frame, it would leave fullscreen in all but name.
+        const frames = focusFrames.filter(
+          (f) => !this.isExcludedFromRelayout(f.window) && !f.window.is_fullscreen(),
+        );
+        return { frames, raised: null };
+      }
+    }
+
+    // Skip windows currently being drag-resized (or drag-moved): Mutter
+    // owns their geometry during the grab. Calling move_resize_frame on
+    // them mid-drag would fight Mutter on the unlocked axis (e.g. height
+    // when locked to a vertical-axis split) and produce visible flicker.
+    // finalizeResize / drag finalize unmark before requesting the snap-back
+    // relayout, so the dragged window is included in that final pass.
+    // Exclude every kept-maximized window: each stays full-screen across
+    // relayouts (incl. workspace round-trips) until focus moves to a
+    // different window on its own workspace and monitor, it is moved, or
+    // it is un-maximized.
+    const frames = this.tileFrames(tree, workspaceId, monitorIndex, true).filter(
+      (f) => this.tracker.isManaged(f.window) && !this.isExcludedFromRelayout(f.window),
+    );
+    return { frames, raised: null };
   }
 
   // The tiles of every workspace but the active one, for windows that are on
