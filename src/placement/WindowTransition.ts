@@ -4,7 +4,7 @@ import Clutter from "gi://Clutter";
 import GLib from "gi://GLib";
 import St from "gi://St";
 import {
-  animateCascade, finishAnimation, meterEase, meteringAnimations, type Motion,
+  animateCascade, finishAnimation, meterEase, meteringAnimations, type AnimationContext, type Motion,
 } from "./Animations.js";
 import { Logger } from "../model/Logger.js";
 import { sameRect } from "../model/Rect.js";
@@ -772,7 +772,7 @@ export class WindowTransitions {
     const transition = this.active.get(window);
     if (!transition || transition.animating) return;
 
-    const { actor, clone, from } = transition;
+    const { from } = transition;
     // Animate to where the window *actually* landed, not to what we asked for.
     // A client that clamped to a minimum size is already at its final geometry
     // and should be animated to that, not to a rect it refused.
@@ -810,7 +810,13 @@ export class WindowTransitions {
     // Stop listening: further size/position changes belong to whatever happens
     // next, not to this transition.
     this.disconnectSignals(transition);
+    this.crossfade(transition, to, context);
+  }
 
+  // Superimposes the two layers and eases them apart, unless the window ended
+  // where it started, in which case it is put back as it was.
+  private crossfade(transition: Transition, to: WorkAreaRect, context: AnimationContext): void {
+    const { window, from } = transition;
     const scaleX = to.width / from.width;
     const scaleY = to.height / from.height;
     const dx = from.x - to.x;
@@ -827,7 +833,7 @@ export class WindowTransitions {
     ) {
       this.log.debug(
         "transition %s: geometry unchanged (%s), nothing to animate",
-        window.get_title() ?? "unknown", trigger,
+        window.get_title() ?? "unknown", context.trigger,
       );
       // Hidden for the whole wait with nothing to show for it, which a
       // record is wanted for too.
@@ -841,12 +847,17 @@ export class WindowTransitions {
       window.get_title() ?? "unknown",
       from.width, from.height, from.x, from.y,
       to.width, to.height, to.x, to.y,
-      scaleX.toFixed(2), scaleY.toFixed(2), trigger, transition.motion.name,
+      scaleX.toFixed(2), scaleY.toFixed(2), context.trigger, transition.motion.name,
     );
 
-    const areaRatio = (to.width * to.height) / (from.width * from.height);
-    const growing = areaRatio >= LARGE_AREA_RATIO;
-    const shrinking = areaRatio <= 1 / LARGE_AREA_RATIO;
+    this.superimpose(transition, to);
+    this.easeSnapshot(transition, to, scaleX, scaleY);
+    this.easeWindow(transition, context);
+  }
+
+  // Shows the real window again, transformed to stand exactly on its snapshot.
+  private superimpose(transition: Transition, to: WorkAreaRect): void {
+    const { window, actor, from } = transition;
     actor.opacity = restorableOpacity(transition.originalOpacity);
     // Superimpose the real window's *frame* on the snapshot. The actor is
     // allocated at its buffer rect, shadow margins included, and scales about
@@ -861,7 +872,14 @@ export class WindowTransitions {
     actor.translation_y = start.translationY;
     actor.scale_x = start.scaleX;
     actor.scale_y = start.scaleY;
+  }
 
+  // Eases the snapshot onto `to` and fades it out.
+  private easeSnapshot(transition: Transition, to: WorkAreaRect, scaleX: number, scaleY: number): void {
+    const { clone, from } = transition;
+    const areaRatio = (to.width * to.height) / (from.width * from.height);
+    const growing = areaRatio >= LARGE_AREA_RATIO;
+    const shrinking = areaRatio <= 1 / LARGE_AREA_RATIO;
     clone.ease({
       x: to.x,
       y: to.y,
@@ -887,7 +905,12 @@ export class WindowTransitions {
     } else {
       clone.ease({ opacity: 0, duration: transition.motion.ms, mode: transition.motion.mode });
     }
+  }
 
+  // Eases the real window from its snapshot's spot to its frame, and ends the
+  // transition when that ease stops.
+  private easeWindow(transition: Transition, context: AnimationContext): void {
+    const { window, actor } = transition;
     let metered: (() => void) | null = null;
     actor.ease({
       translation_x: 0,
