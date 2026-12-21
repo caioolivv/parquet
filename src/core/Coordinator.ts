@@ -664,7 +664,7 @@ export class Coordinator {
   // marked floating, or kept floating after it was dropped.
   toggleFloat(window: MetaWindow): void {
     if (!this.tracker.isAdded(window)) return;
-    if (this.screenModes.blockedByMode(window, "float")) return;
+    if (this.screenModes.blockedByNoTiling(window, "float")) return;
     if (this.floating.isFloating(window)) this.unfloat(window);
     else this.float(window);
     this.relayouts.request();
@@ -721,6 +721,8 @@ export class Coordinator {
       this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
       this.fitInserted("un-float", workspaceId, monitorIndex, window);
     }
+    // In focus mode it has focus, so it is centered rather than hidden.
+    this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "un-floated");
     this.log.info(
       "re-tiled: %s (%s)",
       window.get_title() ?? "unknown",
