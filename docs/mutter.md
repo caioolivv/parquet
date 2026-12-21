@@ -1,9 +1,9 @@
 # Mutter and shell behavior
 
 What Mutter and GNOME Shell do that the code depends on, measured on the
-listed `shell-version`s (a version is named where a number was taken on one). These are facts about the platform, not rules of
-Parquet: the code links here by topic, and comments in the code say only why
-it is written the way it is. Timings come from nested sessions and from the
+listed `shell-version`s (a version is named where a number was taken on one).
+These are facts about the platform, not rules of Parquet: the code links here
+by topic, and comments in the code say only why it is written the way it is. Timings come from nested sessions and from the
 author's laptop; they show an order of magnitude, not a guarantee.
 
 ## Window signals
@@ -177,8 +177,8 @@ author's laptop; they show an order of magnitude, not a guarantee.
   prepared before the un-maximize's commit arrives, starts at that pending
   commit. It scales the actor for the tile (2.03 for a half) and the
   maximize's full-screen buffer lands under that scale, drawn up to 3630px wide
-  for 250ms, within about 2ms of the un-maximize (2 runs in 3). It also happens without
-  the extension's un-maximize takeover.
+  for 250ms, within about 2ms of the un-maximize (2 runs in 3). It also
+  happens without the extension's un-maximize takeover.
 - A window maximized at creation is maximized by Mutter before it was ever
   placed. Un-maximizing it places it afresh, at the size the client picks,
   centered, so it is drawn for a frame at its natural size outside its tile.
