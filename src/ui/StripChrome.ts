@@ -29,17 +29,23 @@ export interface Marks {
   area: St.Widget;
 }
 
-// The marks and scroll area of one strip. `page` scrolls it a page either
-// way (a click on a mark), `scroll` handles a scroll event over it.
-export function makeMarks(page: (direction: -1 | 1) => void, scroll: (event: unknown) => boolean): Marks {
+// The marks and scroll area of one strip, children of `parent`. `page`
+// scrolls it a page either way (a click on a mark), `scroll` handles a scroll
+// event over it.
+export function makeMarks(
+  parent: Clutter.Actor,
+  page: (direction: -1 | 1) => void,
+  scroll: (event: unknown) => boolean,
+): Marks {
   return {
-    before: makeMark(-1, page, scroll),
-    after: makeMark(1, page, scroll),
-    area: makeScrollArea(scroll),
+    before: makeMark(parent, -1, page, scroll),
+    after: makeMark(parent, 1, page, scroll),
+    area: makeScrollArea(parent, scroll),
   };
 }
 
 function makeMark(
+  parent: Clutter.Actor,
   direction: -1 | 1,
   page: (direction: -1 | 1) => void,
   scroll: (event: unknown) => boolean,
@@ -49,14 +55,14 @@ function makeMark(
   mark.set_style(MARK_STYLE);
   mark.connect("clicked", () => page(direction));
   mark.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
-  global.window_group.add_child(mark);
+  parent.add_child(mark);
   return mark;
 }
 
-function makeScrollArea(scroll: (event: unknown) => boolean): St.Widget {
+function makeScrollArea(parent: Clutter.Actor, scroll: (event: unknown) => boolean): St.Widget {
   const area = new St.Widget({ reactive: true, name: "parquet-strip" });
   area.connect("scroll-event", (_actor: unknown, event: unknown) => scroll(event));
-  global.window_group.add_child(area);
+  parent.add_child(area);
   return area;
 }
 
@@ -148,8 +154,20 @@ export class Fader {
 
   // Fades a thumbnail's box (or an overflow mark) out where it is,
   // shrinking a little as a strip's first thumbnails grow in, then destroys
-  // it.
+  // it. A box inside another actor, a child of the window group, is taken out
+  // first, to outlive it.
   fadeAway(box: St.Widget): void {
+    const parent = box.get_parent();
+    if (parent && parent !== global.window_group) {
+      const [x, y] = box.get_transformed_position();
+      const [width, height] = box.get_transformed_size();
+      parent.remove_child(box);
+      // Just below where its parent stood, so what covers that covers it.
+      global.window_group.insert_child_below(box, parent);
+      box.set_position(x, y);
+      box.set_size(width, height);
+      box.set_scale(1, 1);
+    }
     this.fading.add(box);
     box.reactive = false;
     box.remove_all_transitions();
@@ -178,7 +196,7 @@ export class Fader {
 // Keeps `actors` directly below `anchor` in the window group, the first of
 // them lowest, so they are covered by what covers that window. See
 // docs/mutter.md, "Window actors and visibility".
-export function restackBelow(anchor: MetaWindowActor | null, actors: St.Widget[], log: Logger): void {
+export function restackBelow(anchor: MetaWindowActor | null, actors: Clutter.Actor[], log: Logger): void {
   if (!anchor || anchor.is_destroyed()) return;
   for (const actor of actors) {
     try {
@@ -198,7 +216,7 @@ export interface SlideLayer {
   cloneOf(actor: Clutter.Actor | null): Clutter.Actor | null;
   // Adds a copy of `box`, where it is on the stage, below `below` (a clone
   // in the layer), or on top without one.
-  addCopy(box: St.Widget, below: Clutter.Actor | null): void;
+  addCopy(box: Clutter.Actor, below: Clutter.Actor | null): void;
 }
 
 // A strip is not made of window actors, so the workspace-switch slide would
@@ -217,7 +235,7 @@ export function forEachSlideLayer(child: Clutter.Actor, fill: (layer: SlideLayer
         clone.set_size(box.width, box.height);
         clone.set_pivot_point(0, 0);
         clone.set_scale(box.scale_x, box.scale_y);
-        clone.set_position(box.x - monitor.x, box.y - monitor.y);
+        clone.set_position(box.x + box.translation_x - monitor.x, box.y + box.translation_y - monitor.y);
         if (below) group.insert_child_below(clone, below);
         else group.add_child(clone);
       },

@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #105 Stack bar follows its window.** When a stack's tile moves or resizes, its tab bar moves and resizes with the window frame by frame, instead of jumping to the final tile first.
+
 ## 0.3.0 — 2026-12-21
 
 - **2026-12-21 — #82 Focused-window border.** The focused window has a 3px border in GNOME's accent colour that moves with it through every animation; none on a maximized or full-screen window, and a switch on the Appearance page turns it off.
