@@ -313,8 +313,8 @@ export class PanelIndicator {
 }
 
 // Holds the pointer and keyboard until a click picks the window under it,
-// with a crosshair, as the screenshot UI does. Escape, or a system modal
-// such as the lock screen, picks nothing.
+// leaving the pointer as it is: the highlight shows the target. Escape, or a
+// system modal such as the lock screen, picks nothing.
 class WindowPicker {
   private readonly log = new Logger("Panel");
   private actor: InstanceType<typeof Clutter.Actor> | null = null;
@@ -334,13 +334,7 @@ class WindowPicker {
     // The overview draws windows away from their frames, which are what a
     // pick goes by.
     if (Main.overview.visible) Main.overview.hide();
-    // The pointer takes the cursor of the actor under it: while the grab
-    // covers the stage that is this one, and destroying it restores the arrow.
-    const actor = new Clutter.Actor({
-      reactive: true,
-      name: "parquet-window-picker",
-      cursor_type: Clutter.CursorType.CROSSHAIR,
-    });
+    const actor = new Clutter.Actor({ reactive: true, name: "parquet-window-picker" });
     actor.add_constraint(
       new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }),
     );
