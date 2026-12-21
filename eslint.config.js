@@ -65,6 +65,24 @@ const importOrder = {
   },
 };
 
+// docs/style.md: `//` comments only, so every block comment is refused, JSDoc included.
+const lineComments = {
+  meta: {
+    type: 'layout',
+    schema: [],
+    messages: { block: 'Use // comments, not /* */.' },
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (comment.type === 'Block') context.report({ loc: comment.loc, messageId: 'block' });
+        }
+      },
+    };
+  },
+};
+
 export default [
   {
     ignores: ['node_modules', 'dist', 'build'],
@@ -80,12 +98,13 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tsPlugin,
-      parquet: { rules: { 'import-order': importOrder } },
+      parquet: { rules: { 'import-order': importOrder, 'line-comments': lineComments } },
     },
     rules: {
       ...js.configs.recommended.rules,
       'parquet/import-order': 'error',
       'no-duplicate-imports': 'error',
+      'parquet/line-comments': 'error',
       'sort-imports': ['error', { ignoreDeclarationSort: true, ignoreCase: true }],
       ...tsPlugin.configs.recommended.rules,
       // tsc already reports undefined names, and knows the GJS globals
