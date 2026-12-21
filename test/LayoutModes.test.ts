@@ -64,3 +64,26 @@ test("focus can be wanted per workspace and monitor until it is entered", () => 
   modes.setFocusWanted("b", 0, false);
   assert.equal(modes.hasFocusWanted(), false);
 });
+
+test("a snapshot comes back on the workspaces still there, with what is left to scatter", () => {
+  const modes = new LayoutModes<string>();
+  modes.turnTilingOff("a", 0);
+  modes.turnTilingOff("b", 1);
+  modes.takePendingScatter("b", 1);
+  modes.turnTilingOff("c", 0);
+  modes.setFocusWanted("a", 1, true);
+  const indexOf = (w: string): number | null => ["a", "b", "c"].indexOf(w);
+  const saved = modes.snapshot(indexOf);
+
+  // Workspace "c" (index 2) is gone by the restore.
+  const restored = new LayoutModes<string>();
+  restored.turnTilingOff("x", 0);
+  restored.restore(saved, (index) => ["a", "b"][index] ?? null);
+  assert.deepEqual(restored.entries(), [
+    { workspace: "a", monitor: 0 },
+    { workspace: "b", monitor: 1 },
+  ]);
+  assert.equal(restored.takePendingScatter("a", 0), true, "a's windows are still to be scattered");
+  assert.equal(restored.takePendingScatter("b", 1), false, "b's were scattered already");
+  assert.equal(restored.wantsFocus("a", 1), true);
+});

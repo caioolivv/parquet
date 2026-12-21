@@ -9,6 +9,10 @@ export type MetaWindow = Meta.Window;
 export type MetaWindowConfig = Meta.WindowConfig;
 export type MetaWorkspace = Meta.Workspace;
 
+// A window as plain data: Mutter's stable sequence number, which no other
+// window of the session ever takes.
+export type WindowId = number;
+
 export interface WorkAreaRect {
   x: number;
   y: number;

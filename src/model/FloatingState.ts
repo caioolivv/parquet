@@ -2,6 +2,7 @@
 
 import {
   containsNode,
+  extractWindows,
   findLeaf,
   insertNextTo,
   type LeafNode,
@@ -11,7 +12,7 @@ import {
   type TreeNode,
 } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
-import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
+import type { MetaWindow, SplitAxis, WindowId, WorkAreaRect } from "./types.js";
 
 // The tree position a window occupied before it was floated, the inverse of
 // the removal that took it out: re-splitting the promoted sibling on the same
@@ -21,6 +22,21 @@ import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 export type FloatOrigin =
   | { kind: "split"; sibling: TreeNode; axis: SplitAxis; ratio: number; place: "before" | "after" }
   | { kind: "stack"; leaf: LeafNode; index: number; shown: boolean };
+
+// A float origin as plain data: its node named by the windows it holds.
+export type SavedOrigin =
+  | { kind: "split"; sibling: WindowId[]; axis: SplitAxis; ratio: number; place: "before" | "after" }
+  | { kind: "stack"; members: WindowId[]; index: number; shown: boolean };
+
+export type SavedFloating = {
+  floats: Array<{
+    window: WindowId;
+    frame: WorkAreaRect;
+    placement: WorkAreaRect | null;
+    origin: SavedOrigin | null;
+  }>;
+  naturalSizes: Array<{ window: WindowId; frame: WorkAreaRect }>;
+};
 
 // What un-floating a window reads: the tile it left, the frame it was centered
 // to (null when nothing centered it) and where it sat in its tree (null when
@@ -133,6 +149,49 @@ export class FloatingState {
     }
   }
 
+  // Everything kept, as plain data. An origin names its node by the windows
+  // it holds; one whose node has left the trees (`isInTree`) is dropped, as
+  // un-floating would find it gone.
+  snapshot(idOf: (window: MetaWindow) => WindowId, isInTree: (node: TreeNode) => boolean): SavedFloating {
+    const floats = [...this.windows].map(([window, frame]) => {
+      const origin = this.origins.get(window);
+      return {
+        window: idOf(window),
+        frame: copyRect(frame),
+        placement: copyOrNull(this.placements.get(window)),
+        origin: origin && isInTree(nodeOf(origin)) ? saveOrigin(origin, idOf) : null,
+      };
+    });
+    const naturalSizes = [...this.naturalSizes].map(([window, frame]) => ({
+      window: idOf(window),
+      frame: copyRect(frame),
+    }));
+    return { floats, naturalSizes };
+  }
+
+  // Replaces everything kept with `saved`, for the windows `windowOf` still
+  // gives. An origin comes back only if `nodeHolding` finds its node in the
+  // restored trees; un-floating places by geometry otherwise.
+  restore(
+    saved: SavedFloating,
+    windowOf: (id: WindowId) => MetaWindow | null,
+    nodeHolding: (windows: readonly MetaWindow[]) => TreeNode | null,
+  ): void {
+    this.clear();
+    for (const { window: id, frame } of saved.naturalSizes) {
+      const window = windowOf(id);
+      if (window) this.naturalSizes.set(window, copyRect(frame));
+    }
+    for (const { window: id, frame, placement, origin } of saved.floats) {
+      const window = windowOf(id);
+      if (!window) continue;
+      this.windows.set(window, copyRect(frame));
+      if (placement) this.placements.set(window, copyRect(placement));
+      const restored = origin ? loadOrigin(origin, windowOf, nodeHolding) : null;
+      if (restored) this.origins.set(window, restored);
+    }
+  }
+
   clear(): void {
     this.windows.clear();
     this.naturalSizes.clear();
@@ -174,8 +233,41 @@ export function restoreOrigin(tree: TreeNode, origin: FloatOrigin, window: MetaW
   return insertNextTo(tree, origin.sibling, makeLeaf(window), origin.axis, origin.ratio, origin.place);
 }
 
+function nodeOf(origin: FloatOrigin): TreeNode {
+  return origin.kind === "split" ? origin.sibling : origin.leaf;
+}
+
+function saveOrigin(origin: FloatOrigin, idOf: (window: MetaWindow) => WindowId): SavedOrigin {
+  if (origin.kind === "stack") {
+    const { index, shown } = origin;
+    return { kind: "stack", members: membersOf(origin.leaf).map(idOf), index, shown };
+  }
+  const { axis, ratio, place } = origin;
+  return { kind: "split", sibling: extractWindows(origin.sibling).map(idOf), axis, ratio, place };
+}
+
+function loadOrigin(
+  saved: SavedOrigin,
+  windowOf: (id: WindowId) => MetaWindow | null,
+  nodeHolding: (windows: readonly MetaWindow[]) => TreeNode | null,
+): FloatOrigin | null {
+  const windows = (saved.kind === "split" ? saved.sibling : saved.members).map((id) => windowOf(id));
+  if (windows.some((w) => w === null)) return null;
+  const node = nodeHolding(windows as MetaWindow[]);
+  if (!node) return null;
+  if (saved.kind === "split") {
+    const { axis, ratio, place } = saved;
+    return { kind: "split", sibling: node, axis, ratio, place };
+  }
+  return node.kind === "leaf" ? { kind: "stack", leaf: node, index: saved.index, shown: saved.shown } : null;
+}
+
 // Copies field by field: spreading a Mutter frame loses it. See
 // docs/mutter.md, "Window properties".
 function copyRect(frame: WorkAreaRect): WorkAreaRect {
   return { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
+}
+
+function copyOrNull(frame: WorkAreaRect | undefined): WorkAreaRect | null {
+  return frame ? copyRect(frame) : null;
 }
