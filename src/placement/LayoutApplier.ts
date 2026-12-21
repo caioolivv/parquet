@@ -6,7 +6,6 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { animateCascade, animationsEnabled, type MotionKind, withMotion } from "./Animations.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import { Logger } from "../model/Logger.js";
-import type { Settings } from "../shell/Settings.js";
 import { canWithdrawSkip, endSizeChange, sizeChangePending, withdrawSkip } from "../shell/ShellPrivate.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { SpawnHold } from "./SpawnHold.js";
@@ -142,23 +141,21 @@ interface SpawnGuard {
 }
 
 export interface LayoutApplierHooks {
+  floating: FloatingState;
+  isManaged: (window: MetaWindow) => boolean;
   // Asks for a relayout; the spawn guard's way of re-applying a tile, so the
   // layout model stays the one authority on where the window goes.
-  requestRelayout?: () => void;
+  requestRelayout: () => void;
   // A window under a user grab (drag-move or drag-resize) is the user's to
   // size; the spawn guard must not snap it back.
-  isDragging?: (window: MetaWindow) => boolean;
+  isDragging: (window: MetaWindow) => boolean;
   // Whether the layout places the windows where this one is: not with tiling
-  // off (PR-15), where a window stays wherever it is left.
-  isLaidOut?: (window: MetaWindow) => boolean;
+  // off, where a window stays wherever it is left.
+  isLaidOut: (window: MetaWindow) => boolean;
 }
 
 export class LayoutApplier {
   private readonly log = new Logger("LayoutApplier");
-  private readonly floating: FloatingState | undefined;
-  private readonly settings: Settings | undefined;
-  private readonly isManaged: ((window: MetaWindow) => boolean) | undefined;
-  private readonly hooks: LayoutApplierHooks;
   // Tracks windows that have already been placed at least once so we can
   // skip the cascade animation for brand-new windows (let the native open
   // animation handle them instead).
@@ -198,17 +195,7 @@ export class LayoutApplier {
   // Our ShellWM `size-change` handler (see start()), or 0.
   private shellSizeChangeId = 0;
 
-  constructor(
-    floating?: FloatingState,
-    settings?: Settings,
-    isManaged?: (window: MetaWindow) => boolean,
-    hooks: LayoutApplierHooks = {},
-  ) {
-    this.floating = floating;
-    this.settings = settings;
-    this.isManaged = isManaged;
-    this.hooks = hooks;
-  }
+  constructor(private readonly hooks: LayoutApplierHooks) {}
 
   apply(frames: WindowFrame[], options?: ApplyOptions): void {
     this.log.debug("apply: %d frames", frames.length);
@@ -217,7 +204,7 @@ export class LayoutApplier {
 
     withMotion(options?.motion ?? "deliberate", () => {
       for (const frame of frames) {
-        if (this.floating?.isFloating(frame.window)) {
+        if (this.hooks.floating.isFloating(frame.window)) {
           continue;
         }
         const reveal = this.revealOnPlace.delete(frame.window);
@@ -598,10 +585,6 @@ export class LayoutApplier {
     this.placedWindows.add(window);
   }
 
-  private isLaidOut(window: MetaWindow): boolean {
-    return this.hooks.isLaidOut?.(window) ?? true;
-  }
-
   // The next animated placement of `window` starts drawn at `rect` (see
   // animateFromHints).
   animateFrom(window: MetaWindow, rect: WorkAreaRect): void {
@@ -673,7 +656,7 @@ export class LayoutApplier {
   // re-apply goes through a relayout, which moves the window like any other,
   // and is capped at SPAWN_GUARD_MAX_REAPPLIES.
   private armSpawnGuard(window: MetaWindow): void {
-    if (this.spawnGuards.has(window) || !this.hooks.requestRelayout) return;
+    if (this.spawnGuards.has(window)) return;
     const guard: SpawnGuard = {
       window,
       reapplies: 0,
@@ -713,9 +696,9 @@ export class LayoutApplier {
     // maximized window is re-tiled through a settle when it un-maximizes.
     if (
       isMaximized(window) ||
-      this.floating?.isFloating(window) ||
-      (this.isManaged && !this.isManaged(window)) ||
-      !this.isLaidOut(window)
+      this.hooks.floating.isFloating(window) ||
+      !this.hooks.isManaged(window) ||
+      !this.hooks.isLaidOut(window)
     ) {
       this.endSpawnGuard(window);
       return;
@@ -727,7 +710,7 @@ export class LayoutApplier {
     if (
       this.settles.has(window) ||
       this.transitions.isActive(window) ||
-      this.hooks.isDragging?.(window)
+      this.hooks.isDragging(window)
     ) {
       this.scheduleSpawnRecheck(guard);
       return;
@@ -773,7 +756,7 @@ export class LayoutApplier {
       target.width, target.height, target.x, target.y,
       guard.reapplies, SPAWN_GUARD_MAX_REAPPLIES,
     );
-    this.hooks.requestRelayout?.();
+    this.hooks.requestRelayout();
   }
 
   // Looks at the window again after SPAWN_GUARD_RECHECK_MS, unless a check is
@@ -866,9 +849,9 @@ export class LayoutApplier {
     this.transitions.handOverCascade(window);
     const decision = decideUnmaximizeTakeover({
       change: sizeChangeKind(which),
-      tiled: (!this.isManaged || this.isManaged(window)) && !this.floating?.isFloating(window) &&
-        this.isLaidOut(window),
-      dragging: this.hooks.isDragging?.(window) ?? false,
+      tiled: this.hooks.isManaged(window) && !this.hooks.floating.isFloating(window) &&
+        this.hooks.isLaidOut(window),
+      dragging: this.hooks.isDragging(window),
       placed: this.placedWindows.has(window),
       ours: this.settles.has(window),
       inFlight: this.settles.has(window) || this.transitions.isActive(window),
@@ -1161,11 +1144,11 @@ export class LayoutApplier {
 
     // The window may have been closed, released to floating, or dropped from
     // tracking during the settle — re-check before touching it.
-    if (!settle.allowFloating && this.floating?.isFloating(window)) {
+    if (!settle.allowFloating && this.hooks.floating.isFloating(window)) {
       this.endSettle(window);
       return;
     }
-    if (this.isManaged && !this.isManaged(window)) {
+    if (!this.hooks.isManaged(window)) {
       this.endSettle(window);
       return;
     }

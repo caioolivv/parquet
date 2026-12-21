@@ -100,16 +100,13 @@ export class Coordinator {
   constructor(settings?: Settings) {
     this.settings = settings;
     this.tracker = new WindowTracker(settings);
-    this.applier = new LayoutApplier(
-      this.floating,
-      settings,
-      (window) => this.tracker.isManaged(window),
-      {
-        requestRelayout: (): void => this.relayouts.request(),
-        isDragging: (window): boolean => this.dragController.isDragging(window),
-        isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
-      },
-    );
+    this.applier = new LayoutApplier({
+      floating: this.floating,
+      isManaged: (window): boolean => this.tracker.isManaged(window),
+      requestRelayout: (): void => this.relayouts.request(),
+      isDragging: (window): boolean => this.dragController.isDragging(window),
+      isLaidOut: (window): boolean => !this.screenModes.isOnNoTilingKey(window),
+    });
     this.focusMode = new FocusMode({
       animationsEnabled,
       activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
