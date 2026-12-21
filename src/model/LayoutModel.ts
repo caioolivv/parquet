@@ -56,10 +56,9 @@ export class LayoutModel {
     focused: MetaWindow | null,
     workArea: WorkAreaRect,
   ): void {
-    // One leaf per window. A second insert used to add a second leaf, which
-    // nothing could undo: removal stops at the first leaf it finds, so the
-    // window kept a tile in its old tree forever. Every caller is meant to
-    // remove first; this is the backstop for one that does not.
+    // One leaf per window: removal stops at the first leaf it finds, so a
+    // second leaf could never be undone. Callers remove first; this is the
+    // backstop for one that does not.
     if (this.findKey(window) !== null) {
       this.log.warn(
         "insert of %s, which already has a leaf: moving it instead",
@@ -316,7 +315,7 @@ export class LayoutModel {
   // After the monitors changed, moves each window that lost its tree, or is
   // not in the tree of where it now is, into the tree of where it is.
   // `laidOut` are the windows the layout holds: one of them elsewhere in
-  // the model has drifted, as signals around a hot-plug can leave it.
+  // the model has drifted (see docs/mutter.md, "Workspaces and monitors").
   rehome(
     monitorCount: number,
     laidOut: readonly MetaWindow[],

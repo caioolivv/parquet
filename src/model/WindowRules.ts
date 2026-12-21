@@ -3,7 +3,7 @@
 import { N_ } from "./Format.js";
 import type { MetaWindow } from "./types.js";
 
-// Blacklist and float-list rule matching (PR-04, PR-49), kept free of gi://
+// Blacklist and float-list rule matching, kept free of gi://
 // imports so it can be unit-tested under Node. WindowFilter owns the logging
 // and the window-type checks that need Meta.
 
@@ -19,8 +19,7 @@ export const BUILTIN_BLACKLIST: readonly string[] = [
 export type Rule = { identifier: string | null; title: string | null };
 
 // Called with a human-readable reason when an entry is discarded, since a rule
-// that does nothing is otherwise invisible until a prefs UI exists to validate
-// entries as they are typed.
+// that does nothing is otherwise invisible.
 export type DiscardReporter = (reason: string, entry: string) => void;
 
 // All available identifiers for a window, trying each Wayland and X11 source.
@@ -35,14 +34,11 @@ export function identifiersOf(window: MetaWindow): string[] {
   ].filter((id): id is string => id !== null && id !== "");
 }
 
-// Null when the client has not set a title yet. On Wayland that is the case at
-// window-created, alongside a null wm_class; both land later in the same
-// main-loop turn. A title rule therefore cannot match at window-created and is
-// resolved by WindowTracker's existing first-frame re-check instead.
-//
-// Trimmed because parseRule trims the entry: trimming only one side turns a
-// padded title into a silent non-match, which is the failure this syntax is
-// least able to explain to the user.
+// Null when the client has not set a title yet, as at window-created (see
+// docs/mutter.md, "Window signals"): a title rule then cannot match and is
+// resolved by WindowTracker's first-frame re-check. Trimmed because parseRule
+// trims the entry: trimming one side only would turn a padded title into a
+// silent non-match.
 export function titleOf(window: MetaWindow): string | null {
   const title = window.get_title();
   if (title === null) return null;
@@ -50,18 +46,11 @@ export function titleOf(window: MetaWindow): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-// Entries are "identifier", "identifier:title", or ":title". The split is on
-// the FIRST colon only: an application identifier never contains one, while
-// window titles routinely do ("iPhone Duo: What We Missed! - YouTube").
-//
-// An entry that carries a colon but no title is discarded rather than read as
-// identifier-only. Writing "firefox:" is reaching for a rule *narrower* than
-// "firefox" and stopping short, so honouring it would do the opposite of what
-// was asked and quietly stop tiling the entire application. Discarding costs
-// one window that fails to be excluded, which is the cheaper way to be wrong
-// and the one the user can diagnose. Bare ":" falls out of the same check: it
-// would otherwise constrain nothing at all and match every window on the
-// desktop.
+// Entries are "identifier", "identifier:title", or ":title", split on the
+// FIRST colon only: identifiers never contain one, titles routinely do.
+// A colon without a title is discarded, not read as identifier-only:
+// "firefox:" reaches for a rule narrower than "firefox", so honoring it would
+// stop tiling the whole application. Bare ":" would match every window.
 export function parseRule(entry: string, onDiscard?: DiscardReporter): Rule | null {
   const colon = entry.indexOf(":");
   const identifier = (colon === -1 ? entry : entry.slice(0, colon)).trim();
@@ -93,7 +82,7 @@ function meaningOf(entry: string): string | null {
 }
 
 // Why `entry` cannot be added to `rules`, or replace the one at `except`,
-// as a sentence for the preferences window (PR-24); null if it can.
+// as a sentence for the preferences window; null if it can.
 export function ruleProblem(entry: string, rules: readonly string[], except?: number): string | null {
   // Marked for translation; the preferences window translates them.
   const meaning = meaningOf(entry);
@@ -123,7 +112,7 @@ export function matchesRule(rule: Rule, identifiers: string[], title: string | n
 }
 
 // The matching entry, or null. Both halves are literal and case-insensitive,
-// not a pattern match — see PR-04.
+// not a pattern match.
 export function findMatch(
   entries: readonly string[],
   identifiers: string[],
@@ -139,7 +128,7 @@ export function findMatch(
 
 // Whether an entry that also looks at the title could match a window of this
 // app once its title is known: one can be set, or change, up to the window's
-// first frame (PR-81).
+// first frame.
 export function titleCouldMatter(entries: readonly string[], identifiers: string[]): boolean {
   return entries.some((entry) => {
     const rule = parseRule(entry);
@@ -152,7 +141,7 @@ function equalsIgnoringCase(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
-// Where a window stands with the blacklist, for the top bar's picker (PR-70):
+// Where a window stands with the blacklist, for the top bar's picker:
 // left alone by a built-in rule, by entries of the user's list (all of which
 // must go for it to tile again), or by neither, with the rules that would
 // leave its app, or just this window, alone. A rule is null when it cannot

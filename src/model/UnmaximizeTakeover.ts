@@ -1,19 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // What to do with the shell's own size-change effect when a window we tile is
-// un-maximized by something other than the extension: Super+Down, a
-// double-click on the title bar, the app's own button (PR-65).
-//
-// The shell prepares its stretch (snapshot, actor frozen) in its ShellWM
-// `size-change` handler, before the maximize flags' notify reaches us, and
-// sizes it for the frame the client restores to, not for the tile. Where the
-// two differ, our move to the tile cut the stretch short; where they match,
-// the stretch still draws the window's frame past the work area, because the
-// shell scales it about its buffer corner, shadow margins included. So the
-// prepared stretch is abandoned and our own transition (the policy path's,
-// PR-43) plays from the maximized frame to the tile instead.
-//
-// Pure: no gi:// imports, so it is unit-tested under Node.
+// un-maximized by something other than the extension. Its stretch is sized for
+// the client's restored frame and draws past the work area (see docs/mutter.md,
+// "Maximize and fullscreen"), so it is abandoned and our own transition plays
+// from the maximized frame to the tile. Pure.
 
 // What a ShellWM size-change effect is for (Meta.SizeChange), as far as
 // this decision cares: a monitor move or an un-fullscreen is "other".
@@ -37,7 +28,7 @@ export interface UnmaximizeTakeoverState {
   ours: boolean;
   // One of our transitions or settles is still in flight for the window.
   inFlight: boolean;
-  // The shell's map animation still owns the actor (PR-51).
+  // The shell's map animation still owns the actor.
   mapping: boolean;
   // The shell prepared a stretch for this window that has not started yet,
   // and its own way of abandoning one is there.

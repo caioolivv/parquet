@@ -6,14 +6,10 @@ import { clampRatio, ratioBounds, type MinFrameSize } from "./MinSize.js";
 import type { MetaWindow, WorkAreaRect } from "./types.js";
 
 // Re-fitting split ratios after a change that moves windows between tiles or
-// changes a tile's shape without a resize (PR-55): an orientation flip, a
-// swap. Those carry each ratio over unchanged, so a window can be handed a
-// tile smaller than its minimum size. Its client refuses it and the window is
-// drawn over its neighbour.
-//
-// refit() moves the splits the change touched just far enough for every
-// window to fit, and reports when no position does, so that the caller can
-// undo the change instead.
+// reshapes a tile without a resize (a flip, a swap). Those carry each ratio
+// over, so a window can get a tile below its minimum. refit() moves the
+// touched splits just far enough for every window to fit and reports when no
+// position does, so the caller can undo the change.
 
 export interface FitEnv {
   minSize: MinFrameSize;
@@ -41,7 +37,7 @@ export interface Overflow {
 
 // Each window's overflow in the given trees, from the frames LayoutApplier
 // will actually send: the tree's tiles with the gaps taken off. Every member
-// of a stack is measured against the stack's tile (PR-39), the hidden ones
+// of a stack is measured against the stack's tile, the hidden ones
 // too, since cycling shows any of them there. The bar along the top is
 // counted by `env.minSize`, as for the bounds.
 export function measureOverflow(
@@ -107,32 +103,19 @@ export function ancestorSplits(node: TreeNode): SplitNode[] {
 
 const MAX_PASSES = 4;
 
-// Moves the given splits' ratios, within PR-36's minimum-size bounds, so the
-// windows fit their tiles. Returns true when no window overflows by more than
-// it did in `before` (measured with measureOverflow on the trees as they were
-// before the change). Otherwise restores every ratio it moved and returns
-// false.
+// Moves the given splits' ratios, within the minimum-size bounds, so the
+// windows fit. True when no window overflows by more than it did in `before`
+// (measureOverflow on the trees before the change); otherwise every moved
+// ratio is restored and it returns false.
 //
-// The bounds depend on one another: a split's span comes from its ancestors'
-// ratios, and its bounds from its children's minimum spans, which for a child
-// along the same axis depend on that child's own ratio (MinSize's share
-// term). So the splits are clamped top-down, repeatedly, until nothing moves,
-// and the result is judged on the real frames rather than on the bounds.
-//
-// "No worse" rather than "no overflow": a window that already overflows (one
-// that opened into a tile too small for it, PR-35) must not make every later
-// change in its tree impossible, while a change must never be what makes a
-// window overflow.
-//
-// "No worse" is only how the result is judged, not what the clamp aims for:
-// each split is moved toward a full fit. Where a window already overflowed
-// and no position makes it fit, its split stays put (clampRatio's lo > hi),
-// so the change can be refused even though some other position would have
-// left nothing worse. That is a refusal, never an overlap, and it only
-// happens in a layout that already overflowed (PR-35's territory). The
-// converse also holds: a touched split, the ancestor of a swapped leaf say,
-// moves toward fitting a window that overflowed before the change, so a swap
-// can widen a neighbour that never fit.
+// The bounds depend on one another (a split's span comes from its ancestors'
+// ratios, its bounds from its children's minimum spans), so the splits are
+// clamped top-down until nothing moves, and the result is judged on the real
+// frames. "No worse" rather than "no overflow": a window that already
+// overflows must not make every later change impossible. The clamp aims for a
+// full fit, so where a window already overflowed and no position fits it, its
+// split stays put and the change can be refused though another position would
+// have left nothing worse (a refusal, never an overlap).
 export function refit(
   trees: ReadonlyArray<RefitTree>,
   env: FitEnv,
@@ -155,13 +138,10 @@ export function refit(
         const span = split.axis === "vertical" ? rect.width : rect.height;
         let bounds = ratioBounds(split, span, env.minSize, env.gapInner, env.gapOuter);
         // A same-axis child's share term can make this split infeasible while
-        // the child's own bounds, from this split's current span, are
-        // infeasible too: neither would move, though a fitting layout exists
-        // (V(a, H@0.65(b, c)) flipped, all at 300px). When the child is one
-        // refit may move as well, size this split for both of the child's
-        // sides end to end instead; the child then fits itself into the span
-        // it is given. Only on infeasibility, so splits whose bounds already
-        // hold keep their ratios exactly as before.
+        // the child's own bounds are too: neither would move, though a fitting
+        // layout exists. When refit may move the child as well, size this
+        // split for both of its sides end to end; the child then fits itself
+        // into that span. Only on infeasibility, so feasible splits keep theirs.
         if (bounds.lo > bounds.hi) {
           bounds = ratioBounds(split, span, env.minSize, env.gapInner, env.gapOuter, movable);
         }
@@ -186,33 +166,26 @@ function depth(node: TreeNode): number {
   return d;
 }
 
-// What fitInsertion did.
-// "Every window" here means the windows the insert touched: the new one and
-// those in the tile it split.
+// What fitInsertion did, for the windows the insert touched (the new one and
+// those in the tile it split):
 //   "fits":      every window already fitted; nothing changed.
 //   "refit":     the inserted leaf's ancestors moved and every window fits.
 //   "flipped":   only stacking the inserted leaf the other way fits; done.
-//   "overflows": no split position or axis fits every window. The ancestors
-//                moved as far as they could without any window overflowing
-//                by more than it did right after the insert; the axis is
-//                left as the insert chose it.
+//   "overflows": no position or axis fits every window; the ancestors moved
+//                as far as they could without overflowing more than right
+//                after the insert, and the axis is as the insert chose it.
 export type InsertionFit = "fits" | "refit" | "flipped" | "overflows";
 
-// Makes room for a window just inserted next to a tile (PR-35(a)). The
-// insert halves a tile, so either side can be handed less than its minimum:
-// the new window, as for a 1200px-minimum window opening into a 948px half,
-// or the window it split. Unlike PR-55's changes, an insert cannot be
-// refused, so this only ever makes things better:
-//
+// Makes room for a window just inserted next to a tile. The insert halves a
+// tile, so either side can get less than its minimum (a 1200px-minimum window
+// into a 948px half). An insert cannot be refused, so this only improves:
 //   1. refit() the leaf's ancestors, judged against the tree as the insert
-//      left it, so no window ends up overflowing more than it did then.
-//   2. If some window still overflows, flip the split the insert created
-//      (stack instead of side by side, or the reverse) and re-fit the splits
-//      around it. Kept only if every window then fits: a flip that merely
-//      trades one overflow for another is not a better layout, only a
-//      different one from what the insert picked.
-//   3. Otherwise leave it. The caller's relayout keeps an overflowing window
-//      on its own monitor (containFrame).
+//      left it.
+//   2. If a window still overflows, flip the split the insert created and
+//      re-fit around it; kept only if every window then fits, since trading
+//      one overflow for another is no better layout.
+//   3. Otherwise leave it: the relayout keeps an overflowing window on its own
+//      monitor (containFrame).
 export function fitInsertion(
   root: TreeNode,
   inserted: TreeNode,

@@ -4,21 +4,21 @@ import type { FocusSide } from "./FocusLayout.js";
 import type { Direction } from "./LayoutTree.js";
 import type { WorkAreaRect } from "./types.js";
 
-// Keyboard selection of focus mode's thumbnails (PR-57c), as pure geometry
+// Keyboard selection of focus mode's thumbnails, as pure geometry
 // so the unit tests can reach it. The strip is one row of slots along one
 // side; the focus key pointing at it starts a selection, the keys along it
 // walk the slots (stopping at the ends), and the key pointing back at the
-// centred window ends the selection.
+// centered window ends the selection.
 
 const TOWARD: Record<FocusSide, Direction> = { left: "left", right: "right", top: "up", bottom: "down" };
 const BACK: Record<FocusSide, Direction> = { left: "right", right: "left", top: "down", bottom: "up" };
 
-// The focus key that points from the centred window at the strip.
+// The focus key that points from the centered window at the strip.
 export function towardStrip(side: FocusSide): Direction {
   return TOWARD[side];
 }
 
-// The focus key that points from the strip back at the centred window.
+// The focus key that points from the strip back at the centered window.
 export function awayFromStrip(side: FocusSide): Direction {
   return BACK[side];
 }
@@ -31,7 +31,7 @@ export function alongStrip(side: FocusSide, direction: Direction): -1 | 0 | 1 {
   return direction === "left" ? -1 : direction === "right" ? 1 : 0;
 }
 
-// The slot whose centre is nearest the centred window's centre, measured
+// The slot whose center is nearest the centered window's center, measured
 // along the strip. Of two at the same distance (an even count), the first:
 // within a pixel, since the slots and the window are rounded separately.
 export function nearestSlot(side: FocusSide, slots: readonly WorkAreaRect[], centred: WorkAreaRect): number {

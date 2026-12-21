@@ -65,7 +65,7 @@ export class Logger {
   }
 
   // For a caller on a hot path, to skip building what debug() would only
-  // throw away: its arguments are evaluated whatever the level (PR-67).
+  // throw away: its arguments are evaluated whatever the level.
   get debugEnabled(): boolean {
     return LEVEL_RANK.debug <= LEVEL_RANK[currentLevel];
   }

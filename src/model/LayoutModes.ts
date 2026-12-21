@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Which (workspace, monitor) pairs have tiling turned off (PR-15). Tiling is
-// the default, and focus mode's state is FocusMode's own.
-//
-// A workspace is identified by whatever token the caller passes (the Meta
-// workspace itself), not its index, so removing an earlier workspace does not
-// hand one workspace's mode to another.
-//
-// Pure: no gi:// imports, so it is unit-tested under Node.
+// Which (workspace, monitor) pairs have tiling turned off; tiling is the
+// default, and focus mode's state is FocusMode's own. A workspace is
+// identified by the token the caller passes (the Meta workspace), not its
+// index, so removing an earlier workspace hands no mode to another. Pure.
 
 export type LayoutMode = "tiling" | "none" | "focus";
 
@@ -32,7 +28,7 @@ export class LayoutModes<Workspace> {
   // windows are still to be scattered.
   private readonly off = new Map<Workspace, Map<number, boolean>>();
   // Per workspace, the monitors configured to be in focus mode that could
-  // not enter it yet (PR-23): they do once they hold two tiled windows and
+  // not enter it yet: they do once they hold two tiled windows and
   // one is focused.
   private readonly focusWanted = new Map<Workspace, Set<number>>();
 

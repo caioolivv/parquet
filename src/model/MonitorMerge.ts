@@ -11,22 +11,15 @@ import {
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
 // Merges `orphans` (in order) into `targetTree`, returning the new root.
-//
-// Rules:
-//   1. Surviving windows in `targetTree` keep their top-left anchor — they
-//      always end up as the `first` (top/left) child of any new split.
-//   2. The first orphan is inserted into the tile with the largest area.
-//      Ties broken by top-left preference.
-//   3. Each subsequent orphan is clustered into the previous orphan's tile,
-//      preferring a vertical split (orphan goes right) when the tile is
-//      square or wider, otherwise horizontal (orphan goes bottom).
-//
-// If `targetTree` is null, the first orphan becomes the root and subsequent
-// orphans cluster as in rule 3.
-//
-// `stacks` gives the members of each orphan that showed a stack (PR-39): its
-// tile is a stack again, holding them all. Its hidden members are not in
-// `orphans`; they follow it.
+//   1. Surviving windows keep their top-left anchor: they always end up the
+//      `first` child of any new split.
+//   2. The first orphan goes into the tile with the largest area, ties broken
+//      by top-left preference (the root if `targetTree` is null).
+//   3. Each later orphan clusters into the previous orphan's tile, split
+//      vertically (orphan goes right) when the tile is square or wider, else
+//      horizontally.
+// `stacks` gives the members of each orphan that showed a stack: its tile is a
+// stack again. Hidden members are not in `orphans`; they follow it.
 export function mergeOrphansIntoTree(
   targetTree: TreeNode | null,
   orphans: MetaWindow[],

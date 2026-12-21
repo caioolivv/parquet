@@ -31,7 +31,7 @@ export interface FocusSettings {
 }
 
 // The work area inset by the outer gap: where tiles, and focus mode's
-// centred window and thumbnails, may go.
+// centered window and thumbnails, may go.
 export function innerArea(workArea: WorkAreaRect, settings: FrameSettings): WorkAreaRect {
   const gapOuter = Math.max(0, settings.gapOuter);
   return {
@@ -134,12 +134,10 @@ export function focusLayout(
   }, thumbnails);
 }
 
-// Focus mode's frames for the windows of a screen, in their order: the
-// centred frame for `centred`, kept inside `inner` at its minimum, and the
-// hidden square for every other, placed without animation, so it draws itself
-// square for its square thumbnail. A thumbnail scrolled out of sight
-// (`isParked`) keeps its frame until it is scrolled into view, and gets what
-// `kept` gives it.
+// Focus mode's frames for a screen's windows, in order: the centered frame for
+// `centred` (kept inside `inner` at its minimum) and a hidden square, placed
+// without animation, for every other. A thumbnail scrolled out of sight
+// (`isParked`) keeps its frame and gets what `kept` gives it.
 export function focusFrames(
   members: MetaWindow[],
   centred: MetaWindow,

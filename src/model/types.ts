@@ -23,8 +23,8 @@ export interface WindowFrame {
   width: number;
   height: number;
   // Place without any animation, whatever the settings say: the window is
-  // hidden (a focus-mode thumbnail, PR-57), and a transition would snapshot
-  // it and draw that snapshot in the open.
+  // hidden (a focus-mode thumbnail), and a transition would snapshot it and
+  // draw that snapshot in the open.
   instant?: boolean;
 }
 

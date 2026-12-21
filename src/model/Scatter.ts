@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Where windows go when tiling is turned off (PR-15): the first in the middle
+// Where windows go when tiling is turned off: the first in the middle
 // of the area, the others around it on its diagonals, further out with every
 // four.
 //
@@ -10,7 +10,7 @@ import type { WorkAreaRect } from "./types.js";
 
 export type Size = { width: number; height: number };
 
-// How far each ring sits from the centre, as a share of the area.
+// How far each ring sits from the center, as a share of the area.
 const STEP_X = 0.14;
 const STEP_Y = 0.11;
 
@@ -18,7 +18,7 @@ const STEP_Y = 0.11;
 // both sides of the middle one.
 const CORNERS: ReadonlyArray<readonly [number, number]> = [[-1, -1], [1, 1], [1, -1], [-1, 1]];
 
-// One rect per size, in order: the first is centred. Each keeps its size, cut
+// One rect per size, in order: the first is centered. Each keeps its size, cut
 // to the area, and lies within it.
 export function scatterRects(area: WorkAreaRect, sizes: readonly Size[]): WorkAreaRect[] {
   return sizes.map((size, index) => {

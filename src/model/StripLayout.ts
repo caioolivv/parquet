@@ -2,14 +2,11 @@
 
 import type { WorkAreaRect } from "./types.js";
 
-// Where the thumbnails of focus mode's strip go, along a side of the work
-// area (PR-57), and the tabs of a stack's strip along the top of its tile
-// (PR-39). Pure, so the unit tests can reach it.
-//
-// Thumbnails shrink to fit the strip down to `minShare` of their size, and no
-// further: past that, the strip shows `capacity` of them and scrolls through
-// the rest, with an overflow mark at each end. `slots` are those shown, first
-// to last, centred on the strip's length.
+// Where the thumbnails of focus mode's strip go along a side of the work area,
+// and the tabs of a stack's strip along the top of its tile. Pure. Past
+// `minShare` of their size the strip shows `capacity` thumbnails and scrolls,
+// with an overflow mark at each end; `slots` are those shown, centered on the
+// strip's length.
 
 export interface StripSlotsInputs {
   strip: WorkAreaRect;
@@ -159,11 +156,11 @@ function share(start: number, length: number, count: number, gap: number): Array
   return spans;
 }
 
-// The geometry of a stack of `count` windows (PR-39): a bar of tabs along
-// the top of the tile, and its windows in the rest, a gap below it. The
-// tabs share the bar's whole length, inside its padding. Past `minTabWidth` each, the strip
-// shows as many as fit between an overflow mark at each end, sharing that
-// length, and scrolls through the rest.
+// The geometry of a stack of `count` windows: a bar of tabs along the top of
+// the tile, and its windows in the rest, a gap below it. The tabs share the
+// bar's whole length, inside its padding. Past `minTabWidth` each, the strip
+// shows as many as fit between an overflow mark at each end and scrolls
+// through the rest.
 export function computeStackLayout(inputs: StackLayoutInputs, count: number): StackLayout {
   const { tile, gap, markPx } = inputs;
   const thickness = Math.max(1, Math.min(

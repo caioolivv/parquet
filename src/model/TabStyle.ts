@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// How a stack's strip of tabs looks (PR-39): libadwaita's tab bar (AdwTabBar),
-// light or dark as the desktop's colour scheme asks apps to be. Pure, so the
-// unit tests can reach it.
-//
-// The values are libadwaita 1.10's stylesheet's. St has no color-mix(), so
-// its "currentColor N%" tints are worked out here: the text colour with its
-// alpha scaled by N%.
+// How a stack's strip of tabs looks: libadwaita's tab bar (AdwTabBar), light
+// or dark as the desktop's color scheme asks apps to be. Pure. The values are
+// libadwaita 1.10's; St has no color-mix(), so the "currentColor N%" tints are
+// worked out here as the text color with its alpha scaled by N%.
 
 export type Scheme = "light" | "dark";
 

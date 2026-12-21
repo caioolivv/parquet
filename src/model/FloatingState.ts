@@ -13,19 +13,17 @@ import {
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WorkAreaRect } from "./types.js";
 
-// The tree position a window occupied before it was floated, as the inverse of
-// the removal that took it out: removeWindow collapses the window's parent and
-// promotes its sibling, so re-splitting that same sibling on the same axis,
-// ratio and side reproduces the original tree exactly.
-//
-// A window floated out of a stack left the stack's leaf in place, so its
-// origin is that leaf and its place in the stack's order instead.
+// The tree position a window occupied before it was floated, the inverse of
+// the removal that took it out: re-splitting the promoted sibling on the same
+// axis, ratio and side reproduces the original tree. A window floated out of a
+// stack left the stack's leaf in place, so its origin is that leaf and its
+// index in the stack.
 export type FloatOrigin =
   | { kind: "split"; sibling: TreeNode; axis: SplitAxis; ratio: number; place: "before" | "after" }
   | { kind: "stack"; leaf: LeafNode; index: number; shown: boolean };
 
 // The floating windows, and what placing them reads: the tile each left, where
-// it was centred, where it sat in its tree, and the size its app opened it at.
+// it was centered, where it sat in its tree, and the size its app opened it at.
 // Every map holds strong MetaWindow refs, so forget() is called for each
 // window that goes, and an origin pins every window of its subtree.
 export class FloatingState {
@@ -34,7 +32,7 @@ export class FloatingState {
   private readonly windows = new Map<MetaWindow, WorkAreaRect>();
   // Each window's frame as its app asked for it, before it was first tiled.
   private readonly naturalSizes = new Map<MetaWindow, WorkAreaRect>();
-  // The frame each floating window was centred to, so un-float can tell a
+  // The frame each floating window was centered to, so un-float can tell a
   // window the user has since moved from one still sitting where it was put.
   private readonly placements = new Map<MetaWindow, WorkAreaRect>();
   // Where each floating window sat in its tree before it left. Enough to put
@@ -79,7 +77,7 @@ export class FloatingState {
     this.placements.set(window, copyRect(frame));
   }
 
-  // The frame `window` was centred to, which is then forgotten.
+  // The frame `window` was centered to, which is then forgotten.
   takePlacement(window: MetaWindow): WorkAreaRect | null {
     const placed = this.placements.get(window) ?? null;
     this.placements.delete(window);
@@ -108,13 +106,10 @@ export class FloatingState {
   }
 
   // Drops everything kept for a window that is gone, and every origin whose
-  // subtree holds it. A closing window is spliced out of the live tree, but
-  // not out of a detached subtree kept here, which would go on pinning it.
-  //
-  // This is conservative rather than exact: a window closing two or more
-  // levels down collapses an interior split without detaching the recorded
-  // sibling itself, so that record would still have been usable, and
-  // dropping it sends the un-float to placement by geometry instead.
+  // subtree holds it: a closing window is spliced out of the live tree but not
+  // out of a detached subtree kept here, which would go on pinning it.
+  // Conservative: an origin whose sibling survived may be dropped too, and the
+  // un-float then places by geometry.
   forget(window: MetaWindow): void {
     if (this.windows.delete(window)) {
       this.log.debug("remove: %s", window.get_title() ?? "unknown");
@@ -169,8 +164,8 @@ export function restoreOrigin(tree: TreeNode, origin: FloatOrigin, window: MetaW
   return insertNextTo(tree, origin.sibling, makeLeaf(window), origin.axis, origin.ratio, origin.place);
 }
 
-// Copies field by field: a frame from Mutter is an Mtk.Rectangle, whose
-// fields are prototype getters, so spreading it yields an empty object.
+// Copies field by field: spreading a Mutter frame loses it. See
+// docs/mutter.md, "Window properties".
 function copyRect(frame: WorkAreaRect): WorkAreaRect {
   return { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
 }
