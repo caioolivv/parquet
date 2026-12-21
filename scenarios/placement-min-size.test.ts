@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { assertNoOverlap, rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 const inside = (a: Rect, b: Rect): boolean =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
@@ -67,9 +68,7 @@ test("min-size placement: stacks a pair that cannot sit side by side, contains w
 
 test("min-size placement: a window moved to another monitor by Mutter goes where it landed", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("3", "300", "1");
-    await s.waitForWindows(3);
-    const start = await s.settled();
+    const start = await openInTurn(s, 3);
     // The last window opened is focused: send it to the empty monitor 1.
     const last = start.find((w) => w.title.endsWith("w3"))!;
     await s.focus(last.title);

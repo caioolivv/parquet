@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { assertFramesMatchTiles, rect } from "./lib/assert.js";
 import { type Rect, type Session, UUID, type WindowState, withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 const size = (r: Rect): string => `${r.width}x${r.height}`;
 
@@ -121,9 +122,7 @@ test("app sizes: a window is pre-sized on the monitor it opens on", async (t) =>
 // branch it was tiled on monitor 1 until the tile decided.
 test("app sizes: a window wider than its tile stays on the tile's monitor", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("3", "300", "1", "--app-id", "org.parquet.Wide");
-    await s.waitForWindows(3);
-    await s.settled();
+    await openInTurn(s, 3, ["--app-id", "org.parquet.Wide"]);
     const win = await openOne(s, "--app-id", "org.parquet.Wide", "--min-width", "1200");
     assert.equal(win.monitor, 0, rect(win.frame));
     assert.equal((await s.snapshot()).tiles.find((x) => x.id === win.id)?.monitor, 0);

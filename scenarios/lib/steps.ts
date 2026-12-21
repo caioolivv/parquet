@@ -46,3 +46,23 @@ export async function putOnRight(s: Session, title: string): Promise<[WindowStat
   assert.equal(right.title, title, "arranged on the right");
   return [left, right];
 }
+
+// Opens test windows w1 to wN one at a time, each once the last has settled
+// (and so holds the focus), so each opens beside the one before it; opened in
+// a burst, the layout would depend on timing. `flags` go to every window,
+// `lastFlags` only to the last, as spawn-windows.js does for --min-width,
+// --min-height and --fixed. Returns the windows at rest.
+export async function openInTurn(
+  s: Session,
+  count: number,
+  flags: string[] = [],
+  lastFlags: string[] = [],
+): Promise<WindowState[]> {
+  let ws: WindowState[] = [];
+  for (let i = 1; i <= count; i++) {
+    s.spawn("1", "0", "1", "--first-index", String(i), ...flags, ...(i === count ? lastFlags : []));
+    await s.waitForWindows(i);
+    ws = await s.settled();
+  }
+  return ws;
+}

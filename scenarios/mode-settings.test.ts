@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
 import { withSession, type Session, type WindowState } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 type Key = { workspace: number; monitor: number };
 
@@ -204,9 +205,7 @@ test("mode settings: unplugging a monitor keeps the focus mode turned on by shor
 test("mode settings: a title bar drag on a screen waiting for focus mode completes",
   { todo: "known failure, tracked by #83" }, async (t) => {
     await withSession(t, { monitors: 2 }, async (s) => {
-      s.spawn("4", "100", "1");
-      await s.waitForWindows(4);
-      const spawned = await s.settled();
+      const spawned = await openInTurn(s, 4);
       for (const w of spawned.slice(2)) {
         await s.eval(`global.get_window_actors().map(a => a.meta_window)
           .find(w => Number(w.get_id()) === ${w.id}).move_to_monitor(1); 0`);

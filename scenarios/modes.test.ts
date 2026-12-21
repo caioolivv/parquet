@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { withSession, type Rect, type Session, type WindowState } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 const toggleOff = (s: Session): Promise<void> => s.keys("Shift_L", "Super_L", "t");
 const toggleFocus = (s: Session): Promise<void> => s.keys("Shift_L", "Super_L", "f");
@@ -40,9 +41,7 @@ async function modeIs(s: Session, mode: "tiling" | "none" | "focus"): Promise<vo
 
 test("modes: turning tiling off scatters the windows, and back on restores the layout", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const [first] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
+    const [first] = (await openInTurn(s, 3)).sort((a, b) => a.frame.x - b.frame.x);
     await s.focus(first.title);
     // A stack, whose hidden member has to come out with the rest.
     await s.keys("Shift_L", "Alt_L", "Super_L", "l");
@@ -113,9 +112,7 @@ test("modes: turning tiling off scatters the windows, and back on restores the l
 
 test("modes: each mode's shortcut switches from the other, and back to tiling", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const tiled = frames(await s.settled());
+    const tiled = frames(await openInTurn(s, 3));
 
     for (const [toggle, mode] of [
       [toggleFocus, "focus"], [toggleOff, "none"], [toggleFocus, "focus"], [toggleFocus, "tiling"],
@@ -198,9 +195,7 @@ const toSecondWorkspace = (s: Session, title: string): Promise<unknown> =>
 
 test("modes: a mode and its layout follow their workspace when an earlier one is removed", async (t) => {
   await withSession(t, {}, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const [, b, c] = (await s.settled()).sort((x, y) => x.id - y.id);
+    const [, b, c] = (await openInTurn(s, 3)).sort((x, y) => x.id - y.id);
     await toSecondWorkspace(s, b.title);
     await s.eval(`${meta(c.id)}.change_workspace_by_index(1, false); 0`);
     await s.waitFor(
@@ -266,9 +261,7 @@ test("modes: turning tiling off with nothing tiled leaves the next window where 
 
 test("modes: Ctrl tiles a window dragged off a monitor with tiling off, onto a tile", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("3", "100", "1");
-    await s.waitForWindows(3);
-    const all = (await s.settled()).sort((x, y) => x.id - y.id);
+    const all = (await openInTurn(s, 3)).sort((x, y) => x.id - y.id);
     const home = all[0].monitor;
     const [target, edge, middle] = all;
     // Two go to the other monitor, which then stops tiling.

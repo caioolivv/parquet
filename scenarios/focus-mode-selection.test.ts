@@ -15,6 +15,7 @@ import { test } from "node:test";
 
 import { assertFocusMode, centre, modalState, selectedId, toggle, waitForCentred, waitForMode } from "./lib/focus.js";
 import { UUID, withSession, type Session, type WindowState } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 type Side = "left" | "right" | "top" | "bottom";
 const KEY = { left: "h", down: "j", up: "k", right: "l" } as const;
@@ -50,9 +51,7 @@ async function enter(s: Session, ws: WindowState[], side: Side = "right"): Promi
 }
 
 async function open(s: Session, n: number): Promise<WindowState[]> {
-  s.spawn(String(n), "100", "1");
-  const ws = await s.waitForWindows(n);
-  await s.settled();
+  const ws = await openInTurn(s, n);
   await s.clearMinimizeBinding();
   return ws;
 }
