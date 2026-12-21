@@ -82,6 +82,14 @@ declare module "@girs/gnome-shell/ui/sessionMode" {
   }
 }
 
+// The shell names its active state ACTIVE, which @girs calls ENABLED
+// (js/misc/extensionUtils.js).
+declare module "@girs/gnome-shell/misc/extensionUtils" {
+  export enum ExtensionState {
+    ACTIVE = 1,
+  }
+}
+
 // Signals the shell's JavaScript classes register themselves, which the
 // generated types of GObject's connect() do not list.
 declare module "@girs/gnome-shell/ui/layout" {
