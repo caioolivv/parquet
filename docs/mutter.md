@@ -236,6 +236,10 @@ author's laptop; they show an order of magnitude, not a guarantee.
 - The overview draws its own copies of the windows and leaves the window group
   unmapped, its actors and anything of ours in it, until it has closed: the
   group is drawn again in the turn `Main.overview` emits `hidden`.
+- An actor made while its parent is unmapped, as the window group is under the
+  overview, is not laid out: its transformed position and size are not finite,
+  and a `Clutter.Clone` of it draws nothing. `allocate_preferred_size()` has no
+  effect on it until it has a mapped clone (seen on GNOME Shell 51).
 - `actor.paint_to_content(clip)` paints the actor's own content, unscaled
   whatever the actor's transform, and throws in the GIR (the shell does not
   guard it).
