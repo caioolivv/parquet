@@ -58,26 +58,26 @@
 
     <key type="as" name="keybinding-move-left">
       <default>["&lt;Super&gt;&lt;Alt&gt;h"]</default>
-      <summary>Move focused window left</summary>
-      <description>Keyboard shortcut to move the focused window into its left neighbor's tile</description>
+      <summary>Move focused window or stack left</summary>
+      <description>Keyboard shortcut to move the focused window or its whole stack left</description>
     </key>
 
     <key type="as" name="keybinding-move-down">
       <default>["&lt;Super&gt;&lt;Alt&gt;j"]</default>
-      <summary>Move focused window down</summary>
-      <description>Keyboard shortcut to move the focused window into its down neighbor's tile</description>
+      <summary>Move focused window or stack down</summary>
+      <description>Keyboard shortcut to move the focused window or its whole stack down</description>
     </key>
 
     <key type="as" name="keybinding-move-up">
       <default>["&lt;Super&gt;&lt;Alt&gt;k"]</default>
-      <summary>Move focused window up</summary>
-      <description>Keyboard shortcut to move the focused window into its up neighbor's tile</description>
+      <summary>Move focused window or stack up</summary>
+      <description>Keyboard shortcut to move the focused window or its whole stack up</description>
     </key>
 
     <key type="as" name="keybinding-move-right">
       <default>["&lt;Super&gt;&lt;Alt&gt;l"]</default>
-      <summary>Move focused window right</summary>
-      <description>Keyboard shortcut to move the focused window into its right neighbor's tile</description>
+      <summary>Move focused window or stack right</summary>
+      <description>Keyboard shortcut to move the focused window or its whole stack right</description>
     </key>
 
     <key type="as" name="keybinding-toggle-orientation">
@@ -124,26 +124,26 @@
 
     <key type="as" name="keybinding-stack-left">
       <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;h"]</default>
-      <summary>Stack the window onto the one to the left</summary>
-      <description>Keyboard shortcut to put the focused window in a stack with the tiled window to its left: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+      <summary>Stack or unstack to the left</summary>
+      <description>Keyboard shortcut to join the tiled window to its left, or take the focused window out of its stack into a tile beside it in that direction.</description>
     </key>
 
     <key type="as" name="keybinding-stack-down">
       <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;j"]</default>
-      <summary>Stack the window onto the one below</summary>
-      <description>Keyboard shortcut to put the focused window in a stack with the tiled window below it: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+      <summary>Stack or unstack downward</summary>
+      <description>Keyboard shortcut to join the tiled window below it, or take the focused window out of its stack into a tile beside it in that direction.</description>
     </key>
 
     <key type="as" name="keybinding-stack-up">
       <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;k"]</default>
-      <summary>Stack the window onto the one above</summary>
-      <description>Keyboard shortcut to put the focused window in a stack with the tiled window above it: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+      <summary>Stack or unstack upward</summary>
+      <description>Keyboard shortcut to join the tiled window above it, or take the focused window out of its stack into a tile beside it in that direction.</description>
     </key>
 
     <key type="as" name="keybinding-stack-right">
       <default>["&lt;Shift&gt;&lt;Alt&gt;&lt;Super&gt;l"]</default>
-      <summary>Stack the window onto the one to the right</summary>
-      <description>Keyboard shortcut to put the focused window in a stack with the tiled window to its right: they share that window's tile, one shown at a time, with a strip of tabs along the top of the tile. The move shortcut takes a window back out.</description>
+      <summary>Stack or unstack to the right</summary>
+      <description>Keyboard shortcut to join the tiled window to its right, or take the focused window out of its stack into a tile beside it in that direction.</description>
     </key>
 
     <key type="as" name="keybinding-stack-next">
