@@ -171,29 +171,6 @@
       <description>Windows from these applications open floating instead of tiled, centered and sized like any other float. Unlike the blacklist these windows are still managed: the float keybinding inserts them into the layout, and they re-tile normally afterward. Matched case-insensitively and literally (not as patterns) against the sandboxed app id, the GTK application id, and WM_CLASS. Only consulted when a window opens, so adding an entry leaves open windows where they are. Each entry is either an application identifier on its own, or an identifier and a window title separated by the first colon (firefox:Picture-in-Picture); the split is on the first colon only, because titles routinely contain them. An entry beginning with a colon (:Picture-in-Picture) matches that title from any application. An entry that ends in a colon, or consists only of one, carries no title and is ignored rather than being read as an identifier on its own. Titles are matched the same way, against the complete title, with no wildcards and no substring matching. Window titles are localized, so an entry only matches the language the application is running in. Case folding is locale-independent, so a title is safest copied exactly as the debug log prints it. An identifier containing a colon cannot be expressed, because the first colon always begins the title.</description>
     </key>
 
-    <!-- Drag-to-move -->
-    <key type="d" name="drag-preview-opacity">
-      <range min="0.0" max="1.0"/>
-      <default>0.4</default>
-      <summary>Drag preview overlay opacity</summary>
-      <description>Opacity (0–1) of the translucent drop-preview overlay shown during drag-to-move</description>
-    </key>
-
-    <key type="d" name="drag-zone-edge-fraction">
-      <range min="0.05" max="0.49"/>
-      <default>0.25</default>
-      <summary>Drag-zone edge fraction</summary>
-      <description>Fraction of a tile's width/height reserved for each edge zone when classifying a drop. Center zone is the inner (1 - 2*fraction) box and means swap; edges mean split-insert</description>
-    </key>
-
-    <!-- Resize -->
-    <key type="d" name="resize-step">
-      <range min="0.01" max="0.5"/>
-      <default>0.05</default>
-      <summary>Resize step (ratio delta per keypress)</summary>
-      <description>Fraction by which a SplitNode's ratio changes on each resize keypress; clamped to [0.1, 0.9]</description>
-    </key>
-
     <!-- Gaps -->
     <key type="i" name="gap-inner">
       <range min="0" max="200"/>
@@ -207,20 +184,6 @@
       <default>8</default>
       <summary>Outer gap to work area edge</summary>
       <description>Gap between tiles and work area edge in pixels</description>
-    </key>
-
-    <!-- Floating Windows -->
-    <key type="b" name="float-center-enabled">
-      <default>true</default>
-      <summary>Center and resize windows when floated</summary>
-      <description>When a tiled window is floated, move it to the center of its monitor and give it a sensible size instead of leaving it at its tile geometry. Disable to keep the tile geometry.</description>
-    </key>
-
-    <key type="d" name="float-default-fraction">
-      <range min="0.1" max="1.0"/>
-      <default>0.4</default>
-      <summary>Default floating size, as a fraction of the work area</summary>
-      <description>Size given to a floated window when its own spawn size is unknown or unusable, as a fraction of the monitor work area in each axis.</description>
     </key>
 
     <!-- Focus mode -->
@@ -293,30 +256,6 @@
       <default>true</default>
       <summary>Show the button in the top bar</summary>
       <description>Shows a button in the top bar to set the current screen's layout mode, and to pick a window to stop or start tiling.</description>
-    </key>
-
-    <key type="s" name="panel-indicator-box">
-      <choices>
-        <choice value="left"/>
-        <choice value="center"/>
-        <choice value="right"/>
-      </choices>
-      <default>"right"</default>
-      <summary>Section of the top bar for the button</summary>
-      <description>Which section of the top bar holds the button: left, center or right.</description>
-    </key>
-
-    <key type="i" name="panel-indicator-position">
-      <range min="0" max="20"/>
-      <default>0</default>
-      <summary>Place of the button within its section</summary>
-      <description>0 puts the button first in its section, counting from the left; a number past the end puts it last.</description>
-    </key>
-
-    <key type="b" name="panel-indicator-organizer">
-      <default>true</default>
-      <summary>Let Top Bar Organizer place the button</summary>
-      <description>When Top Bar Organizer is enabled, let it decide where the button goes. Off, the button returns to panel-indicator-box and panel-indicator-position whenever Top Bar Organizer moves it. Without Top Bar Organizer this has no effect.</description>
     </key>
 
     <!-- Preferences -->

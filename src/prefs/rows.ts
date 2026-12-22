@@ -53,12 +53,11 @@ export function spinRow(
   key: string,
   title: string,
   subtitle: string,
-  range: { min: number; max: number; step: number; digits?: number },
+  range: { min: number; max: number; step: number },
 ): Adw.SpinRow {
   const row = Adw.SpinRow.new_with_range(range.min, range.max, range.step);
   row.title = title;
   row.subtitle = subtitle;
-  if (range.digits !== undefined) row.digits = range.digits;
   ctx.settings.bind(key, row, "value", Gio.SettingsBindFlags.DEFAULT);
   return row;
 }

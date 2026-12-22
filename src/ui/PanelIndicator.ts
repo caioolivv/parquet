@@ -26,12 +26,11 @@ import type { MetaWindow } from "../model/types.js";
 import { type PickCandidate, pickWindowAt } from "../model/WindowPick.js";
 import { blacklistState, identifiersOf, titleOf } from "../model/WindowRules.js";
 import { readAccentHex } from "../shell/Accent.js";
-import type { PanelPlacement } from "../shell/Settings.js";
-import { ornamentIcon, panelBoxes } from "../shell/ShellPrivate.js";
+import { ornamentIcon } from "../shell/ShellPrivate.js";
 
-export const PANEL_ROLE = "parquet";
-const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
-const EXTENSION_ACTIVE = 1;
+const PANEL_ROLE = "parquet";
+const PANEL_BOX = "right";
+const PANEL_POSITION = 0;
 
 // The modes' icons ship with the extension, in its icons/ folder. Tiling and
 // no tiling are GNOME Icon Library's blocks-symbolic and windows-symbolic,
@@ -76,14 +75,9 @@ export class PanelIndicator {
   private iconMode: LayoutMode | null = null;
   private readonly picker: WindowPicker;
   private dialog: ModalDialog.ModalDialog | null = null;
-  private readonly boxSignals: Array<[St.BoxLayout, number]> = [];
-  private placeIdle: number | null = null;
   private pickIdle: number | null = null;
 
-  constructor(
-    private readonly host: PanelHost,
-    private placement: PanelPlacement,
-  ) {
+  constructor(private readonly host: PanelHost) {
     this.button = new PanelMenu.Button(0.5, "Parquet", false);
     // Narrower than the shell's 12px a side: the icon keeps its own padding.
     this.button.set_style("-natural-hpadding: 6px; -minimum-hpadding: 4px;");
@@ -96,12 +90,7 @@ export class PanelIndicator {
     this.menu.connect("open-state-changed", (_menu: unknown, open: unknown) => {
       if (open === true) this.rebuild();
     });
-    Main.panel.addToStatusArea(PANEL_ROLE, this.button, placement.position, placement.box);
-    // Top Bar Organizer re-sorts every section after any item is added; the
-    // button goes back to its place afterwards unless it is left to it.
-    for (const box of Object.values(panelBoxes())) {
-      this.boxSignals.push([box, box.connect("child-added", () => this.schedulePlace())]);
-    }
+    Main.panel.addToStatusArea(PANEL_ROLE, this.button, PANEL_POSITION, PANEL_BOX);
     // An empty menu refuses to open, so it is filled once now as well.
     this.rebuild();
     this.refresh();
@@ -116,53 +105,13 @@ export class PanelIndicator {
     this.icon.gicon = ICONS[mode]();
   }
 
-  setPlacement(placement: PanelPlacement): void {
-    this.placement = placement;
-    this.place(true);
-  }
-
   destroy(): void {
     if (this.pickIdle !== null) GLib.source_remove(this.pickIdle);
     this.pickIdle = null;
     this.picker.end();
     this.dialog?.close();
     this.dialog = null;
-    for (const [box, id] of this.boxSignals) box.disconnect(id);
-    this.boxSignals.length = 0;
-    if (this.placeIdle !== null) GLib.source_remove(this.placeIdle);
-    this.placeIdle = null;
     this.button.destroy();
-  }
-
-  private organizerDecides(): boolean {
-    return (
-      this.placement.organizer && Main.extensionManager.lookup(ORGANIZER_UUID)?.state === EXTENSION_ACTIVE
-    );
-  }
-
-  private schedulePlace(): void {
-    if (this.placeIdle !== null || this.organizerDecides()) return;
-    // Once whoever added a child has finished re-sorting the section.
-    this.placeIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-      this.placeIdle = null;
-      this.place(false);
-      return GLib.SOURCE_REMOVE;
-    });
-  }
-
-  // Moves the button to its section and position, if it is elsewhere. A
-  // change of the settings moves it even when Top Bar Organizer decides.
-  private place(force: boolean): void {
-    if (!force && this.organizerDecides()) return;
-    const container = this.button.container;
-    const box = panelBoxes()[this.placement.box];
-    const parent = container.get_parent() as St.BoxLayout | null;
-    const others = box.get_children().filter((c) => c !== container);
-    const index = Math.min(this.placement.position, others.length);
-    if (parent === box && box.get_children().indexOf(container) === index) return;
-    parent?.remove_child(container);
-    box.insert_child_at_index(container, index);
-    this.log.debug("top bar button placed: %s %d", this.placement.box, index);
   }
 
   // A button made with its menu has a PopupMenu, not the dummy one.

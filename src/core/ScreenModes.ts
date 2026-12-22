@@ -641,12 +641,7 @@ export class ScreenModes {
         settings.blacklist = entries;
       },
     };
-    this.panel = new PanelIndicator(host, settings.panelPlacement);
-  }
-
-  // Moves the button to where its settings now put it.
-  placePanel(): void {
-    if (this.hooks.settings) this.panel?.setPlacement(this.hooks.settings.panelPlacement);
+    this.panel = new PanelIndicator(host);
   }
 
   refreshPanel(): void {

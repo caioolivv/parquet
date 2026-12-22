@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Appearance preferences: gaps, the focused window's border, stack tabs,
-// focus mode and the drop preview.
+// and focus mode.
 
 import Adw from "gi://Adw";
 
@@ -62,16 +62,5 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   );
   page.add(focus);
 
-  const drag = new Adw.PreferencesGroup({ title: _("Dragging") });
-  drag.add(
-    spinRow(
-      ctx,
-      "drag-preview-opacity",
-      _("Drop preview opacity"),
-      _("How opaque the preview of where a dragged window lands is"),
-      { min: 0, max: 1, step: 0.05, digits: 2 },
-    ),
-  );
-  page.add(drag);
   return page;
 }

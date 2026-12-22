@@ -67,10 +67,8 @@ import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
 import { type SavedScreenModes, ScreenModes } from "./ScreenModes.js";
 
-// Mirrors the gschema default for float-default-fraction; only reached when
-// the Coordinator was constructed without Settings (tests / bare embedding).
 const DEFAULT_FLOAT_FRACTION = 0.4;
-// Likewise for focus-mode-thumbnail-size.
+// Mirrors the gschema default for focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 // And for stack-tab-height.
 const DEFAULT_STACK_TAB_HEIGHT = 34;
@@ -506,9 +504,6 @@ export class Coordinator {
       this.unsubscribers.push(
         this.settings.onChanged("show-panel-indicator", () => this.screenModes.syncPanel()),
       );
-      for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
-        this.unsubscribers.push(this.settings.onChanged(key, () => this.screenModes.placePanel()));
-      }
     }
 
     this.lockGuard.start();
@@ -778,10 +773,7 @@ export class Coordinator {
   // geometry would almost always need a move and a resize. No gaps: a
   // centered window has no neighbors to be spaced from.
   private placeOnFloat(window: MetaWindow, options?: { rememberPlacement?: boolean }): void {
-    // Before the setting's check: it only decides whether the window is moved.
     this.maximizePolicy.release(window);
-
-    if (this.settings?.floatCenterEnabled === false) return;
 
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
@@ -789,7 +781,7 @@ export class Coordinator {
     const { rect, source } = computeFloatFrame({
       workArea,
       natural: this.floating.naturalSize(window),
-      fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+      fraction: DEFAULT_FLOAT_FRACTION,
     });
 
     this.log.debug(
@@ -1029,7 +1021,7 @@ export class Coordinator {
     const { rect } = computeFloatFrame({
       workArea,
       natural: own ? { x: 0, y: 0, ...own } : null,
-      fraction: this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+      fraction: DEFAULT_FLOAT_FRACTION,
     });
     const parent = window.get_transient_for();
     const at = parent ? centeredOver(this.readFrame(parent), rect, workArea) : rect;
@@ -1488,7 +1480,7 @@ export class Coordinator {
       windows,
       inner,
       (window) => this.floating.naturalSize(window),
-      this.settings?.floatDefaultFraction ?? DEFAULT_FLOAT_FRACTION,
+      DEFAULT_FLOAT_FRACTION,
       (window) => minFrameSize(window),
     );
   }

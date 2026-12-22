@@ -14,13 +14,6 @@ import type { MonitorGroup } from "resource:///org/gnome/shell/ui/workspaceAnima
 
 import type { MetaWindowActor } from "../model/types.js";
 
-type PanelBox = "left" | "center" | "right";
-
-// js/ui/panel.js: the top bar's three sections.
-export function panelBoxes(): Record<PanelBox, St.BoxLayout> {
-  return { left: Main.panel._leftBox, center: Main.panel._centerBox, right: Main.panel._rightBox };
-}
-
 // js/ui/popupMenu.js: the icon an item shows its ornament in.
 export function ornamentIcon(item: PopupMenu.PopupImageMenuItem): St.Icon | null {
   return item._ornamentIcon ?? null;

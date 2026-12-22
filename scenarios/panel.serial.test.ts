@@ -186,24 +186,26 @@ test("panel: the button follows its setting", async (t) => {
   });
 });
 
-test("panel: the button keeps its place when another item is added", async (t) => {
+test("panel: the button stays where another extension moves it", async (t) => {
   await withSession(t, {}, async (s) => {
     const place = (): Promise<string> =>
       s.eval(`(() => {
       const c = ${BUTTON}.container, p = c.get_parent();
       const box = p === Main.panel._leftBox ? "left" : p === Main.panel._centerBox ? "center" : "right";
       return box + " " + p.get_children().indexOf(c); })()`);
-    await s.setSetting("panel-indicator-box", "s", "left");
-    await s.setSetting("panel-indicator-position", "i", 1);
-    await s.waitFor(place, (p) => p === "left 1", { what: "the button second on the left" });
+    assert.equal(await place(), "right 0");
 
-    // An item added before it, as another extension would, or Top Bar
-    // Organizer sorting the section: the button goes back to its place.
-    await s.eval(`const b = new ${BUTTON}.constructor(0, "test-other", true);
-      b.add_child(new (imports.gi.St.Label)({ text: "x" }));
-      Main.panel.addToStatusArea("test-other", b, 0, "left"); 0`);
-    await s.waitFor(place, (p) => p === "left 1", { what: "the button back in second place" });
-    await s.eval(`Main.panel.statusArea["test-other"].destroy(); 0`);
+    // Move the button the way a top bar organizer does.
+    await s.eval(`const c = ${BUTTON}.container;
+      c.get_parent().remove_child(c);
+      Main.panel._leftBox.insert_child_at_index(c, 0); 0`);
+    const start = await paints(s);
+    await s.waitFor(
+      () => paints(s),
+      (n) => n >= start + 3,
+      { what: "frames after the button was moved" },
+    );
+    assert.equal(await place(), "left 0");
   });
 });
 

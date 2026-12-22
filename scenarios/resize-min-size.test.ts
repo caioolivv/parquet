@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Super+Ctrl+H/J/K/L must stop at the neighbor's minimum size. Moving the
-// split ratio by resize-step up to 0.9 whatever the windows could take would
+// split ratio by the resize step up to 0.9 whatever the windows could take would
 // let the focused window keep growing over the neighbor once it reached its
 // minimum, and the neighbor, refusing the smaller tile, would be pushed past
 // the monitor edge.

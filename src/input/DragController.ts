@@ -176,6 +176,8 @@ type ResizeSession = ResizePendingCorner | ResizeLocked | ResizeSnapBack;
 // be long enough not to matter.
 const TICK_TIMELINE_MS = 1000;
 const OVERLAY_BORDER_RADIUS_PX = 12;
+const DRAG_PREVIEW_OPACITY = 0.4;
+const DROP_ZONE_EDGE_FRACTION = 0.25;
 // Minimum pixel dominance gap before a corner drag locks to one axis.
 const CORNER_LOCK_THRESHOLD_PX = 10;
 // Pointer travel required before a move grab engages the drop preview. Below
@@ -247,7 +249,7 @@ function edgeCoord(frame: WorkAreaRect, edge: Edge): number {
 
 function overlayStyle(accentHex: string, stacking = false): string {
   // The widget's set_opacity multiplies on top of the fill's alpha, so the
-  // `drag-preview-opacity` setting dims border and fill uniformly. A stack
+  // preview opacity dims border and fill uniformly. A stack
   // drop covers the same tile as a swap, so it is told apart by a thicker
   // border over a lighter fill.
   const r = parseInt(accentHex.slice(1, 3), 16);
@@ -261,8 +263,9 @@ function overlayStyle(accentHex: string, stacking = false): string {
 }
 
 // The zone of a tile the pointer is over: its center, or the edge it is
-// nearest. `f` is the share of the tile's width or height each edge zone takes.
-function zoneFor(hit: WindowFrame, px: number, py: number, f: number): Zone {
+// nearest. Each edge takes a quarter of the tile's width or height.
+function zoneFor(hit: WindowFrame, px: number, py: number): Zone {
+  const f = DROP_ZONE_EDGE_FRACTION;
   const dx = (px - hit.x) / hit.width;
   const dy = (py - hit.y) / hit.height;
 
@@ -725,9 +728,7 @@ export class DragController {
     }
     session.engaged = true;
     const accent = readAccentHex();
-    this.overlay ??= makeOverlay(this.hooks.settings?.dragPreviewOpacity ?? 0.4, (stacking) =>
-      overlayStyle(accent, stacking),
-    );
+    this.overlay ??= makeOverlay((stacking) => overlayStyle(accent, stacking));
     this.log.debug("drag engaged: %s", session.window.get_title() ?? "?");
     return true;
   }
@@ -823,7 +824,7 @@ export class DragController {
       return { kind: "none" };
     }
 
-    const zone = zoneFor(hit, px, py, this.hooks.settings?.dragZoneEdgeFraction ?? 0.25);
+    const zone = zoneFor(hit, px, py);
 
     if (zone === "center") {
       const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
@@ -1085,10 +1086,7 @@ export class DragController {
   }
 }
 
-function makeOverlay(
-  opacity: number,
-  style: (stacking: boolean) => string,
-): {
+function makeOverlay(style: (stacking: boolean) => string): {
   show: (rect: Rect, stacking: boolean) => void;
   hide: () => void;
   destroy: () => void;
@@ -1097,7 +1095,7 @@ function makeOverlay(
   const widget = new St.Widget({ name: "parquet-drag-preview", reactive: false });
   let lastStacking = false;
   widget.set_style(style(lastStacking));
-  widget.set_opacity(Math.max(0, Math.min(255, Math.round(opacity * 255))));
+  widget.set_opacity(Math.round(DRAG_PREVIEW_OPACITY * 255));
   widget.hide();
   Main.uiGroup.add_child(widget);
 
