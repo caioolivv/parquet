@@ -89,12 +89,6 @@ declare module "@girs/gnome-shell/ui/layout" {
   }
 }
 
-declare module "@girs/gnome-shell/ui/modalDialog" {
-  interface ModalDialog {
-    connect(signal: "closed" | "destroy", callback: () => void): number;
-  }
-}
-
 declare module "@girs/gio-2.0/gio-2.0" {
   export namespace Gio {
     interface ListModel {

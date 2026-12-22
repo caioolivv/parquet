@@ -35,13 +35,17 @@ export class Settings {
     return this.gsettings.get_strv("blacklist-wm-classes");
   }
 
-  // Written by the panel's "never tile this window" pick.
+  // The two lists are written by picking a window.
   set blacklist(value: string[]) {
     this.gsettings.set_strv("blacklist-wm-classes", value);
   }
 
   get floatList(): string[] {
     return this.gsettings.get_strv("float-list-wm-classes");
+  }
+
+  set floatList(value: string[]) {
+    this.gsettings.set_strv("float-list-wm-classes", value);
   }
 
   get focusModeSide(): string {

@@ -39,6 +39,8 @@ export interface ScreenModesHooks {
   maximizePolicy: MaximizePolicy;
   settings: Settings | undefined;
   isLocked: () => boolean;
+  // Lets the user pick a window to edit its rules.
+  pickWindow: () => void;
   // Un-maximizes a window as one transition from full screen to its frame.
   unmaximize: (window: MetaWindow) => void;
   // The shortcut bound to a Mutter keybinding action, read under the grab.
@@ -638,11 +640,7 @@ export class ScreenModes {
       wantsFocus: (workspaceId, monitorIndex) => this.wantsFocus(workspaceId, monitorIndex),
       setMode: (workspaceId, monitorIndex, mode) =>
         this.setScreenMode(workspaceId, monitorIndex, mode, "top bar"),
-      thumbnails: () => this.hooks.focusMode.shownThumbnails(),
-      blacklist: () => settings.blacklist,
-      setBlacklist: (entries) => {
-        settings.blacklist = entries;
-      },
+      pickWindow: () => this.hooks.pickWindow(),
     };
     this.panel = new PanelIndicator(host);
   }

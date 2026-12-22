@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Editing a window's rules: picks a window with the pointer, asks in a window
+// of its own what to do with it, and writes the answer to the two lists.
+
+import GLib from "gi://GLib";
+import Shell from "gi://Shell";
+
+import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
+
+import { Logger } from "../model/Logger.js";
+import type { MetaWindow } from "../model/types.js";
+import {
+  applyChoice,
+  currentChoice,
+  effectsOf,
+  offeredChoices,
+  parseChoice,
+  type RuleLists,
+  type RuleRequest,
+} from "../model/WindowChoice.js";
+import { builtinMatch, identifiersOf, titleOf } from "../model/WindowRules.js";
+import { RuleWindowProcess } from "../shell/RuleWindowProcess.js";
+import { type Thumbnails, WindowPicker } from "./WindowPicker.js";
+
+export interface RulePickerHooks {
+  thumbnails: Thumbnails;
+  lists(): RuleLists;
+  setLists(lists: RuleLists): void;
+}
+
+export class RulePicker {
+  private readonly log = new Logger("RulePicker");
+  private readonly picker: WindowPicker;
+  private pickIdle: number | null = null;
+  private asking: RuleWindowProcess | null = null;
+
+  constructor(private readonly hooks: RulePickerHooks) {
+    this.picker = new WindowPicker(hooks.thumbnails, (window) => {
+      if (window) this.ask(window);
+    });
+  }
+
+  // Starts a pick, in place of any window still asking about the last one.
+  start(): void {
+    this.closeWindow();
+    if (this.pickIdle !== null) return;
+    // From idle, once a menu that asked for this has let go of its grab.
+    this.pickIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      this.pickIdle = null;
+      this.picker.begin();
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  // Drops the pick and its window. Safe at any time.
+  cancel(): void {
+    if (this.pickIdle !== null) GLib.source_remove(this.pickIdle);
+    this.pickIdle = null;
+    this.picker.end();
+    this.closeWindow();
+  }
+
+  destroy(): void {
+    this.cancel();
+  }
+
+  private closeWindow(): void {
+    this.asking?.close();
+    this.asking = null;
+  }
+
+  // The rules are made from what the window was called when it was picked,
+  // which is what the user is shown, and from the lists as they are when the
+  // answer comes.
+  private ask(window: MetaWindow): void {
+    this.log.debug("picked %s", window.get_title() ?? "unknown");
+    const identifiers = identifiersOf(window);
+    const title = titleOf(window);
+    const lists = this.hooks.lists();
+    const offers = offeredChoices(lists, identifiers, title);
+    const request: RuleRequest = {
+      app: Shell.WindowTracker.get_default().get_window_app(window)?.get_name() ?? "",
+      title,
+      explanation: explanationFor(window, identifiers, title, offers.app.length + offers.title.length),
+      current: currentChoice(lists, identifiers, title),
+      offers,
+      effects: effectsOf(lists, identifiers, title, offers),
+    };
+    this.closeWindow();
+    this.log.debug("asking about it: %s", request.explanation ?? "its rules");
+    this.asking = new RuleWindowProcess(request, window, (reply) => {
+      this.asking = null;
+      // Closed without a choice.
+      if (!reply.split("\n").some((line) => line.startsWith("{")) || request.explanation !== null) return;
+      // The preferences may have changed the lists since the pick.
+      const now = this.hooks.lists();
+      const choice = parseChoice(reply, offeredChoices(now, identifiers, title));
+      if (!choice) {
+        if (parseChoice(reply, offers)) this.log.debug("the rules no longer allow that choice");
+        else this.log.warn("the rule window answered something it was not offered");
+        return;
+      }
+      this.log.info("rule for the picked window: %s, %s", choice.behavior, choice.scope);
+      this.hooks.setLists(applyChoice(now, identifiers, title, choice));
+    });
+  }
+}
+
+// Why the picked window's rules cannot be edited, or null if they can.
+function explanationFor(
+  window: MetaWindow,
+  identifiers: string[],
+  title: string | null,
+  choices: number,
+): string | null {
+  if (window.get_transient_for()) {
+    return _("Dialogs are never tiled: they stay with the window they belong to.");
+  }
+  if (builtinMatch(identifiers, title) !== null) {
+    return _("This window is never tiled: it is on the built-in list.");
+  }
+  return choices === 0 ? _("This window has nothing a rule could name it by.") : null;
+}

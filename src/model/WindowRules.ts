@@ -11,6 +11,10 @@ import type { MetaWindow } from "./types.js";
 // one would be read as an identifier:title rule rather than an identifier.
 export const BUILTIN_BLACKLIST: readonly string[] = ["xdg-desktop-portal", "xdg-desktop-portal-gnome"];
 
+// The app id of the window that asks what to do with a picked one, which is
+// never tiled either.
+export const RULE_WINDOW_ID = "io.github.caioolivv.parquet.Rules";
+
 // A parsed list entry. A null half places no constraint on that half, so
 // "firefox" matches any title and ":Picture-in-Picture" matches any app.
 export type Rule = { identifier: string | null; title: string | null };
@@ -106,6 +110,11 @@ export function matchesRule(rule: Rule, identifiers: string[], title: string | n
   return true;
 }
 
+// The built-in rule that leaves this window alone, or null.
+export function builtinMatch(identifiers: string[], title: string | null): string | null {
+  return findMatch([...BUILTIN_BLACKLIST, RULE_WINDOW_ID], identifiers, title);
+}
+
 // The matching entry, or null. Both halves are literal and case-insensitive,
 // not a pattern match.
 export function findMatch(
@@ -137,33 +146,4 @@ export function titleCouldMatter(entries: readonly string[], identifiers: string
 
 function equalsIgnoringCase(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
-}
-
-// Where a window stands with the blacklist, for the top bar's picker:
-// left alone by a built-in rule, by entries of the user's list (all of which
-// must go for it to tile again), or by neither, with the rules that would
-// leave its app, or just this window, alone. A rule is null when it cannot
-// be written: an identifier with a colon, or a window with no title.
-export type BlacklistState =
-  | { kind: "builtin" }
-  | { kind: "listed"; entries: string[] }
-  | { kind: "not-listed"; appRule: string | null; windowRule: string | null };
-
-export function blacklistState(
-  userList: readonly string[],
-  identifiers: string[],
-  title: string | null,
-): BlacklistState {
-  if (findMatch(BUILTIN_BLACKLIST, identifiers, title) !== null) return { kind: "builtin" };
-  const entries = userList.filter((entry) => {
-    const rule = parseRule(entry);
-    return rule !== null && matchesRule(rule, identifiers, title);
-  });
-  if (entries.length > 0) return { kind: "listed", entries };
-  const app = identifiers.find((id) => !id.includes(":")) ?? null;
-  return {
-    kind: "not-listed",
-    appRule: app,
-    windowRule: app !== null && title ? `${app}:${title}` : null,
-  };
 }
