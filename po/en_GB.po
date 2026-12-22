@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:26-0300\n"
+"POT-Creation-Date: 2026-12-22 08:44-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -14,15 +14,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/model/WindowRules.ts:85
+#: src/model/WindowRules.ts:89
 msgid "An entry with a colon but no title."
 msgstr ""
 
-#: src/model/WindowRules.ts:85
+#: src/model/WindowRules.ts:89
 msgid "An empty entry."
 msgstr ""
 
-#: src/model/WindowRules.ts:88
+#: src/model/WindowRules.ts:92
 msgid "That rule is already in the list."
 msgstr ""
 
@@ -111,7 +111,7 @@ msgstr ""
 msgid "Side of each thumbnail, in pixels"
 msgstr ""
 
-#: src/prefs/BlacklistPage.ts:15 src/prefs/Welcome.ts:114
+#: src/prefs/BlacklistPage.ts:15 src/prefs/Welcome.ts:114 src/ruleWindow.ts:174
 msgid "Window Rules"
 msgstr ""
 
@@ -391,7 +391,7 @@ msgstr ""
 msgid "%s was removed from “%s”"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:27 src/ui/PanelIndicator.ts:52
+#: src/prefs/ModesPage.ts:27 src/ui/PanelIndicator.ts:40
 msgid "Tiling"
 msgstr ""
 
@@ -585,86 +585,98 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:53
+#: src/ruleWindow.ts:83
+msgid "Behavior"
+msgstr "Behaviour"
+
+#: src/ruleWindow.ts:86
+msgid "_Tile normally"
+msgstr ""
+
+#: src/ruleWindow.ts:87
+msgid "Open _floating"
+msgstr ""
+
+#: src/ruleWindow.ts:87
+msgid "This window now, others when they open"
+msgstr ""
+
+#: src/ruleWindow.ts:88
+msgid "_Never tile"
+msgstr ""
+
+#: src/ruleWindow.ts:93
+msgid "Applies to"
+msgstr ""
+
+#: src/ruleWindow.ts:96
+msgid "_Every window of the app"
+msgstr ""
+
+#: src/ruleWindow.ts:97
+msgid "_Only this title"
+msgstr ""
+
+#: src/ruleWindow.ts:101
+msgid "_Apply"
+msgstr ""
+
+#: src/ruleWindow.ts:118
+msgid "A rule for the whole app comes first."
+msgstr ""
+
+#: src/ruleWindow.ts:119
+msgid "A rule for this title in every app comes first for this window."
+msgstr ""
+
+#: src/ruleWindow.ts:120
+msgid "This changes a rule for every app's windows with this title."
+msgstr ""
+
+#: src/ruleWindow.ts:152
+msgid "Untitled window"
+msgstr ""
+
+#: src/ruleWindow.ts:165
+msgid "_Close"
+msgstr ""
+
+#: src/ui/PanelIndicator.ts:41
 msgid "No Tiling"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:54
+#: src/ui/PanelIndicator.ts:42
 msgid "Focus Mode"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:130
+#: src/ui/PanelIndicator.ts:102
 #, javascript-format
 msgid "Workspace %d, Monitor %d"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:135
+#: src/ui/PanelIndicator.ts:107
 msgid "Focus Mode (when there are two windows)"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:151
+#: src/ui/PanelIndicator.ts:123
 msgid "Pick a Window…"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:164
+#: src/ui/PanelIndicator.ts:128
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:181
-msgid "Untitled window"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:185
-msgid "Cancel"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:192
-msgid "Close"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:214
+#: src/ui/RulePicker.ts:122
 msgid "Dialogs are never tiled: they stay with the window they belong to."
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:217
+#: src/ui/RulePicker.ts:125
 msgid "This window is never tiled: it is on the built-in list."
 msgstr ""
 
-#: src/ui/PanelIndicator.ts:223
-#, javascript-format
-msgid "This window is not tiled, because of the rule %s."
-msgid_plural "This window is not tiled, because of the rules %s."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/ui/PanelIndicator.ts:232
-msgid "Tile Again"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:237
+#: src/ui/RulePicker.ts:127
 msgid "This window has nothing a rule could name it by."
 msgstr ""
-
-#: src/ui/PanelIndicator.ts:243
-#, javascript-format
-msgid "Stop tiling every %s window, or only windows with this title?"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:244
-msgid "Stop tiling this window?"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:246
-msgid "This Window"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:248
-#, javascript-format
-msgid "Every %s Window"
-msgstr ""
-
-#~ msgid "Behavior"
-#~ msgstr "Behaviour"
 
 #~ msgid "Center floated windows"
 #~ msgstr "Centre floated windows"

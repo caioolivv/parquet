@@ -10,9 +10,9 @@ import { test } from "node:test";
 import { centered, NATURAL, rect } from "./lib/assert.js";
 import { toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
+import { type Session, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
-import { parseTrace } from "./lib/trace.js";
+import { assertAnimated, widthsDrawn } from "./lib/trace.js";
 
 const SPEEDS = [
   { client: "a window", flags: [] },
@@ -47,22 +47,6 @@ async function assertRestInvariant(s: Session, released: WindowState): Promise<v
 const topmost = (s: Session): Promise<number> =>
   s.eval(`Number(global.display.sort_windows_by_stacking(
     global.get_window_actors().map(a => a.meta_window)).at(-1).get_id())`);
-
-// Where `id` was drawn at each paint, as itself or as its snapshot.
-function widthsDrawn(lines: string[], id: number): number[] {
-  return parseTrace(lines)
-    .filter((e) => e.id === id && e.opacity > 0 && (e.layer === "actor" || e.layer === "clone"))
-    .map((e) => (e.layer === "actor" ? (e.at ?? e.drawn) : e.drawn).width);
-}
-
-function assertAnimated(widths: number[], from: Rect, to: Rect): void {
-  const drawn = widths.join(" ");
-  const [low, high] = [from.width, to.width].sort((a, b) => a - b);
-  const between = new Set(widths.filter((w) => w > low + 4 && w < high - 4));
-  assert.ok(Math.abs(widths[0] - from.width) <= 60, `starts where it was (${from.width}): ${drawn}`);
-  assert.ok(between.size >= 3, `drawn on its way from ${from.width} to ${to.width}: ${drawn}`);
-  assert.ok(Math.abs(widths.at(-1)! - to.width) <= 2, `ends at its own size: ${drawn}`);
-}
 
 for (const { client, flags } of SPEEDS) {
   test(`never tile: ${client} released from its tile floats as by hand`, async (t) => {

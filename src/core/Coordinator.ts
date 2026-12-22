@@ -47,6 +47,7 @@ import {
 } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
+import type { RuleLists } from "../model/WindowChoice.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 import { isMaximized, minFrameSize } from "../placement/FrameFit.js";
@@ -61,6 +62,7 @@ import { type AddedTiming, WindowTracker } from "../shell/WindowTracker.js";
 import { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import { FocusBorder } from "../ui/FocusBorder.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
+import { RulePicker } from "../ui/RulePicker.js";
 import { Stacks } from "../ui/Stacks.js";
 import { type StackStripEntry, StackStrips } from "../ui/StackStrip.js";
 import * as Commands from "./Commands.js";
@@ -89,6 +91,10 @@ export type SavedState = {
 };
 
 const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
+
+function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((entry, i) => entry === b[i]);
+}
 
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
@@ -119,6 +125,7 @@ export class Coordinator {
   private readonly resizeHold: ResizeHold;
   private readonly commands: Commands.CommandHooks;
   private readonly lockGuard = new LockGuard();
+  private readonly rulePicker: RulePicker;
   // Per-(workspace, monitor) focus mode. Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
@@ -182,6 +189,29 @@ export class Coordinator {
       unmaximize: (window, motion): void => this.applier.unmaximizeForRetile(window, motion),
       isAnimating: (window): boolean => this.applier.isAnimating(window),
     });
+    this.rulePicker = new RulePicker({
+      thumbnails: (): ReturnType<FocusMode["shownThumbnails"]> => this.focusMode.shownThumbnails(),
+      lists: (): RuleLists => ({ never: settings?.blacklist ?? [], float: settings?.floatList ?? [] }),
+      // Floating first: a window the never-tile list lets go of is managed
+      // again as soon as that list is written, and floats by the other. Only a
+      // list that changes is written, so the other keeps following its default.
+      setLists: ({ never, float }): void => {
+        if (!settings) return;
+        if (!sameEntries(float, settings.floatList)) settings.floatList = float;
+        if (!sameEntries(never, settings.blacklist)) settings.blacklist = never;
+      },
+      float: (window): void => {
+        if (window.is_fullscreen()) return;
+        // One a never-tile rule let go of may float already, by its new rule.
+        if (!this.floating.isFloating(window)) {
+          const thumbnail = this.focusMode.shownThumbnails().find((t) => t.window === window);
+          if (thumbnail) this.applier.animateFrom(window, thumbnail.rect);
+          this.toggleFloat(window);
+        }
+        // The rule window had the focus, so another may be above it.
+        if (this.floating.isFloating(window)) window.raise();
+      },
+    });
     this.screenModes = new ScreenModes({
       tracker: this.tracker,
       workspaceManager: this.workspaceManager,
@@ -191,6 +221,7 @@ export class Coordinator {
       maximizePolicy: this.maximizePolicy,
       settings: this.settings,
       isLocked: (): boolean => this.lockGuard.isLocked(),
+      pickWindow: (): void => this.rulePicker.start(),
       unmaximize: (window): void => this.applier.unmaximizeForRetile(window),
       nameOfAction: (action): string | null => this.keybindings.nameOfAction(action),
       focusLayout: (workspaceId, monitorIndex, thumbnails): FocusLayout =>
@@ -555,7 +586,8 @@ export class Coordinator {
 
     this.lockGuard.start();
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.handleUnlocked()));
-    // The top bar's button is gone while locked, with any pick it had going.
+    // The top bar's button is gone while locked, and so is any pick.
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.rulePicker.cancel()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.syncPanel()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.screenModes.syncPanel()));
     // Nothing is left hidden behind the lock screen.
@@ -642,6 +674,7 @@ export class Coordinator {
     this.screenModes.endSelection("disabled");
     this.endFocusModeForDisable(resuming);
     this.screenModes.destroy();
+    this.rulePicker.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
     this.stackStrips.destroy();

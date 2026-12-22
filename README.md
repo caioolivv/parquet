@@ -14,11 +14,20 @@ changelog is [CHANGELOG.md](CHANGELOG.md).
   does not list the current session mode and enables it afresh on leaving it,
   so without `unlock-dialog` every lock would lose the modes, layouts and
   floats the user set up. While locked Parquet handles no input: its
-  keybindings are registered for the normal action mode only, locking ends
-  focus mode and removes the top-bar button, which are the only places it
-  holds a keyboard or pointer grab, and layout work, including the handling of
-  moved windows, waits until the session is unlocked
+  keybindings are registered for the normal action mode only, and locking ends
+  focus mode, removes the top-bar button and drops any window pick, which are
+  the only places it holds a keyboard or pointer grab, and layout work,
+  including the handling of moved windows, waits until the session is unlocked
   ([src/shell/LockGuard.ts](src/shell/LockGuard.ts)).
+- **The window-rules program.** GTK cannot be loaded into the shell, so the
+  window that asks what to do with a picked window is a GTK4 program of the
+  extension's own, `ruleWindow.js`, run as `gjs -m` with `Gio.Subprocess`. It
+  runs only while that window is open. The shell writes the app's name, the
+  window's title and the choices to offer to its standard input, and reads two
+  words back from its output, which it checks against what it offered before
+  writing the rule. The process is killed when the picked window closes, on
+  lock and on disable
+  ([src/shell/RuleWindowProcess.ts](src/shell/RuleWindowProcess.ts)).
 - **State file.** The size each app opens its windows at is kept in
   `app-sizes.json` under `GLib.get_user_state_dir()`, in a `parquet` folder
   (mode 0700). It is a JSON object from an app's identifier (its Flatpak or

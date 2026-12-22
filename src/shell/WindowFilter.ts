@@ -5,7 +5,7 @@ import Meta from "gi://Meta";
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow } from "../model/types.js";
 import {
-  BUILTIN_BLACKLIST,
+  builtinMatch,
   type DiscardReporter,
   findMatch,
   identifiersOf,
@@ -56,7 +56,7 @@ export function shouldTile(window: MetaWindow, settings: Settings | undefined): 
   const identifiers = identifiersOf(window);
   const title = titleOf(window);
 
-  const builtin = findMatch(BUILTIN_BLACKLIST, identifiers, title, reportDiscard);
+  const builtin = builtinMatch(identifiers, title);
   if (builtin) {
     log.debug("builtin blacklist match: %s", builtin);
     return false;

@@ -1,56 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The top bar's button sets the current screen's mode, and picks a
-// window with the pointer to stop or start tiling it, in a dialog. It keeps
-// the place it is given in the top bar.
+// window with the pointer to edit its rules (the window that then asks is in
+// rule-window.test.ts). It keeps the place it is given in the top bar.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { BUTTON, choose, menuItems as items, paints, ruleWindowShown, slowClick } from "./lib/pick.js";
 import { type Session, withSession } from "./lib/session.js";
-
-const BUTTON = `Main.panel.statusArea["parquet"]`;
-
-// The menu's item labels, opening it as a click would (which rebuilds it).
-function items(s: Session): Promise<string[]> {
-  return s.eval(`const m = ${BUTTON}.menu; if (!m.isOpen) m.open();
-    m._getMenuItems().map(i => i.label?.text ?? "").filter(t => t !== "")`);
-}
-
-async function choose(s: Session, label: string): Promise<void> {
-  await s.waitFor(
-    () => items(s),
-    (labels) => labels.includes(label),
-    { what: `"${label}" in the menu` },
-  );
-  await s.eval(
-    `${BUTTON}.menu._getMenuItems().find(i => i.label?.text === ${JSON.stringify(label)}).activate(null); 0`,
-  );
-}
-
-// The open pick dialog's buttons, or null while there is none.
-const DIALOG = `Main.layoutManager.modalDialogGroup.get_children()
-  .find(d => d.name === "parquet-pick-dialog" && d.visible)`;
-
-function dialogButtons(s: Session): Promise<string[] | null> {
-  return s.eval(`(() => { const d = ${DIALOG};
-    return d ? d.dialogLayout.buttonLayout.get_children().map(b => b.label) : null; })()`);
-}
-
-async function press(s: Session, label: string): Promise<void> {
-  await s.waitFor(
-    () => dialogButtons(s),
-    (labels) => labels?.includes(label) ?? false,
-    { what: `"${label}" in the dialog` },
-  );
-  await s.eval(`${DIALOG}.dialogLayout.buttonLayout.get_children()
-    .find(b => b.label === ${JSON.stringify(label)}).emit("clicked", 1); 0`);
-  await s.waitFor(
-    () => dialogButtons(s),
-    (labels) => labels === null,
-    { what: "the dialog closed" },
-  );
-}
 
 const tiled = async (s: Session, id: number): Promise<boolean> =>
   JSON.stringify((await s.snapshot()).trees).includes(`"id":${id}`);
@@ -82,88 +40,6 @@ test("panel: the top bar's button sets the screen's mode", async (t) => {
       () => s.snapshot(),
       (snap) => (snap.focusMode ?? []).length === 0,
       { what: "tiling" },
-    );
-  });
-});
-
-// The stage's painted frames, counted from the first call on.
-function paints(s: Session): Promise<number> {
-  return s.eval<number>(`if (global._pr70Paints === undefined) {
-      global._pr70Paints = 0; global.stage.connect("after-paint", () => { global._pr70Paints += 1; });
-    } global.stage.queue_redraw(); global._pr70Paints`);
-}
-
-// A click a few frames after the move, since a press sent right after it goes
-// where the pointer was, outside the pick's grab (Session.click sends it at
-// once). See docs/mutter.md, "Focus and keyboard grabs".
-async function slowClick(s: Session, x: number, y: number): Promise<void> {
-  await s.pointTo(x, y);
-  const start = await paints(s);
-  await s.waitFor(
-    () => paints(s),
-    (n) => n >= start + 3,
-    { what: "frames after the move" },
-  );
-  await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
-    global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
-    global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED); 0`);
-}
-
-// Picks the window whose frame center is (x, y).
-async function pick(s: Session, x: number, y: number): Promise<void> {
-  const mark = s.logMark();
-  await choose(s, "Pick a Window…");
-  await s.waitForLog(/picking a window/, mark);
-  await slowClick(s, x, y);
-  await s.waitForLog(/picked /, mark);
-}
-
-test("panel: a picked window stops tiling, and tiles again", async (t) => {
-  await withSession(t, {}, async (s) => {
-    s.spawn("2", "100", "1");
-    const [a] = await s.waitForWindows(2);
-    const target = (await s.settled()).find((w) => w.id === a.id)!;
-    const center = (r: { x: number; y: number; width: number; height: number }): [number, number] => [
-      r.x + Math.round(r.width / 2),
-      r.y + Math.round(r.height / 2),
-    ];
-
-    await s.eval(`${BUTTON}.menu.close(); 0`);
-    await pick(s, ...center(target.frame));
-    await press(s, "This Window");
-    await s.waitFor(
-      () => tiled(s, a.id),
-      (yes) => !yes,
-      { what: "the window out of the layout" },
-    );
-    const rules = await s.eval<string[]>(`Main.extensionManager.lookup("parquet@caioolivv.github.io").stateObj
-      .getSettings().get_strv("blacklist-wm-classes")`);
-    assert.equal(rules.length, 1);
-    assert.ok(rules[0].endsWith(`:${target.title}`), rules[0]);
-
-    // Picked again, it is listed: tile it again. The other window has taken
-    // the screen, so this one is brought on top first.
-    await s.focus(target.title);
-    const left = (await s.settled()).find((w) => w.id === a.id)!;
-    await s.eval(`${BUTTON}.menu.close(); 0`);
-    await pick(s, ...center(left.frame));
-    await press(s, "Tile Again");
-    await s.waitFor(
-      () => tiled(s, a.id),
-      (yes) => yes,
-      { what: "the window back in the layout" },
-    );
-
-    // Escape picks nothing, and lets go.
-    await s.eval(`${BUTTON}.menu.close(); 0`);
-    const mark = s.logMark();
-    await choose(s, "Pick a Window…");
-    await s.waitForLog(/picking a window/, mark);
-    await s.keys("Escape");
-    await s.waitFor(
-      () => s.eval<number>("Main.modalCount"),
-      (n) => n === 0,
-      { what: "the grab let go" },
     );
   });
 });
@@ -396,6 +272,7 @@ test("panel: a focus mode thumbnail can be picked", async (t) => {
     );
     await slowClick(s, x + Math.round(width / 2), y + Math.round(height / 2));
     await s.waitForLog(new RegExp(`picked ${title}`), mark);
-    await press(s, "Cancel");
+    await ruleWindowShown(s);
+    await s.keys("Escape");
   });
 });

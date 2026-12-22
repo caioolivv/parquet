@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 
 import {
-  blacklistState,
   BUILTIN_BLACKLIST,
+  builtinMatch,
   findMatch,
   identifiersOf,
   parseRule,
+  RULE_WINDOW_ID,
   ruleProblem,
   titleCouldMatter,
   titleOf,
@@ -161,27 +162,10 @@ test("a rule the parser would ignore, or one already listed, is refused", () => 
   assert.equal(ruleProblem("Firefox", ["firefox"], 0), null);
 });
 
-test("a picked window is built in, listed by every matching entry, or offered both rules", () => {
-  assert.deepEqual(blacklistState([], ["xdg-desktop-portal-gnome"], "Open File"), { kind: "builtin" });
-  assert.deepEqual(
-    blacklistState(
-      ["firefox", "firefox:Picture-in-Picture", "gimp"],
-      ["org.mozilla.firefox", "firefox"],
-      "Picture-in-Picture",
-    ),
-    { kind: "listed", entries: ["firefox", "firefox:Picture-in-Picture"] },
-  );
-  assert.deepEqual(blacklistState(["gimp"], ["org.gnome.Nautilus"], "Home"), {
-    kind: "not-listed",
-    appRule: "org.gnome.Nautilus",
-    windowRule: "org.gnome.Nautilus:Home",
-  });
-  // No title: only the app rule. An identifier with a colon cannot be written.
-  assert.deepEqual(blacklistState([], ["a:b", "nautilus"], null), {
-    kind: "not-listed",
-    appRule: "nautilus",
-    windowRule: null,
-  });
+test("the built-in rules cover the portals and the window that edits rules", () => {
+  assert.equal(builtinMatch(["xdg-desktop-portal-gnome"], "Open File"), "xdg-desktop-portal-gnome");
+  assert.equal(builtinMatch([RULE_WINDOW_ID], null), RULE_WINDOW_ID);
+  assert.equal(builtinMatch(["org.gnome.Nautilus"], "Home"), null);
 });
 
 test("titleCouldMatter: only rules with a title, for this app or any", () => {

@@ -9,6 +9,8 @@
 // frame rect and `target` the layout model's tile (absent where it places
 // none). A line with just `#45` parses too.
 
+import assert from "node:assert/strict";
+
 import type { Rect } from "./session.js";
 
 export type Layer = "actor" | "clone" | "shell" | "preview";
@@ -225,4 +227,21 @@ export function leaps(lines: string[], share = 0.5): string[] {
     }
   }
   return out;
+}
+
+// How wide `id` was drawn at each paint, as itself or as its snapshot.
+export function widthsDrawn(lines: string[], id: number): number[] {
+  return parseTrace(lines)
+    .filter((e) => e.id === id && e.opacity > 0 && (e.layer === "actor" || e.layer === "clone"))
+    .map((e) => (e.layer === "actor" ? (e.at ?? e.drawn) : e.drawn).width);
+}
+
+// The widths go from `from` to `to`, drawn in between on the way.
+export function assertAnimated(widths: number[], from: Rect, to: Rect): void {
+  const drawn = widths.join(" ");
+  const [low, high] = [from.width, to.width].sort((a, b) => a - b);
+  const between = new Set(widths.filter((w) => w > low + 4 && w < high - 4));
+  assert.ok(Math.abs(widths[0] - from.width) <= 60, `starts where it was (${from.width}): ${drawn}`);
+  assert.ok(between.size >= 3, `drawn on its way from ${from.width} to ${to.width}: ${drawn}`);
+  assert.ok(Math.abs(widths.at(-1)! - to.width) <= 2, `ends at its own size: ${drawn}`);
 }
