@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-22 — #218 Focus border while a window closes.** Closing or switching windows in a stack keeps the focus border visible, even during a resize. In focus mode the border stays attached to the next window, transparent while it grows from its thumbnail.
+- **2026-12-22 — #206 Stack bar entrance.** When a window joins a one-window tile, the new tab bar now fades in as the window starts sliding into place, also in apps that redraw slowly, instead of arriving fully drawn from under the top bar.
 - **2026-12-22 — #213 Stack bar through moves.** A stack's tab bar now stays in place above its window through a move, a swap and a rotation, without stretching or fading out and back.
 - **2026-12-22 — #157 Small and scaled displays.** A stack's tab bar is 36px tall instead of 34, which removes a thin dark line under it at 125% scaling, and tabs now keep at least 160px so their titles stay readable, scrolling sooner.
 - **2026-12-22 — #116 Smooth held resize.** Holding a resize shortcut now resizes continuously from the first step until you let go, with no key-repeat pause; a tap still moves one step.
