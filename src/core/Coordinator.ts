@@ -78,8 +78,6 @@ import { type SavedScreenModes, ScreenModes } from "./ScreenModes.js";
 const DEFAULT_FLOAT_FRACTION = 0.4;
 // Mirrors the gschema default for focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
-// And for stack-tab-height.
-const DEFAULT_STACK_TAB_HEIGHT = 36;
 
 type MinFrame = { width: number; height: number };
 
@@ -579,7 +577,7 @@ export class Coordinator {
       );
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
-      for (const k of ["stack-tab-height", "focus-mode-side", "focus-mode-thumbnail-size"]) {
+      for (const k of ["focus-mode-side", "focus-mode-thumbnail-size"]) {
         this.unsubscribers.push(this.settings.onChanged(k, () => this.relayouts.request()));
       }
       for (const k of ["default-layout-mode", "layout-mode-overrides"]) {
@@ -1427,12 +1425,11 @@ export class Coordinator {
     return frames;
   }
 
-  // The gaps and the strip height as set, for the frames.
+  // The gaps as set, for the frames.
   private frameSettings(): Frames.FrameSettings {
     return {
       gapInner: this.settings?.gapInner ?? 0,
       gapOuter: this.settings?.gapOuter ?? 0,
-      stackTabHeight: this.settings?.stackTabHeight ?? DEFAULT_STACK_TAB_HEIGHT,
     };
   }
 

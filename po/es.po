@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:08-0300\n"
+"POT-Creation-Date: 2026-12-22 09:33-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Spanish\n"
@@ -62,54 +62,40 @@ msgstr ""
 "Delinear la ventana con el foco en el color de acento, salvo si está "
 "maximizada o a pantalla completa"
 
-#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
-msgid "Stacks"
-msgstr "Pilas"
-
-#: src/prefs/AppearancePage.ts:40
-msgid "Tab bar height"
-msgstr "Altura de la barra de pestañas"
-
-#: src/prefs/AppearancePage.ts:41
-msgid "Height of the tabs over a tile holding several windows, in pixels"
-msgstr ""
-"Altura de las pestañas sobre una celda que contiene varias ventanas, en "
-"píxeles"
-
-#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
 #: src/prefs/ModesPage.ts:29
 msgid "Focus mode"
 msgstr "Modo de concentración"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Thumbnails"
 msgstr "Miniaturas"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Borde de la pantalla junto al que se muestran las miniaturas"
 
-#: src/prefs/AppearancePage.ts:50
+#: src/prefs/AppearancePage.ts:38
 msgid "Right"
 msgstr "Derecha"
 
-#: src/prefs/AppearancePage.ts:51
+#: src/prefs/AppearancePage.ts:39
 msgid "Bottom"
 msgstr "Inferior"
 
-#: src/prefs/AppearancePage.ts:52
+#: src/prefs/AppearancePage.ts:40
 msgid "Left"
 msgstr "Izquierda"
 
-#: src/prefs/AppearancePage.ts:53
+#: src/prefs/AppearancePage.ts:41
 msgid "Top"
 msgstr "Superior"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Thumbnail size"
 msgstr "Tamaño de las miniaturas"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Side of each thumbnail, in pixels"
 msgstr "Lado de cada miniatura, en píxeles"
 
@@ -336,6 +322,10 @@ msgstr "Más baja"
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Wider"
 msgstr "Más ancha"
+
+#: src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
+msgstr "Pilas"
 
 #: src/prefs/KeybindingsPage.ts:56
 msgid "Stack or unstack to the left"
@@ -733,6 +723,14 @@ msgstr "Esta ventana nunca se coloca en mosaico: está en la lista integrada."
 msgid "This window has nothing a rule could name it by."
 msgstr ""
 "Esta ventana no tiene ningún dato que permita identificarla en una regla."
+
+#~ msgid "Tab bar height"
+#~ msgstr "Altura de la barra de pestañas"
+
+#~ msgid "Height of the tabs over a tile holding several windows, in pixels"
+#~ msgstr ""
+#~ "Altura de las pestañas sobre una celda que contiene varias ventanas, en "
+#~ "píxeles"
 
 #~ msgid "From the next window opened"
 #~ msgstr "A partir de la próxima ventana que se abra"

@@ -115,10 +115,13 @@ export const STACK_MARK_PX = 40;
 // it the strip scrolls.
 export const STACK_MIN_TAB_WIDTH = 160;
 
+// The height of a stack's tab bar.
+export const STACK_TAB_HEIGHT = 36;
+
 export interface StackLayoutInputs {
   // The stack's tile, gaps already applied.
   tile: WorkAreaRect;
-  // The strip's height (stack-tab-height): its tabs and the bar's padding.
+  // The strip's height (STACK_TAB_HEIGHT): its tabs and the bar's padding.
   height: number;
   // The bar's padding around its tabs and marks.
   padding: number;

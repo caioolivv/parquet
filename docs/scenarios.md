@@ -101,7 +101,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
   skipped with the reason, never silently.
 - **Writing one.** Name a new file after the behaviour it tests
   (`stack-bar.serial.test.ts`) and each test `area: what happens`
-  (`stacking: a new tab bar height applies to a stack at once`), so a failure
+  (`stack bar: fades in as a stack key makes a stack`), so a failure
   says what broke. The issue it covers, if any, goes in its header comment.
   Use `withSession` and the `Session` helpers in
   `scenarios/lib/session.ts`; `assert.ts` and `steps.ts` hold the shared

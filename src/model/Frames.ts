@@ -6,7 +6,13 @@ import { applyGaps } from "./Gaps.js";
 import { flattenToFrames, hiddenMembersOf, membersOf, stackLeaves, type TreeNode } from "./LayoutTree.js";
 import { containFrame, type MinFrameSize } from "./MinSize.js";
 import { scatterRects } from "./Scatter.js";
-import { computeStackLayout, STACK_MARK_PX, STACK_MIN_TAB_WIDTH, type StackLayout } from "./StripLayout.js";
+import {
+  computeStackLayout,
+  STACK_MARK_PX,
+  STACK_MIN_TAB_WIDTH,
+  STACK_TAB_HEIGHT,
+  type StackLayout,
+} from "./StripLayout.js";
 import { BAR_PADDING_PX } from "./TabStyle.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 
@@ -19,7 +25,6 @@ export interface FrameSettings {
   // As set: applyGaps takes them as they are, everything else as at least 0.
   gapInner: number;
   gapOuter: number;
-  stackTabHeight: number;
 }
 
 export interface FocusSettings {
@@ -52,7 +57,7 @@ export function stackLayout(tile: WorkAreaRect, count: number, settings: FrameSe
   return computeStackLayout(
     {
       tile: { x: tile.x, y: tile.y, width: tile.width, height: tile.height },
-      height: settings.stackTabHeight,
+      height: STACK_TAB_HEIGHT,
       padding: BAR_PADDING_PX,
       gap: Math.max(0, settings.gapInner),
       minTabWidth: STACK_MIN_TAB_WIDTH,
@@ -110,7 +115,7 @@ export function stackedMinSize(
   min: { width: number; height: number },
   settings: FrameSettings,
 ): { width: number; height: number } {
-  return { ...min, height: min.height + settings.stackTabHeight + Math.max(0, settings.gapInner) };
+  return { ...min, height: min.height + STACK_TAB_HEIGHT + Math.max(0, settings.gapInner) };
 }
 
 // How far the window a stack of `count` shows sits below the top of its

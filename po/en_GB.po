@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:08-0300\n"
+"POT-Creation-Date: 2026-12-22 09:33-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -62,52 +62,40 @@ msgstr ""
 "Outline the focused window in the accent colour, unless it is maximised or "
 "full screen"
 
-#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
-msgid "Stacks"
-msgstr ""
-
-#: src/prefs/AppearancePage.ts:40
-msgid "Tab bar height"
-msgstr ""
-
-#: src/prefs/AppearancePage.ts:41
-msgid "Height of the tabs over a tile holding several windows, in pixels"
-msgstr ""
-
-#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
 #: src/prefs/ModesPage.ts:29
 msgid "Focus mode"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Thumbnails"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Edge of the screen the thumbnails run along"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:50
+#: src/prefs/AppearancePage.ts:38
 msgid "Right"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:51
+#: src/prefs/AppearancePage.ts:39
 msgid "Bottom"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:52
+#: src/prefs/AppearancePage.ts:40
 msgid "Left"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:53
+#: src/prefs/AppearancePage.ts:41
 msgid "Top"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Thumbnail size"
 msgstr ""
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Side of each thumbnail, in pixels"
 msgstr ""
 
@@ -319,6 +307,10 @@ msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Wider"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:56

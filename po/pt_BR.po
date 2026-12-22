@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:08-0300\n"
+"POT-Creation-Date: 2026-12-22 09:33-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -62,52 +62,40 @@ msgstr ""
 "Contorna a janela em foco com a cor de destaque, a menos que esteja "
 "maximizada ou em tela cheia"
 
-#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
-msgid "Stacks"
-msgstr "Pilhas"
-
-#: src/prefs/AppearancePage.ts:40
-msgid "Tab bar height"
-msgstr "Altura da barra de abas"
-
-#: src/prefs/AppearancePage.ts:41
-msgid "Height of the tabs over a tile holding several windows, in pixels"
-msgstr "Altura das abas sobre um espaço com várias janelas, em pixels"
-
-#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
 #: src/prefs/ModesPage.ts:29
 msgid "Focus mode"
 msgstr "Modo foco"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Thumbnails"
 msgstr "Miniaturas"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Borda da tela ao longo da qual ficam as miniaturas"
 
-#: src/prefs/AppearancePage.ts:50
+#: src/prefs/AppearancePage.ts:38
 msgid "Right"
 msgstr "Direita"
 
-#: src/prefs/AppearancePage.ts:51
+#: src/prefs/AppearancePage.ts:39
 msgid "Bottom"
 msgstr "Embaixo"
 
-#: src/prefs/AppearancePage.ts:52
+#: src/prefs/AppearancePage.ts:40
 msgid "Left"
 msgstr "Esquerda"
 
-#: src/prefs/AppearancePage.ts:53
+#: src/prefs/AppearancePage.ts:41
 msgid "Top"
 msgstr "Em cima"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Thumbnail size"
 msgstr "Tamanho das miniaturas"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Side of each thumbnail, in pixels"
 msgstr "Lado de cada miniatura, em pixels"
 
@@ -332,6 +320,10 @@ msgstr "Mais baixa"
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Wider"
 msgstr "Mais larga"
+
+#: src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
+msgstr "Pilhas"
 
 #: src/prefs/KeybindingsPage.ts:56
 msgid "Stack or unstack to the left"
@@ -724,6 +716,12 @@ msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
 #: src/ui/RulePicker.ts:162
 msgid "This window has nothing a rule could name it by."
 msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
+
+#~ msgid "Tab bar height"
+#~ msgstr "Altura da barra de abas"
+
+#~ msgid "Height of the tabs over a tile holding several windows, in pixels"
+#~ msgstr "Altura das abas sobre um espaço com várias janelas, em pixels"
 
 #~ msgid "From the next window opened"
 #~ msgstr "A partir da próxima janela aberta"
