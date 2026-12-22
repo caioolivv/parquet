@@ -21,6 +21,7 @@
 #   test-session.sh shot  <dir> <png>    screenshot of the test session
 #   test-session.sh keys  <dir> <key>... press a chord, e.g. Super_L Shift_L h
 #   test-session.sh spawn <dir> [args]   scripts/spawn-windows.js in the session
+#                                        (--stepped: spawn-stepped.js)
 #   test-session.sh rec   <dir> start <name> | stop
 #                                        record the screen with GNOME's own
 #                                        screencast (needs `start ... screencast`)
@@ -407,9 +408,11 @@ spawn)
   is_socket "$dir/run/$DISPLAY_NAME" || {
     echo "no Wayland socket at $dir/run/$DISPLAY_NAME (or not a plain socket)" >&2; exit 1; }
   guard
+  client=spawn-windows.js
+  if [ "${1:-}" = --stepped ]; then client=spawn-stepped.js; shift; fi
   env -u DISPLAY DBUS_SESSION_BUS_ADDRESS="$ADDR" XDG_RUNTIME_DIR="$dir/run" \
     WAYLAND_DISPLAY=$DISPLAY_NAME GDK_BACKEND=wayland \
-    gjs -m "$HERE/spawn-windows.js" "$@"
+    gjs -m "$HERE/$client" "$@"
   ;;
 rec)
   # GNOME's own screencast (what Ctrl+Shift+Alt+R records), written inside the

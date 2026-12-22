@@ -199,7 +199,9 @@ export class Coordinator {
       focusMode: this.focusMode,
       relayouts: this.relayouts,
       settings: this.settings,
-      editScope: (workspaceId): EditScope => this.editScope(workspaceId),
+      editScope: (workspaceId, window, afterDrop): EditScope =>
+        this.editScope(workspaceId, window, afterDrop),
+      shake: (window): void => this.applier.shake(window),
       tileMinSize: (window): MinFrame => this.tileMinSize(window),
       readFrame: (window): WorkAreaRect => this.readFrame(window),
       isNoTiling: (workspaceId, monitorIndex): boolean =>
@@ -222,7 +224,7 @@ export class Coordinator {
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
-        this.model.trySwap(this.editScope(workspaceId), "drag swap", a, b),
+        this.model.trySwap(this.editScope(workspaceId, a, true), "drag swap", a, b),
       tryInsertNextTo: (
         workspaceId: number,
         window: MetaWindow,
@@ -232,7 +234,7 @@ export class Coordinator {
         place: "before" | "after",
       ): boolean =>
         this.model.tryInsertNextTo(
-          this.editScope(workspaceId),
+          this.editScope(workspaceId, window, true),
           "drop",
           window,
           targetMon,
@@ -241,7 +243,7 @@ export class Coordinator {
           place,
         ),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean =>
-        Commands.stackOnto(this.commands, window, target, "drop"),
+        Commands.stackOnto(this.commands, window, target, "drop", true),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
@@ -412,7 +414,12 @@ export class Coordinator {
       }),
     );
 
-    this.unsubscribers.push(this.tracker.onMaximized((window) => this.screenModes.activateIfHidden(window)));
+    this.unsubscribers.push(
+      this.tracker.onMaximized((window) => {
+        this.applier.cancelShake(window);
+        this.screenModes.activateIfHidden(window);
+      }),
+    );
 
     this.unsubscribers.push(
       this.tracker.onUntrackedFocus((window) => {
@@ -469,6 +476,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
+        this.applier.cancelShake();
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
         this.relayouts.request();
@@ -528,6 +536,7 @@ export class Coordinator {
     // Nothing is left hidden behind the lock screen.
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.focusBorder.sync()));
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.applier.cancelShake()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.focusBorder.sync()));
 
     this.dragController.start();
@@ -869,12 +878,13 @@ export class Coordinator {
   }
 
   // The trees of `workspaceId`, for an edit the user asked for.
-  private editScope(workspaceId: number): EditScope {
+  private editScope(workspaceId: number, window: MetaWindow, afterDrop = false): EditScope {
     return {
       workspaceId,
       monitorCount: this.workspaceManager.getMonitorCount(),
       workAreaFor: (m) => this.workspaceManager.getWorkAreaForMonitor(workspaceId, m),
       fit: this.fitEnv(),
+      onRefused: () => this.applier.shake(window, afterDrop),
     };
   }
 
