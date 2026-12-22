@@ -458,7 +458,7 @@ export class Coordinator {
       this.tracker.onFullscreenCleared((window) => {
         // Mutter restores the frame from before full screen, which may not be
         // the window's place in the layout now, and a thumbnail promoted by
-        // going full screen would stay visible in its hidden square. Re-placed
+        // going full screen would stay visible at its old frame. Re-placed
         // like an un-maximize, after the client's commit.
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const g = global.display.get_monitor_geometry(monitorIndex);
@@ -1240,8 +1240,8 @@ export class Coordinator {
     }
     if (!tree) return { frames: [], raised: null };
 
-    // Focus mode: the tree is left alone and every window gets the
-    // centered frame instead, all but the centered one hidden.
+    // Focus mode: the tree is left alone, with only the centered window
+    // resized and shown.
     if (this.focusMode.isActive(workspaceId, monitorIndex)) {
       const focusFrames = this.focusFrames(tree, workspaceId, monitorIndex, true);
       if (focusFrames) {
@@ -1403,8 +1403,8 @@ export class Coordinator {
   }
 
   // The frames of a key in focus mode: the centered frame for its centered
-  // window, and a square one, placed without animation, for the others in
-  // sight. With `sync` (the relayout, not the debug snapshot) it also
+  // window, and the current frames of the others in sight.
+  // With `sync` (the relayout, not the debug snapshot) it also
   // settles who is centered, updates the thumbnails and ends the mode when
   // none are left. Null means "tile as usual".
   private focusFrames(
@@ -1433,11 +1433,12 @@ export class Coordinator {
     if (sync) this.model.showInStack(centered);
     const layout = this.focusLayout(workspaceId, monitorIndex, members.length - 1);
     if (sync) this.focusMode.sync(workspaceId, monitorIndex, members, layout);
-    // A thumbnail out of sight is not placed: the relayout gives it no frame,
-    // and the debug snapshot reports where it is.
+    // Keep the current frame as the target so a resize still in flight can
+    // be superseded and a newly hidden window counts as placed. Parked
+    // windows need no placement; the snapshot still reports their frames.
     const current = (window: MetaWindow): WindowFrame[] => {
-      const frame = sync ? null : window.get_frame_rect();
-      return frame ? [{ window, x: frame.x, y: frame.y, width: frame.width, height: frame.height }] : [];
+      if (sync && this.focusMode.isParked(window)) return [];
+      return [{ window, ...this.readFrame(window), instant: true }];
     };
     return Frames.focusFrames(
       members,
@@ -1445,15 +1446,14 @@ export class Coordinator {
       layout,
       this.innerAreaOf(workspaceId, monitorIndex),
       (window) => minFrameSize(window),
-      (window) => this.focusMode.isParked(window),
       current,
     );
   }
 
   // Where windows leaving tiling from a screen in focus mode go: the tiles
-  // its kept layout holds for them, not the centered frame or a thumbnail's
-  // square. Read before the first one leaves, as each leaving reshapes the
-  // tree. A full-screen, maximized or dragged window stays where it is.
+  // its kept layout holds for them, regardless of their focus-mode frames.
+  // Read before the first one leaves, as each leaving reshapes the tree.
+  // A full-screen, maximized or dragged window stays where it is.
   private keptTiles(windows: MetaWindow[]): WindowFrame[] {
     const leaving = new Set(windows);
     const monitorCount = this.workspaceManager.getMonitorCount();

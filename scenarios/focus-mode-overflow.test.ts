@@ -70,7 +70,9 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
-    await assertFocusMode(s, ws[0].id);
+    const entering = await assertFocusMode(s, ws[0].id);
+    for (const w of entering.filter((w) => w.id !== ws[0].id))
+      assert.deepEqual(w.frame, ws.find((x) => x.id === w.id)!.frame, `${w.title} keeps its frame`);
 
     // Thumbnails no smaller than the floor, as many as fit, the rest counted.
     const order = await strip(s);
@@ -115,7 +117,13 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
       },
     );
     assert.deepEqual(await marks(s), { before: "+1", after: `+${12 - capacity}` });
-    await assertFocusMode(s, ws[0].id);
+    const scrolled = await assertFocusMode(s, ws[0].id);
+    for (const w of scrolled)
+      assert.deepEqual(
+        w.frame,
+        entering.find((x) => x.id === w.id)!.frame,
+        `${w.title} keeps its frame on scroll`,
+      );
     // The highlight stays under the pointer: on the thumbnail that slid
     // there, not on the one that slid away.
     await s.waitFor(

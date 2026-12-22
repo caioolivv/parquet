@@ -12,8 +12,8 @@ const inside = (a: Rect, b: Rect): boolean =>
 // Violations, as readable lines; empty when everything holds: tiled windows
 // are on their tiles to the pixel, do not overlap and lie within their
 // monitor; each window has exactly one leaf. Floating and kept-maximized
-// windows are exempt, as are focus mode's thumbnail windows, which share the
-// centered window's frame and must be hidden instead.
+// windows are exempt. Focus mode's thumbnail windows keep their own frames:
+// they must be hidden and mostly on their monitor.
 export function violations(
   snap: Snapshot,
   windows: WindowState[],
@@ -41,9 +41,13 @@ export function violations(
     } else {
       tiled.push(w);
     }
-    if (rect(w.frame) !== rect(t)) out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
+    // A thumbnail window's "tile" in the snapshot is its own frame, so only
+    // where it is can be checked: mostly on its monitor.
+    const strip = thumbnails.has(w.id);
+    if (!strip && rect(w.frame) !== rect(t))
+      out.push(`${w.title} (${w.id}) at ${rect(w.frame)}, tile ${rect(t)}`);
     const mon = monitors[t.monitor]?.geometry;
-    if (mon && !inside(w.frame, mon))
+    if (mon && !(strip ? overlap(w.frame, mon) * 2 >= w.frame.width * w.frame.height : inside(w.frame, mon)))
       out.push(`${w.title} (${w.id}) ${rect(w.frame)} outside monitor ${t.monitor}`);
   }
   for (let i = 0; i < tiled.length; i++) {

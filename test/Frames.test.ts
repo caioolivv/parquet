@@ -136,30 +136,19 @@ describe("focusLayout", () => {
 describe("focusFrames", () => {
   const layout = {
     centered: { x: 100, y: 0, width: 800, height: 600 },
-    hidden: { x: 400, y: 200, width: 120, height: 120 },
   } as FocusLayout;
   const inner: WorkAreaRect = { x: 0, y: 0, width: 1000, height: 700 };
 
-  it("gives the centered window the centered frame and every other the hidden square, without animation", () => {
+  it("centers one window and leaves strip windows at their kept frames", () => {
     const [a, b, c] = windows("a", "b", "c");
-    const frames = focusFrames(
-      [a, b, c],
-      b,
-      layout,
-      inner,
-      NO_MIN,
-      () => false,
-      () => [],
-    );
+    const kept = (window: MetaWindow): WindowFrame[] =>
+      window === a ? [{ window, x: 1, y: 2, width: 300, height: 400, instant: true }] : [];
+    const frames = focusFrames([a, b, c], b, layout, inner, NO_MIN, kept);
     assert.deepEqual(framesByName(frames), {
-      a: [400, 200, 120, 120],
+      a: [1, 2, 300, 400],
       b: [100, 0, 800, 600],
-      c: [400, 200, 120, 120],
     });
-    assert.deepEqual(
-      frames.filter((f) => f.instant).map((f) => nameOf(f.window)),
-      ["a", "c"],
-    );
+    assert.equal(frames[0].instant, true);
   });
 
   it("keeps the centered window inside the area at its minimum", () => {
@@ -170,33 +159,9 @@ describe("focusFrames", () => {
       layout,
       inner,
       (w) => (w === a ? { width: 950, height: 1 } : { width: 1, height: 1 }),
-      () => false,
       () => [],
     );
     assert.deepEqual(framesByName(frames).a, [50, 0, 800, 600]);
-  });
-
-  it("leaves a thumbnail out of sight what `kept` gives it, in its place", () => {
-    const [a, b, c] = windows("a", "b", "c");
-    const kept = (window: MetaWindow): WindowFrame[] => [{ window, x: 1, y: 2, width: 3, height: 4 }];
-    const frames = focusFrames([a, b, c], a, layout, inner, NO_MIN, (w) => w === b, kept);
-    assert.deepEqual(
-      frames.map((f) => nameOf(f.window)),
-      ["a", "b", "c"],
-    );
-    assert.deepEqual(framesByName(frames).b, [1, 2, 3, 4]);
-    assert.deepEqual(
-      focusFrames(
-        [a, b, c],
-        a,
-        layout,
-        inner,
-        NO_MIN,
-        (w) => w === b,
-        () => [],
-      ).map((f) => nameOf(f.window)),
-      ["a", "c"],
-    );
   });
 });
 

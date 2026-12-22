@@ -190,7 +190,7 @@ export class WindowTracker {
 
   // Fires when an added window leaves full screen, for the Coordinator to
   // re-place it: Mutter restores the frame it had before, which for a
-  // focus-mode thumbnail that went full screen is its hidden square.
+  // focus-mode thumbnail that went full screen is its retained frame.
   onFullscreenCleared(callback: WindowCallback): () => void {
     this.fullscreenClearedListeners.add(callback);
     return () => {

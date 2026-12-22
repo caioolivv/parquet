@@ -28,11 +28,16 @@ test("focus mode: a window behind the front one of a stack is a thumbnail, and f
     await s.focus(w1.title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "l");
     await waitForShape(s, "S(w2, *w1)");
-    await s.settled();
+    const stacked = await s.settled();
 
     await toggle(s);
     await waitForMode(s, true);
-    await assertFocusMode(s, w1.id);
+    const entered = await assertFocusMode(s, w1.id);
+    assert.deepEqual(
+      entered.find((w) => w.id === w2.id)!.frame,
+      stacked.find((w) => w.id === w2.id)!.frame,
+      "the hidden stack member keeps its frame",
+    );
     assert.deepEqual(
       (await s.thumbnails()).map((x) => x.id),
       [w2.id],

@@ -80,7 +80,25 @@ export async function assertFocusMode(s: Session, centeredId: number): Promise<W
     assert.ok(overlaps(t.rect, mon.workArea), `${w.title}'s thumbnail on the monitor`);
     assert.ok(t.rect.width < centered.frame.width / 2, `${w.title}'s thumbnail is small`);
     assert.ok(Math.abs(t.rect.width - t.rect.height) <= 1, `${w.title}'s thumbnail is square`);
-    assert.ok(Math.abs(w.frame.width - w.frame.height) <= 1, `${w.title} has a square frame`);
+    // The clone draws the whole buffer, including its invisible borders.
+    // Measure the visible frame using the clone's actual scale along each axis.
+    const drawn = await s.eval<{ width: number; height: number; slot: number; iconOff: number }>(`(() => {
+      const box = global.window_group.get_children().find(c => c.name === "parquet-thumb:${t.id}");
+      const clone = box.get_children()[0].get_children().find(c => c instanceof imports.gi.Clutter.Clone);
+      const actor = clone.get_source();
+      const frame = actor.meta_window.get_frame_rect();
+      const icon = box.get_children()[0].get_children().find(c => c.has_style_class_name?.("icon-dropshadow"));
+      const buffer = actor.meta_window.get_buffer_rect();
+      const bottom = clone.y + (frame.y + frame.height - buffer.y) * clone.height / actor.height;
+      return { width: clone.width * frame.width / actor.width,
+        height: clone.height * frame.height / actor.height, slot: box.width,
+        iconOff: icon ? icon.y + icon.height / 2 - bottom : null };
+    })()`);
+    const scale = drawn.slot / Math.max(w.frame.width, w.frame.height);
+    assert.ok(Math.abs(drawn.width - w.frame.width * scale) <= 2, `${w.title}'s miniature width`);
+    assert.ok(Math.abs(drawn.height - w.frame.height * scale) <= 2, `${w.title}'s miniature height`);
+    assert.notEqual(drawn.iconOff, null, `${w.title}'s thumbnail has its icon`);
+    assert.ok(Math.abs(drawn.iconOff) <= 2, `${w.title}'s icon on its picture's bottom (${drawn.iconOff})`);
   }
   // Directly below the centered window in the stack, so whatever covers it
   // (a dialog, a floating window) covers the thumbnails too, and the window

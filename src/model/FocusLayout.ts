@@ -10,8 +10,7 @@ export { clampFirst, revealFirst } from "./StripLayout.js";
 
 // Geometry of focus mode for one (workspace, monitor): a strip of square
 // thumbnails along one side of the work area, and the window filling the
-// rest. Pure; FocusMode turns the slots into clones. The thumbnails' windows
-// are hidden at a square frame (`hidden`) so each app draws itself square;
+// rest. Pure; FocusMode fits the windows' clones into the square slots;
 // past `capacity` thumbnails the strip scrolls.
 
 export type FocusSide = "left" | "right" | "top" | "bottom";
@@ -49,8 +48,6 @@ export interface FocusLayoutInputs {
 export interface FocusLayout {
   strip: WorkAreaRect;
   centered: WorkAreaRect;
-  // The square frame every hidden window is given, centered on `centered`.
-  hidden: WorkAreaRect;
   // One square per thumbnail shown, along the strip, centered on its length:
   // every thumbnail while they fit, `capacity` of them when they do not.
   slots: WorkAreaRect[];
@@ -89,14 +86,6 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
 
   // The window fills what the strip leaves; `area` is already inset by the outer gap.
   const centered = rest;
-  const square = Math.min(centered.width, centered.height);
-  const hidden: WorkAreaRect = {
-    x: centered.x + Math.trunc((centered.width - square) / 2),
-    y: centered.y + Math.trunc((centered.height - square) / 2),
-    width: square,
-    height: square,
-  };
-
   const { slots, capacity, marks } = stripSlots(
     {
       strip,
@@ -110,7 +99,7 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
     },
     count,
   );
-  return { strip, centered, hidden, slots, capacity, marks };
+  return { strip, centered, slots, capacity, marks };
 }
 
 export function parseFocusSide(value: string | undefined): FocusSide {

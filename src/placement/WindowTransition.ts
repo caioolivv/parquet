@@ -36,7 +36,8 @@ const MAX_CONCURRENT = 8;
 // retargeted may keep the window hidden behind its snapshot: a slow client acks
 // each configure in turn (see docs/mutter.md, "Size and position changes"). A
 // client that never lands within 8px of the target (terminals snap to whole
-// cells) is held for the whole cap, up to 400ms, before the crossfade runs.
+// cells) is held for the whole cap, four times its wait, before the
+// crossfade runs.
 const RETARGET_CAP_FACTOR = 4;
 
 // How long a superseded transition's snapshot takes to fade out. It is cut
@@ -70,6 +71,9 @@ export interface TransitionOptions {
   // Overrides COMMIT_TIMEOUT_MS, for the same reason: two commits, plus the
   // idle between them, take longer than one.
   commitTimeoutMs?: number;
+  // A longer wait for the client's first answer alone: once it has signaled,
+  // and for the cap on retargets, the ordinary one holds.
+  firstWaitMs?: number;
 }
 
 interface Transition {
@@ -96,6 +100,8 @@ interface Transition {
   // snapshot.
   timeoutMs: number;
   startedAt: number;
+  // The wait being armed: firstWaitMs until the client signals.
+  waitMs: number;
   // What painting the snapshot took.
   snapshotUs: number;
   // Given a newer target while still waiting for its commit (see
@@ -232,7 +238,7 @@ export class WindowTransitions {
   private rearmWithinCap(window: MetaWindow, transition: Transition): void {
     const elapsed = GLib.get_monotonic_time() / 1000 - transition.startedAt;
     const left = RETARGET_CAP_FACTOR * transition.timeoutMs - elapsed;
-    this.armTimeout(window, transition, Math.max(1, Math.min(transition.timeoutMs, left)));
+    this.armTimeout(window, transition, Math.max(1, Math.min(transition.waitMs, left)));
   }
 
   // Ends a window's transition for a placement that takes over from it. Like
@@ -311,6 +317,7 @@ export class WindowTransitions {
       timeoutId: null,
       timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       startedAt: GLib.get_monotonic_time() / 1000,
+      waitMs: options?.firstWaitMs ?? options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       snapshotUs: shot.us,
       retargeted: false,
       animating: false,
@@ -347,7 +354,7 @@ export class WindowTransitions {
     const onCommit = (trigger: CommitTrigger) => (): void => this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
-    this.armTimeout(window, transition, transition.timeoutMs);
+    this.armTimeout(window, transition, transition.waitMs);
   }
 
   // (Re)arms the commit wait: when it runs out, the crossfade starts from
@@ -705,6 +712,7 @@ export class WindowTransitions {
     // forced. A retargeted transition's wait restarts on each commit, so it
     // measures the client's silence and never shows a superseded tile.
     if (!forced && !this.geometryLanded(transition, to)) {
+      transition.waitMs = transition.timeoutMs;
       if (transition.retargeted) this.rearmWithinCap(window, transition);
       return;
     }
