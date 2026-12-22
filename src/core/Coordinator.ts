@@ -882,6 +882,14 @@ export class Coordinator {
     for (const [command, run] of Object.entries(directional)) {
       for (const direction of DIRECTIONS) bindings[`${command}-${direction}`] = (): void => run(c, direction);
     }
+    // Any other command ends a held resize: it may move what was being resized.
+    for (const [name, run] of Object.entries(bindings)) {
+      if (typeof run !== "function") continue;
+      bindings[name] = (): void => {
+        this.resizeHold.stop();
+        run();
+      };
+    }
     for (const direction of DIRECTIONS) {
       const name = `resize-${direction}`;
       bindings[name] = {
