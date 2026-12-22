@@ -75,7 +75,7 @@ const DEFAULT_FLOAT_FRACTION = 0.4;
 // Mirrors the gschema default for focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;
 // And for stack-tab-height.
-const DEFAULT_STACK_TAB_HEIGHT = 34;
+const DEFAULT_STACK_TAB_HEIGHT = 36;
 
 type MinFrame = { width: number; height: number };
 

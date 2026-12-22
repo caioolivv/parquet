@@ -113,7 +113,7 @@ export const STACK_MARK_PX = 40;
 
 // A stack's tabs share its strip down to this width, and no narrower: past
 // it the strip scrolls.
-export const STACK_MIN_TAB_WIDTH = 120;
+export const STACK_MIN_TAB_WIDTH = 160;
 
 export interface StackLayoutInputs {
   // The stack's tile, gaps already applied.

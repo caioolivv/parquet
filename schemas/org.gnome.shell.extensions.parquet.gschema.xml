@@ -208,7 +208,7 @@
 
     <key type="i" name="stack-tab-height">
       <range min="26" max="48"/>
-      <default>34</default>
+      <default>36</default>
       <summary>Height of a stack's tab bar, in pixels</summary>
       <description>Height of the bar of tabs along the top of a tile holding a stack of windows, one tab per window with its icon and title, drawn like libadwaita's tabs. The tabs share the bar's length; when there are too many to fit, the bar scrolls. The bar never takes more than a third of the tile's height.</description>
     </key>
