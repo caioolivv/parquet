@@ -32,7 +32,8 @@ UI and input.
    `src/`.
 
 The preferences window is a separate process. It shares only the model and
-the GSettings schema with the extension. So is `ruleWindow.ts`, the window
+the GSettings schema with the extension, and asks it for a window pick over
+D-Bus, through the interface the model describes. So is `ruleWindow.ts`, the window
 that asks what to do with a picked one: the extension starts it, tells it
 what to offer on its standard input and reads the choice from its output.
 

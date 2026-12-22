@@ -15,6 +15,7 @@ import {
   currentChoice,
   effectsOf,
   offeredChoices,
+  type Offers,
   parseChoice,
   type RuleLists,
   type RuleRequest,
@@ -29,6 +30,8 @@ export interface RulePickerHooks {
   setLists(lists: RuleLists): void;
   // Floats a tiled window, as the shortcut does.
   float(window: MetaWindow): void;
+  // A pick is over: nothing more of it will happen.
+  ended(): void;
 }
 
 export class RulePicker {
@@ -36,16 +39,25 @@ export class RulePicker {
   private readonly picker: WindowPicker;
   private pickIdle: number | null = null;
   private asking: RuleWindowProcess | null = null;
+  // From start() until settle() finds nothing of the pick left.
+  private running = false;
 
   constructor(private readonly hooks: RulePickerHooks) {
     this.picker = new WindowPicker(hooks.thumbnails, (window) => {
       if (window) this.ask(window);
+      this.settle();
     });
+  }
+
+  // Whether a pick is under way, or its window still asks.
+  get busy(): boolean {
+    return this.running;
   }
 
   // Starts a pick, in place of any window still asking about the last one.
   start(): void {
     this.closeWindow();
+    this.running = true;
     if (this.pickIdle !== null) return;
     // From idle, once a menu that asked for this has let go of its grab.
     this.pickIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
@@ -61,6 +73,7 @@ export class RulePicker {
     this.pickIdle = null;
     this.picker.end();
     this.closeWindow();
+    this.settle();
   }
 
   destroy(): void {
@@ -70,6 +83,14 @@ export class RulePicker {
   private closeWindow(): void {
     this.asking?.close();
     this.asking = null;
+  }
+
+  // Reports the end of the pick, once. Called wherever one of its steps can
+  // be the last.
+  private settle(): void {
+    if (!this.running || this.pickIdle !== null || this.picker.picking || this.asking !== null) return;
+    this.running = false;
+    this.hooks.ended();
   }
 
   // The rules are made from what the window was called when it was picked,
@@ -91,23 +112,37 @@ export class RulePicker {
     };
     this.closeWindow();
     this.log.debug("asking about it: %s", request.explanation ?? "its rules");
-    this.asking = new RuleWindowProcess(request, window, (reply) => {
+    const asking = new RuleWindowProcess(request, window, (reply) => {
       this.asking = null;
-      // Closed without a choice.
-      if (!reply.split("\n").some((line) => line.startsWith("{")) || request.explanation !== null) return;
-      // The preferences may have changed the lists since the pick.
-      const now = this.hooks.lists();
-      const choice = parseChoice(reply, offeredChoices(now, identifiers, title));
-      if (!choice) {
-        if (parseChoice(reply, offers)) this.log.debug("the rules no longer allow that choice");
-        else this.log.warn("the rule window answered something it was not offered");
-        return;
-      }
-      this.log.info("rule for the picked window: %s, %s", choice.behavior, choice.scope);
-      this.hooks.setLists(applyChoice(now, identifiers, title, choice));
-      // The float list is only read as a window opens; the picked one is open.
-      if (choice.behavior === "float") this.hooks.float(window);
+      // Closed without a choice, unless the program printed one.
+      const chose = reply?.split("\n").some((line) => line.startsWith("{")) && request.explanation === null;
+      if (chose) this.answer(window, reply!, identifiers, title, offers);
+      this.settle();
     });
+    // One that could not start will never answer.
+    if (asking.running) this.asking = asking;
+  }
+
+  // Writes the choice the window printed, if the lists still allow it: the
+  // preferences may have changed them since the pick.
+  private answer(
+    window: MetaWindow,
+    reply: string,
+    identifiers: string[],
+    title: string | null,
+    offers: Offers,
+  ): void {
+    const now = this.hooks.lists();
+    const choice = parseChoice(reply, offeredChoices(now, identifiers, title));
+    if (!choice) {
+      if (parseChoice(reply, offers)) this.log.debug("the rules no longer allow that choice");
+      else this.log.warn("the rule window answered something it was not offered");
+      return;
+    }
+    this.log.info("rule for the picked window: %s, %s", choice.behavior, choice.scope);
+    this.hooks.setLists(applyChoice(now, identifiers, title, choice));
+    // The float list is only read as a window opens; the picked one is open.
+    if (choice.behavior === "float") this.hooks.float(window);
   }
 }
 

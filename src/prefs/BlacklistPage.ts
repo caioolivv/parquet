@@ -9,6 +9,7 @@ import Gtk from "gi://Gtk";
 
 import { BUILTIN_BLACKLIST, ruleProblem } from "../model/WindowRules.js";
 import { _ } from "./i18n.js";
+import { pickGroup } from "./PickGroup.js";
 import { iconButton, type PrefsContext } from "./rows.js";
 
 export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
@@ -18,6 +19,7 @@ export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
       "separated by a colon (firefox:Picture-in-Picture). A rule starting with a colon " +
       "matches that title in any app. Matching ignores case but is otherwise exact.",
   );
+  page.add(pickGroup(ctx));
   page.add(
     ruleGroup(
       ctx,
