@@ -27,14 +27,15 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
 | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
 | `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |
-| `PanelIndicator`, `WindowPick`, `WindowPicker` | `panel,rule-window` |
-| `RulePicker`, `RuleWindowProcess`, `ruleWindow.ts`, `WindowChoice` | `rule-window,panel,rules,float` |
+| `PanelIndicator`, `WindowPick`, `WindowPicker` | `panel,rule-window,pick-dbus` |
+| `RulePicker`, `RuleWindowProcess`, `ruleWindow.ts`, `WindowChoice` | `rule-window,pick-dbus,panel,rules,float` |
 | `FocusBorder`, `ActorFollow` | `focus-border,stack-bar,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
 | `ShellPrivate` | `serial,random,panel,focus-mode,stacking` |
 | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
 | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
 | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
 | `LockGuard`, `extension.ts` | `lock-unlock,enable-disable,smoke` |
+| `PickService`, `PickInterface`, `PickGroup` | `pick-dbus` |
 
 `Coordinator` and `RelayoutSchedule` touch everything: run the full suite.
 
