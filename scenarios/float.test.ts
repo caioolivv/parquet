@@ -8,17 +8,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { rect } from "./lib/assert.js";
+import { centered, rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
-import { type Rect, withSession } from "./lib/session.js";
+import { withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
-
-const centered = (size: { width: number; height: number }, area: Rect): Rect => ({
-  x: area.x + Math.trunc((area.width - size.width) / 2),
-  y: area.y + Math.trunc((area.height - size.height) / 2),
-  width: size.width,
-  height: size.height,
-});
 
 test("float: Super+Backspace floats a window centered at its own size, and back to its tile", async (t) => {
   await withSession(t, {}, async (s) => {

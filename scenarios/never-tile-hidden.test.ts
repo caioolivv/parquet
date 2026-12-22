@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { centered, NATURAL, rect } from "./lib/assert.js";
 import { toggle, waitForMode } from "./lib/focus.js";
-import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
+import { type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
 const hiddenTitles = (s: Session): Promise<string[]> =>
@@ -21,12 +22,13 @@ const neverTile = async (s: Session): Promise<void> => {
 };
 
 // The windows `hidden` named, released, are shown, stay shown when one of
-// them is activated, and after the extension is disabled. Released from focus
-// mode, every window is back at its frame in `tiled`.
-const assertShown = async (s: Session, hidden: string[], tiled: WindowState[] = []): Promise<void> => {
+// them is activated, and after the extension is disabled. Every window released
+// is centered at its own size, as if floated by hand.
+const assertShown = async (s: Session, hidden: string[]): Promise<void> => {
   assert.deepEqual(await hiddenTitles(s), [], "released windows left invisible");
-  for (const w of tiled) {
-    assert.deepEqual((await s.window(w.title)).frame, w.frame, `${w.title} back at its tile`);
+  const [{ workArea }] = await s.monitors();
+  for (const w of await s.settled()) {
+    assert.equal(rect(w.frame), rect(centered(NATURAL, workArea)), `${w.title} centered`);
   }
   await s.focus(hidden[0]);
   assert.deepEqual(await hiddenTitles(s), [], "invisible once activated");
@@ -42,7 +44,7 @@ const assertShown = async (s: Session, hidden: string[], tiled: WindowState[] = 
 
 test("rules: a never-tile rule shows focus mode's thumbnail windows", async (t) => {
   await withSession(t, {}, async (s) => {
-    const tiled = await openInTurn(s, 3);
+    await openInTurn(s, 3);
     await toggle(s);
     await waitForMode(s, true);
     await s.waitFor(
@@ -53,7 +55,7 @@ test("rules: a never-tile rule shows focus mode's thumbnail windows", async (t) 
     assert.equal(hidden.length, 2, "two windows hidden behind thumbnails");
 
     await neverTile(s);
-    await assertShown(s, hidden, tiled);
+    await assertShown(s, hidden);
   });
 });
 
@@ -85,7 +87,7 @@ test("rules: a never-tile rule shows a stack's covered window and a thumbnail's 
       (l) => l.length === 1,
     );
     await s.focus(windows[0].title);
-    const tiled = await s.settled();
+    await s.settled();
     await toggle(s);
     await waitForMode(s, true);
     const hidden = await s.waitFor(
@@ -96,6 +98,6 @@ test("rules: a never-tile rule shows a stack's covered window and a thumbnail's 
     await s.settled();
 
     await neverTile(s);
-    await assertShown(s, hidden, tiled);
+    await assertShown(s, hidden);
   });
 });

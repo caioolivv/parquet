@@ -71,8 +71,9 @@ interface Settle {
   // un-maximize we did not issue, before the relayout it triggers).
   target: WorkAreaRect | null;
   animate: boolean;
-  // Lets the landing re-check skip its floating guard for a placement that
-  // was *deliberately* aimed at a floating window (LayoutApplier.placeFloating).
+  // Lets the landing re-check skip its guards for a placement that
+  // was *deliberately* aimed at a floating window, or at one that has left the
+  // layout (LayoutApplier.placeFloating, placeReleased).
   allowFloating: boolean;
   // The client has committed since unmaximize(), so no configure that would
   // swallow a move is in flight.
@@ -498,11 +499,7 @@ export class UnmaximizeSettles {
 
     // The window may have been closed, floated, or dropped from tracking
     // during the settle.
-    if (!settle.allowFloating && this.hooks.floating.isFloating(window)) {
-      this.endSettle(window);
-      return;
-    }
-    if (!this.hooks.isManaged(window)) {
+    if (!settle.allowFloating && (this.hooks.floating.isFloating(window) || !this.hooks.isManaged(window))) {
       this.endSettle(window);
       return;
     }
