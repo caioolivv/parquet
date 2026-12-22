@@ -74,3 +74,17 @@ export async function openInTurn(
   }
   return ws;
 }
+
+// A closed window's actor can outlive the window through the close animation.
+export async function closeAndSettle(s: Session, id: number): Promise<WindowState[]> {
+  await s.eval(`globalThis.__parquetCloseDone = false;
+    global.get_window_actors().find(a => Number(a.meta_window.get_id()) === ${id})
+      .connect("destroy", () => { globalThis.__parquetCloseDone = true; }); 0`);
+  await s.closeWindow(id);
+  await s.waitFor(
+    () => s.eval<boolean>("globalThis.__parquetCloseDone"),
+    (done) => done,
+    { what: "the closing window's actor to be destroyed" },
+  );
+  return s.settled();
+}

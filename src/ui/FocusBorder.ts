@@ -169,7 +169,10 @@ export class FocusBorder {
       actorIds: [
         actor.connect("notify::width", () => this.place()),
         actor.connect("notify::height", () => this.place()),
-        actor.connect("destroy", () => this.detach()),
+        // The old actor can emit destroy after the handoff. See docs/mutter.md, "Window actors and visibility".
+        actor.connect("destroy", () => {
+          if (this.attached?.actor === actor) this.detach();
+        }),
       ],
     };
     this.followOpacityUntilShown(this.attached, holder);
