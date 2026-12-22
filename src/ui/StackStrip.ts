@@ -2,7 +2,6 @@
 
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
-import type GObject from "gi://GObject";
 import St from "gi://St";
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
@@ -20,7 +19,7 @@ import {
   type TabPalette,
 } from "../model/TabStyle.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
-import { followActor } from "./ActorFollow.js";
+import { type Follow, followActor } from "./ActorFollow.js";
 import { StackTab } from "./StackTab.js";
 import {
   dropMarks,
@@ -47,7 +46,7 @@ const SEPARATOR_INSET_PX = 6;
 interface Followed {
   window: MetaWindow;
   actor: MetaWindowActor;
-  bindings: GObject.Binding[];
+  bindings: Follow[];
   windowId: number;
   actorId: number;
 }
