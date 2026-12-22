@@ -124,6 +124,7 @@ export class Coordinator {
   // The strips of tabs along the top of stacks' tiles.
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
+    isAnimating: (window): boolean => this.applier.isAnimating(window),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.relayouts.request(),
   });

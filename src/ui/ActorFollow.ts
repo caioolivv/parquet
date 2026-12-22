@@ -25,9 +25,14 @@ const FOLLOWED = [
 export type Follow = Pick<GObject.Binding, "unbind">;
 
 // Binds `target`, a sibling of `actor` in the window group, to what the
-// actor is drawn as. The caller unbinds what this returns.
-export function followActor(actor: MetaWindowActor, target: Clutter.Actor): Follow[] {
-  const bindings = FOLLOWED.map((property) =>
+// actor is drawn as, but for the properties in `skip`, which are the
+// caller's. The caller unbinds what this returns.
+export function followActor(
+  actor: MetaWindowActor,
+  target: Clutter.Actor,
+  skip: readonly (typeof FOLLOWED)[number][] = [],
+): Follow[] {
+  const bindings = FOLLOWED.filter((property) => !skip.includes(property)).map((property) =>
     actor.bind_property(property, target, property, GObject.BindingFlags.SYNC_CREATE),
   );
   // The geometry bindings copy it as the actor is laid out, after a target
