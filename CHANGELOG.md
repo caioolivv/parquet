@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-21 — #146 Modes illustration layout.** The introduction now shows evenly spaced tiles, distinct overlapping windows, and tidy focus thumbnails.
 - **2026-12-21 — #202 Stack bar is no longer wiped.** A tab that was fading in when the stack was moved or resized stayed invisible; tabs now always finish fading in.
 - **2026-12-21 — #203 Stack bar follows focus again.** A resize during a focus change could leave the tabs half dimmed while their window had focus, or half bright while it didn't; they now always settle at the right brightness.
 
