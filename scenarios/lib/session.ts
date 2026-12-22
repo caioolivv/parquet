@@ -411,7 +411,24 @@ export class Session {
   // Presses a chord (Clutter KEY_* names) and waits until every event of it
   // has been sent. What the chord *does* is then waited on by the caller.
   async keys(...names: string[]): Promise<void> {
-    for (const k of names) {
+    await this.sendKeys([
+      ...names.map((n): [string, boolean] => [n, true]),
+      ...[...names].reverse().map((n): [string, boolean] => [n, false]),
+    ]);
+  }
+
+  // Presses keys, in the order given, and leaves them held.
+  async press(...names: string[]): Promise<void> {
+    await this.sendKeys(names.map((n): [string, boolean] => [n, true]));
+  }
+
+  // Lets keys go, in the order given.
+  async release(...names: string[]): Promise<void> {
+    await this.sendKeys(names.map((n): [string, boolean] => [n, false]));
+  }
+
+  private async sendKeys(events: Array<[string, boolean]>): Promise<void> {
+    for (const [k] of events) {
       if (!/^[A-Za-z0-9_]+$/.test(k)) throw new Error(`bad key name: ${k}`);
     }
     await this.addKeyboard();
@@ -419,8 +436,8 @@ export class Session {
     // a single instant are not recognized (see docs/mutter.md, "Focus and
     // keyboard grabs"), counted down as they are sent.
     await this.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
-      const ks = ${JSON.stringify(names)}.map(n => C["KEY_" + n]);
-      const evs = [...ks.map(k => [k, C.KeyState.PRESSED]), ...[...ks].reverse().map(k => [k, C.KeyState.RELEASED])];
+      const evs = ${JSON.stringify(events)}.map(([n, down]) =>
+        [C["KEY_" + n], down ? C.KeyState.PRESSED : C.KeyState.RELEASED]);
       global._testKeysPending = (global._testKeysPending ?? 0) + evs.length;
       evs.forEach(([k, st], i) => G.timeout_add(G.PRIORITY_DEFAULT, i * 30, () => {
         global._testKb.notify_keyval(G.get_monotonic_time(), k, st);

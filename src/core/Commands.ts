@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Resize } from "../input/ResizeHold.js";
 import type { FloatingState } from "../model/FloatingState.js";
+import { RESIZE_STEP } from "../model/HeldResize.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
@@ -33,7 +35,6 @@ import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 // LayoutModel, and requests the relayout that shows it.
 
 const log = new Logger("Commands");
-const RESIZE_STEP = 0.05;
 
 export interface CommandHooks {
   model: LayoutModel;
@@ -386,68 +387,73 @@ function findEmptyMonitorInDirection(
 // nearest vertical split above it, up and down the nearest horizontal one,
 // by the resize step. The ratio grows when the window is the split's first
 // child and the key points away from it, and shrinks the other way round.
-export function resizeInDirection(h: CommandHooks, direction: Direction): void {
+// Returns what moved, for a shortcut still held to carry on.
+export function resizeInDirection(h: CommandHooks, direction: Direction): Resize | null {
   const focused = h.tracker.getFocusedManaged();
-  if (!focused) return;
-  if (h.blockedByMode(focused, "resize")) return;
-  if (h.floating.isFloating(focused)) return;
-
-  const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
-  const monitorIndex = h.workspaceManager.getMonitorIndexForWindow(focused);
-  const tree = h.model.treeFor(workspaceId, monitorIndex);
-  if (!tree) return;
-  const focusedLeaf = findLeaf(tree, focused);
-  if (!focusedLeaf) return;
+  if (!focused) return null;
+  if (h.blockedByMode(focused, "resize")) return null;
+  if (h.floating.isFloating(focused)) return null;
 
   const wantedAxis = directionAxis(direction);
   const grows = direction === "right" || direction === "down";
-  let node: TreeNode = focusedLeaf;
-  let split: SplitNode | null = focusedLeaf.parent;
+  let node: TreeNode | null = h.model.leafOf(focused);
+  let split: SplitNode | null = node?.parent ?? null;
   while (split && split.axis !== wantedAxis) {
     node = split;
     split = split.parent;
   }
-  if (!split) return;
+  if (!split) return null;
 
-  const delta = (grows ? RESIZE_STEP : -RESIZE_STEP) * (split.first === node ? 1 : -1);
-  let next = Math.min(RATIO_MAX, Math.max(RATIO_MIN, split.ratio + delta));
-  // Stop where the shrinking side reaches its windows' minimum size. Past it
-  // the client refuses the smaller tile, so the growing side only overlaps
-  // it and pushes it off the monitor.
-  const splitRect = splitNodeRect(
-    tree,
-    split,
-    h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
-  );
-  if (splitRect) {
-    const span = split.axis === "vertical" ? splitRect.width : splitRect.height;
-    const bounds = ratioBounds(
-      split,
-      span,
-      h.tileMinSize,
-      h.settings?.gapInner ?? 0,
-      h.settings?.gapOuter ?? 0,
+  const sign = grows === (split.first === node) ? 1 : -1;
+  const wanted = Math.min(RATIO_MAX, Math.max(RATIO_MIN, split.ratio + sign * RESIZE_STEP));
+  const next = boundRatio(h, focused, split, wanted);
+  if (next !== wanted) {
+    log.debug(
+      "resize %s: ratio %s -> %s capped at %s by minimum sizes",
+      direction,
+      split.ratio.toFixed(3),
+      wanted.toFixed(3),
+      next.toFixed(3),
     );
-    const bounded = constrainRatio(split.ratio, next, bounds);
-    if (bounded !== next) {
-      log.debug(
-        "resize %s: ratio %s -> %s capped at %s by minimum sizes (bounds %s..%s)",
-        direction,
-        split.ratio.toFixed(3),
-        next.toFixed(3),
-        bounded.toFixed(3),
-        bounds.lo.toFixed(3),
-        bounds.hi.toFixed(3),
-      );
-    }
-    next = bounded;
   }
   if (Math.abs(next - split.ratio) < 1e-9) {
     h.shake(focused);
-    return;
+    return null;
   }
   h.model.moveSplit(split, next);
   h.relayouts.request();
+  return { window: focused, split, sign };
+}
+
+// `ratio` for a split above `window`, stopped where the shrinking side reaches
+// its windows' minimum size. Past it the client refuses the smaller tile, so
+// the growing side only overlaps it and pushes it off the monitor.
+export function boundRatio(h: CommandHooks, window: MetaWindow, split: SplitNode, ratio: number): number {
+  const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(window);
+  const monitorIndex = h.workspaceManager.getMonitorIndexForWindow(window);
+  const tree = h.model.treeFor(workspaceId, monitorIndex);
+  if (!tree) return ratio;
+  const workArea = h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+  const rect = splitNodeRect(tree, split, workArea);
+  if (!rect) return ratio;
+  const span = split.axis === "vertical" ? rect.width : rect.height;
+  const { gapInner = 0, gapOuter = 0 } = h.settings ?? {};
+  return constrainRatio(split.ratio, ratio, ratioBounds(split, span, h.tileMinSize, gapInner, gapOuter));
+}
+
+// Whether `window` can still be resized along `split`: it has the focus, on a
+// screen that shows its tile, and the split is still above it.
+export function canResize(h: CommandHooks, window: MetaWindow, split: SplitNode): boolean {
+  if (h.tracker.getFocusedManaged() !== window || h.floating.isFloating(window)) return false;
+  if (window.is_fullscreen() || window.maximized_horizontally || window.maximized_vertically) return false;
+  const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(window);
+  const monitorIndex = h.workspaceManager.getMonitorIndexForWindow(window);
+  if (workspaceId !== h.workspaceManager.getActiveWorkspaceId()) return false;
+  if (h.isSuspended(workspaceId, monitorIndex)) return false;
+  for (let node = h.model.leafOf(window)?.parent ?? null; node; node = node.parent) {
+    if (node === split) return true;
+  }
+  return false;
 }
 
 // The focused window goes a quarter turn clockwise around its sibling.
