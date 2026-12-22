@@ -345,9 +345,11 @@ export class Thumbnail {
 
   // Lays the box out for its size: the window's frame fitted inside it,
   // centered, with its aspect ratio kept (a window of the slot's shape fills
-  // it exactly), rounded and shadowed; the icon centered on its bottom edge,
-  // half over it, as the overview places a window's icon; the caption above
-  // the icon and the close button in the top right corner.
+  // it exactly), rounded and shadowed; the icon centered on the picture's
+  // bottom edge, half over it, as the overview places a window's icon; the
+  // caption above the icon and the close button in the picture's top right
+  // corner. On a picture too short for both, the caption moves down over the
+  // icon to stay clear of the button.
   layout(): void {
     const { frame, buffer, box, content, shadow, clone, clip, icon, caption, close, decor } = this;
     const { w: bw, h: bh } = this.boxSize();
@@ -398,7 +400,7 @@ export class Thumbnail {
     const px = iconSize(this.style, Math.min(this.slotW, this.slotH));
     if (icon) {
       icon.set_size(px, px);
-      icon.set_position(Math.round((bw - px) / 2), Math.round(bh - px / 2));
+      icon.set_position(Math.round((bw - px) / 2), Math.round(y + h - px / 2));
       icon.opacity = Math.round(255 * decor);
     }
     const inset = this.style.insetPx;
@@ -407,12 +409,11 @@ export class Thumbnail {
     const [, captionH] = caption.get_preferred_height(-1);
     const cw = Math.max(0, Math.min(captionW, w - 2 * inset));
     caption.set_size(cw, captionH);
-    caption.set_position(
-      Math.round((bw - cw) / 2),
-      Math.round((icon ? bh - px / 2 : y + h) - captionH - inset),
-    );
     close.ensure_style();
     const [, closeW] = close.get_preferred_width(-1);
+    const [, closeH] = close.get_preferred_height(-1);
+    const overIcon = y + h - (icon ? px / 2 : 0) - captionH - inset;
+    caption.set_position(Math.round((bw - cw) / 2), Math.round(Math.max(overIcon, y + inset + closeH)));
     close.set_position(Math.round(x + w - closeW - inset), y + inset);
   }
 

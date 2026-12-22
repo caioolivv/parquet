@@ -117,13 +117,6 @@ describe("computeFocusLayout", () => {
     assert.equal(l.slots.length, 1);
   });
 
-  it("gives hidden windows a square frame centered on the window", () => {
-    const l = computeFocusLayout(BASE, 1);
-    assert.equal(l.hidden.width, l.hidden.height);
-    assert.equal(l.hidden.width, Math.min(l.centered.width, l.centered.height));
-    assert.ok(inside(l.hidden, l.centered));
-  });
-
   it("caps the strip at a third of the area across it", () => {
     const l = computeFocusLayout({ ...BASE, side: "top", thumbnailSize: 900 }, 1);
     assert.equal(l.strip.height, Math.trunc(1032 / 3));

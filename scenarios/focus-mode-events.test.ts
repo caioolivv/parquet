@@ -44,6 +44,7 @@ test("focus mode: a window moved in is centered if focused, and a thumbnail if n
     await assertFocusMode(s, a.id);
 
     // Unfocused: d joins as the last thumbnail, and a stays centered.
+    const beforeMove = (await s.window(d.title)).frame;
     await onWindow(s, d.id, "move_frame(true, 300, 300)");
     await s.waitFor(
       () => s.snapshot(),
@@ -53,6 +54,9 @@ test("focus mode: a window moved in is centered if focused, and a thumbnail if n
       },
     );
     let mode = (await assertFocusModeSnap(s, a.id)).focusMode![0];
+    const joined = await s.window(d.title);
+    assert.equal(joined.frame.width, beforeMove.width, "the moved window keeps its width");
+    assert.equal(joined.frame.height, beforeMove.height, "the moved window keeps its height");
     assert.equal(
       mode.thumbnails[mode.thumbnails.length - 1].id,
       d.id,
@@ -215,6 +219,86 @@ test("focus mode: the centered window maximizes and un-maximizes with the mode o
   });
 });
 
+// A window demoted maximized stays so as a thumbnail; un-maximized there, it
+// is left at the frame Mutter restores (no larger than the one it was
+// maximized from), not sent back to the maximized one.
+for (const { client, flags } of [
+  { client: "a client", flags: [] },
+  { client: "a slow client", flags: ["--slow-commit", "90"] },
+]) {
+  test(`focus mode: ${client}'s thumbnail that un-maximizes is not sent back to full size`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      const ws = await openInTurn(s, 3, flags);
+      const [a, b] = ws;
+      await s.focus(a.title);
+      await toggle(s);
+      await waitForMode(s, true);
+      const centered = (await assertFocusMode(s, a.id)).find((w) => w.id === a.id)!.frame;
+      await maximize(s, a.id, a.title);
+      await s.settled();
+      await s.focus(b.title);
+      await waitForCentered(s, b.id);
+      const demoted = (await s.settled()).find((w) => w.id === a.id)!;
+      assert.ok(demoted.maximized, "still maximized as a thumbnail");
+
+      await onWindow(s, a.id, "unmaximize()");
+      await s.waitFor(
+        async () => (await s.windows()).find((w) => w.id === a.id)!,
+        (w) => !w.maximized,
+        { what: "the thumbnail's window to un-maximize" },
+      );
+      const after = await assertFocusMode(s, b.id);
+      const { frame } = after.find((w) => w.id === a.id)!;
+      assert.ok(
+        frame.width <= centered.width && frame.height <= centered.height,
+        `${frame.width}x${frame.height}, maximized from ${centered.width}x${centered.height}`,
+      );
+      const clones = await s.eval<number>(`global.window_group.get_children()
+        .filter(c => (c.name ?? "").startsWith("parquet-clone:")).length`);
+      assert.equal(clones, 0, "no snapshot left over the strip");
+
+      await s.focus(a.title);
+      await waitForCentered(s, a.id);
+      await assertFocusMode(s, a.id);
+      await toggle(s);
+      await waitForMode(s, false);
+      for (const w of await s.settled())
+        assert.deepEqual(w.frame, ws.find((x) => x.id === w.id)!.frame, `${w.title} back on its tile`);
+    });
+  });
+}
+
+// A lone maximized window whose screen enters focus mode as a second one
+// opens goes into the strip without being sent back to the maximized frame.
+for (const { client, flags } of [
+  { client: "a client", flags: [] },
+  { client: "a slow client", flags: ["--slow-commit", "90"] },
+]) {
+  test(`focus mode: ${client}'s lone maximized window joins the strip`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await s.setSetting("default-layout-mode", "s", "focus");
+      const [a] = await openInTurn(s, 1, flags);
+      await maximize(s, a.id, a.title);
+      const full = (await s.settled())[0].frame;
+      s.spawn("1", "0", "1", "--first-index", "2", ...flags);
+      const b = (await s.waitForWindows(2)).find((w) => w.id !== a.id)!;
+      await waitForCentered(s, b.id);
+      const joined = (await assertFocusMode(s, b.id)).find((w) => w.id === a.id)!;
+      assert.ok(
+        joined.maximized || joined.frame.width < full.width,
+        `un-maximized at the maximized size, ${joined.frame.width}x${joined.frame.height}`,
+      );
+      const clones = await s.eval<number>(`global.window_group.get_children()
+        .filter(c => (c.name ?? "").startsWith("parquet-clone:")).length`);
+      assert.equal(clones, 0, "no snapshot left over the strip");
+
+      await s.focus(a.title);
+      await waitForCentered(s, a.id);
+      await assertFocusMode(s, a.id);
+    });
+  });
+}
+
 // A thumbnail whose window maximizes (its app, or anything else asking) is
 // promoted and stays maximized, with focus.
 test("focus mode: a thumbnail that maximizes is promoted and stays maximized", async (t) => {
@@ -244,7 +328,7 @@ test("focus mode: a thumbnail that maximizes is promoted and stays maximized", a
 // The same for full screen: the thumbnail's window comes to the center and
 // stays full screen, covering the monitor, rather than being pulled back to
 // the centered frame. Leaving full screen puts it on the centered frame, not
-// back at the hidden square it went full screen from.
+// back at the retained frame it went full screen from.
 test("focus mode: a thumbnail that goes full screen is promoted and stays full screen", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 3);

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Focus mode: Shift+Super+F centers the focused window and shows every other
-// tiled window as a live square thumbnail in a strip (the window itself is
-// hidden at a square frame, drawn by a Clutter.Clone). Focusing a thumbnail's
+// tiled window as a live thumbnail in a square slot, keeping its frame (#104).
+// Focusing a thumbnail's
 // window swaps it with the centered one; toggling off puts every window back
 // on its tile.
 
@@ -24,6 +24,12 @@ test("focus mode: focus mode centers the focused window, thumbnails the rest, an
     await toggle(s);
     await waitForMode(s, true);
     const on = await assertFocusMode(s, focused.id);
+    for (const w of on.filter((w) => w.id !== focused.id))
+      assert.deepEqual(
+        w.frame,
+        before.find((x) => x.id === w.id)!.frame,
+        `${w.title} keeps its frame entering the strip`,
+      );
     const centered = on.find((w) => w.id === focused.id)!;
     const [mon] = await s.monitors();
     assert.ok(centered.frame.width > mon.workArea.width / 2, "the centered window is large");
@@ -59,14 +65,24 @@ test("focus mode: a clicked thumbnail swaps with the centered window, and so doe
     await s.focus(first.title);
     await toggle(s);
     await waitForMode(s, true);
-    await assertFocusMode(s, first.id);
+    const on = await assertFocusMode(s, first.id);
 
     // The middle one of three, so a swap is told apart from a re-sort.
     const before = (await s.thumbnails()).sort((a, b) => a.rect.y - b.rect.y);
     const thumb = before[1];
     await s.click(...center(thumb.rect));
     await waitForCentered(s, thumb.id);
-    await assertFocusMode(s, thumb.id);
+    const swapped = await assertFocusMode(s, thumb.id);
+    assert.deepEqual(
+      swapped.find((w) => w.id === first.id)!.frame,
+      on.find((w) => w.id === first.id)!.frame,
+      "demoted window keeps its centered frame",
+    );
+    assert.deepEqual(
+      swapped.find((w) => w.id === thumb.id)!.frame,
+      on.find((w) => w.id === first.id)!.frame,
+      "promoted window fills the center",
+    );
     assert.equal(await s.focusedId(), thumb.id, "the clicked window has focus");
     // The old centered window takes the clicked thumbnail's slot, and the
     // others stay where they were.
@@ -134,7 +150,7 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
     const [thumb] = await s.thumbnails();
     const extras = (): Promise<{
       close: Rect & { visible: boolean };
-      caption: { visible: boolean; text: string };
+      caption: { visible: boolean; text: string; bottom: number; top: number };
     }> =>
       s.eval(`const box = global.window_group.get_children().find(c => c.name === "parquet-thumb:${thumb.id}");
         const all = [];
@@ -145,7 +161,9 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
         const [x, y] = close.get_transformed_position(), [w, h] = close.get_transformed_size();
         ({ close: { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h),
             visible: close.visible && close.opacity > 0 },
-          caption: { visible: caption.visible, text: caption.text } })`);
+          caption: { visible: caption.visible, text: caption.text,
+            top: caption.get_transformed_position()[1],
+            bottom: caption.get_transformed_position()[1] + caption.get_transformed_size()[1] } })`);
     assert.equal((await extras()).close.visible, false, "no close button before hovering");
 
     await s.pointTo(...center(thumb.rect));
@@ -154,6 +172,9 @@ test("focus mode: a hovered thumbnail shows a close button that closes its windo
     });
     const title = ws.find((w) => w.id === thumb.id)!.title;
     assert.equal(shown.caption.text, title, "the caption is the window's title");
+    // The thumbnail is wide, too short for the button above the caption's
+    // usual place. A pixel for the hover scale's rounding.
+    assert.ok(shown.caption.top >= shown.close.y + shown.close.height - 1, "the caption clear of the button");
 
     await s.click(...center(shown.close));
     await s.waitFor(
@@ -294,7 +315,7 @@ test("focus mode: thumbnail windows stay hidden across a workspace switch and th
     await s.focus(ws[0].title);
     await toggle(s);
     await waitForMode(s, true);
-    await assertFocusMode(s, ws[0].id);
+    const entered = await assertFocusMode(s, ws[0].id);
 
     const activate = (i: number): Promise<unknown> =>
       s.eval(`global.workspace_manager.get_workspace_by_index(${i}).activate(global.get_current_time()); 0`);
@@ -312,7 +333,13 @@ test("focus mode: thumbnail windows stay hidden across a workspace switch and th
       (th) => th.every((x) => x.visible),
       { what: "the thumbnails back" },
     );
-    await assertFocusMode(s, ws[0].id);
+    const returned = await assertFocusMode(s, ws[0].id);
+    for (const w of returned)
+      assert.deepEqual(
+        w.frame,
+        entered.find((x) => x.id === w.id)!.frame,
+        `${w.title} keeps its frame across workspaces`,
+      );
 
     await s.eval("Main.overview.show(); 0");
     await s.waitFor(

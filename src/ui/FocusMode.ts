@@ -36,10 +36,10 @@ import {
 } from "./Thumbnail.js";
 
 // Focus mode: on one (workspace, monitor), one window is centered and the
-// others are live square thumbnails in a strip (Thumbnail). The layout tree
-// is untouched: every other window gets a square frame hidden behind the
-// centered one, and promoting one or leaving the mode is an ordinary placement
-// animated from where the thumbnail is drawn (LayoutApplier.animateFrom).
+// others are live thumbnails fitted into square slots (Thumbnail). The layout
+// tree is untouched: each hidden window keeps its frame, and promoting one
+// or leaving the mode is an ordinary placement animated from the thumbnail
+// (LayoutApplier.animateFrom).
 
 // How focus mode's thumbnails look: 200px by default.
 const FOCUS_STYLE: ThumbnailStyle = {
@@ -55,8 +55,7 @@ const FOCUS_STYLE: ThumbnailStyle = {
 type Thumb = Thumbnail;
 
 // A strip window scrolled out of sight: hidden, with no thumbnail,
-// no clone and no square frame (the Coordinator gives it no frame at all,
-// so it keeps its tile's until it is scrolled into view or the mode ends).
+// and no placement from the Coordinator.
 interface Parked {
   window: MetaWindow;
   actor: MetaWindowActor;
@@ -104,7 +103,7 @@ export interface FocusModeHooks {
   activeWorkspaceId(): number;
   // The window's next animated placement starts drawn at `rect`.
   animateFrom(window: MetaWindow, rect: WorkAreaRect): void;
-  // The window, shown again at its hidden square frame, is to be placed at
+  // The window, shown again at its retained frame, is to be placed at
   // its tile unanimated and faded in there once its client has redrawn at
   // it.
   revealOnNextPlacement(window: MetaWindow): void;
@@ -112,7 +111,7 @@ export interface FocusModeHooks {
   // for it lets go.
   selectionEnded(): void;
   // The strip scrolled: lay its key out again, which mounts the thumbnails
-  // scrolled into view and gives their windows their square frames.
+  // scrolled into view.
   relayout(): void;
 }
 
@@ -148,7 +147,7 @@ export class FocusMode {
   private readonly hider: WindowHider;
   // Thumbnails of states that ended, kept on screen until the relayout that
   // takes their windows back to their tiles (flushReleases): shown any
-  // earlier, a window would be drawn at its hidden square frame for a frame.
+  // earlier, a window would be drawn at its retained frame for a frame.
   private pendingReleases: Thumb[] = [];
   // Likewise the windows of states that ended that were scrolled out of
   // sight: shown at their tiles by the same relayout.
@@ -482,8 +481,8 @@ export class FocusMode {
     for (const thumb of thumbs) this.retire(thumb);
     const parked = this.pendingUnparks;
     this.pendingUnparks = [];
-    // Never shown at a square frame, they fade in at their tiles as the
-    // thumbnails' windows do, without a still of their own to fade out.
+    // They fade in at their tiles like the thumbnail windows, without a
+    // still of their own to fade out.
     for (const p of parked) {
       const reveal = this.hooks.animationsEnabled() && belongsOnScreen(p.window) && !p.actor.is_destroyed();
       if (reveal) this.hooks.revealOnNextPlacement(p.window);
@@ -511,7 +510,7 @@ export class FocusMode {
   }
 
   // A thumbnail scrolled out of sight fades out in its slot. Its window
-  // stays hidden, at its square frame, parked by the caller.
+  // stays hidden, parked by the caller.
   private scrollOut(thumb: Thumb, animate: boolean): void {
     if (!animate || !thumb.box.visible) {
       this.release(thumb, false);
@@ -646,8 +645,8 @@ export class FocusMode {
   }
 
   // Shows a thumbnail's window again, its next placement starting from where
-  // the thumbnail is drawn, so it grows out of it rather than jumping out
-  // from behind the centered window. The relayout that places it must follow
+  // the thumbnail is drawn, so it grows out of it rather than appearing at
+  // its retained frame in one paint. The relayout that places it must follow
   // in the same turn (it does: every caller runs inside one).
   private releaseFromThumbnail(thumb: Thumb): void {
     const from = this.hooks.animationsEnabled() ? thumb.drawnRect() : null;
@@ -763,8 +762,7 @@ export class FocusMode {
   // Shows the window promoted to the center, from its thumbnail or from out
   // of sight.
   private releasePromoted(state: State, animate: boolean): void {
-    // Promotion: shown at its square frame, its placement to the centered
-    // frame starting from where its thumbnail is drawn.
+    // The placement to the centered frame starts from the thumbnail.
     const promoted = state.thumbs.get(state.centered);
     if (promoted) {
       state.thumbs.delete(state.centered);
@@ -814,7 +812,7 @@ export class FocusMode {
     const made = !thumb;
     if (!thumb) {
       // Scrolled into view: it appears in its slot, as the mode's first
-      // thumbnails do, its window resizing to its square frame meanwhile.
+      // thumbnails do.
       const p = state.parked.get(window);
       if (p) {
         state.parked.delete(window);
@@ -1045,9 +1043,8 @@ export class FocusMode {
   }
 
   // A still image of the window, where it is drawn, fading out: the window
-  // itself is hidden at once, and resized to its square frame behind the
-  // centered one. Stacked just below `below`'s actor, as thumbnails are, so
-  // the centered window grows over it. Without a snapshot (the shell cannot
+  // itself is hidden at once. Stacked just below `below`'s actor so the
+  // centered window grows over it. Without a snapshot (the shell cannot
   // paint the window) it just goes.
   private ghost(window: MetaWindow, actor: MetaWindowActor, drawn: WorkAreaRect, below: MetaWindow): void {
     let content: Clutter.Content | null = null;
@@ -1067,8 +1064,7 @@ export class FocusMode {
   }
 
   // A window scrolled out of sight as the mode starts fades out through a
-  // live clone instead of a still: it keeps its frame (it gets no square
-  // one), so the clone shows it as it was, and costs no copy of the window,
+  // live clone instead of a still: it costs no copy of the window,
   // which with many windows would be most of the mode's start.
   private cloneGhost(window: MetaWindow, actor: MetaWindowActor, below: MetaWindow): void {
     const frame = frameOf(window);

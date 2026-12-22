@@ -23,6 +23,11 @@ import { WindowTransitions } from "./WindowTransition.js";
 // stranded by a lock never fires.
 const ANIMATE_FROM_TTL_US = 500_000;
 
+// The first commit wait of a resize drawn from a hint. Its snapshot stands at the
+// hint, far from the frame, so a crossfade begun before the commit draws the
+// window off it: a client slower than the usual wait is worth waiting for.
+const HINTED_COMMIT_TIMEOUT_MS = 300;
+
 // How often the same 1px miss is corrected (see correctPixels).
 const MAX_PIXEL_CORRECTIONS = 3;
 
@@ -75,10 +80,15 @@ export class LayoutApplier {
   // The last 1px miss each window was sent its target for, and how often
   // (see correctPixels).
   private readonly pixelCorrections = new Map<MetaWindow, { miss: string; sent: number }>();
+  // The target each window had when it was hidden in a strip, and the frame it
+  // had taken for it: a client that snaps to cells, say. Asked for that
+  // target again it commits nothing, so nothing is to be waited for.
+  private readonly answered = new Map<MetaWindow, { target: WorkAreaRect; frame: WorkAreaRect }>();
   // Where a window's next animated placement starts when that is not where it
   // is drawn: a focus-mode thumbnail being promoted or released must grow out
-  // of its thumbnail. One-shot, and good only for ANIMATE_FROM_TTL_US, so a
-  // hint left behind by a lock cannot animate from a thumbnail long gone.
+  // of its thumbnail. Taken by the next placement whatever its path, and good
+  // only for ANIMATE_FROM_TTL_US, so a hint left behind by a lock cannot
+  // animate from a thumbnail long gone.
   private readonly animateFromHints = new Map<MetaWindow, { rect: WorkAreaRect; at: number }>();
   // Watches each window's first placement for its client overriding it.
   private readonly spawnGuards = new SpawnGuards({
@@ -150,11 +160,22 @@ export class LayoutApplier {
   private place(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
     work.placements += 1;
     const window = frame.window;
+    const hinted = this.takeHint(window);
+    // A hidden strip window leaving its maximize, or still in it, is left
+    // alone: its frame is not one to keep, and asking for it would undo
+    // Mutter's restore. A snapshot over it goes, as below.
+    if (frame.instant && (isMaximized(window) || this.settles.has(window))) {
+      this.transitions.cancel(window);
+      return;
+    }
     const wanted = truncRect(frame);
     const previous = this.lastTarget.get(window);
     this.lastTarget.set(window, wanted);
     const arriving = !this.placedWindows.has(window) && this.arriving.delete(window);
     const superseding = !!previous && !sameRect(previous, wanted);
+    if (frame.instant && superseding && !this.transitions.isPending(window)) {
+      this.answered.set(window, { target: previous, frame: wanted });
+    }
     if (superseding) this.spawnGuards.superseded(window, previous);
     // Armed before anything below writes geometry: position-changed is emitted
     // from inside move_resize_frame. See docs/mutter.md, "Window signals".
@@ -181,11 +202,28 @@ export class LayoutApplier {
 
     if (this.retargetFollowingCascade(window, current, target, animate, applyGeometry)) return;
     if (this.supersedePendingTransition(window, current, target, animate, applyGeometry)) return;
+    const grows = hinted && animate && this.placedWindows.has(window) ? hinted : null;
     if (withinPixel(current, frame)) {
-      this.placeUnmoved(window, current, target, superseding, applyGeometry);
+      // A window just hidden in a strip may have a snapshot still fading
+      // over its unchanged frame. The snapshot must go with the window.
+      if (frame.instant) this.transitions.cancel(window);
+      const keep = (): void => this.placeUnmoved(window, current, target, superseding, applyGeometry);
+      if (grows && this.growFrom(window, grows, target, keep)) {
+        this.logPlacement(window, current, target, target, "transition (from its hint)");
+      } else {
+        keep();
+      }
       return;
     }
-    this.move(window, current, target, animate, arriving, applyGeometry);
+    if (
+      grows &&
+      this.commitsNothing(window, current, target) &&
+      this.growFrom(window, grows, target, applyGeometry)
+    ) {
+      this.logPlacement(window, current, target, current, "transition (from its hint, no commit due)");
+      return;
+    }
+    this.move(window, current, target, hinted, animate, arriving, applyGeometry);
   }
 
   private placeMaximized(frame: WindowFrame, animate: boolean, allowFloating: boolean): void {
@@ -254,6 +292,25 @@ export class LayoutApplier {
     return true;
   }
 
+  // Whether asking `window`, now at `current`, for `target` brings no commit:
+  // it answered this target with this frame before, or its declared size
+  // limits keep it there.
+  private commitsNothing(window: MetaWindow, current: WorkAreaRect, target: WorkAreaRect): boolean {
+    const last = this.answered.get(window);
+    if (last && sameRect(last.target, target) && withinPixel(current, last.frame)) return true;
+    return withinPixel(current, clampToMaxSize(window, clampToMinSize(window, target)));
+  }
+
+  // A window drawn at `from` with no resize coming to start its crossfade: a
+  // promoted thumbnail that was centered before. It starts at once. False,
+  // `apply` not run, when it cannot.
+  private growFrom(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect, apply: () => void): boolean {
+    if (this.isMapping(window) || !isSizeChange(from, target)) return false;
+    if (!this.transitions.start(window, from, target, apply)) return false;
+    this.transitions.retarget(window, target);
+    return true;
+  }
+
   // The window's frame is already within a pixel of its target.
   // `superseding`: our last request for it was somewhere else.
   private placeUnmoved(
@@ -270,7 +327,7 @@ export class LayoutApplier {
     // in flight (see docs/mutter.md, "Size and position changes"): its commit
     // would land the window on the tile it was just asked to leave. This one
     // is sent anyway to supersede it, harmless when nothing is in flight. No
-    // animation: as far as the frame shows, nothing moves.
+    // animation of its own: as far as the frame shows, nothing moves.
     if (superseding) {
       applyGeometry();
       this.logPlacement(window, current, target, target, "none (superseding a request in flight)");
@@ -287,6 +344,7 @@ export class LayoutApplier {
     window: MetaWindow,
     current: WorkAreaRect,
     target: WorkAreaRect,
+    hinted: WorkAreaRect | null,
     animate: boolean,
     arriving: boolean,
     applyGeometry: () => void,
@@ -310,10 +368,12 @@ export class LayoutApplier {
     // a snapshot per window.
     const mapping = animate && !isFirstPlacement && this.isMapping(window);
     const animatable = animate && !isFirstPlacement && !mapping;
-    const drawn = this.drawnFrame(window, animatable);
+    // Where it is drawn, read before anything below resets the actor.
+    const drawn = animatable ? (hinted ?? this.transitions.drawnFrame(window)) : null;
     const from = drawn ?? current;
     const sizeChange = isSizeChange(from, reachable);
-    if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry)) {
+    const wait = hinted ? { firstWaitMs: HINTED_COMMIT_TIMEOUT_MS } : undefined;
+    if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry, wait)) {
       this.logPlacement(
         window,
         current,
@@ -373,17 +433,11 @@ export class LayoutApplier {
     return true;
   }
 
-  // Where the window is drawn, when that is not its frame: an animation of ours
-  // is running, or a hint says so. The next animation starts there, or the
-  // window jumps to its frame first. The size counts too: mid-crossfade it is
-  // in between, which only a transition can carry. Read before anything resets
-  // the actor; null when not animated; consumes the hint either way.
-  private drawnFrame(window: MetaWindow, animatable: boolean): WorkAreaRect | null {
+  // The window's animateFrom hint, if still good, consumed.
+  private takeHint(window: MetaWindow): WorkAreaRect | null {
     const hint = this.animateFromHints.get(window);
     this.animateFromHints.delete(window);
-    if (!animatable) return null;
-    const hinted = hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
-    return hinted ?? this.transitions.drawnFrame(window);
+    return hint && GLib.get_monotonic_time() - hint.at <= ANIMATE_FROM_TTL_US ? hint.rect : null;
   }
 
   // Debug-only: one line per placement that writes geometry, with the frame
@@ -440,7 +494,7 @@ export class LayoutApplier {
   // The next placement of `window` puts it at its tile unanimated, and
   // shows it there only once its client has redrawn at the tile, as a new
   // window is, then fades it in: a focus-mode window shown again as the mode
-  // ends, still at its hidden square frame. One-shot.
+  // ends, still at its retained frame. One-shot.
   revealOnNextPlacement(window: MetaWindow): void {
     this.revealOnPlace.add(window);
   }
@@ -472,6 +526,7 @@ export class LayoutApplier {
   // a workspace change, say).
   forget(window: MetaWindow): void {
     this.animateFromHints.delete(window);
+    this.answered.delete(window);
     this.revealOnPlace.delete(window);
     this.placedWindows.delete(window);
     this.arriving.delete(window);
@@ -521,6 +576,7 @@ export class LayoutApplier {
     this.lastTarget.clear();
     this.pixelCorrections.clear();
     this.animateFromHints.clear();
+    this.answered.clear();
     this.revealOnPlace.clear();
     this.arriving.clear();
     this.spawnHold.destroy();

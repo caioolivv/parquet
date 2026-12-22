@@ -3,7 +3,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--animate] [--app-id ID] [--first-index N]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--snap N] [--animate] [--app-id ID] [--first-index N]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -44,6 +44,11 @@
 //           sends as an xdg-toplevel maximum size equal to its minimum: a
 //           client that never grows to a tile larger than its own size.
 //           Titles get " fixed".
+//   --snap N
+//           round every size the window is given to a multiple of N, as a
+//           terminal rounds to whole cells, with no size limit declared (a
+//           GTK 3 client, the only kind that can). Ignores the options about
+//           what a window shows or how it opens. Titles get " snap<N>".
 //   --animate
 //           every window repaints itself every 100ms, cycling its whole
 //           background through a color wheel, so a scaled-down copy of it
@@ -76,7 +81,6 @@
 //                  negative control, which *should* un-maximize the parent
 import Cairo from "cairo";
 import GLib from "gi://GLib";
-import Gtk from "gi://Gtk?version=4.0";
 
 const args = [...ARGV];
 // Removes `--name value` from args and returns value, or undefined.
@@ -92,6 +96,9 @@ const minHeight = Number.parseInt(takeOption("--min-height") ?? "0", 10) || 0;
 const sizeOption = takeOption("--size");
 const sizeMatch = sizeOption === undefined ? null : /^(\d+)x(\d+)$/.exec(sizeOption);
 if (sizeOption !== undefined && !sizeMatch) throw new Error(`--size wants WxH, got ${sizeOption}`);
+const snap = Number.parseInt(takeOption("--snap") ?? "0", 10) || 0;
+const { default: Gtk } = await import(`gi://Gtk?version=${snap > 0 ? "3.0" : "4.0"}`);
+const Gdk = snap > 0 ? (await import("gi://Gdk?version=3.0")).default : null;
 const [defaultWidth, defaultHeight] = sizeMatch ? [Number(sizeMatch[1]), Number(sizeMatch[2])] : [640, 400];
 const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
@@ -109,16 +116,32 @@ const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
 const closeAfter = Number.parseInt(takeOption("--close-after") ?? "0", 10);
 const firstIndex = Number.parseInt(takeOption("--first-index") ?? "1", 10);
-const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] =
-  args.map((a) => Number.parseInt(a, 10)).filter((n) => Number.isFinite(n));
+const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] = args
+  .map((a) => Number.parseInt(a, 10))
+  .filter((n) => Number.isFinite(n));
 
 // GDK sends the program name as the Wayland app id; it has to be set first.
 if (appId !== undefined) GLib.set_prgname(appId);
-Gtk.init();
+Gtk.init(snap > 0 ? [] : undefined);
 const loop = new GLib.MainLoop(null, false);
 let open = [];
 
+function openSnapping(round, index) {
+  const win = new Gtk.Window({
+    title: `test-window r${round} w${index + firstIndex - 1} snap${snap}`,
+    default_width: defaultWidth,
+    default_height: defaultHeight,
+  });
+  win.add(new Gtk.Label({ label: `round ${round}, window ${index}` }));
+  const hints = new Gdk.Geometry({ width_inc: snap, height_inc: snap, base_width: 0, base_height: 0 });
+  win.set_geometry_hints(null, hints, Gdk.WindowHints.RESIZE_INC | Gdk.WindowHints.BASE_SIZE);
+  win.show_all();
+  open.push(win);
+  print(`opened round ${round} window ${index}`);
+}
+
 function openWindow(round, index) {
+  if (snap > 0) return openSnapping(round, index);
   const win = new Gtk.Window({
     title: `test-window r${round} w${index + firstIndex - 1}${sizeMatch ? ` size${defaultWidth}x${defaultHeight}` : ""}`,
     default_width: defaultWidth,
