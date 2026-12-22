@@ -10,12 +10,22 @@
   `Effort` estimate (Low, Medium, High); it moves to `In Progress` when work on
   it starts, and to `Done` when its PR merges. Keep issue titles and bodies to the
   idea; how it was built goes in the PR and its commits.
+- Every issue is triaged before a PR starts on it (the `issue-triage` skill):
+  labels, priority and effort, a pre-investigation (reproduction, likely
+  cause, the paths the change touches, the test plan) in a `Triage` comment,
+  and the user's answer to every open behaviour question. It then gets the
+  `triaged` label.
 - Never commit directly to `main`. Branch first, named after the issue:
-  `NN-short-slug` (e.g. `105-stack-bar-follows-window`).
+  `NN-short-slug` (e.g. `105-stack-bar-follows-window`), in a worktree of its
+  own under `.claude/worktrees/`, so PRs can be worked on side by side; the
+  main checkout stays on `main`.
 - One PR per issue; its description says `Closes #NN`. Work with no issue
   yet (tooling, docs) gets one first, or a descriptive branch name when it is
   too small to plan. Commit only when the user has explicitly approved the
   work after testing.
+- A PR that changes what the user sees or does carries sandbox screenshots
+  (before and after) and short recordings of each changed interaction. The
+  reviewer and the user both check them before it merges.
 - Break each PR into logically separated commits — one per distinct defect or
   concern, each type-checking on its own so the history stays bisectable. When
   a PR fixes several bugs found across testing rounds, each bug gets its own
@@ -145,6 +155,16 @@ SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name co
 - **Serial group:** a scenario that traces frames, samples every paint or
   times anything goes in a `*.serial.test.ts` file, since load skews it
   (details in `docs/scenarios.md`).
+- **Every path a change drives is covered.** Before coding, list the
+  interactions that reach the changed code (for drawn chrome at least open,
+  close, move, stack, resize, focus, overview, workspace switch, focus mode)
+  and name the scenario covering each; write the missing ones.
+- **Slow clients too.** A scenario about animation, spawning or anything drawn
+  alongside a window also runs with a client that commits late
+  (`--slow-commit`): real apps do, the default test client does not.
+- **One suite at a time.** Parallel PRs run scenarios under
+  `flock "$XDG_RUNTIME_DIR/parquet-scenarios.lock"`, since load skews the
+  serial group.
 - **While iterating**, run what the change can affect, and the full suite
   before committing: the table of `SCENARIO_FILES=` rows per module is in
   `docs/scenarios.md`, under "What to run".
