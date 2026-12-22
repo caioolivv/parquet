@@ -2,7 +2,9 @@
 
 // Monitors of different resolutions and scales: a window alone on a monitor
 // fills exactly that monitor's work area (less the outer gaps), whatever its
-// size, also after the monitor's scale changes at runtime.
+// size, also after the monitor's scale changes at runtime. The small and
+// fractionally scaled displays (#157) are a 1280x720 panel at 100% and a
+// 1920x1080 one at 125% and 150%, 1536x864 and 1280x720 logical.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -86,3 +88,38 @@ test("monitor sizes: 1920x1080 beside 2560x1440, then scale 2", async (t) => {
     await eachAloneFillsItsMonitor(s, "at scale 2");
   });
 });
+
+// The 720p monitor stays at 100% on the left, so the scaled one starts at
+// x=1280 and the two stay adjacent at every scale.
+async function scaleTo(s: Session, scale: number): Promise<void> {
+  await s.applyMonitors([
+    { x: 0, y: 0, primary: false, connector: "Meta-0" },
+    { x: 1280, y: 0, scale, primary: true, connector: "Meta-1" },
+  ]);
+  await s.waitFor(
+    async () => ({ state: await s.displayState(), mons: await s.monitors() }),
+    ({ state, mons }) =>
+      state.logical.some((l) => l.connectors[0] === "Meta-1" && l.scale === scale && l.x === 1280) &&
+      mons.some((m) => m.geometry.x === 1280 && m.geometry.width === Math.round(1920 / scale)),
+    { what: `the scale ${scale} to apply` },
+  );
+}
+
+for (const [client, flags] of [
+  ["", []],
+  [", slow client", ["--slow-commit", "70"]],
+] as const) {
+  test(`monitor sizes: 1280x720 beside 1920x1080 at 125% and 150%${client}`, async (t) => {
+    await withSession(t, { monitors: 2, flags: ["size=1280x720,1920x1080"] }, async (s) => {
+      s.spawn("2", "100", "1", ...flags);
+      await s.waitForWindows(2);
+      await s.settled();
+
+      for (const scale of [1.25, 1.5]) {
+        await scaleTo(s, scale);
+        await spreadOnePerMonitor(s);
+        await eachAloneFillsItsMonitor(s, `at scale ${scale}`);
+      }
+    });
+  });
+}
