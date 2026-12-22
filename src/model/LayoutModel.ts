@@ -39,6 +39,9 @@ import { ancestorSplits, type FitEnv, fitInsertion, type InsertionFit, splitsAro
 import { loadTree, nodeHolding, type SavedNode, saveTree } from "./SavedTree.js";
 import type { MetaWindow, SplitAxis, WindowId, WorkAreaRect } from "./types.js";
 
+// Owns the layout trees, one per workspace and monitor. Edits go through
+// this model to keep each window in at most one leaf across all trees.
+
 export type MonitorKey = { workspaceId: number; monitorIndex: number };
 
 export type SavedScreenTree = MonitorKey & { root: SavedNode };

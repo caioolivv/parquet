@@ -14,6 +14,9 @@ import {
 import { Logger } from "./Logger.js";
 import type { MetaWindow, SplitAxis, WindowId, WorkAreaRect } from "./types.js";
 
+// Owns floating-window state and the geometry and tree origins needed to
+// return windows to their tiles.
+
 // The tree position a window occupied before it was floated, the inverse of
 // the removal that took it out: re-splitting the promoted sibling on the same
 // axis, ratio and side reproduces the original tree. A window floated out of a

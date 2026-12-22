@@ -5,6 +5,9 @@ import Mtk from "gi://Mtk";
 import { withinPixel } from "../model/Rect.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
+// Translates Mutter's frame and size constraints into the geometry used
+// by placement, so target checks account for what clients can accept.
+
 // Slack, per axis, when a window's size is compared with its target or with
 // its client's minimum (see matchesTarget): absorbs rounding in the
 // client-to-frame conversion and a client that settles a few pixels off.

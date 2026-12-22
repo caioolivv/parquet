@@ -3,6 +3,9 @@
 import { splitRect, wholeRect } from "./Rect.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
+// The binary split tree of tiles and stacks, with operations over a tree
+// and its geometry. LayoutModel owns the trees that make up the live layout.
+
 export type SplitNode = {
   kind: "split";
   axis: SplitAxis;

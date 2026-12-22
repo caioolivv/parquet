@@ -14,6 +14,10 @@ import { SpawnHold } from "./SpawnHold.js";
 import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
 import { WindowTransitions } from "./WindowTransition.js";
 
+// Turns computed frames into window placements and owns their last targets
+// and placement hints. Coordinates transitions, spawn holds and settling
+// so asynchronous client redraws can follow the layout.
+
 // How long an animateFrom hint stays good: long enough for the relayout it
 // was set for (the same turn, or the next idle), short enough that a hint
 // stranded by a lock never fires.

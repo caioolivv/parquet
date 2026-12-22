@@ -2,6 +2,9 @@
 
 import type { MetaWindow } from "./types.js";
 
+// Finds an ancestor of a transient window through nested dialogs, with
+// a bounded walk to keep malformed client parentage from hanging the shell.
+
 // How far up a transient-for chain to look: dialogs nest a few deep at most.
 const MAX_DEPTH = 8;
 

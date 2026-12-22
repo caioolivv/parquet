@@ -11,6 +11,9 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor, MetaWindowConfig, WorkAreaRect } from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 
+// Owns initial window size negotiation and the remembered app sizes that
+// let a new client open directly at its predicted tile.
+
 // Where a window will be tiled.
 export interface Place {
   tile: WorkAreaRect;

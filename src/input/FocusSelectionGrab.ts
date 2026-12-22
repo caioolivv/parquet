@@ -6,6 +6,9 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import { Logger } from "../model/Logger.js";
 
+// Owns the modal input grab for keyboard selection in focus mode, so a
+// selection can be navigated without sending keystrokes to the centered app.
+
 // What the grab reports while a focus-mode thumbnail is selected from the
 // keyboard. The Coordinator decides what each one does.
 export interface SelectionGrabHandlers {

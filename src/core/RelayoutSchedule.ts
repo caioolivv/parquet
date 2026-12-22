@@ -7,6 +7,9 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow } from "../model/types.js";
 import type { MotionKind } from "../placement/Animations.js";
 
+// Owns the timing of relayouts, merging requests so a burst of events
+// reaches placement as one pass and a request within a pass can wait.
+
 // More relayouts than this within RATE_WINDOW_US is a feedback loop, not user
 // activity: a spawn burst or a hot-plug merge stays well under it.
 const RATE_LIMIT = 20;

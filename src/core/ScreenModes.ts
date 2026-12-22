@@ -19,6 +19,9 @@ import { type PanelHost, PanelIndicator } from "../ui/PanelIndicator.js";
 import type { MaximizePolicy } from "./MaximizePolicy.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
+// Owns the layout mode policy for each workspace and monitor, applying
+// configured defaults and user choices through the model and FocusMode.
+
 // ScreenModes as plain data, windows by id and workspaces by index.
 export type SavedScreenModes = {
   modes: SavedModes;

@@ -15,6 +15,9 @@ import { animationsEnabled } from "./Animations.js";
 import { clampToMinSize, matchesTarget, readFrame } from "./FrameFit.js";
 import type { WindowTransitions } from "./WindowTransition.js";
 
+// Owns placements waiting for an un-maximize to settle, so the move
+// can land once the client has answered the size change.
+
 // The longest we wait for a client to commit an un-maximize before moving the
 // window anyway. A move sent while the un-maximize configure is in flight is
 // dropped, so the move waits for the client's commit (`size-changed`; see

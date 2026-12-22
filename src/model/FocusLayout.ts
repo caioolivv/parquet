@@ -3,6 +3,9 @@
 import { stripSlots } from "./StripLayout.js";
 import type { WorkAreaRect } from "./types.js";
 
+// Computes focus mode's frames and strip slots from the work area, shared
+// by placement and the views so the thumbnails match their windows.
+
 export { clampFirst, revealFirst } from "./StripLayout.js";
 
 // Geometry of focus mode for one (workspace, monitor): a strip of square

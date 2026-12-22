@@ -2,6 +2,9 @@
 
 import type { SplitAxis, WorkAreaRect } from "./types.js";
 
+// Shared rectangle arithmetic for layout and placement, keeping pixel
+// rounding and geometry comparisons consistent between them.
+
 // The rect at whole pixels, with no negative size.
 export function wholeRect(rect: WorkAreaRect): WorkAreaRect {
   return {

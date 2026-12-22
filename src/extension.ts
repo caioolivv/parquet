@@ -12,6 +12,9 @@ import { pinLogLevel } from "./model/Logger.js";
 import type { AnimationRecord, WorkReport } from "./model/Stats.js";
 import { Settings } from "./shell/Settings.js";
 
+// GNOME Shell's extension entry point. Owns the Coordinator and Settings
+// for each enable and the snapshot that can survive a brief disable.
+
 // How long what disable() kept stays good for. The shell enables the
 // extension again in the same call, within milliseconds; this only stops a
 // snapshot whose enable() never came from being taken up by a later one.
