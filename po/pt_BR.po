@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 16:11-0300\n"
+"POT-Creation-Date: 2026-12-21 23:52-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -388,20 +388,20 @@ msgid "Move"
 msgstr "Mover"
 
 #: src/prefs/KeybindingsPage.ts:38
-msgid "Move left"
-msgstr "Mover para a esquerda"
+msgid "Move window or stack left"
+msgstr "Mover janela ou pilha para a esquerda"
 
 #: src/prefs/KeybindingsPage.ts:39
-msgid "Move down"
-msgstr "Mover para baixo"
+msgid "Move window or stack down"
+msgstr "Mover janela ou pilha para baixo"
 
 #: src/prefs/KeybindingsPage.ts:40
-msgid "Move up"
-msgstr "Mover para cima"
+msgid "Move window or stack up"
+msgstr "Mover janela ou pilha para cima"
 
 #: src/prefs/KeybindingsPage.ts:41
-msgid "Move right"
-msgstr "Mover para a direita"
+msgid "Move window or stack right"
+msgstr "Mover janela ou pilha para a direita"
 
 #: src/prefs/KeybindingsPage.ts:45
 msgid "Resize"
@@ -424,20 +424,20 @@ msgid "Wider"
 msgstr "Mais larga"
 
 #: src/prefs/KeybindingsPage.ts:56
-msgid "Stack onto the window to the left"
-msgstr "Empilhar sobre a janela à esquerda"
+msgid "Stack or unstack to the left"
+msgstr "Empilhar ou desempilhar à esquerda"
 
 #: src/prefs/KeybindingsPage.ts:57
-msgid "Stack onto the window below"
-msgstr "Empilhar sobre a janela abaixo"
+msgid "Stack or unstack downward"
+msgstr "Empilhar ou desempilhar para baixo"
 
 #: src/prefs/KeybindingsPage.ts:58
-msgid "Stack onto the window above"
-msgstr "Empilhar sobre a janela acima"
+msgid "Stack or unstack upward"
+msgstr "Empilhar ou desempilhar para cima"
 
 #: src/prefs/KeybindingsPage.ts:59
-msgid "Stack onto the window to the right"
-msgstr "Empilhar sobre a janela à direita"
+msgid "Stack or unstack to the right"
+msgstr "Empilhar ou desempilhar à direita"
 
 #: src/prefs/KeybindingsPage.ts:60
 msgid "Next window of the stack"
@@ -609,8 +609,8 @@ msgstr "Troque com ela: %s."
 
 #: src/prefs/Welcome.ts:67
 #, javascript-format
-msgid "Move the window: %s."
-msgstr "Mova a janela: %s."
+msgid "Move the window or its whole stack: %s."
+msgstr "Mova a janela ou toda a sua pilha: %s."
 
 #: src/prefs/Welcome.ts:68
 #, javascript-format
@@ -647,11 +647,11 @@ msgstr "%s tira uma janela do layout, e a coloca de volta."
 #: src/prefs/Welcome.ts:86
 #, javascript-format
 msgid ""
-"%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch "
-"between them."
+"%s joins a neighboring tile or takes the window out beside its stack; %s and "
+"%s switch between tabs."
 msgstr ""
-"%s a empilha sobre uma vizinha, dividindo um espaço com abas; %s e %s "
-"alternam entre elas."
+"%s a empilha em um espaço vizinho ou a retira para o lado da pilha; %s e %s "
+"alternam entre as abas."
 
 #: src/prefs/Welcome.ts:91
 msgid ""
@@ -788,6 +788,24 @@ msgstr "Esta janela"
 #, javascript-format
 msgid "Every %s Window"
 msgstr "Todas as janelas de %s"
+
+#~ msgid "Move left"
+#~ msgstr "Mover para a esquerda"
+
+#~ msgid "Move down"
+#~ msgstr "Mover para baixo"
+
+#~ msgid "Move up"
+#~ msgstr "Mover para cima"
+
+#~ msgid "Move right"
+#~ msgstr "Mover para a direita"
+
+#~ msgid "Stack onto the window below"
+#~ msgstr "Empilhar sobre a janela abaixo"
+
+#~ msgid "Stack onto the window above"
+#~ msgstr "Empilhar sobre a janela acima"
 
 #~ msgid "Size of the centered window"
 #~ msgstr "Tamanho da janela central"

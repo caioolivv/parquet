@@ -35,10 +35,10 @@ const GROUPS: ReadonlyArray<readonly [title: string, bindings: readonly Binding[
   [
     N_("Move"),
     [
-      ["move-left", N_("Move left")],
-      ["move-down", N_("Move down")],
-      ["move-up", N_("Move up")],
-      ["move-right", N_("Move right")],
+      ["move-left", N_("Move window or stack left")],
+      ["move-down", N_("Move window or stack down")],
+      ["move-up", N_("Move window or stack up")],
+      ["move-right", N_("Move window or stack right")],
     ],
   ],
   [
@@ -53,10 +53,10 @@ const GROUPS: ReadonlyArray<readonly [title: string, bindings: readonly Binding[
   [
     N_("Stacks"),
     [
-      ["stack-left", N_("Stack onto the window to the left")],
-      ["stack-down", N_("Stack onto the window below")],
-      ["stack-up", N_("Stack onto the window above")],
-      ["stack-right", N_("Stack onto the window to the right")],
+      ["stack-left", N_("Stack or unstack to the left")],
+      ["stack-down", N_("Stack or unstack downward")],
+      ["stack-up", N_("Stack or unstack upward")],
+      ["stack-right", N_("Stack or unstack to the right")],
       ["stack-next", N_("Next window of the stack")],
       ["stack-prev", N_("Previous window of the stack")],
     ],

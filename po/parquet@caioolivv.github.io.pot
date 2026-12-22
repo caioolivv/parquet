@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 16:11-0300\n"
+"POT-Creation-Date: 2026-12-21 23:52-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -370,19 +370,19 @@ msgid "Move"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:38
-msgid "Move left"
+msgid "Move window or stack left"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:39
-msgid "Move down"
+msgid "Move window or stack down"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:40
-msgid "Move up"
+msgid "Move window or stack up"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:41
-msgid "Move right"
+msgid "Move window or stack right"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:45
@@ -406,19 +406,19 @@ msgid "Wider"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:56
-msgid "Stack onto the window to the left"
+msgid "Stack or unstack to the left"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:57
-msgid "Stack onto the window below"
+msgid "Stack or unstack downward"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:58
-msgid "Stack onto the window above"
+msgid "Stack or unstack upward"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:59
-msgid "Stack onto the window to the right"
+msgid "Stack or unstack to the right"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:60
@@ -582,7 +582,7 @@ msgstr ""
 
 #: src/prefs/Welcome.ts:67
 #, javascript-format
-msgid "Move the window: %s."
+msgid "Move the window or its whole stack: %s."
 msgstr ""
 
 #: src/prefs/Welcome.ts:68
@@ -617,8 +617,8 @@ msgstr ""
 #: src/prefs/Welcome.ts:86
 #, javascript-format
 msgid ""
-"%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch "
-"between them."
+"%s joins a neighboring tile or takes the window out beside its stack; %s and "
+"%s switch between tabs."
 msgstr ""
 
 #: src/prefs/Welcome.ts:91

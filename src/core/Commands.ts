@@ -108,15 +108,19 @@ export function swapInDirection(h: CommandHooks, direction: Direction): void {
   h.relayouts.request();
 }
 
-// Puts the focused window in a stack with the tiled window in `direction`: it
-// leaves its own tile (or stack) and joins that one's, shown there. Nothing
-// happens at a boundary.
+// Takes the focused window out of its stack, or joins the tiled window in
+// `direction` if it has a tile of its own.
 export function stackInDirection(h: CommandHooks, direction: Direction): void {
   const focused = h.tracker.getFocusedManaged();
   if (!focused) return;
   if (h.blockedByMode(focused, "stack")) return;
   if (h.floating.isFloating(focused)) return;
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
+  const sourceMon = h.workspaceManager.getMonitorIndexForWindow(focused);
+  if (h.model.leafOf(focused)?.stack) {
+    moveOutOfStack(h, focused, workspaceId, sourceMon, direction);
+    return;
+  }
   const target = findWindowInDirection(tiledFrames(h, workspaceId), focused, direction);
   if (!target) return;
   stackOnto(h, focused, target, `stack ${direction}`);
@@ -169,7 +173,7 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
   next.focus(global.get_current_time());
 }
 
-// Moves the focused window in `direction`: out of its stack, beside the
+// Moves the focused window or its whole stack in `direction`: beside the
 // tile there, onto an empty monitor beyond the edge, or round its sibling
 // at the edge. Refused, with nothing changed, when the windows would not fit.
 export function moveInDirection(h: CommandHooks, direction: Direction): void {
@@ -183,11 +187,6 @@ export function moveInDirection(h: CommandHooks, direction: Direction): void {
   const frames = tiledFrames(h, workspaceId);
   const sourceTree = h.model.treeFor(workspaceId, sourceMon);
   const focusedLeaf = sourceTree ? findLeaf(sourceTree, focused) : null;
-  // A window of a stack moves out of it, beside its tile.
-  if (focusedLeaf?.stack) {
-    moveOutOfStack(h, focused, workspaceId, sourceMon, direction);
-    return;
-  }
 
   const target = findWindowInDirection(frames, focused, direction);
   const move = { focused, workspaceId, sourceMon, direction };
@@ -258,6 +257,9 @@ function moveAtEdge(
     ? findEmptyMonitorInDirection(h, workspaceId, sourceMon, srcTile, direction)
     : null;
   if (emptyMon !== null) {
+    if (focusedLeaf?.stack) {
+      return h.model.tryMoveLeaf(h.editScope(workspaceId), `move ${direction}`, focused, emptyMon, null);
+    }
     h.model.placeAlone(focused, workspaceId, emptyMon);
     return true;
   }
@@ -337,7 +339,9 @@ function insertBeside(h: CommandHooks, move: Move, frames: WindowFrame[], target
     place,
   );
   const scope = h.editScope(workspaceId);
-  return h.model.tryInsertNextTo(scope, `move ${direction}`, focused, targetMon, target, axis, place);
+  return h.model.leafOf(focused)?.stack
+    ? h.model.tryMoveLeaf(scope, `move ${direction}`, focused, targetMon, { target, axis, place })
+    : h.model.tryInsertNextTo(scope, `move ${direction}`, focused, targetMon, target, axis, place);
 }
 
 // The nearest monitor in `direction` with no windows and tiling on, that the

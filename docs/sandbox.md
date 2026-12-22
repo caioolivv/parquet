@@ -59,7 +59,9 @@ Gotchas:
   segfaults the shell.
 - **Settings are schema defaults, not the user's.** The session keeps settings
   in memory, so the keybindings are the schema's (`Super+Shift+H` swap,
-  `Super+Alt+H/J/K/L` move, `Super+Ctrl+H/J/K/L` resize) even if the user has rebound them, and any
+  `Super+Alt+H/J/K/L` move a window or stack,
+  `Super+Shift+Alt+H/J/K/L` stack or unstack, `Super+Ctrl+H/J/K/L` resize)
+  even if the user has rebound them, and any
   setting changed during a test is gone when the session stops.
 - **`Super+H` is also GNOME's default `minimize` binding,** so in the sandbox
   it minimizes the focused window *and* moves focus left. Clear it before

@@ -161,7 +161,13 @@ export function removeWindow(
     return root;
   }
 
+  return detachLeaf(root, leaf);
+}
+
+// Removes a tile with all its members, promoting its sibling in its place.
+export function detachLeaf(root: TreeNode, leaf: LeafNode): TreeNode | null {
   const parent = leaf.parent;
+  leaf.parent = null;
   if (parent === null) {
     return null;
   }
@@ -182,10 +188,10 @@ export function removeWindow(
   return root;
 }
 
-// Undoes removeWindow for `leaf`, whose parent split was `parent`: puts that
+// Undoes detachLeaf for `leaf`, whose parent split was `parent`: puts that
 // split node back where its other child now sits, with its axis, ratio and
-// sides, which removeWindow leaves alone. Only valid while the tree around
-// the sibling is as removeWindow left it. Returns the tree's root.
+// sides, which detachLeaf leaves alone. Only valid while the tree around
+// the sibling is as detachLeaf left it. Returns the tree's root.
 export function reattach(leaf: LeafNode, parent: SplitNode): TreeNode {
   const sibling = parent.first === leaf ? parent.second : parent.first;
   const grandparent = parent.parent;

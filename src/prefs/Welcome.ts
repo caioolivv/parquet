@@ -64,7 +64,7 @@ function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text:
       [
         fmt(_("Focus a neighbor with %s."), bold(directions(ctx, "focus"))),
         fmt(_("Swap with it: %s."), bold(directions(ctx, "swap"))),
-        fmt(_("Move the window: %s."), bold(directions(ctx, "move"))),
+        fmt(_("Move the window or its whole stack: %s."), bold(directions(ctx, "move"))),
         fmt(_("Resize it: %s."), bold(directions(ctx, "resize"))),
         fmt(_("%s turns it around its neighbor."), bold(label(ctx, "toggle-orientation"))),
       ].join("\n"),
@@ -83,7 +83,9 @@ function slides(ctx: PrefsContext): Array<[drawing: string, title: string, text:
       [
         fmt(_("%s takes a window out of the layout, and puts it back."), bold(label(ctx, "toggle-float"))),
         fmt(
-          _("%s stacks it onto a neighbor, sharing one tile with tabs; %s and %s switch between them."),
+          _(
+            "%s joins a neighboring tile or takes the window out beside its stack; %s and %s switch between tabs.",
+          ),
           bold(directions(ctx, "stack")),
           bold(label(ctx, "stack-next")),
           bold(label(ctx, "stack-prev")),
