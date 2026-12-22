@@ -128,10 +128,13 @@ export class Coordinator {
   private readonly hider = new WindowHider();
   // Keeps the hidden members of every stack hidden.
   private readonly stacks = new Stacks(this.hider);
+  // The windows with a tile of their own at the last relayout.
+  private aloneInTile = new Set<MetaWindow>();
   // The strips of tabs along the top of stacks' tiles.
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     isAnimating: (window): boolean => this.applier.isAnimating(window),
+    afterCommit: (window, ready): (() => void) | null => this.applier.afterCommit(window, ready),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     relayout: (): void => this.relayouts.request(),
   });
@@ -1248,6 +1251,7 @@ export class Coordinator {
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
+    this.stackStrips.startEntrances();
     this.screenModes.refreshPanel();
     // A window that just opened, floated, or moved to a screen in another
     // mode: none of it changes the focus, which the border follows itself.
@@ -1403,12 +1407,15 @@ export class Coordinator {
   // focus mode, whose tiles are not on screen.
   private syncStacks(): void {
     const hidden = new Set<MetaWindow>();
+    const alone = new Set<MetaWindow>();
     const strips: StackStripEntry[] = [];
     const monitorCount = this.workspaceManager.getMonitorCount();
     const settings = this.frameSettings();
     for (const { workspaceId, monitorIndex } of this.model.keys()) {
       const tree = this.model.treeFor(workspaceId, monitorIndex);
       const leaves = stackLeaves(tree);
+      const stacked = new Set(leaves.flatMap(membersOf));
+      for (const window of extractWindows(tree)) if (!stacked.has(window)) alone.add(window);
       // With tiling off, a stack's members are all on screen.
       if (!tree || leaves.length === 0 || this.screenModes.isNoTiling(workspaceId, monitorIndex)) continue;
       for (const leaf of leaves) {
@@ -1425,9 +1432,11 @@ export class Coordinator {
             workspaceId,
             monitorIndex,
             layout: Frames.stackLayout(tile, membersOf(leaf).length, settings),
+            fromTile: membersOf(leaf).some((w) => this.aloneInTile.has(w)),
           });
       }
     }
+    this.aloneInTile = alone;
     this.stacks.sync(hidden);
     this.stackStrips.sync(strips);
   }

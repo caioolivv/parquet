@@ -619,6 +619,10 @@ export class LayoutApplier {
     return this.transitions.isActive(window);
   }
 
+  afterCommit(window: MetaWindow, ready: () => void): (() => void) | null {
+    return this.transitions.afterCommit(window, ready);
+  }
+
   // Whether the window is at the tile it was last given, or as close as its
   // client's minimum and maximum sizes let it get.
   private isAtLastTarget(window: MetaWindow): boolean {

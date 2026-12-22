@@ -247,6 +247,10 @@ author's laptop; they show an order of magnitude, not a guarantee.
   overview, is not laid out: its transformed position and size are not finite,
   and a `Clutter.Clone` of it draws nothing. `allocate_preferred_size()` has no
   effect on it until it has a mapped clone (seen on GNOME Shell 51).
+- GNOME's screen recorder can miss what the screen shows. With an actor made at
+  opacity 0 above a window just dropped by a drag, the recording lacks the
+  window for one frame, though the stage's own pixels have it; from opacity 1
+  it does not (seen on GNOME Shell 51, not explained).
 - `actor.paint_to_content(clip)` paints the actor's own content, unscaled
   whatever the actor's transform, and throws in the GIR (the shell does not
   guard it).

@@ -60,12 +60,20 @@ export interface StackStripEntry {
   workspaceId: number;
   monitorIndex: number;
   layout: StackLayout;
+  // A member had a tile of its own until now.
+  fromTile: boolean;
 }
+
+// Where a new bar's fade starts. 1 shows nothing either, and at 0 a recording
+// of a Ctrl-drop misses the dropped window for a frame, though the screen has
+// it. See docs/mutter.md, "Window actors and visibility".
+const FADE_FROM = 1;
 
 export interface StackStripHooks {
   animationsEnabled(): boolean;
   // Whether a transition of ours holds the window, and so is what scales it.
   isAnimating(window: MetaWindow): boolean;
+  afterCommit(window: MetaWindow, ready: () => void): (() => void) | null;
   activeWorkspaceId(): number;
   // The bar scrolled: lay it out again.
   relayout(): void;
@@ -80,6 +88,9 @@ interface Strip {
   // resize and cascade; a transition's scale it does not take (see fit).
   holder: Clutter.Actor;
   bar: St.Widget;
+  // A new holder waiting for the placement that will move its window.
+  entrance: { cancel?: () => void } | null;
+  active: boolean;
   followed: Followed | null;
   // The last layout, and how far the shown window's frame sits inside its
   // actor (the client's shadow), which its coordinates add.
@@ -111,6 +122,7 @@ export class StackStrips {
   private restackedId: number | null = null;
   private uiGroupChildAddedId: number | null = null;
   private focusId: number | null = null;
+  private animationsId: number | null = null;
   private overviewIds: number[] = [];
   private desktop: Gio.Settings | null = null;
   private schemeId: number | null = null;
@@ -133,6 +145,8 @@ export class StackStrips {
     this.strips.clear();
     for (const entry of entries) {
       let strip = kept.get(entry.leaf);
+      // A bar kept from another tile moved here and does not appear.
+      const appearing = !strip && entry.fromTile;
       if (!strip) {
         const holder = this.makeHolder();
         strip = {
@@ -141,6 +155,8 @@ export class StackStrips {
           monitorIndex: entry.monitorIndex,
           holder,
           bar: this.makeBar(holder),
+          entrance: null,
+          active: entry.workspaceId === active,
           followed: null,
           layout: entry.layout,
           margin: { x: 0, y: 0 },
@@ -159,7 +175,7 @@ export class StackStrips {
       strip.leaf = entry.leaf;
       strip.workspaceId = entry.workspaceId;
       strip.monitorIndex = entry.monitorIndex;
-      this.syncStrip(strip, entry.layout, entry.workspaceId === active, animate);
+      this.syncStrip(strip, entry.layout, entry.workspaceId === active, animate, appearing);
     }
     const staying = new Set(kept.values());
     for (const strip of before) {
@@ -307,7 +323,21 @@ export class StackStrips {
     strip.holder.visible = false;
   }
 
-  private syncStrip(strip: Strip, layout: StackLayout, visible: boolean, animate: boolean): void {
+  private syncStrip(
+    strip: Strip,
+    layout: StackLayout,
+    visible: boolean,
+    animate: boolean,
+    appearing: boolean,
+  ): void {
+    // Placement can replace its transition below; subscribe again once it
+    // knows which transition actually owns the window.
+    if (strip.entrance) {
+      strip.entrance.cancel?.();
+      delete strip.entrance.cancel;
+    }
+    if (!animate || (visible && !strip.active)) this.finishEntrance(strip);
+    strip.active = visible;
     const members = membersOf(strip.leaf);
     strip.count = members.length;
     strip.capacity = Math.max(1, layout.capacity);
@@ -365,7 +395,13 @@ export class StackStrips {
       strip.marks = null;
     }
     this.placeChrome(strip, animate && !resized);
-    if (animate && strip.holder.visible) for (const tab of fresh) tab.appear(this.contentOpacity(strip));
+    // A bar that appears fades in whole: its tabs fading too would lag behind it.
+    if (animate && strip.holder.visible) {
+      if (appearing && visible && !Main.overview.visible) {
+        strip.holder.opacity = FADE_FROM;
+        strip.entrance = {};
+      } else if (!strip.entrance) for (const tab of fresh) tab.appear(this.contentOpacity(strip));
+    }
     this.styleStrip(strip);
     this.orderChildren(strip);
     this.restackStrip(strip);
@@ -501,6 +537,8 @@ export class StackStrips {
   private drop(strip: Strip, animate: boolean): void {
     // Another bar can have its tile by now.
     if (this.strips.get(strip.leaf) === strip) this.strips.delete(strip.leaf);
+    strip.entrance?.cancel?.();
+    strip.entrance = null;
     // What fades is taken out of the holder, which goes at once.
     const fade = animate && strip.holder.visible;
     this.unfollow(strip);
@@ -548,6 +586,11 @@ export class StackStrips {
     if (this.restackedId !== null) return;
     this.restackedId = global.display.connect("restacked", () => this.restack());
     this.focusId = global.display.connect("notify::focus-window", () => this.restyleAll());
+    this.animationsId = St.Settings.get().connect("notify::enable-animations", () => {
+      if (!this.hooks.animationsEnabled()) {
+        for (const strip of this.strips.values()) this.finishEntrance(strip);
+      }
+    });
     this.overviewIds = [
       Main.overview.connect("showing", () => this.fadeOverviewOut()),
       Main.overview.connect("shown", () => this.overviewFader.cutShort()),
@@ -588,6 +631,8 @@ export class StackStrips {
     this.restackedId = null;
     if (this.focusId !== null) global.display.disconnect(this.focusId);
     this.focusId = null;
+    if (this.animationsId !== null) St.Settings.get().disconnect(this.animationsId);
+    this.animationsId = null;
     for (const id of this.overviewIds) Main.overview.disconnect(id);
     this.overviewIds = [];
     this.overviewFader.cutShort();
@@ -601,10 +646,14 @@ export class StackStrips {
   private fadeOverviewOut(): void {
     this.overviewFader.cutShort();
     if (!this.hooks.animationsEnabled()) return;
-    for (const { holder, bar, workspaceId } of this.strips.values()) {
+    for (const strip of this.strips.values()) {
+      const { holder, bar, workspaceId } = strip;
       if (workspaceId !== this.hooks.activeWorkspaceId()) continue;
       // The holder is as large as the window; only the bar is drawn.
       this.overviewFader.fadeCopy(holder, bar);
+      // The copy has taken over a bar still fading in, which must not come
+      // back from the overview faint.
+      this.finishEntrance(strip);
     }
   }
 
@@ -624,10 +673,36 @@ export class StackStrips {
     const arrived = this.overviewFader.takeArrived();
     if (!this.hooks.animationsEnabled()) return;
     for (const { holder } of this.strips.values()) {
-      if (arrived.has(holder)) continue;
-      holder.opacity = 0;
-      holder.ease({ opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+      if (!arrived.has(holder)) this.fadeIn(holder);
     }
+  }
+
+  // Called after placement, when it is known whether the window is waiting
+  // for a commit or has already started moving.
+  startEntrances(): void {
+    for (const strip of this.strips.values()) {
+      if (!strip.entrance) continue;
+      const ready = (): void => {
+        strip.entrance = null;
+        if (this.hooks.animationsEnabled()) this.fadeIn(strip.holder);
+        else this.finishEntrance(strip);
+      };
+      const cancel = this.hooks.afterCommit(strip.leaf.window, ready);
+      if (cancel) strip.entrance.cancel = cancel;
+      else ready();
+    }
+  }
+
+  private finishEntrance(strip: Strip): void {
+    strip.entrance?.cancel?.();
+    strip.entrance = null;
+    strip.holder.remove_transition("opacity");
+    strip.holder.opacity = 255;
+  }
+
+  private fadeIn(holder: Clutter.Actor): void {
+    holder.opacity = FADE_FROM;
+    holder.ease({ opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
   }
 
   // The workspace-switch slide draws window clones only: each bar is copied

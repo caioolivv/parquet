@@ -110,6 +110,7 @@ interface Transition {
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
+  onReady: (() => void) | null;
   // How it moves, decided when it began.
   motion: Motion;
 }
@@ -188,6 +189,23 @@ export class WindowTransitions {
   isPending(window: MetaWindow): boolean {
     const transition = this.active.get(window);
     return transition !== undefined && !transition.animating;
+  }
+
+  // Chrome that follows the real actor waits with it, including on timeout.
+  // Returns null when placement did not leave a commit outstanding.
+  afterCommit(window: MetaWindow, ready: () => void): (() => void) | null {
+    const transition = this.active.get(window);
+    if (!transition || transition.animating) return null;
+    transition.onReady = ready;
+    return () => {
+      if (transition.onReady === ready) transition.onReady = null;
+    };
+  }
+
+  private notifyReady(transition: Transition): void {
+    const ready = transition.onReady;
+    transition.onReady = null;
+    ready?.();
   }
 
   // Where the window is drawn right now when an animation of ours has it off
@@ -321,6 +339,7 @@ export class WindowTransitions {
       snapshotUs: shot.us,
       retargeted: false,
       animating: false,
+      onReady: null,
     };
     this.hideUntilCommit(window, transition);
 
@@ -728,6 +747,7 @@ export class WindowTransitions {
     // next, not to this transition.
     this.disconnectSignals(transition);
     this.crossfade(transition, to, context);
+    this.notifyReady(transition);
   }
 
   // Superimposes the two layers and eases them apart, unless the window ended
@@ -865,6 +885,7 @@ export class WindowTransitions {
   private finish(transition: Transition, options: { restoreActor: boolean; retireClone?: boolean }): void {
     this.active.delete(transition.window);
     this.disconnectSignals(transition);
+    this.notifyReady(transition);
 
     if (transition.actorDestroyId !== 0 && options.restoreActor) {
       transition.actor.disconnect(transition.actorDestroyId);
