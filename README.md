@@ -39,11 +39,8 @@ changelog is [CHANGELOG.md](CHANGELOG.md).
   `enable()` takes the copy and clears it, and ignores it if it is over 2
   seconds old ([src/extension.ts](src/extension.ts)).
 - **Shell privates.** Each is read only in
-  [src/shell/ShellPrivate.ts](src/shell/ShellPrivate.ts). All but the panel
-  boxes are guarded, so a shell without them leaves the extension working:
-  - `Main.panel._leftBox`, `_centerBox` and `_rightBox` (`js/ui/panel.js`),
-    to place the panel button in the section the user chose (read
-    directly, as the shell's own `panel.js` defines them);
+  [src/shell/ShellPrivate.ts](src/shell/ShellPrivate.ts). They are guarded,
+  so a shell without them leaves the extension working:
   - `PopupImageMenuItem._ornamentIcon` (`js/ui/popupMenu.js`), to put a menu
     item's dot before its label;
   - `Main.wm._skippedActors`, `_resizePending` and `_sizeChangeWindowDone`

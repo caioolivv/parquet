@@ -504,9 +504,6 @@ export class Coordinator {
       this.unsubscribers.push(
         this.settings.onChanged("show-panel-indicator", () => this.screenModes.syncPanel()),
       );
-      for (const key of ["panel-indicator-box", "panel-indicator-position", "panel-indicator-organizer"]) {
-        this.unsubscribers.push(this.settings.onChanged(key, () => this.screenModes.placePanel()));
-      }
     }
 
     this.lockGuard.start();

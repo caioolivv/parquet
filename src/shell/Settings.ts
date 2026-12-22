@@ -5,14 +5,6 @@ import type Gio from "gi://Gio";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, type LogLevel, setLogLevel } from "../model/Logger.js";
 import { type ModeConfig, parseMode, parseOverrides } from "../model/ModeOverrides.js";
 
-// Where the panel button goes in the top bar.
-export interface PanelPlacement {
-  box: "left" | "center" | "right";
-  position: number;
-  // Leave it where Top Bar Organizer puts it, when that extension is on.
-  organizer: boolean;
-}
-
 export class Settings {
   private readonly gsettings: Gio.Settings;
   private readonly log = new Logger("Settings");
@@ -75,15 +67,6 @@ export class Settings {
 
   get showPanelIndicator(): boolean {
     return this.gsettings.get_boolean("show-panel-indicator");
-  }
-
-  get panelPlacement(): PanelPlacement {
-    const box = this.gsettings.get_string("panel-indicator-box");
-    return {
-      box: box === "left" || box === "center" ? box : "right",
-      position: this.gsettings.get_int("panel-indicator-position"),
-      organizer: this.gsettings.get_boolean("panel-indicator-organizer"),
-    };
   }
 
   get logLevel(): LogLevel {

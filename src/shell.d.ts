@@ -50,15 +50,6 @@ declare module "@girs/gnome-shell/ui/windowManager" {
   }
 }
 
-declare module "@girs/gnome-shell/ui/panel" {
-  interface Panel {
-    // js/ui/panel.js: the top bar's three sections.
-    _leftBox: St.BoxLayout;
-    _centerBox: St.BoxLayout;
-    _rightBox: St.BoxLayout;
-  }
-}
-
 declare module "@girs/gnome-shell/ui/popupMenu" {
   interface PopupImageMenuItem {
     // js/ui/popupMenu.js: the icon showing the item's ornament.

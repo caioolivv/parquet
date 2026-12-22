@@ -258,30 +258,6 @@
       <description>Shows a button in the top bar to set the current screen's layout mode, and to pick a window to stop or start tiling.</description>
     </key>
 
-    <key type="s" name="panel-indicator-box">
-      <choices>
-        <choice value="left"/>
-        <choice value="center"/>
-        <choice value="right"/>
-      </choices>
-      <default>"right"</default>
-      <summary>Section of the top bar for the button</summary>
-      <description>Which section of the top bar holds the button: left, center or right.</description>
-    </key>
-
-    <key type="i" name="panel-indicator-position">
-      <range min="0" max="20"/>
-      <default>0</default>
-      <summary>Place of the button within its section</summary>
-      <description>0 puts the button first in its section, counting from the left; a number past the end puts it last.</description>
-    </key>
-
-    <key type="b" name="panel-indicator-organizer">
-      <default>true</default>
-      <summary>Let Top Bar Organizer place the button</summary>
-      <description>When Top Bar Organizer is enabled, let it decide where the button goes. Off, the button returns to panel-indicator-box and panel-indicator-position whenever Top Bar Organizer moves it. Without Top Bar Organizer this has no effect.</description>
-    </key>
-
     <!-- Preferences -->
     <key type="b" name="welcome-shown">
       <default>false</default>
