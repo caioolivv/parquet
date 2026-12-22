@@ -49,7 +49,7 @@ import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
-import { minFrameSize } from "../placement/FrameFit.js";
+import { isMaximized, minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
@@ -522,17 +522,18 @@ export class Coordinator {
     if (this.settings) {
       this.unsubscribers.push(
         this.settings.onChanged("blacklist-wm-classes", () => {
-          const released = this.tracker.getManagedWindows().filter((w) => !shouldTile(w, this.settings));
-          const tiles = this.keptTiles(released);
-          for (const window of released) this.tracker.release(window);
-          // Moved once released: still managed, the move would reach the
-          // tracker's and the placement's listeners as one of their own.
-          for (const t of tiles) t.window.move_resize_frame(false, t.x, t.y, t.width, t.height);
+          this.releaseNeverTiled();
           // And the other way: a window no rule matches any more is managed
           // again, as if it had just opened. Floating windows never stopped
           // being managed, and the filter refuses a dialog while it has a parent.
           for (const window of this.workspaceManager.listAllWindows()) {
             if (this.tracker.isManaged(window) || !shouldTile(window, this.settings)) continue;
+            this.applier.forget(window);
+            // Out of the layout its size was its own, and floating it again
+            // needs it. Set before the add, which may float it at once.
+            if (!isMaximized(window) && !window.is_fullscreen()) {
+              this.floating.setNaturalSize(window, this.readFrame(window));
+            }
             this.tracker.adopt(window, this.tracker.getFocused());
           }
         }),
@@ -824,7 +825,19 @@ export class Coordinator {
   // centered window has no neighbors to be spaced from.
   private placeOnFloat(window: MetaWindow, options?: { rememberPlacement?: boolean }): void {
     this.maximizePolicy.release(window);
+    const rect = this.floatFrame(window);
+    // Lets un-float tell a window still where it was put from one the user
+    // moved. One floating from birth has no tile to go back to, so it keeps
+    // none and always re-tiles where it is.
+    if (options?.rememberPlacement !== false) {
+      this.floating.setPlacement(window, rect);
+    }
+    this.applier.placeFloating({ window, ...rect });
+  }
 
+  // Where floating `window` puts it: centered on its monitor, at the size its
+  // app opened it at when that is known.
+  private floatFrame(window: MetaWindow): WorkAreaRect {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
@@ -843,14 +856,38 @@ export class Coordinator {
       rect.y,
       source,
     );
+    return rect;
+  }
 
-    // Lets un-float tell a window still where it was put from one the user
-    // moved. One floating from birth has no tile to go back to, so it keeps
-    // none and always re-tiles where it is.
-    if (options?.rememberPlacement !== false) {
-      this.floating.setPlacement(window, rect);
+  // Lets go of every window a never-tile rule now matches. One leaves its tile
+  // as if floated by hand, growing out of its thumbnail if it had one, and is
+  // raised, since it may not have the focus. One already out of the layout, or
+  // full screen, stays where it is.
+  private releaseNeverTiled(): void {
+    const released = this.tracker.getManagedWindows().filter((w) => !shouldTile(w, this.settings));
+    if (released.length === 0) return;
+    // Read before the first one leaves: releasing it forgets its natural size.
+    const thumbnails = new Map(this.focusMode.shownThumbnails().map((t) => [t.window, t.rect]));
+    const placed = global.display
+      .sort_windows_by_stacking(
+        released.filter(
+          (w) =>
+            this.tracker.isAdded(w) &&
+            !this.floating.isFloating(w) &&
+            !w.is_fullscreen() &&
+            !this.dragController.isDragging(w) &&
+            !this.screenModes.isOnNoTilingKey(w),
+        ),
+      )
+      .map((window) => ({ window, rect: this.floatFrame(window), from: thumbnails.get(window) }));
+    for (const window of released) this.tracker.release(window);
+    // Placed once released: still managed, the move would reach the tracker's
+    // listeners as one of the window's own.
+    for (const { window, rect, from } of placed) {
+      this.applier.placeReleased({ window, ...rect }, from);
+      window.raise();
     }
-    this.applier.placeFloating({ window, ...rect });
+    this.relayouts.request();
   }
 
   // The nearest window up `window`'s transient chain that is a focus-mode
@@ -1512,27 +1549,6 @@ export class Coordinator {
       (window) => minFrameSize(window),
       current,
     );
-  }
-
-  // Where windows leaving tiling from a screen in focus mode go: the tiles
-  // its kept layout holds for them, regardless of their focus-mode frames.
-  // Read before the first one leaves, as each leaving reshapes the tree.
-  // A full-screen, maximized or dragged window stays where it is.
-  private keptTiles(windows: MetaWindow[]): WindowFrame[] {
-    const leaving = new Set(windows);
-    const monitorCount = this.workspaceManager.getMonitorCount();
-    return this.focusMode.describe().flatMap(({ workspaceId, monitorIndex }) => {
-      const tree = this.model.treeFor(workspaceId, monitorIndex);
-      if (!tree || monitorIndex >= monitorCount) return [];
-      return this.tileFrames(tree, workspaceId, monitorIndex).filter(
-        (f) =>
-          leaving.has(f.window) &&
-          !f.window.is_fullscreen() &&
-          !f.window.maximized_horizontally &&
-          !f.window.maximized_vertically &&
-          !this.isExcludedFromRelayout(f.window),
-      );
-    });
   }
 
   private endFocusModeForDisable(resuming: boolean): void {

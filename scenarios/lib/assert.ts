@@ -12,6 +12,17 @@ export function rect(r: Rect): string {
   return `${r.width}x${r.height}+${r.x}+${r.y}`;
 }
 
+// The size spawn-windows.js opens its windows at.
+export const NATURAL = { width: 640, height: 400 };
+
+// Where a window of this size goes when it is floated.
+export const centered = (size: { width: number; height: number }, area: Rect): Rect => ({
+  x: area.x + Math.trunc((area.width - size.width) / 2),
+  y: area.y + Math.trunc((area.height - size.height) / 2),
+  width: size.width,
+  height: size.height,
+});
+
 export function tileFor(snap: Snapshot, id: number): SnapshotTile | undefined {
   return snap.tiles.find((t) => t.id === id);
 }
