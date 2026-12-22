@@ -218,7 +218,10 @@ export class StackStrips {
           actor,
           bindings: followActor(actor, strip.holder),
           windowId: window.connect("size-changed", () => this.onSizeChanged(strip)),
-          actorId: actor.connect("destroy", () => this.unfollow(strip)),
+          // The old actor can emit destroy after the handoff. See docs/mutter.md, "Window actors and visibility".
+          actorId: actor.connect("destroy", () => {
+            if (strip.followed?.actor === actor) this.unfollow(strip);
+          }),
         };
       }
     }
