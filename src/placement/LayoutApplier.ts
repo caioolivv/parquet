@@ -9,6 +9,7 @@ import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { animateCascade, animationsEnabled, type MotionKind, motionOf } from "./Animations.js";
 import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
+import { RefusalShake } from "./RefusalShake.js";
 import { SpawnGuards } from "./SpawnGuard.js";
 import { SpawnHold } from "./SpawnHold.js";
 import { UnmaximizeSettles } from "./UnmaximizeSettle.js";
@@ -90,6 +91,14 @@ export class LayoutApplier {
   // only for ANIMATE_FROM_TTL_US, so a hint left behind by a lock cannot
   // animate from a thumbnail long gone.
   private readonly animateFromHints = new Map<MetaWindow, { rect: WorkAreaRect; at: number }>();
+  private readonly refusalShake = new RefusalShake({
+    isMoving: (window): boolean =>
+      this.settles.has(window) ||
+      this.transitions.isActive(window) ||
+      this.transitions.isFollowingCascade(window) ||
+      this.hooks.isDragging(window),
+    isPlaced: (window): boolean => !this.hooks.floating.isFloating(window) && this.hooks.isLaidOut(window),
+  });
   // Watches each window's first placement for its client overriding it.
   private readonly spawnGuards = new SpawnGuards({
     lastTarget: (window): WorkAreaRect | undefined => this.lastTarget.get(window),
@@ -141,7 +150,8 @@ export class LayoutApplier {
       this.settles.pendingSources() +
       this.spawnGuards.pendingSources() +
       this.transitions.pendingSources() +
-      this.spawnHold.pendingSources()
+      this.spawnHold.pendingSources() +
+      this.refusalShake.pendingSources()
     );
   }
 
@@ -176,6 +186,7 @@ export class LayoutApplier {
     if (frame.instant && superseding && !this.transitions.isPending(window)) {
       this.answered.set(window, { target: previous, frame: wanted });
     }
+    this.refusalShake.placed(window, superseding);
     if (superseding) this.spawnGuards.superseded(window, previous);
     // Armed before anything below writes geometry: position-changed is emitted
     // from inside move_resize_frame. See docs/mutter.md, "Window signals".
@@ -232,6 +243,7 @@ export class LayoutApplier {
     // a stale clone. The same goes for every path that writes geometry without a
     // new transition, except placeUnmoved: it writes only to supersede a request
     // or correct a pixel, which may land under an animation still running.
+    this.refusalShake.cancel(frame.window);
     this.transitions.cancel(frame.window);
     // Marked placed even though the resize itself is deferred, so once the
     // frame lands it animates like any other move. A window that spawns
@@ -349,6 +361,7 @@ export class LayoutApplier {
     arriving: boolean,
     applyGeometry: () => void,
   ): void {
+    this.refusalShake.cancelRunning(window);
     this.pixelCorrections.delete(window);
 
     const isFirstPlacement = !this.placedWindows.has(window);
@@ -466,6 +479,7 @@ export class LayoutApplier {
   // Ends a cascade following the window's frame, if any, with a plain ease
   // to the frame: for a grab, which moves the frame itself.
   endFollowingAnimation(window: MetaWindow): void {
+    this.refusalShake.cancel(window);
     this.transitions.handOverCascade(window);
   }
 
@@ -525,6 +539,7 @@ export class LayoutApplier {
   // A window removed is treated as a fresh placement if it re-appears (after
   // a workspace change, say).
   forget(window: MetaWindow): void {
+    this.refusalShake.cancel(window);
     this.animateFromHints.delete(window);
     this.answered.delete(window);
     this.revealOnPlace.delete(window);
@@ -538,14 +553,27 @@ export class LayoutApplier {
     this.settles.forget(window);
   }
 
+  // Shakes a window whose change was refused. A dropped window is shaken once
+  // the next placement has sent it back to its tile.
+  shake(window: MetaWindow, afterDrop = false): void {
+    this.refusalShake.shake(window, afterDrop);
+  }
+
+  // Ends the shake, of `window` only if one is given.
+  cancelShake(window?: MetaWindow): void {
+    this.refusalShake.cancel(window);
+  }
+
   // Takes over the shell's size-change effects (see UnmaximizeSettles).
   start(): void {
+    this.refusalShake.start();
     this.settles.start();
   }
 
   // Opens a settle for a window just un-maximized elsewhere (see
   // UnmaximizeSettles.awaitCommit).
   awaitUnmaximizeCommit(window: MetaWindow, maximizedRect: WorkAreaRect): void {
+    this.refusalShake.cancel(window);
     this.settles.awaitCommit(window, maximizedRect);
   }
 
@@ -553,6 +581,7 @@ export class LayoutApplier {
   // UnmaximizeSettles.unmaximizeForRetile), moving as `motion` or, without
   // one, as the placement under way.
   unmaximizeForRetile(window: MetaWindow, motion?: MotionKind): void {
+    this.refusalShake.cancel(window);
     this.withMotion(motion ?? this.motion, () => this.settles.unmaximizeForRetile(window));
   }
 
@@ -570,6 +599,7 @@ export class LayoutApplier {
 
   // So no settle fires after the extension is disabled.
   destroy(): void {
+    this.refusalShake.destroy();
     this.settles.destroy();
     this.placedWindows.clear();
     this.spawnGuards.destroy();

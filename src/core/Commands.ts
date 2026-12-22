@@ -43,7 +43,7 @@ export interface CommandHooks {
   focusMode: FocusMode;
   relayouts: RelayoutSchedule;
   settings: Settings | undefined;
-  editScope: (workspaceId: number) => EditScope;
+  editScope: (workspaceId: number, window: MetaWindow, afterDrop?: boolean) => EditScope;
   // A window's minimum size as the bounds on its tile count it.
   tileMinSize: MinFrameSize;
   readFrame: (window: MetaWindow) => WorkAreaRect;
@@ -105,7 +105,7 @@ export function swapInDirection(h: CommandHooks, direction: Direction): void {
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
   const target = findWindowInDirection(tiledFrames(h, workspaceId), focused, direction);
   if (!target) return;
-  if (!h.model.trySwap(h.editScope(workspaceId), `swap ${direction}`, focused, target)) return;
+  if (!h.model.trySwap(h.editScope(workspaceId, focused), `swap ${direction}`, focused, target)) return;
   h.relayouts.request();
 }
 
@@ -129,10 +129,22 @@ export function stackInDirection(h: CommandHooks, direction: Direction): void {
 
 // Puts `window` in a stack with `target`, a tiled window: it leaves its own
 // tile and joins `target`'s, shown there. Returns whether it did.
-export function stackOnto(h: CommandHooks, window: MetaWindow, target: MetaWindow, what: string): boolean {
+export function stackOnto(
+  h: CommandHooks,
+  window: MetaWindow,
+  target: MetaWindow,
+  what: string,
+  afterDrop = false,
+): boolean {
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(target);
   const targetMon = h.workspaceManager.getMonitorIndexForWindow(target);
-  const stack = h.model.tryStackOnto(h.editScope(workspaceId), what, window, targetMon, target);
+  const stack = h.model.tryStackOnto(
+    h.editScope(workspaceId, window, afterDrop),
+    what,
+    window,
+    targetMon,
+    target,
+  );
   if (!stack) return false;
   log.info(
     "%s: %s joins %s's stack (%d windows)",
@@ -227,7 +239,7 @@ function moveOutOfStack(
   const other = leaf ? membersOf(leaf).find((w) => w !== window) : undefined;
   if (!other) return;
   const place = direction === "left" || direction === "up" ? "before" : "after";
-  const scope = h.editScope(workspaceId);
+  const scope = h.editScope(workspaceId, window);
   if (
     !h.model.tryInsertNextTo(
       scope,
@@ -259,7 +271,13 @@ function moveAtEdge(
     : null;
   if (emptyMon !== null) {
     if (focusedLeaf?.stack) {
-      return h.model.tryMoveLeaf(h.editScope(workspaceId), `move ${direction}`, focused, emptyMon, null);
+      return h.model.tryMoveLeaf(
+        h.editScope(workspaceId, focused),
+        `move ${direction}`,
+        focused,
+        emptyMon,
+        null,
+      );
     }
     h.model.placeAlone(focused, workspaceId, emptyMon);
     return true;
@@ -270,7 +288,7 @@ function moveAtEdge(
   const wantsFirst = direction === "left" || direction === "up";
   const alreadyOnTargetSide = wantsFirst ? parent.first === focusedLeaf : parent.second === focusedLeaf;
   if (parent.axis === wantedAxis && alreadyOnTargetSide) return false;
-  const scope = h.editScope(workspaceId);
+  const scope = h.editScope(workspaceId, focused);
   return h.model.tryMoveRound(scope, `move ${direction}`, sourceMon, focusedLeaf, wantedAxis, wantsFirst);
 }
 
@@ -304,7 +322,7 @@ function exchangeSiblings(h: CommandHooks, move: Move, tree: TreeNode, parent: S
   const workArea = h.workspaceManager.getWorkAreaForMonitor(move.workspaceId, move.sourceMon);
   const rect = splitNodeRect(tree, parent, workArea);
   const span = rect ? (parent.axis === "vertical" ? rect.width : rect.height) : undefined;
-  const scope = h.editScope(move.workspaceId);
+  const scope = h.editScope(move.workspaceId, move.focused);
   return h.model.tryExchange(scope, `move ${move.direction}`, move.sourceMon, parent, span);
 }
 
@@ -339,7 +357,7 @@ function insertBeside(h: CommandHooks, move: Move, frames: WindowFrame[], target
     axis,
     place,
   );
-  const scope = h.editScope(workspaceId);
+  const scope = h.editScope(workspaceId, focused);
   return h.model.leafOf(focused)?.stack
     ? h.model.tryMoveLeaf(scope, `move ${direction}`, focused, targetMon, { target, axis, place })
     : h.model.tryInsertNextTo(scope, `move ${direction}`, focused, targetMon, target, axis, place);
@@ -445,7 +463,7 @@ export function rotateFocused(h: CommandHooks): void {
   const parent = focusedLeaf.parent;
   const workArea = h.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
   const span = splitNodeRect(sourceTree, parent, workArea)?.width;
-  const rotated = h.model.tryRotate(h.editScope(workspaceId), sourceMon, focusedLeaf, span);
+  const rotated = h.model.tryRotate(h.editScope(workspaceId, focused), sourceMon, focusedLeaf, span);
   if (!rotated) return;
   const isFirst = parent.first === focusedLeaf;
   log.debug(
