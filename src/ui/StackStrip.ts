@@ -6,7 +6,7 @@ import St from "gi://St";
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
-import type { LeafNode } from "../model/LayoutTree.js";
+import { type LeafNode, membersOf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { sameRect } from "../model/Rect.js";
 import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
@@ -127,10 +127,12 @@ export class StackStrips {
     if (entries.length > 0) this.connectIfNeeded();
     const animate = this.hooks.animationsEnabled();
     const active = this.hooks.activeWorkspaceId();
-    const live = new Set<LeafNode>();
+    const kept = this.claim(entries);
+    const before = [...this.strips.values()];
+    // Keyed again below, each bar by the tile it is on now.
+    this.strips.clear();
     for (const entry of entries) {
-      live.add(entry.leaf);
-      let strip = this.strips.get(entry.leaf);
+      let strip = kept.get(entry.leaf);
       if (!strip) {
         const holder = this.makeHolder();
         strip = {
@@ -152,16 +154,41 @@ export class StackStrips {
           marks: null,
           shown: null,
         };
-        this.strips.set(entry.leaf, strip);
       }
+      this.strips.set(entry.leaf, strip);
+      strip.leaf = entry.leaf;
       strip.workspaceId = entry.workspaceId;
       strip.monitorIndex = entry.monitorIndex;
       this.syncStrip(strip, entry.layout, entry.workspaceId === active, animate);
     }
-    for (const [leaf, strip] of [...this.strips]) {
-      if (!live.has(leaf)) this.drop(strip, animate);
+    const staying = new Set(kept.values());
+    for (const strip of before) {
+      if (!staying.has(strip)) this.drop(strip, animate);
     }
     this.fadeOverviewIn();
+  }
+
+  // Which bar each of `entries` keeps: the one of its tile, while that still
+  // holds a window it has a tab for. A swap moves a stack to another tile
+  // whole, so a bar left without goes with the window it last showed.
+  private claim(entries: StackStripEntry[]): Map<LeafNode, Strip> {
+    const kept = new Map<LeafNode, Strip>();
+    const free = new Set(this.strips.values());
+    const take = (leaf: LeafNode, fits: (strip: Strip) => boolean): void => {
+      if (kept.has(leaf)) return;
+      const strip = [...free].find(fits);
+      if (!strip) return;
+      free.delete(strip);
+      kept.set(leaf, strip);
+    };
+    const shows = (leaf: LeafNode, strip: Strip): boolean =>
+      strip.shown !== null && membersOf(leaf).includes(strip.shown);
+    for (const { leaf } of entries) {
+      take(leaf, (strip) => strip.leaf === leaf && membersOf(leaf).some((w) => strip.tabs.has(w)));
+    }
+    for (const { leaf } of entries) take(leaf, (strip) => shows(leaf, strip));
+    for (const { leaf } of entries) take(leaf, (strip) => strip.leaf === leaf);
+    return kept;
   }
 
   // Not reactive: its children are, and it has no size of its own to take
@@ -255,8 +282,10 @@ export class StackStrips {
   // The shell's own effects (open, minimize) scale the bar with the window.
   private fit(strip: Strip): void {
     if (!strip.followed) return;
-    const changed = this.measure(strip);
     const { actor, window } = strip.followed;
+    // A swap has put another window in the tile and its relayout is still to
+    // run: a layout measured off that one would be drawn over this one.
+    const changed = strip.leaf.window === window && this.measure(strip);
     const { holder, margin } = strip;
     const upright = this.hooks.isAnimating(window);
     holder.set_scale(upright ? 1 : actor.scale_x, upright ? 1 : actor.scale_y);
@@ -279,7 +308,7 @@ export class StackStrips {
   }
 
   private syncStrip(strip: Strip, layout: StackLayout, visible: boolean, animate: boolean): void {
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     strip.count = members.length;
     strip.capacity = Math.max(1, layout.capacity);
     // A window newly shown (a click, Alt+Tab, the keys) is scrolled into
@@ -346,7 +375,7 @@ export class StackStrips {
   // places, the tabs gliding there when `animate`.
   private placeChrome(strip: Strip, animate: boolean): void {
     const { layout } = strip;
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     const at = this.local(strip, layout.strip);
     strip.bar.set_position(at.x, at.y);
     strip.bar.set_size(at.width, at.height);
@@ -431,7 +460,7 @@ export class StackStrips {
   }
 
   private tabsInOrder(strip: Strip): StackTab[] {
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     return members.map((w) => strip.tabs.get(w)).filter((t): t is StackTab => t !== undefined);
   }
 
@@ -470,7 +499,8 @@ export class StackStrips {
   }
 
   private drop(strip: Strip, animate: boolean): void {
-    this.strips.delete(strip.leaf);
+    // Another bar can have its tile by now.
+    if (this.strips.get(strip.leaf) === strip) this.strips.delete(strip.leaf);
     // What fades is taken out of the holder, which goes at once.
     const fade = animate && strip.holder.visible;
     this.unfollow(strip);
