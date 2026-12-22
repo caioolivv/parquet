@@ -94,7 +94,8 @@ export class RulePicker {
     this.asking = new RuleWindowProcess(request, window, (reply) => {
       this.asking = null;
       // Closed without a choice.
-      if (!reply.split("\n").some((line) => line.startsWith("{")) || request.explanation !== null) return;
+      const answered = reply !== null && reply.split("\n").some((line) => line.startsWith("{"));
+      if (!answered || request.explanation !== null) return;
       // The preferences may have changed the lists since the pick.
       const now = this.hooks.lists();
       const choice = parseChoice(reply, offeredChoices(now, identifiers, title));
