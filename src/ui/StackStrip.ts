@@ -18,6 +18,7 @@ import {
   tabPalette,
   type TabPalette,
 } from "../model/TabStyle.js";
+import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { type Follow, followActor } from "./ActorFollow.js";
 import { StackTab } from "./StackTab.js";
@@ -500,10 +501,12 @@ export class StackStrips {
     return members.map((w) => strip.tabs.get(w)).filter((t): t is StackTab => t !== undefined);
   }
 
-  // Whether the stack's window has the focus: libadwaita draws the bar of
-  // a window that does not as :backdrop.
+  // Whether the stack's window or a dialog of it has the focus: libadwaita
+  // draws the bar of a window that does not as :backdrop.
   private isFocused(strip: Strip): boolean {
-    return global.display.focus_window === strip.leaf.window;
+    const focused = global.display.focus_window;
+    const shown = strip.leaf.window;
+    return focused !== null && (focused === shown || transientAncestor(focused, (w) => w === shown) !== null);
   }
 
   private contentOpacity(strip: Strip): number {
