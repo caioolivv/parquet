@@ -8,6 +8,9 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Logger } from "../model/Logger.js";
 import type { Settings } from "./Settings.js";
 
+// Owns the shell's registrations for Parquet's shortcuts and maps Mutter's
+// action IDs back to their names for input handled under a grab.
+
 export class KeybindingRegistry {
   private readonly log = new Logger("Keybindings");
   // The schema key of each binding added, to remove them.

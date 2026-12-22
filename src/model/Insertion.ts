@@ -3,6 +3,9 @@
 import type { Direction } from "./LayoutTree.js";
 import type { SplitAxis, WindowFrame, WorkAreaRect } from "./types.js";
 
+// Geometry for inserting a window beside another tile, including across
+// monitors, where relative extents convey the intended arrangement.
+
 // How far apart, in pixels, two frames' edges across the move may be and
 // still count as the same extent.
 export const PERP_TOL = 16;

@@ -4,6 +4,8 @@
 // Node compile without the shell's ambient declarations.
 import type Meta from "@girs/meta-51";
 
+// Common window and geometry types used across the model and shell layers.
+
 export type MetaWindowActor = Meta.WindowActor;
 export type MetaWindow = Meta.Window;
 export type MetaWindowConfig = Meta.WindowConfig;

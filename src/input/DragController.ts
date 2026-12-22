@@ -36,6 +36,9 @@ import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 
+// Owns active move and resize grabs and their previews. Translates pointer
+// movement into layout edits while keeping grabbed windows out of relayouts.
+
 // What a drag asks of its owner.
 export interface DragHooks {
   model: LayoutModel;

@@ -8,6 +8,10 @@ import { Logger } from "../model/Logger.js";
 import { animationLog, type AnimationRecord, FrameMeter, recordAnimation } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
+// Shared motion policy and animation utilities for window placement, so
+// slides and size transitions honor the desktop's animation setting and
+// report their timing in the same way.
+
 // How long a window takes to move or resize to a new tile, and its curve.
 // Quick: the layout making room for a window that opened or closed; GNOME's
 // 150ms, on a gentler curve than its ease-out-expo (over half the way in one

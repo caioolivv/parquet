@@ -18,6 +18,9 @@ import {
   type Motion,
 } from "./Animations.js";
 
+// Owns in-flight window transitions, snapshots and frame-following slides,
+// bridging the gap between a requested frame and the client's redraw.
+
 // How long to wait for the client to commit the new size before giving up. A
 // client that never commits (it refused, is at its minimum, or is wedged) must
 // not leave its window hidden behind a snapshot longer than necessary. About 3x

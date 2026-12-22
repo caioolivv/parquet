@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Shared logging for all layers, with a single session-wide level and
+// subsystem prefixes. Even the pure model can log without importing GLib.
+
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
 const LEVEL_RANK: Record<LogLevel, number> = {

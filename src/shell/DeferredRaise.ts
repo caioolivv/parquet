@@ -5,6 +5,9 @@ import GLib from "gi://GLib";
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
+// Owns a pending raise after a focus change, preserving the visibility
+// of the displaced window's un-maximize animation until it finishes.
+
 // Upper bound on the wait: the client's commit (10-25ms measured, 200ms at
 // the settle cap) plus the shell's 250ms size-change ease, with margin. A raise
 // must never be lost to an animation that never ends.

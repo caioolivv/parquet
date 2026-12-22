@@ -4,6 +4,9 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import { Logger } from "../model/Logger.js";
 
+// Owns the session-lock subscription and reports lock state changes so
+// layout work can be suspended and resumed together.
+
 type VoidCallback = () => void;
 
 // Tracks the session lock state via Main.sessionMode (not Main.screenShield,

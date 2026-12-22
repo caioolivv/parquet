@@ -9,6 +9,9 @@ import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 import { finishAnimation, meteringAnimations } from "./Animations.js";
 
+// Owns the temporary hiding of newly mapped window surfaces, so clients
+// can redraw at their tiles before their contents are revealed.
+
 // The longest a new window is kept hidden waiting for its client to redraw at
 // its tile, however often it is given a new tile meanwhile. Clears the slowest
 // first redraw measured (see docs/mutter.md, "First frame and spawn").

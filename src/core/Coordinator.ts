@@ -67,6 +67,10 @@ import { MaximizePolicy } from "./MaximizePolicy.js";
 import { RelayoutSchedule } from "./RelayoutSchedule.js";
 import { type SavedScreenModes, ScreenModes } from "./ScreenModes.js";
 
+// Builds the extension's components and routes events between their owners.
+// Sequences changes across screens and the relayout that takes the model's
+// geometry to placement and the views.
+
 const DEFAULT_FLOAT_FRACTION = 0.4;
 // Mirrors the gschema default for focus-mode-thumbnail-size.
 const DEFAULT_FOCUS_MODE_THUMBNAIL_SIZE = 120;

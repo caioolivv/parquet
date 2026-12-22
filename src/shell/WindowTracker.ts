@@ -5,6 +5,9 @@ import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 import type { Settings } from "./Settings.js";
 import { shouldTile } from "./WindowFilter.js";
 
+// Owns the managed window set and its signal connections. Reports window
+// lifecycle, movement and focus events and remembers user-maximized windows.
+
 export type WindowAddedContext = {
   focusAtCreation: MetaWindow | null;
   // How it reached the layout. "first-frame": just created, its frame still

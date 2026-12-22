@@ -2,6 +2,9 @@
 
 import type { WindowFrame, WorkAreaRect } from "./types.js";
 
+// Insets tile frames for the configured inner and outer gaps, keeping
+// odd-pixel gaps consistent across shared tile edges.
+
 export function applyGaps(
   frames: WindowFrame[],
   workArea: WorkAreaRect,

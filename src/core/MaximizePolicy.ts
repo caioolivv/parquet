@@ -12,6 +12,9 @@ import type { WindowTracker } from "../shell/WindowTracker.js";
 import type { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
+// Decides when a user-maximized window should return to its tile, and owns
+// the pending un-maximizes and deferred raises that implement that policy.
+
 export interface MaximizePolicyHooks {
   // Keeps the set of kept-maximized windows, filled from Mutter's edges.
   tracker: WindowTracker;

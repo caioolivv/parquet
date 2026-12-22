@@ -6,6 +6,9 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 import { matchesTarget, readFrame } from "./FrameFit.js";
 
+// Owns the short-lived watches on newly placed windows, so a client's
+// startup resize away from its assigned tile can be corrected.
+
 // How long after a window's first placement a resize it makes on its own is
 // treated as the client overriding its tile. Leaves room for slow clients
 // (see docs/mutter.md, "First frame and spawn") without second-guessing the

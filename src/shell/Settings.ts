@@ -5,6 +5,9 @@ import type Gio from "gi://Gio";
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, type LogLevel, setLogLevel } from "../model/Logger.js";
 import { type ModeConfig, parseMode, parseOverrides } from "../model/ModeOverrides.js";
 
+// Wraps the extension's GSettings for live configuration, owning the
+// change subscriptions and applying the configured logging level.
+
 export class Settings {
   private readonly gsettings: Gio.Settings;
   private readonly log = new Logger("Settings");

@@ -2,6 +2,9 @@
 
 import type { WorkAreaRect } from "./types.js";
 
+// Geometry for placing floating windows and interpreting their frames, so
+// a temporary placement can be distinguished from a position the user chose.
+
 // Absolute floor for a floated window, in pixels: a guard against degenerate
 // work areas and nonsense captures, not a size policy.
 const MIN_FLOAT_SIZE_PX = 200;

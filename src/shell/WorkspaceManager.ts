@@ -6,6 +6,9 @@ import { renumbering } from "../model/LayoutModes.js";
 import { wholeRect } from "../model/Rect.js";
 import type { MetaWindow, MetaWorkspace, WorkAreaRect } from "../model/types.js";
 
+// Wraps Mutter's workspaces and monitors for screen identity and geometry,
+// owning the subscriptions that report changes to either.
+
 type VoidCallback = () => void;
 // Where each workspace index went: its new index, or null if it is gone.
 type Renumbering = (index: number) => number | null;
