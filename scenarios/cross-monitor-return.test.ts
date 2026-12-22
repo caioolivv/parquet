@@ -9,8 +9,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertNoOverlap, rect } from "./lib/assert.js";
+import { assertNoOverlap, rect, shapeOf, short, treeOn } from "./lib/assert.js";
+import { checkInvariants } from "./lib/invariants.js";
 import { withSession } from "./lib/session.js";
+import { openInTurn } from "./lib/steps.js";
 
 test("cross-monitor: a window moved to monitor 1 and back returns beside its neighbor", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
@@ -46,6 +48,39 @@ test("cross-monitor: a window moved to monitor 1 and back returns beside its nei
       assert.equal(rect(back.frame), rect(right.frame), `trip ${trip}: ${right.title} back in its column`);
       assert.equal(rect(other.frame), rect(left.frame), `trip ${trip}: ${left.title} kept its column`);
       assertNoOverlap(after);
+    }
+  });
+});
+
+test("cross-monitor: all stack members move onto an empty monitor and back beside a tile", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    const [, w2, w3] = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await s.waitFor(
+      async () => shapeOf(treeOn(await s.snapshot(), 0), short),
+      (v) => v === "V(w1, S(w2, *w3))",
+    );
+    const before = await s.settled();
+    for (const [key, monitor, shape] of [
+      ["l", 1, "S(w2, *w3)"],
+      ["h", 0, "V(w1, S(w2, *w3))"],
+    ] as const) {
+      await s.keys("Super_L", "Alt_L", key);
+      await s.waitFor(
+        () => s.window(w3.title),
+        (w) => w.monitor === monitor,
+      );
+      await s.waitFor(
+        () => s.window(w2.title),
+        (w) => w.monitor === monitor,
+      );
+      const ws = await s.settled();
+      assert.equal(shapeOf(treeOn(await s.snapshot(), monitor), short), shape);
+      assert.equal(await s.focusedId(), w3.id);
+      assert.deepEqual(await checkInvariants(s), []);
+      if (monitor === 0)
+        for (const w of before) assert.deepEqual(ws.find((a) => a.id === w.id)!.frame, w.frame);
     }
   });
 });

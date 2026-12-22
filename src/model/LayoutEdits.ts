@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  detachLeaf,
   findLeaf,
   insertNextTo,
   type LeafNode,
@@ -230,6 +231,42 @@ export function tryInsertNextTo(
     target.get_title() ?? "unknown",
     names,
   );
+  return false;
+}
+
+// Transfers an entire tile, including its stack, beside another tile or onto
+// an empty monitor. Keep the original leaf so its stack identity survives.
+export function tryMoveLeaf(
+  held: EditTrees,
+  scope: EditScope,
+  what: string,
+  window: MetaWindow,
+  targetMon: number,
+  insertion: { target: MetaWindow; axis: SplitAxis; place: "before" | "after" } | null,
+): boolean {
+  const { monitor: sourceMon, leaf } = sourceOf(held, scope, window);
+  if (sourceMon === null || !leaf) return false;
+  const sourceTree = held.treeFor(sourceMon)!;
+  const targetTree = held.treeFor(targetMon);
+  const target = insertion && targetTree ? findLeaf(targetTree, insertion.target) : null;
+  if (insertion ? !target || target === leaf : targetTree !== null) return false;
+  const oldParent = leaf.parent;
+  const trees = treesOf(held, scope, [sourceMon, targetMon]);
+  const before = measureOverflow(trees(), scope.fit);
+
+  held.setTree(sourceMon, detachLeaf(sourceTree, leaf));
+  const root =
+    target && insertion
+      ? insertNextTo(held.treeFor(targetMon), target, leaf, insertion.axis, 0.5, insertion.place)
+      : leaf;
+  held.setTree(targetMon, root);
+  const after = trees();
+  if (refitAfter(what, after, ancestorSplits(leaf), scope, before)) return true;
+
+  const names = overflowing(before, after, scope);
+  held.setTree(targetMon, detachLeaf(root, leaf));
+  held.setTree(sourceMon, oldParent ? reattach(leaf, oldParent) : leaf);
+  log.debug("refused %s: no room for tile (would overflow: %s)", what, names);
   return false;
 }
 

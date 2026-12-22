@@ -169,6 +169,105 @@ describe("LayoutModel.tryInsertNextTo", () => {
   });
 });
 
+describe("LayoutModel.tryMoveLeaf", () => {
+  it("moves the original stack beside a non-sibling on its own screen", () => {
+    const { model, scope, w } = setup({});
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    seedTree(model, 0, 0, split("vertical", 0.4, stack, split("horizontal", 0.6, leaf(w.c), leaf(w.d))));
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.b, 0, { target: w.c, axis: "vertical", place: "before" }),
+      true,
+    );
+    assert.deepEqual(shapes(model), ["H@0.6(V(b, c), d)", "null"]);
+    assert.equal(model.leafOf(w.a), stack);
+    assert.equal(model.leafOf(w.b), stack);
+    assert.deepEqual(stack.stack, [w.a, w.b]);
+    assert.equal(stack.window, w.b);
+  });
+
+  it("moves the same stack to an empty screen and back beside a tile", () => {
+    const { model, scope, w } = setup({});
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    seedTree(model, 0, 0, split("vertical", 0.5, leaf(w.c), stack));
+    assert.equal(model.tryMoveLeaf(scope, "move", w.b, 1, null), true);
+    assert.equal(model.treeFor(0, 1), stack);
+    assert.deepEqual(shapes(model), ["c", "b"]);
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.b, 0, { target: w.c, axis: "vertical", place: "after" }),
+      true,
+    );
+    assert.deepEqual(shapes(model), ["V(c, b)", "null"]);
+    assert.equal(model.leafOf(w.a), stack);
+    assert.deepEqual(stack.stack, [w.a, w.b]);
+    assert.equal(stack.window, w.b);
+  });
+
+  it("restores both trees when the hidden member cannot fit beside the target", () => {
+    const { model, scope, w } = setup({ a: 1100, c: 1000 });
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    const source = split("horizontal", 0.6, leaf(w.d), stack);
+    const target = leaf(w.c);
+    seedTree(model, 0, 0, source);
+    seedTree(model, 0, 1, target);
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.b, 1, { target: w.c, axis: "vertical", place: "before" }),
+      false,
+    );
+    assert.deepEqual(shapes(model), ["H@0.6(d, b)", "c"]);
+    assert.equal(model.treeFor(0, 0), source);
+    assert.equal(model.treeFor(0, 1), target);
+    assert.equal(source.second, stack);
+    assert.deepEqual(stack.stack, [w.a, w.b]);
+    assert.equal(stack.window, w.b);
+  });
+
+  it("restores a promoted sibling subtree after a refused move within the same tree", () => {
+    const { model, scope, w } = setup({ a: 1000, c: 900, d: 900 });
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    const sibling = split("vertical", 0.5, leaf(w.c), leaf(w.d));
+    const root = split("horizontal", 0.6, stack, sibling);
+    seedTree(model, 0, 0, root);
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.b, 0, { target: w.c, axis: "vertical", place: "before" }),
+      false,
+    );
+    assert.deepEqual(shapes(model), ["H@0.6(b, V(c, d))", "null"]);
+    assert.equal(model.treeFor(0, 0), root);
+    assert.equal(root.first, stack);
+    assert.equal(root.second, sibling);
+    assert.deepEqual(stack.stack, [w.a, w.b]);
+    assert.equal(stack.window, w.b);
+  });
+
+  it("keeps the screen order when a refused move empties the source tree", () => {
+    const { model, scope, w } = setup({ a: 1100, c: 1000 });
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    seedTree(model, 0, 0, stack);
+    seedTree(model, 0, 1, leaf(w.c));
+    const keys = model.keys();
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.b, 1, { target: w.c, axis: "vertical", place: "before" }),
+      false,
+    );
+    assert.deepEqual(model.keys(), keys);
+    assert.deepEqual(shapes(model), ["b", "c"]);
+    assert.equal(model.treeFor(0, 0), stack);
+  });
+
+  it("refuses an empty screen too small for the hidden member", () => {
+    const { model, scope, w } = setup({ a: 1100 });
+    const stack: LeafNode = { ...leaf(w.b), stack: [w.a, w.b] };
+    seedTree(model, 0, 0, stack);
+    const smaller = {
+      ...scope,
+      workAreaFor: (m: number): WorkAreaRect => (m === 1 ? { ...AREAS[m], width: 1000 } : AREAS[m]),
+    };
+    assert.equal(model.tryMoveLeaf(smaller, "move", w.b, 1, null), false);
+    assert.equal(model.treeFor(0, 0), stack);
+    assert.deepEqual(shapes(model), ["b", "null"]);
+  });
+});
+
 describe("LayoutModel.tryStackOnto", () => {
   it("moves a window into the target's tile, shown there", () => {
     const { model, scope, w } = setup({});

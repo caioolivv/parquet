@@ -7,6 +7,7 @@ import {
   type EditTrees,
   tryInsertNextTo,
   tryLayoutChange,
+  tryMoveLeaf,
   tryStackOnto,
   trySwap,
 } from "./LayoutEdits.js";
@@ -160,6 +161,24 @@ export class LayoutModel {
     place: "before" | "after",
   ): boolean {
     return tryInsertNextTo(this.editTrees(scope), scope, what, window, targetMon, target, axis, place);
+  }
+
+  tryMoveLeaf(
+    scope: EditScope,
+    what: string,
+    window: MetaWindow,
+    targetMon: number,
+    insertion: { target: MetaWindow; axis: SplitAxis; place: "before" | "after" } | null,
+  ): boolean {
+    // A trial can empty a screen and put its tree back. Restore the map's
+    // order too, since relayout walks its keys in that order.
+    const before = new Map(this.trees);
+    const moved = tryMoveLeaf(this.editTrees(scope), scope, what, window, targetMon, insertion);
+    if (!moved) {
+      this.trees.clear();
+      for (const [key, root] of before) this.trees.set(key, root);
+    }
+    return moved;
   }
 
   tryStackOnto(

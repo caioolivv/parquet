@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertNoOverlap, rect } from "./lib/assert.js";
+import { assertNoOverlap, rect, shapeOf, short, treeOn } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
@@ -253,6 +253,79 @@ test("min-size placement: a drop that fits is still placed where it was dropped"
     );
     assertNoOverlap(after);
     assert.ok(!s.logSince(mark).some((l) => /refused drop/.test(l)), "the drop was accepted");
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("min-size placement: a stack move is refused when its hidden member cannot fit", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    s.spawn("1", "0", "1", "--min-width", "1200");
+    const [target] = await s.waitForWindows(1);
+    await s.settled();
+    await s.focus(target.title);
+    await s.keys("Super_L", "Alt_L", "l");
+    await s.waitFor(
+      () => s.window(target.title),
+      (w) => w.monitor === 1,
+    );
+    await s.settled();
+    s.spawn("1", "0", "1", "--first-index", "2", "--min-width", "1200");
+    await s.waitForWindows(2);
+    const host = (await s.settled()).find((w) => w.monitor === 0)!;
+    await s.focus(host.title);
+    s.spawn("1", "0", "1", "--first-index", "3");
+    await s.waitForWindows(3);
+    const opened = await s.settled();
+    const shown = opened.find((w) => short(w.title) === "w3")!;
+    await s.focus(shown.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+    await s.waitFor(
+      async () => shapeOf(treeOn(await s.snapshot(), 0), short),
+      (v) => v.startsWith("S("),
+    );
+    const before = await s.settled();
+    const trees = (await s.snapshot()).trees;
+    const mark = s.logMark();
+    await s.keys("Super_L", "Alt_L", "l");
+    await s.waitForLog(/refused move right/, mark);
+    const after = await s.settled();
+    assert.deepEqual((await s.snapshot()).trees, trees);
+    for (const w of before) {
+      const now = after.find((a) => a.id === w.id)!;
+      assert.deepEqual(now.frame, w.frame);
+      assert.equal(now.monitor, w.monitor);
+      assert.equal(now.actor?.visible, w.actor?.visible);
+    }
+    assert.equal(await s.focusedId(), shown.id);
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("min-size placement: a stack key extracts only when the requested split fits", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [w1, w2] = (await openInTurn(s, 2, ["--min-width", "1200"])).sort((a, b) =>
+      a.title.localeCompare(b.title),
+    );
+    await s.focus(w2.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await s.waitFor(
+      async () => shapeOf(treeOn(await s.snapshot(), 0), short),
+      (v) => v === "S(w1, *w2)",
+    );
+    const before = await s.settled();
+    const trees = (await s.snapshot()).trees;
+    const mark = s.logMark();
+    await s.keys("Super_L", "Shift_L", "Alt_L", "l");
+    await s.waitForLog(/refused unstack right/, mark);
+    const after = await s.settled();
+    assert.deepEqual((await s.snapshot()).trees, trees);
+    for (const w of before) {
+      const now = after.find((a) => a.id === w.id)!;
+      assert.deepEqual(now.frame, w.frame);
+      assert.equal(now.actor?.visible, w.actor?.visible);
+    }
+    assert.equal(await s.focusedId(), w2.id);
+    assert.equal((await s.window(w1.title)).actor?.visible, false);
     assert.deepEqual(await checkInvariants(s), []);
   });
 });

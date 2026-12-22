@@ -2,7 +2,7 @@
 
 // Stacks: several windows share one tile, one shown at a time, with a tab strip
 // along its top. Super+Shift+Alt+H/J/K/L stacks onto a neighbor, Super+] and
-// Super+[ cycle, the move keys take a window out, and a drop in a tile's center
+// Super+[ cycle, the stack keys take a window out, and a drop in a tile's center
 // with Ctrl held stacks. Most cannot fail on a parent without stacks (the
 // chords do nothing); the directional focus one is noted there.
 
@@ -132,7 +132,7 @@ test("stacking: focusing a hidden window of a stack shows it, and closing the sh
   });
 });
 
-test("stacking: a move key takes the shown window out of its stack, beside it", async (t) => {
+test("stacking: a stack key takes the shown window out at the screen edge", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("2", "100", "1");
     const [w1] = (await s.waitForWindows(2)).sort((a, b) => a.title.localeCompare(b.title));
@@ -141,12 +141,56 @@ test("stacking: a move key takes the shown window out of its stack, beside it", 
     await s.keys("Super_L", "Shift_L", "Alt_L", "l");
     await waitForShape(s, "S(w2, *w1)");
 
-    await s.keys("Super_L", "Alt_L", "l");
+    await s.keys("Super_L", "Shift_L", "Alt_L", "l");
     await waitForShape(s, "V(w2, w1)");
     const ws = await s.settled();
     for (const w of ws) assert.ok(w.actor?.visible, `${w.title} shown`);
     assert.deepEqual(await s.stackThumbnails(), [], "no strip without a stack");
     assert.equal(await s.focusedId(), w1.id);
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("stacking: a stack key extracts beside its own stack even with a neighbor", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [, , w3] = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await waitForShape(s, "V(w1, S(w2, *w3))");
+    await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+    await waitForShape(s, "V(w1, V(w3, w2))");
+    const ws = await s.settled();
+    for (const w of ws) assert.ok(w.actor?.visible);
+    assert.equal(await s.focusedId(), w3.id);
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("stacking: a move key carries the stack round its sibling at an edge", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [, w2, w3] = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await waitForShape(s, "V(w1, S(w2, *w3))");
+    await s.keys("Super_L", "Alt_L", "j");
+    await waitForShape(s, "H(w1, S(w2, *w3))");
+    assertStack(await s.settled(), w3, [w2]);
+    assert.equal(await s.focusedId(), w3.id);
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+test("stacking: a move key carries the stack beside a non-sibling", async (t) => {
+  await withSession(t, {}, async (s) => {
+    // V(w1, H(w2, V(w3, w4))) -> V(w1, H(w2, S(w3, *w4))).
+    const [, , w3, w4] = (await openInTurn(s, 4)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(w4.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+    await waitForShape(s, "V(w1, H(w2, S(w3, *w4)))");
+    await s.keys("Super_L", "Alt_L", "h");
+    await waitForShape(s, "V(H(w1, S(w3, *w4)), w2)");
+    assertStack(await s.settled(), w4, [w3]);
+    assert.equal(await s.focusedId(), w4.id);
     assert.deepEqual(await checkInvariants(s), []);
   });
 });

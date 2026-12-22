@@ -9,9 +9,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assertNoOverlap } from "./lib/assert.js";
+import { assertNoOverlap, shapeOf, short, treeOn } from "./lib/assert.js";
+import { checkInvariants } from "./lib/invariants.js";
 import { withSession } from "./lib/session.js";
-import { resizeUntil } from "./lib/steps.js";
+import { openInTurn, resizeUntil } from "./lib/steps.js";
 
 test("move: moving past a sibling keeps both windows' sizes", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -55,5 +56,39 @@ test("move: moving past a sibling keeps both windows' sizes", async (t) => {
       "moving back restores the wide window",
     );
     assert.deepEqual(back.find((w) => w.id === narrow.id)!.frame, narrow.frame, "and the narrow one");
+  });
+});
+
+test("move: a stacked sibling moves as a tile and keeps its size", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [, , w3] = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await s.waitFor(
+      async () => shapeOf(treeOn(await s.snapshot(), 0), short),
+      (v) => v === "V(w1, S(w2, *w3))",
+    );
+    await s.settled();
+    await resizeUntil(s, w3.title, ["Super_L", "Control_L", "l"], (w) => w.frame.width >= 1300);
+    const before = await s.settled();
+    const wide = before.find((w) => w.id === w3.id)!;
+    await s.keys("Super_L", "Alt_L", "h");
+    await s.waitFor(
+      () => s.window(w3.title),
+      (w) => w.frame.x < wide.frame.x,
+    );
+    const after = await s.settled();
+    for (const w of before) assert.equal(after.find((a) => a.id === w.id)!.frame.width, w.frame.width);
+    assert.match(shapeOf(treeOn(await s.snapshot(), 0), short), /^V@[^ (]+\(S\(w2, \*w3\), w1\)$/);
+    assert.equal(await s.focusedId(), w3.id);
+    assert.deepEqual(await checkInvariants(s), []);
+    await s.keys("Super_L", "Alt_L", "l");
+    await s.waitFor(
+      () => s.window(w3.title),
+      (w) => w.frame.x === wide.frame.x,
+    );
+    const back = await s.settled();
+    for (const w of before) assert.deepEqual(back.find((a) => a.id === w.id)!.frame, w.frame);
+    assert.deepEqual(await checkInvariants(s), []);
   });
 });
