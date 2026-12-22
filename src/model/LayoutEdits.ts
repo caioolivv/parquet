@@ -29,6 +29,7 @@ export interface EditScope {
   monitorCount: number;
   workAreaFor: (monitorIndex: number) => WorkAreaRect;
   fit: FitEnv;
+  onRefused?: () => void;
 }
 
 // The trees of the scope's workspace, by monitor. LayoutModel, which owns
@@ -128,6 +129,7 @@ export function tryLayoutChange(
     what,
     names,
   );
+  scope.onRefused?.();
   return false;
 }
 
@@ -231,6 +233,7 @@ export function tryInsertNextTo(
     target.get_title() ?? "unknown",
     names,
   );
+  scope.onRefused?.();
   return false;
 }
 
@@ -267,6 +270,7 @@ export function tryMoveLeaf(
   held.setTree(targetMon, detachLeaf(root, leaf));
   held.setTree(sourceMon, oldParent ? reattach(leaf, oldParent) : leaf);
   log.debug("refused %s: no room for tile (would overflow: %s)", what, names);
+  scope.onRefused?.();
   return false;
 }
 
@@ -321,5 +325,6 @@ export function tryStackOnto(
     target.get_title() ?? "unknown",
     names,
   );
+  scope.onRefused?.();
   return null;
 }

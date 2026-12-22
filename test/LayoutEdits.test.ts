@@ -373,3 +373,51 @@ describe("LayoutModel.tryRotate", () => {
     assert.deepEqual(shapes(model), ["a", "null"]);
   });
 });
+
+describe("EditScope.onRefused", () => {
+  function counted(minWidths: Record<string, number>): ReturnType<typeof setup> & { calls: () => number } {
+    const made = setup(minWidths);
+    let calls = 0;
+    made.scope.onRefused = (): void => {
+      calls += 1;
+    };
+    return { ...made, calls: () => calls };
+  }
+
+  it("is called once for each change that does not fit", () => {
+    const { model, scope, w, calls } = counted({ a: 900, b: 900, c: 1100 });
+    seedTree(model, 0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
+    seedTree(model, 0, 1, leaf(w.c));
+    assert.equal(model.tryInsertNextTo(scope, "move", w.c, 0, w.b, "vertical", "after"), false);
+    assert.equal(calls(), 1);
+    assert.equal(model.tryStackOnto(scope, "stack", w.c, 0, w.b), null);
+    assert.equal(calls(), 2);
+    assert.equal(model.trySwap(scope, "swap", w.c, w.b), false);
+    assert.equal(calls(), 3);
+    assert.equal(
+      model.tryMoveLeaf(scope, "move", w.c, 0, { target: w.b, axis: "vertical", place: "after" }),
+      false,
+    );
+    assert.equal(calls(), 4);
+  });
+
+  it("is not called for a change that fits", () => {
+    const { model, scope, w, calls } = counted({});
+    seedTree(model, 0, 0, split("vertical", 0.5, leaf(w.a), leaf(w.b)));
+    seedTree(model, 0, 1, leaf(w.c));
+    assert.equal(model.trySwap(scope, "swap", w.a, w.c), true);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.a, 0, w.b, "horizontal", "after"), true);
+    assert.ok(model.tryStackOnto(scope, "stack", w.a, 0, w.b));
+    assert.equal(calls(), 0);
+  });
+
+  it("is not called when there is nothing to change", () => {
+    const { model, scope, w, calls } = counted({});
+    seedTree(model, 0, 0, { ...leaf(w.a), stack: [w.a, w.b] });
+    assert.equal(model.tryStackOnto(scope, "stack", w.b, 0, w.a), null);
+    assert.equal(model.tryInsertNextTo(scope, "move", w.a, 1, w.c, "vertical", "after"), false);
+    assert.equal(model.trySwap(scope, "swap", w.a, w.c), false);
+    assert.equal(model.tryMoveLeaf(scope, "move", w.c, 1, null), false);
+    assert.equal(calls(), 0);
+  });
+});
