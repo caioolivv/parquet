@@ -132,6 +132,36 @@ test("pick over D-Bus: a second one is refused while picking and while asking", 
   });
 });
 
+// The pick outline's left edge and width, or null while it is hidden.
+const outline = (s: Session): Promise<[number, number] | null> =>
+  s.eval(`(() => {
+    const h = Main.uiGroup.get_children().find(a => a.name === "parquet-pick-highlight");
+    return h?.visible ? [h.x, h.width] : null;
+  })()`);
+
+test("pick over D-Bus: the outline follows what comes under a resting pointer", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const ws = await openInTurn(s, 2);
+    const closing = (await s.settled()).find((w) => w.id === ws[1].id)!;
+    const at = center(closing);
+    await s.pointTo(...at);
+    await startPick(s);
+    await s.waitFor(
+      () => outline(s),
+      (o) => o?.[0] === closing.frame.x && o[1] === closing.frame.width,
+      { what: "the outline on the second window" },
+    );
+    await s.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => w.get_id() === ${closing.id}).delete(global.get_current_time()); 0`);
+    await s.waitFor(
+      () => outline(s),
+      (o) => o !== null && o[0] < closing.frame.x && o[1] > closing.frame.width,
+      { what: "the outline on the window that took its place" },
+    );
+    await s.keys("Escape");
+  });
+});
+
 test("pick over D-Bus: ends when the picked window closes", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 2);

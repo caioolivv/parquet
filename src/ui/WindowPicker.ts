@@ -26,6 +26,7 @@ export class WindowPicker {
   // An outline over the window a click would pick, following the pointer.
   private highlight: St.Widget | null = null;
   private highlighted: MetaWindow | null = null;
+  private paintId: number | null = null;
   private grab: Clutter.Grab | null = null;
   private systemModalId: number | null = null;
 
@@ -84,8 +85,10 @@ export class WindowPicker {
       return;
     }
     this.systemModalId = Main.layoutManager.connect("system-modal-opened", () => this.finish(null));
-    const [x, y] = global.get_pointer();
-    this.track(x, y);
+    // Windows also close, hide and reflow under a pointer at rest, and each
+    // of those paints. Connected only while picking.
+    this.paintId = global.stage.connect("after-paint", () => this.trackPointer());
+    this.trackPointer();
     this.log.debug("picking a window");
   }
 
@@ -95,6 +98,10 @@ export class WindowPicker {
     const actor = this.actor;
     this.grab = null;
     this.actor = null;
+    if (this.paintId !== null) {
+      global.stage.disconnect(this.paintId);
+      this.paintId = null;
+    }
     if (this.systemModalId !== null) {
       Main.layoutManager.disconnect(this.systemModalId);
       this.systemModalId = null;
@@ -112,15 +119,27 @@ export class WindowPicker {
     this.highlighted = null;
   }
 
+  private trackPointer(): void {
+    const [x, y] = global.get_pointer();
+    this.track(x, y);
+  }
+
   // Moves the outline to the window under (x, y), or hides it over none.
   private track(x: number, y: number): void {
     const highlight = this.highlight;
     if (!highlight) return;
     const hit = windowAt(x, y, this.thumbnails());
     const window = hit?.window ?? null;
-    if (window === this.highlighted) return;
-    this.highlighted = window;
     const rect = hit?.rect;
+    // Nothing is touched when nothing moved: a change would paint again.
+    const unmoved =
+      !rect ||
+      (rect.x === highlight.x &&
+        rect.y === highlight.y &&
+        rect.width === highlight.width &&
+        rect.height === highlight.height);
+    if (window === this.highlighted && unmoved) return;
+    this.highlighted = window;
     if (!rect) {
       highlight.hide();
       return;
