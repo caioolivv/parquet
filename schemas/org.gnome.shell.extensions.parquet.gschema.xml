@@ -186,20 +186,6 @@
       <description>Gap between tiles and work area edge in pixels</description>
     </key>
 
-    <!-- Floating Windows -->
-    <key type="b" name="float-center-enabled">
-      <default>true</default>
-      <summary>Center and resize windows when floated</summary>
-      <description>When a tiled window is floated, move it to the center of its monitor and give it a sensible size instead of leaving it at its tile geometry. Disable to keep the tile geometry.</description>
-    </key>
-
-    <key type="d" name="float-default-fraction">
-      <range min="0.1" max="1.0"/>
-      <default>0.4</default>
-      <summary>Default floating size, as a fraction of the work area</summary>
-      <description>Size given to a floated window when its own spawn size is unknown or unusable, as a fraction of the monitor work area in each axis.</description>
-    </key>
-
     <!-- Focus mode -->
     <key type="s" name="focus-mode-side">
       <choices>

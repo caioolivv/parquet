@@ -16,26 +16,6 @@ const ORGANIZER_UUID = "top-bar-organizer@julian.gse.jsts.xyz";
 export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
 
-  const floating = new Adw.PreferencesGroup({ title: _("Floating windows") });
-  floating.add(
-    switchRow(
-      ctx,
-      "float-center-enabled",
-      _("Center floated windows"),
-      _("A window taken out of the layout is centered at its own size"),
-    ),
-  );
-  floating.add(
-    spinRow(
-      ctx,
-      "float-default-fraction",
-      _("Default floating size"),
-      _("Share of the screen a floated window takes when its own size is unknown"),
-      { min: 0.1, max: 1, step: 0.05, digits: 2 },
-    ),
-  );
-  page.add(floating);
-
   page.add(topBarGroup(ctx));
 
   const debug = new Adw.PreferencesGroup({ title: _("Troubleshooting") });

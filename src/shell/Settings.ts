@@ -49,14 +49,6 @@ export class Settings {
     return this.gsettings.get_strv("float-list-wm-classes");
   }
 
-  get floatCenterEnabled(): boolean {
-    return this.gsettings.get_boolean("float-center-enabled");
-  }
-
-  get floatDefaultFraction(): number {
-    return this.gsettings.get_double("float-default-fraction");
-  }
-
   get focusModeSide(): string {
     return this.gsettings.get_string("focus-mode-side");
   }
