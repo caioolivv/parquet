@@ -4,14 +4,16 @@
 // (#82). It moves with the focus and with the window, and is not drawn
 // around a maximized or full-screen window, on a screen with tiling off,
 // around a window Parquet does not manage, on the lock screen, with the
-// setting off, or once the extension is disabled.
+// setting off, or once the extension is disabled. Closing the focused window
+// leaves the border on the next one after the close animation (#196).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
+import { toggle, waitForMode } from "./lib/focus.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
-import { openInTurn } from "./lib/steps.js";
+import { closeAndSettle, openInTurn } from "./lib/steps.js";
 
 // The ring's width, in logical pixels, at the sandbox's scale of 1.
 const BORDER_PX = 3;
@@ -84,6 +86,42 @@ test("focus border: drawn around the focused tiled window, and moves with the fo
     assert.equal(await borderActors(s), 1, "still one border");
   });
 });
+
+for (const { name, focusMode, flags } of [
+  { name: "in focus mode", focusMode: true, flags: [] },
+  { name: "in tiling mode", focusMode: false, flags: [] },
+  { name: "with slow clients", focusMode: false, flags: ["--slow-commit", "250"] },
+]) {
+  test(`focus border: survives closing the focused window ${name}`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await s.setAnimations(true);
+      const ws = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
+      const closing = ws[2];
+      await s.focus(closing.title);
+      if (focusMode) {
+        await toggle(s);
+        await waitForMode(s, true);
+        await s.settled();
+      }
+      await waitForBorderOn(s, closing.id, "border before closing");
+
+      const remaining = await closeAndSettle(s, closing.id);
+      assert.equal(remaining.length, 2, "two windows left");
+      const focusedId = await s.focusedId();
+      const focused = remaining.find((w) => w.id === focusedId);
+      assert.ok(focused?.actor?.visible, "another window has focus and is shown");
+      const after = await border(s);
+      assert.equal(
+        after?.windowId,
+        focused.id,
+        "border on the newly focused window after the close animation",
+      );
+      assert.ok(after);
+      assert.ok(after.mapped, "the border is drawn");
+      assert.deepEqual(after.rect, ringAround(focused.frame), "around the new focused frame");
+    });
+  });
+}
 
 test("focus border: follows its window through a swap and a move", async (t) => {
   await withSession(t, {}, async (s) => {

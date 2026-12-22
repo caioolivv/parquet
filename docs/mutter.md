@@ -201,6 +201,9 @@ author's laptop; they show an order of magnitude, not a guarantee.
 
 ## Window actors and visibility
 
+- A closing window's actor can report `is_destroyed()` before emitting its
+  `destroy` signal, which arrives at the end of the close animation. Focus
+  and chrome may already have moved to another window by then.
 - A `Clutter.Clone` of a window actor with `visible = false` keeps updating,
   for Wayland and XWayland clients alike (measured on GNOME Shell 51). A clone
   of a hidden source does not receive the source's relayouts, though: one left
