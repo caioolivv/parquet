@@ -178,3 +178,28 @@ test("float: a window on the float list opens floating and centered", async (t) 
     assert.equal((await s.snapshot()).tiles.length, 0, "nothing tiled");
   });
 });
+
+// A window that opens maximized has no size of its own to float at, so it gets
+// a share of the work area, which can be under its minimum (GNOME Calendar).
+for (const [client, flags] of [
+  ["", []],
+  [", slow client", ["--slow-commit", "150"]],
+] as const) {
+  test(`float: a window taller than its floating size is centered at its minimum${client}`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      const windows = await openInTurn(s, 2, [...flags], ["--maximized", "--min-height", "600"]);
+      const last = windows.find((w) => w.title.includes("2"))!;
+      await s.focus(last.title);
+      await s.keys("Super_L", "BackSpace");
+      await s.waitFor(
+        () => s.snapshot(),
+        (sn) => sn.floating.some((f) => f.id === last.id),
+        { what: `${last.title} to float` },
+      );
+      const { frame } = (await s.settled()).find((w) => w.id === last.id)!;
+      const [{ workArea }] = await s.monitors();
+      assert.ok(frame.height >= 600, `at its minimum, ${rect(frame)}`);
+      assert.equal(rect(frame), rect(centered(frame, workArea)), "centered");
+    });
+  });
+}

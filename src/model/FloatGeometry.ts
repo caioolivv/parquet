@@ -26,6 +26,8 @@ export interface FloatFrameInputs {
   natural: WorkAreaRect | null;
   // Fraction of the work area to use when `natural` is absent or unusable.
   fraction: number;
+  // The smallest frame the window accepts, 0 on an axis without a minimum.
+  min: { width: number; height: number };
 }
 
 export type FloatFrameSource = "natural" | "fraction";
@@ -37,9 +39,11 @@ export interface FloatFrameResult {
 
 // Picks the size and position a window should take when it is floated: the
 // app's own spawn size when we have a usable one, otherwise a fraction of the
-// work area — centered either way, on the work area it is given.
+// work area — centered either way, on the work area it is given. Never under
+// the window's minimum: it would take that size from the same corner and end
+// up off center.
 export function computeFloatFrame(inputs: FloatFrameInputs): FloatFrameResult {
-  const { workArea, natural, fraction } = inputs;
+  const { workArea, natural, fraction, min } = inputs;
 
   let width: number;
   let height: number;
@@ -55,13 +59,13 @@ export function computeFloatFrame(inputs: FloatFrameInputs): FloatFrameResult {
     source = "fraction";
   }
 
-  width = clamp(Math.trunc(width), workArea.width);
-  height = clamp(Math.trunc(height), workArea.height);
+  width = Math.max(min.width, clamp(Math.trunc(width), workArea.width));
+  height = Math.max(min.height, clamp(Math.trunc(height), workArea.height));
 
   return {
     rect: {
-      x: workArea.x + Math.trunc((workArea.width - width) / 2),
-      y: workArea.y + Math.trunc((workArea.height - height) / 2),
+      x: workArea.x + Math.max(0, Math.trunc((workArea.width - width) / 2)),
+      y: workArea.y + Math.max(0, Math.trunc((workArea.height - height) / 2)),
       width,
       height,
     },

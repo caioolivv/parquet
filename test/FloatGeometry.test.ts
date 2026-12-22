@@ -8,19 +8,42 @@ import type { WorkAreaRect } from "../src/model/types.js";
 
 const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
 
+const NO_MIN = { width: 0, height: 0 };
+
 describe("computeFloatFrame", () => {
   it("keeps a usable natural size, centered on the work area", () => {
     const result = computeFloatFrame({
       workArea: WA,
       natural: { x: 5, y: 5, width: 800, height: 600 },
       fraction: 0.6,
+      min: NO_MIN,
     });
     assert.equal(result.source, "natural");
     assert.deepEqual(result.rect, { x: 560, y: 256, width: 800, height: 600 });
   });
 
+  it("centers the window at its minimum when that is bigger", () => {
+    const { rect } = computeFloatFrame({
+      workArea: WA,
+      natural: null,
+      fraction: 0.4,
+      min: { width: 0, height: 600 },
+    });
+    assert.deepEqual(rect, { x: 576, y: 256, width: 768, height: 600 });
+  });
+
+  it("starts at the work area's corner when the minimum does not fit in it", () => {
+    const { rect } = computeFloatFrame({
+      workArea: WA,
+      natural: null,
+      fraction: 0.4,
+      min: { width: 2000, height: 1200 },
+    });
+    assert.deepEqual(rect, { x: 0, y: 32, width: 2000, height: 1200 });
+  });
+
   it("falls back to the fraction without a capture", () => {
-    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.5 });
+    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.5, min: NO_MIN });
     assert.equal(result.source, "fraction");
     assert.deepEqual(result.rect, { x: 480, y: 294, width: 960, height: 524 });
   });
@@ -30,6 +53,7 @@ describe("computeFloatFrame", () => {
       workArea: WA,
       natural: { x: 0, y: 0, width: 800, height: 150 },
       fraction: 0.5,
+      min: NO_MIN,
     });
     assert.equal(result.source, "fraction");
   });
@@ -39,26 +63,26 @@ describe("computeFloatFrame", () => {
       { x: 0, y: 0, width: 1728, height: 500 },
       { x: 0, y: 0, width: 500, height: 944 },
     ]) {
-      const result = computeFloatFrame({ workArea: WA, natural, fraction: 0.5 });
+      const result = computeFloatFrame({ workArea: WA, natural, fraction: 0.5, min: NO_MIN });
       assert.equal(result.source, "fraction", JSON.stringify(natural));
     }
   });
 
   it("centers on a second monitor's work area", () => {
     const wa: WorkAreaRect = { x: 1920, y: 0, width: 1920, height: 1080 };
-    const result = computeFloatFrame({ workArea: wa, natural: null, fraction: 0.5 });
+    const result = computeFloatFrame({ workArea: wa, natural: null, fraction: 0.5, min: NO_MIN });
     assert.deepEqual(result.rect, { x: 2400, y: 270, width: 960, height: 540 });
   });
 
   it("raises a tiny fraction to the 200px floor", () => {
-    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.01 });
+    const result = computeFloatFrame({ workArea: WA, natural: null, fraction: 0.01, min: NO_MIN });
     assert.equal(result.rect.width, 200);
     assert.equal(result.rect.height, 200);
   });
 
   it("lets a degenerate work area win over the floor rather than overflow it", () => {
     const tiny: WorkAreaRect = { x: 10, y: 10, width: 150, height: 120 };
-    const result = computeFloatFrame({ workArea: tiny, natural: null, fraction: 0.5 });
+    const result = computeFloatFrame({ workArea: tiny, natural: null, fraction: 0.5, min: NO_MIN });
     assert.deepEqual(result.rect, { x: 10, y: 10, width: 150, height: 120 });
   });
 });

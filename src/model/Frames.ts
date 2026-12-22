@@ -173,11 +173,10 @@ export function scatterFrames(
 ): WindowFrame[] {
   const rects = scatterRects(
     inner,
-    windows.map((window) => {
-      const { rect } = computeFloatFrame({ workArea: inner, natural: natural(window), fraction });
-      const min = minSize(window);
-      return { width: Math.max(rect.width, min.width), height: Math.max(rect.height, min.height) };
-    }),
+    windows.map(
+      (window) =>
+        computeFloatFrame({ workArea: inner, natural: natural(window), fraction, min: minSize(window) }).rect,
+    ),
   );
   return windows.map((window, i) => ({ window, ...rects[i] }));
 }
