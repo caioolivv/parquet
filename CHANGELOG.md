@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-22 — #209 Stack bar with a dialog open.** A stack's tab bar stays highlighted while you work in a dialog of the window it shows, instead of dimming.
 - **2026-12-22 — #218 Focus border while a window closes.** Closing or switching windows in a stack keeps the focus border visible, even during a resize. In focus mode the border stays attached to the next window, transparent while it grows from its thumbnail.
 - **2026-12-22 — #206 Stack bar entrance.** When a window joins a one-window tile, the new tab bar now fades in as the window starts sliding into place, also in apps that redraw slowly, instead of arriving fully drawn from under the top bar.
 - **2026-12-22 — #213 Stack bar through moves.** A stack's tab bar now stays in place above its window through a move, a swap and a rotation, without stretching or fading out and back.

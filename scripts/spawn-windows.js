@@ -66,7 +66,7 @@
 // Child-window mode, which replaces the rounds above:
 //
 //   ... spawn-windows.js --dialog MODE [--maximize-at MS] [--dialog-at MS]
-//                        [--close-after MS]
+//                        [--close-after MS] [--parent-delay MS]
 //
 //   Opens one parent window, asks the compositor to maximize it at
 //   --maximize-at (default 800; 0 = never), then opens a child at --dialog-at
@@ -76,6 +76,8 @@
 //     nested       as modal, which then opens its own modal grandchild
 //     late         a Gtk.Window presented with no parent, given transient_for
 //                  on a later turn
+//     late-nonmodal  as late, but never made modal, and given its parent
+//                  --parent-delay ms after it is presented
 //     filechooser  an in-process Gtk.FileChooserDialog (no portal needed)
 //     toplevel     an ordinary, unrelated second window of the same app: the
 //                  negative control, which *should* un-maximize the parent
@@ -115,6 +117,7 @@ const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
 const closeAfter = Number.parseInt(takeOption("--close-after") ?? "0", 10);
+const parentDelay = Number.parseInt(takeOption("--parent-delay") ?? "0", 10);
 const firstIndex = Number.parseInt(takeOption("--first-index") ?? "1", 10);
 const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] = args
   .map((a) => Number.parseInt(a, 10))
@@ -257,18 +260,21 @@ function openChild(parent) {
       }
       return child;
     }
-    case "late": {
+    case "late":
+    case "late-nonmodal": {
       const child = makeWindow("test-dialog child (late parent)");
       child.present();
       print("opened child (no parent yet)");
       // One main-loop turn later is enough for the parentless window to reach
       // the compositor first, which is the case being probed.
-      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+      const setParent = () => {
         child.set_transient_for(parent);
-        child.set_modal(true);
+        if (dialogMode === "late") child.set_modal(true);
         print("child given transient_for");
         return GLib.SOURCE_REMOVE;
-      });
+      };
+      if (parentDelay > 0) at(parentDelay, setParent);
+      else GLib.idle_add(GLib.PRIORITY_DEFAULT, setParent);
       return child;
     }
     case "filechooser": {
