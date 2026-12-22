@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-22
+
 - **2026-12-22 — #209 Stack bar with a dialog open.** A stack's tab bar stays highlighted while you work in a dialog of the window it shows, instead of dimming.
 - **2026-12-22 — #180 Never-tile rules float the window.** A window that a new never-tile rule takes out of the layout now moves as if floated by hand, centered at its own size and on top, in tiling and in focus mode. It used to stay at its tile's size under its neighbors.
 - **2026-12-22 — #218 Focus border while a window closes.** Closing or switching windows in a stack keeps the focus border visible, even during a resize. In focus mode the border stays attached to the next window, transparent while it grows from its thumbnail.
@@ -26,7 +28,6 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 - **2026-12-22 — #191 Fewer settings.** Nine settings are gone and now always use their default: the height of a stack's tab bar, resize step, drop zone edges, drop preview opacity, centering and default size of floated windows, and the top bar button's section, position and Top Bar Organizer switch. The button starts on the right, and an extension that sorts the top bar can move it.
 - **2026-12-22 — #196 Focus border and stack bar survive closing a window.** Closing the focused window now keeps the focus border on the next window and the tab bar visible on the remaining stack.
 - **2026-12-22 — #104 Focus thumbnails keep window proportions.** Focus mode keeps each hidden window at its own size and fits its thumbnail into a square slot.
-- **2026-12-22 — #205 Refused layout changes.** The focused window shakes briefly when a move, stack, swap, rotate or drop cannot fit, unless animations are off.
 - **2026-12-22 — #205 Refused layout changes.** The focused window shakes briefly when a move, stack, swap, rotate or drop cannot fit, or a resize shortcut is at its limit, unless animations are off.
 - **2026-12-21 — #146 Modes illustration layout.** The introduction now shows evenly spaced tiles, distinct overlapping windows, and tidy focus thumbnails.
 - **2026-12-21 — #204 Move and stack shortcuts.** Moving a stacked window carries the whole stack, while the stack shortcut takes the focused window out into its own tile beside the stack.
