@@ -40,15 +40,26 @@ export function pickGroup(ctx: PrefsContext): Adw.PreferencesGroup {
 function pick(ctx: PrefsContext, finished: () => void): void {
   const bus = Gio.DBus.session;
   let over = false;
-  const finish = (problem?: string): void => {
-    if (over) return;
+  // Stops listening. False if that was done already.
+  const release = (): boolean => {
+    if (over) return false;
     over = true;
     bus.signal_unsubscribe(signal);
     Gio.bus_unwatch_name(watch);
+    ctx.window.disconnect(closing);
+    finished();
+    return true;
+  };
+  const finish = (problem?: string): void => {
+    if (!release()) return;
     if (!ctx.window.visible) ctx.window.present();
     if (problem) ctx.toast(problem);
-    finished();
   };
+  // Closed before the answer: there is nothing to bring back.
+  const closing = ctx.window.connect("close-request", () => {
+    release();
+    return false;
+  });
   const unreachable = (): void => finish(_("Parquet did not answer. Check that it is turned on."));
   // Before the call: the pick may end before its answer is read.
   const signal = bus.signal_subscribe(
