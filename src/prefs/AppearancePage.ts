@@ -32,18 +32,6 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   );
   page.add(focused);
 
-  const stacks = new Adw.PreferencesGroup({ title: _("Stacks") });
-  stacks.add(
-    spinRow(
-      ctx,
-      "stack-tab-height",
-      _("Tab bar height"),
-      _("Height of the tabs over a tile holding several windows, in pixels"),
-      { min: 26, max: 48, step: 1 },
-    ),
-  );
-  page.add(stacks);
-
   const focus = new Adw.PreferencesGroup({ title: _("Focus mode") });
   focus.add(
     choiceRow(ctx, "focus-mode-side", _("Thumbnails"), _("Edge of the screen the thumbnails run along"), [

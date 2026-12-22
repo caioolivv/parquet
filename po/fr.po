@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:08-0300\n"
+"POT-Creation-Date: 2026-12-22 09:33-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: French\n"
@@ -62,54 +62,40 @@ msgstr ""
 "Entourer la fenêtre ayant le focus de la couleur d’accentuation, sauf si "
 "elle est maximisée ou en plein écran"
 
-#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
-msgid "Stacks"
-msgstr "Piles"
-
-#: src/prefs/AppearancePage.ts:40
-msgid "Tab bar height"
-msgstr "Hauteur de la barre d’onglets"
-
-#: src/prefs/AppearancePage.ts:41
-msgid "Height of the tabs over a tile holding several windows, in pixels"
-msgstr ""
-"Hauteur des onglets au-dessus d’une tuile contenant plusieurs fenêtres, en "
-"pixels"
-
-#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
 #: src/prefs/ModesPage.ts:29
 msgid "Focus mode"
 msgstr "Mode concentration"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Thumbnails"
 msgstr "Miniatures"
 
-#: src/prefs/AppearancePage.ts:49
+#: src/prefs/AppearancePage.ts:37
 msgid "Edge of the screen the thumbnails run along"
 msgstr "Bord de l’écran le long duquel s’affichent les miniatures"
 
-#: src/prefs/AppearancePage.ts:50
+#: src/prefs/AppearancePage.ts:38
 msgid "Right"
 msgstr "Droite"
 
-#: src/prefs/AppearancePage.ts:51
+#: src/prefs/AppearancePage.ts:39
 msgid "Bottom"
 msgstr "Bas"
 
-#: src/prefs/AppearancePage.ts:52
+#: src/prefs/AppearancePage.ts:40
 msgid "Left"
 msgstr "Gauche"
 
-#: src/prefs/AppearancePage.ts:53
+#: src/prefs/AppearancePage.ts:41
 msgid "Top"
 msgstr "Haut"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Thumbnail size"
 msgstr "Taille des miniatures"
 
-#: src/prefs/AppearancePage.ts:57
+#: src/prefs/AppearancePage.ts:45
 msgid "Side of each thumbnail, in pixels"
 msgstr "Côté de chaque miniature, en pixels"
 
@@ -336,6 +322,10 @@ msgstr "Moins haute"
 #: src/prefs/KeybindingsPage.ts:50
 msgid "Wider"
 msgstr "Plus large"
+
+#: src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
+msgstr "Piles"
 
 #: src/prefs/KeybindingsPage.ts:56
 msgid "Stack or unstack to the left"
@@ -736,6 +726,14 @@ msgid "This window has nothing a rule could name it by."
 msgstr ""
 "Cette fenêtre ne possède aucun élément utilisable pour la désigner dans une "
 "règle."
+
+#~ msgid "Tab bar height"
+#~ msgstr "Hauteur de la barre d’onglets"
+
+#~ msgid "Height of the tabs over a tile holding several windows, in pixels"
+#~ msgstr ""
+#~ "Hauteur des onglets au-dessus d’une tuile contenant plusieurs fenêtres, "
+#~ "en pixels"
 
 #~ msgid "From the next window opened"
 #~ msgstr "À partir de la prochaine fenêtre ouverte"

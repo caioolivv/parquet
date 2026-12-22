@@ -22,7 +22,7 @@ import type { MetaWindow, WindowFrame, WorkAreaRect } from "../src/model/types.j
 import { framesByName, leaf, nameOf, split, windows } from "./helpers.js";
 
 const WA: WorkAreaRect = { x: 0, y: 0, width: 1920, height: 1080 };
-const SETTINGS: FrameSettings = { gapInner: 10, gapOuter: 0, stackTabHeight: 34 };
+const SETTINGS: FrameSettings = { gapInner: 10, gapOuter: 0 };
 const NO_MIN = (): { width: number; height: number } => ({ width: 1, height: 1 });
 
 // a | stack of b (shown) and c.
@@ -76,11 +76,11 @@ describe("tileFrames", () => {
   it("places a stack's windows below its strip, the hidden ones without animation", () => {
     const { tree } = stackedTree();
     const frames = tileFrames(tree, WA, SETTINGS, NO_MIN);
-    // b's tile is [965, 0, 955, 1080]; the strip takes 34 and the gap 10.
+    // b's tile is [965, 0, 955, 1080]; the strip takes 36 and the gap 10.
     assert.deepEqual(framesByName(frames), {
       a: [0, 0, 955, 1080],
-      b: [965, 44, 955, 1036],
-      c: [965, 44, 955, 1036],
+      b: [965, 46, 955, 1034],
+      c: [965, 46, 955, 1034],
     });
     assert.deepEqual(
       frames.filter((f) => f.instant).map((f) => nameOf(f.window)),
@@ -91,20 +91,20 @@ describe("tileFrames", () => {
 
 describe("stackedMinSize", () => {
   it("adds the strip and the gap under it to the height", () => {
-    assert.deepEqual(stackedMinSize({ width: 300, height: 200 }, SETTINGS), { width: 300, height: 244 });
+    assert.deepEqual(stackedMinSize({ width: 300, height: 200 }, SETTINGS), { width: 300, height: 246 });
   });
 
   it("takes a negative inner gap as none", () => {
     assert.deepEqual(stackedMinSize({ width: 300, height: 200 }, { ...SETTINGS, gapInner: -4 }), {
       width: 300,
-      height: 234,
+      height: 236,
     });
   });
 });
 
 describe("stackInset", () => {
   it("is the strip and the gap under it", () => {
-    assert.equal(stackInset({ x: 965, y: 0, width: 955, height: 1080 }, 2, SETTINGS), 44);
+    assert.equal(stackInset({ x: 965, y: 0, width: 955, height: 1080 }, 2, SETTINGS), 46);
   });
 
   it("shrinks with the strip on a short tile", () => {

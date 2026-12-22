@@ -56,10 +56,6 @@ export class Settings {
     return this.gsettings.get_int("focus-mode-thumbnail-size");
   }
 
-  get stackTabHeight(): number {
-    return this.gsettings.get_int("stack-tab-height");
-  }
-
   // The configured layout modes.
   get modeConfig(): ModeConfig {
     return {
