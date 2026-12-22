@@ -165,6 +165,8 @@ export class Fader {
   fadeAway(box: St.Widget): void {
     const parent = box.get_parent();
     if (parent && parent !== global.window_group) {
+      // What it is drawn as with its parent's, which may be fading in.
+      const opacity = box.get_paint_opacity();
       const [x, y] = box.get_transformed_position();
       const [width, height] = box.get_transformed_size();
       parent.remove_child(box);
@@ -173,6 +175,7 @@ export class Fader {
       box.set_position(x, y);
       box.set_size(width, height);
       box.set_scale(1, 1);
+      box.opacity = opacity;
     }
     box.set_pivot_point(0.5, 0.5);
     this.fade(box);
@@ -352,6 +355,8 @@ export function forEachSlideLayer(child: Clutter.Actor, fill: (layer: SlideLayer
         group.get_children().find((c) => c instanceof Clutter.Clone && c.source === actor) ?? null,
       addCopy: (box, below) => {
         const clone = new Clutter.Clone({ source: box });
+        // A clone paints its source with its own opacity, not the source's.
+        box.bind_property("opacity", clone, "opacity", GObject.BindingFlags.SYNC_CREATE);
         clone.set_size(box.width, box.height);
         clone.set_pivot_point(0, 0);
         clone.set_scale(box.scale_x, box.scale_y);

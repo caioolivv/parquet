@@ -256,3 +256,33 @@ for (const { client, flags } of SPEEDS) {
     });
   });
 }
+
+// The workspace slide paints each thumbnail through a clone, including one
+// whose appearance animation is still running.
+test("focus mode: a workspace slide preserves a thumbnail's fade", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setAnimations(true);
+    await openInTurn(s, 3);
+    await s.settled();
+    await s.eval("imports.gi.St.Settings.get().slow_down_factor = 20; 0");
+    await toggle(s);
+    await s.waitFor(
+      () =>
+        s.eval<number>(`global.window_group.get_children()
+        .find(c => c.name?.startsWith("parquet-thumb:"))?.opacity ?? 0`),
+      (o) => o > 40 && o < 220,
+      { what: "a thumbnail part way in" },
+    );
+    const pairs = await s.eval<Array<{ source: number; clone: number }>>(`
+      global.workspace_manager.get_workspace_by_index(1).activate(global.get_current_time());
+      const all = a => [a, ...a.get_children().flatMap(all)];
+      all(Main.uiGroup).filter(c => c.source?.name?.startsWith("parquet-thumb:"))
+        .map(c => ({ source: c.source.opacity, clone: c.opacity }));
+    `);
+    assert.ok(
+      pairs.some((p) => p.source > 0 && p.source < 255),
+      "a fading thumbnail was cloned",
+    );
+    for (const p of pairs) assert.equal(p.clone, p.source, "the clone has its source's opacity");
+  });
+});
