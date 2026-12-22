@@ -47,8 +47,8 @@ ${body}
 }
 
 // A window: white, three dots at the top right, a few lines of content.
-function win(x, y, w, h, { focused = false, faded = false, shadow = true, lines = 3 } = {}) {
-  const dots = [0, 1, 2].map((i) => `<circle cx="${x + w - 8 - i * 6}" cy="${y + 7}" r="1.6" fill="#c0c0c0"/>`).join("");
+function win(x, y, w, h, { focused = false, faded = false, shadow = true, lines = 3, buttons = true } = {}) {
+  const dots = buttons ? [0, 1, 2].map((i) => `<circle cx="${x + w - 8 - i * 6}" cy="${y + 7}" r="1.6" fill="#c0c0c0"/>`).join("") : "";
   const rows = [];
   for (let i = 0; i < lines; i++) {
     const lw = Math.max(8, (w - 20) * [0.55, 0.8, 0.45, 0.7][i % 4]);
@@ -138,10 +138,10 @@ ${win(95, 55, 130, 95, { focused: true })}`),
   "welcome-modes": screen("blue", `${["teal", "sunset", "blue"].map((_, i) => {
     const x = 14 + i * 100;
     const body = i === 0
-      ? `${win(x + 4, 52, 42, 86, { shadow: false, lines: 2 })}${win(x + 50, 52, 42, 41, { shadow: false, lines: 1 })}${win(x + 50, 97, 42, 41, { shadow: false, lines: 1 })}`
+      ? `${win(x + 4, 52, 40, 86, { shadow: false, lines: 2 })}${win(x + 48, 52, 40, 41, { shadow: false, lines: 1 })}${win(x + 48, 97, 40, 41, { shadow: false, lines: 1 })}`
       : i === 1
-        ? `${win(x + 6, 58, 52, 40, { shadow: false, lines: 1 })}${win(x + 34, 82, 54, 44, { shadow: false, lines: 1 })}`
-        : `${win(x + 6, 56, 60, 78, { shadow: false, lines: 3 })}${[0, 1, 2].map((j) => win(x + 71, 58 + j * 26, 16, 20, { shadow: false, lines: 0 })).join("")}`;
+        ? `${win(x + 6, 58, 52, 40, { shadow: false, lines: 1 })}${win(x + 34, 82, 54, 44, { lines: 1 })}`
+        : `${win(x + 6, 56, 60, 78, { shadow: false, lines: 3 })}${[0, 1, 2].map((j) => win(x + 71, 58 + j * 26, 16, 20, { shadow: false, lines: 0, buttons: false })).join("")}`;
     return `<rect x="${x}" y="44" width="92" height="102" rx="8" fill="#000" opacity="0.25"/>${body}`;
   }).join("\n")}`),
   "welcome-rules": screen("sunset", `${tiled()}
