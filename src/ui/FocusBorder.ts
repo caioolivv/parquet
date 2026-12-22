@@ -8,7 +8,7 @@ import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
 import type { Settings } from "../shell/Settings.js";
-import { followActor } from "./ActorFollow.js";
+import { type Follow, followActor } from "./ActorFollow.js";
 
 // A ring in the accent color around the focused window's frame, drawn just
 // outside it, over the gap.
@@ -29,7 +29,7 @@ export interface FocusBorderHooks {
 interface Attached {
   window: MetaWindow;
   actor: MetaWindowActor;
-  bindings: GObject.Binding[];
+  bindings: Follow[];
   windowIds: number[];
   actorIds: number[];
 }

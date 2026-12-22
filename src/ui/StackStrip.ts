@@ -2,12 +2,11 @@
 
 import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
-import type GObject from "gi://GObject";
 import St from "gi://St";
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
-import type { LeafNode } from "../model/LayoutTree.js";
+import { type LeafNode, membersOf } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { sameRect } from "../model/Rect.js";
 import { clampFirst, revealFirst, type StackLayout } from "../model/StripLayout.js";
@@ -20,7 +19,7 @@ import {
   type TabPalette,
 } from "../model/TabStyle.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
-import { followActor } from "./ActorFollow.js";
+import { type Follow, followActor } from "./ActorFollow.js";
 import { StackTab } from "./StackTab.js";
 import {
   dropMarks,
@@ -43,13 +42,16 @@ import { FADE_MS } from "./Thumbnail.js";
 // A separator's inset from the top and bottom of the tabs beside it.
 const SEPARATOR_INSET_PX = 6;
 
+// The actor's transform, which fit() copies to a holder.
+const TRANSFORM = ["translation-x", "translation-y", "scale-x", "scale-y"] as const;
+
 // The window's actor the bar follows, and what follows it.
 interface Followed {
   window: MetaWindow;
   actor: MetaWindowActor;
-  bindings: GObject.Binding[];
+  bindings: Follow[];
   windowId: number;
-  actorId: number;
+  actorIds: number[];
 }
 
 // One stack's bar as the relayout lays it out.
@@ -62,6 +64,8 @@ export interface StackStripEntry {
 
 export interface StackStripHooks {
   animationsEnabled(): boolean;
+  // Whether a transition of ours holds the window, and so is what scales it.
+  isAnimating(window: MetaWindow): boolean;
   activeWorkspaceId(): number;
   // The bar scrolled: lay it out again.
   relayout(): void;
@@ -72,8 +76,8 @@ interface Strip {
   workspaceId: number;
   monitorIndex: number;
   // Holds the bar and all that goes on it, in the coordinates of the shown
-  // window's actor, and is drawn as that actor is: through every move, resize
-  // and cascade of its window. See ActorFollow.
+  // window's actor, and goes where that actor is drawn, through every move,
+  // resize and cascade; a transition's scale it does not take (see fit).
   holder: Clutter.Actor;
   bar: St.Widget;
   followed: Followed | null;
@@ -81,8 +85,9 @@ interface Strip {
   // actor (the client's shadow), which its coordinates add.
   layout: StackLayout;
   margin: { x: number; y: number };
-  // How wide the window's frame is against the layout's: 1 once it is at its
-  // tile, less while it is still at its old size, waiting for its client.
+  // How wide the window's frame is drawn against the layout's: 1 once it is at
+  // its tile, another while it waits at its old size for its client or a
+  // crossfade scales it.
   xScale: number;
   tabs: Map<MetaWindow, StackTab>;
   // One between each two tabs in sight, first to last.
@@ -122,10 +127,12 @@ export class StackStrips {
     if (entries.length > 0) this.connectIfNeeded();
     const animate = this.hooks.animationsEnabled();
     const active = this.hooks.activeWorkspaceId();
-    const live = new Set<LeafNode>();
+    const kept = this.claim(entries);
+    const before = [...this.strips.values()];
+    // Keyed again below, each bar by the tile it is on now.
+    this.strips.clear();
     for (const entry of entries) {
-      live.add(entry.leaf);
-      let strip = this.strips.get(entry.leaf);
+      let strip = kept.get(entry.leaf);
       if (!strip) {
         const holder = this.makeHolder();
         strip = {
@@ -147,16 +154,41 @@ export class StackStrips {
           marks: null,
           shown: null,
         };
-        this.strips.set(entry.leaf, strip);
       }
+      this.strips.set(entry.leaf, strip);
+      strip.leaf = entry.leaf;
       strip.workspaceId = entry.workspaceId;
       strip.monitorIndex = entry.monitorIndex;
       this.syncStrip(strip, entry.layout, entry.workspaceId === active, animate);
     }
-    for (const [leaf, strip] of [...this.strips]) {
-      if (!live.has(leaf)) this.drop(strip, animate);
+    const staying = new Set(kept.values());
+    for (const strip of before) {
+      if (!staying.has(strip)) this.drop(strip, animate);
     }
     this.fadeOverviewIn();
+  }
+
+  // Which bar each of `entries` keeps: the one of its tile, while that still
+  // holds a window it has a tab for. A swap moves a stack to another tile
+  // whole, so a bar left without goes with the window it last showed.
+  private claim(entries: StackStripEntry[]): Map<LeafNode, Strip> {
+    const kept = new Map<LeafNode, Strip>();
+    const free = new Set(this.strips.values());
+    const take = (leaf: LeafNode, fits: (strip: Strip) => boolean): void => {
+      if (kept.has(leaf)) return;
+      const strip = [...free].find(fits);
+      if (!strip) return;
+      free.delete(strip);
+      kept.set(leaf, strip);
+    };
+    const shows = (leaf: LeafNode, strip: Strip): boolean =>
+      strip.shown !== null && membersOf(leaf).includes(strip.shown);
+    for (const { leaf } of entries) {
+      take(leaf, (strip) => strip.leaf === leaf && membersOf(leaf).some((w) => strip.tabs.has(w)));
+    }
+    for (const { leaf } of entries) take(leaf, (strip) => shows(leaf, strip));
+    for (const { leaf } of entries) take(leaf, (strip) => strip.leaf === leaf);
+    return kept;
   }
 
   // Not reactive: its children are, and it has no size of its own to take
@@ -188,14 +220,16 @@ export class StackStrips {
     };
   }
 
-  // Reads the window's shadow margin and width into the strip; whether
+  // Reads the window's shadow margin and drawn width into the strip; whether
   // either changed.
   private measure(strip: Strip): boolean {
     const window = strip.leaf.window;
     const frame = window.get_frame_rect();
     const buffer = window.get_buffer_rect();
     const width = strip.layout.window.width;
-    const xScale = frame.width > 0 && width > 0 ? frame.width / width : 1;
+    const followed = strip.followed?.window === window ? strip.followed.actor : null;
+    const scale = followed && this.hooks.isAnimating(window) ? followed.scale_x : 1;
+    const xScale = frame.width > 0 && width > 0 ? (frame.width * scale) / width : 1;
     const changed =
       frame.x - buffer.x !== strip.margin.x ||
       frame.y - buffer.y !== strip.margin.y ||
@@ -216,21 +250,48 @@ export class StackStrips {
         strip.followed = {
           window,
           actor,
-          bindings: followActor(actor, strip.holder),
-          windowId: window.connect("size-changed", () => this.onSizeChanged(strip)),
-          // The old actor can emit destroy after the handoff. See docs/mutter.md, "Window actors and visibility".
-          actorId: actor.connect("destroy", () => {
-            if (strip.followed?.actor === actor) this.unfollow(strip);
-          }),
+          bindings: followActor(actor, strip.holder, TRANSFORM),
+          // The client committed a size, or a shadow appeared or went: the
+          // bar is fitted in the turn of the commit, before the holder's
+          // transform, which starts from the old size, is painted.
+          windowId: window.connect("size-changed", () => this.fit(strip)),
+          actorIds: [
+            ...TRANSFORM.map((property) => actor.connect(`notify::${property}`, () => this.fit(strip))),
+            // The old actor can emit destroy after the handoff. See docs/mutter.md, "Window actors and visibility".
+            actor.connect("destroy", () => {
+              if (strip.followed?.actor === actor) this.unfollow(strip);
+            }),
+          ],
         };
       }
     }
-    if (strip.followed) return;
+    if (strip.followed) {
+      this.fit(strip);
+      return;
+    }
     const { holder } = strip;
     holder.set_position(strip.layout.window.x - strip.margin.x, strip.layout.window.y - strip.margin.y);
     holder.set_scale(1, 1);
     holder.set_translation(0, 0, 0);
     holder.visible = visible;
+  }
+
+  // Draws the holder over the window unscaled: a resize's crossfade scales the
+  // window about its top-left corner, and the bar over it keeps its height,
+  // its gap and its text's shape, laid out at the width the window is drawn.
+  // The shell's own effects (open, minimize) scale the bar with the window.
+  private fit(strip: Strip): void {
+    if (!strip.followed) return;
+    const { actor, window } = strip.followed;
+    // A swap has put another window in the tile and its relayout is still to
+    // run: a layout measured off that one would be drawn over this one.
+    const changed = strip.leaf.window === window && this.measure(strip);
+    const { holder, margin } = strip;
+    const upright = this.hooks.isAnimating(window);
+    holder.set_scale(upright ? 1 : actor.scale_x, upright ? 1 : actor.scale_y);
+    holder.translation_x = actor.translation_x + (upright ? margin.x * (actor.scale_x - 1) : 0);
+    holder.translation_y = actor.translation_y + (upright ? margin.y * (actor.scale_y - 1) : 0);
+    if (changed) this.placeChrome(strip, false);
   }
 
   private unfollow(strip: Strip): void {
@@ -239,20 +300,15 @@ export class StackStrips {
     strip.followed = null;
     for (const binding of followed.bindings) binding.unbind();
     followed.window.disconnect(followed.windowId);
-    if (!followed.actor.is_destroyed()) followed.actor.disconnect(followed.actorId);
+    if (!followed.actor.is_destroyed()) {
+      for (const id of followed.actorIds) followed.actor.disconnect(id);
+    }
     // Nothing to be drawn as until the next sync says where it stands.
     strip.holder.visible = false;
   }
 
-  // The client committed a size, or a shadow appeared or went: the bar is
-  // fitted to the window at once, in the turn of the commit and before the
-  // holder's transform, which starts from the old size, is painted.
-  private onSizeChanged(strip: Strip): void {
-    if (this.measure(strip)) this.placeChrome(strip, false);
-  }
-
   private syncStrip(strip: Strip, layout: StackLayout, visible: boolean, animate: boolean): void {
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     strip.count = members.length;
     strip.capacity = Math.max(1, layout.capacity);
     // A window newly shown (a click, Alt+Tab, the keys) is scrolled into
@@ -319,7 +375,7 @@ export class StackStrips {
   // places, the tabs gliding there when `animate`.
   private placeChrome(strip: Strip, animate: boolean): void {
     const { layout } = strip;
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     const at = this.local(strip, layout.strip);
     strip.bar.set_position(at.x, at.y);
     strip.bar.set_size(at.width, at.height);
@@ -404,7 +460,7 @@ export class StackStrips {
   }
 
   private tabsInOrder(strip: Strip): StackTab[] {
-    const members = strip.leaf.stack ?? [strip.leaf.window];
+    const members = membersOf(strip.leaf);
     return members.map((w) => strip.tabs.get(w)).filter((t): t is StackTab => t !== undefined);
   }
 
@@ -443,7 +499,8 @@ export class StackStrips {
   }
 
   private drop(strip: Strip, animate: boolean): void {
-    this.strips.delete(strip.leaf);
+    // Another bar can have its tile by now.
+    if (this.strips.get(strip.leaf) === strip) this.strips.delete(strip.leaf);
     // What fades is taken out of the holder, which goes at once.
     const fade = animate && strip.holder.visible;
     this.unfollow(strip);

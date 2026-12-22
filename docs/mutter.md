@@ -232,10 +232,14 @@ author's laptop; they show an order of magnitude, not a guarantee.
 - An actor in the window group whose `x`, `y`, `width`, `height`,
   `translation-x`, `translation-y`, `scale-x`, `scale-y`, `pivot-point` and
   `visible` are bound (`bind_property`) to a window actor's is drawn on that
-  window at every paint: through Mutter's moves and resizes, a cascade's
-  translation, a crossfade's scale and the shell's open animation (sampled at
-  `after-paint` on GNOME Shell 51). A `Clutter.BindConstraint` copies only the
-  allocation, so it misses the translation and scale.
+  window through a cascade's translation, a crossfade's scale and the shell's
+  open animation (sampled at `after-paint` on GNOME Shell 51), but a paint
+  late through Mutter's moves: the actor notifies `x`, `y`, `width` and
+  `height` as it is laid out, after a sibling below it already was, while the
+  translation is copied at once.
+- A `Clutter.BindConstraint` copies position and size in the same layout, the
+  target below the source too, but not the translation or scale: what follows
+  a window needs the constraint and the bindings.
 - The overview draws its own copies of the windows and leaves the window group
   unmapped, its actors and anything of ours in it, until it has closed: the
   group is drawn again in the turn `Main.overview` emits `hidden`.
