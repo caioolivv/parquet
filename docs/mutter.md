@@ -385,6 +385,13 @@ author's laptop; they show an order of magnitude, not a guarantee.
   passed it on, so a press sent right after a move goes where the pointer was,
   outside a grab the move would have entered.
 
+- A binding with `TRIGGER_RELEASE` calls its handler on the press and again on
+  the release of the key (`event.type()` tells them apart). The release arrives
+  only while the modifiers still match the binding: letting one go first, or
+  pressing another, means no release. `global.get_pointer()` reports the same
+  modifier bits as the press's `event.get_state()`.
+- `IGNORE_AUTOREPEAT` keeps a held key's repeats from calling the handler.
+
 ## Lock screen
 
 - Without `unlock-dialog` in an extension's `session-modes` in `metadata.json`,

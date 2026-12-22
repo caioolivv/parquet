@@ -20,6 +20,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `FrameFit` | `min-size,refit,serial,random` |
 | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
 | `RefusalShake` | `refusal-shake,idle-work,enable-disable` |
+| `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work` |
 | `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
 | `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
 | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
