@@ -23,6 +23,8 @@ export interface FocusBorderHooks {
   // Whether `window`, focused, gets the border: one Parquet manages, on a
   // screen it lays out.
   wantsBorder(window: MetaWindow): boolean;
+  isTiledStackMember(window: MetaWindow): boolean;
+  isAnimating(window: MetaWindow): boolean;
 }
 
 // The window the border is on, and what follows it.
@@ -182,7 +184,7 @@ export class FocusBorder {
 
   // A window not drawn yet takes its border's opacity with it until it is
   // drawn opaque: one fading in under the shell's open animation, or one
-  // hidden in focus mode's strip or a stack, which is shown held at opacity
+  // hidden in focus mode's strip, which is shown held at opacity
   // 0 while its snapshot grows from the thumbnail, away from its frame. Only
   // until then: a resize also holds the window at 0, at its own frame, and a
   // border kept in step would blink.
@@ -190,6 +192,13 @@ export class FocusBorder {
     const { actor } = attached;
     holder.opacity = 255;
     if (actor.opacity === 255 && actor.visible) return;
+    // A hidden stack member has its frame in the tile already. Showing it
+    // may immediately start a resize there, even before focus reaches it.
+    if (
+      this.hooks.isTiledStackMember(attached.window) &&
+      (actor.opacity === 255 || (actor.visible && this.hooks.isAnimating(attached.window)))
+    )
+      return;
     const binding = actor.bind_property("opacity", holder, "opacity", GObject.BindingFlags.SYNC_CREATE);
     attached.bindings.push(binding);
     // Not on notify::visible: a thumbnail's window is shown, then held at 0,
