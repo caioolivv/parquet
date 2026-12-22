@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:07-0300\n"
+"POT-Creation-Date: 2026-12-22 09:08-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -491,11 +491,11 @@ msgstr "Área de trabalho %d, %s: %s"
 msgid "Pick a Window…"
 msgstr "Escolher uma janela…"
 
-#: src/prefs/PickGroup.ts:52
+#: src/prefs/PickGroup.ts:63
 msgid "Parquet did not answer. Check that it is turned on."
 msgstr "O Parquet não respondeu. Verifique se ele está ativado."
 
-#: src/prefs/PickGroup.ts:89
+#: src/prefs/PickGroup.ts:100
 msgid "A window cannot be picked right now."
 msgstr "Não é possível escolher uma janela agora."
 
