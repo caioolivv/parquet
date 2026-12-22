@@ -93,7 +93,7 @@ export function constrainRatio(current: number, proposed: number, bounds: RatioB
   return current;
 }
 
-// The resize paths keep every ratio within these (Coordinator.resizeInDirection,
+// The resize paths keep every ratio within these (the resize shortcuts,
 // DragController's tick), so a ratio set anywhere else should too, or the next
 // resize would jump it there.
 export const RATIO_MIN = 0.1;

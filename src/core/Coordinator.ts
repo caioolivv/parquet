@@ -3,6 +3,7 @@
 import GLib from "gi://GLib";
 
 import { DragController } from "../input/DragController.js";
+import { ResizeHold } from "../input/ResizeHold.js";
 import type { Size } from "../model/AppSizes.js";
 import {
   describeFocusMode,
@@ -51,7 +52,7 @@ import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 import { minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
-import { KeybindingRegistry } from "../shell/Keybindings.js";
+import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import type { Settings } from "../shell/Settings.js";
 import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
@@ -109,11 +110,13 @@ export class Coordinator {
   private readonly relayouts = new RelayoutSchedule({
     relayout: (motion: MotionKind): void => this.performRelayout(motion),
     isLocked: (): boolean => this.lockGuard.isLocked(),
-    isResizing: (): boolean => this.dragController.isResizing(),
+    isResizing: (): boolean => this.dragController.isResizing() || this.resizeHold.isMoving(),
   });
   private started = false;
   private readonly maximizePolicy: MaximizePolicy;
   private readonly dragController: DragController;
+  // A resize shortcut held down.
+  private readonly resizeHold: ResizeHold;
   private readonly commands: Commands.CommandHooks;
   private readonly lockGuard = new LockGuard();
   // Per-(workspace, monitor) focus mode. Owns hidden actors and their
@@ -214,6 +217,18 @@ export class Coordinator {
       startSelection: (focused, direction): boolean => this.screenModes.startSelection(focused, direction),
       raise: (window): void => this.maximizePolicy.raise(window),
     };
+    this.resizeHold = new ResizeHold({
+      canResize: (window, split): boolean =>
+        !this.dragController.anyDragging() && Commands.canResize(this.commands, window, split),
+      bound: (window, split, ratio): number => Commands.boundRatio(this.commands, window, split, ratio),
+      move: (split, ratio): void => {
+        this.model.moveSplit(split, ratio);
+        // Not from idle: a release could land before it, and the windows
+        // would then take the last step animated.
+        this.relayouts.request({ immediate: true });
+      },
+      refused: (window): void => this.applier.shake(window),
+    });
     this.dragController = new DragController({
       model: this.model,
       tracker: this.tracker,
@@ -292,6 +307,8 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
+        // Before the relayout, as for a window removed.
+        this.resizeHold.stop();
         const presized = this.presize.settle(window);
         this.captureNaturalSize(window, ctx.timing, presized?.own ?? null);
         if (ctx.timing === "first-frame") {
@@ -330,6 +347,8 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onRemoved((window, closed) => {
         this.dragController.forget(window);
+        // Before the relayout: the neighbours animate into the room.
+        this.resizeHold.stop();
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
         this.screenModes.forget(window);
@@ -401,6 +420,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onFocusChanged((newFocus) => {
+        this.resizeHold.focusChanged(newFocus);
         // A thumbnail's window got focus (click, Alt+Tab, dock, the app
         // itself): it becomes the centered window, so nobody types into one
         // they cannot see. Deferred to the relayout, not run inside the notify.
@@ -477,6 +497,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.applier.cancelShake();
+        this.resizeHold.stop();
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
         this.relayouts.request();
@@ -537,9 +558,11 @@ export class Coordinator {
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.focusBorder.sync()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.applier.cancelShake()));
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.resizeHold.stop()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.focusBorder.sync()));
 
     this.dragController.start();
+    this.resizeHold.start();
     this.applier.start();
 
     this.screenModes.start();
@@ -628,6 +651,7 @@ export class Coordinator {
 
     this.dragController.destroy();
     this.keybindings.destroy();
+    this.resizeHold.destroy();
     this.lockGuard.destroy();
 
     while (this.unsubscribers.length > 0) {
@@ -835,9 +859,9 @@ export class Coordinator {
   // What each of the shortcuts does, by its name in the schema, less the
   // "keybinding-" prefix. The directional ones are `<command>-<direction>`,
   // which a thumbnail selection reads back (ScreenModes.onSelectionKeybinding).
-  private bindings(): Record<string, () => void> {
+  private bindings(): Record<string, Shortcut> {
     const c = this.commands;
-    const bindings: Record<string, () => void> = {
+    const bindings: Record<string, Shortcut> = {
       "toggle-focus-mode": () => this.screenModes.toggleFocusMode(),
       "toggle-no-tiling": () => this.screenModes.toggleNoTiling(),
       "toggle-float": () => {
@@ -854,10 +878,20 @@ export class Coordinator {
       swap: Commands.swapInDirection,
       move: Commands.moveInDirection,
       stack: Commands.stackInDirection,
-      resize: Commands.resizeInDirection,
     };
     for (const [command, run] of Object.entries(directional)) {
       for (const direction of DIRECTIONS) bindings[`${command}-${direction}`] = (): void => run(c, direction);
+    }
+    for (const direction of DIRECTIONS) {
+      const name = `resize-${direction}`;
+      bindings[name] = {
+        press: (modifiers): void => {
+          this.resizeHold.stop();
+          const resize = Commands.resizeInDirection(c, direction);
+          if (resize) this.resizeHold.begin(name, resize, modifiers);
+        },
+        release: (): void => this.resizeHold.release(name),
+      };
     }
     return bindings;
   }
@@ -1139,6 +1173,9 @@ export class Coordinator {
   // The relayout itself, which only RelayoutSchedule calls: it holds every
   // relayout back while locked, and never runs one inside another.
   private performRelayout(motion: MotionKind): void {
+    // Windows under the pointer's drag or a held resize shortcut are placed
+    // without animation, once per frame.
+    const live = this.dragController.anyDragging() || this.resizeHold.isMoving();
     // A kept-maximized window must also un-maximize when the focused window
     // moves onto its workspace and monitor (keyboard move, drop, swap, merge),
     // none of which emits a focus change. Each ends in a relayout, so this is
@@ -1193,7 +1230,7 @@ export class Coordinator {
 
     try {
       this.relayouts.whileApplying(() => {
-        this.applier.apply(allFrames, { skipAnimation: this.dragController.anyDragging(), motion });
+        this.applier.apply(allFrames, { skipAnimation: live, motion });
         // The one in the middle of a scatter is drawn over the others.
         for (const window of scattered) window.raise();
         if (hiddenFrames.length > 0) this.applier.apply(hiddenFrames, { skipAnimation: true });
@@ -1533,6 +1570,7 @@ export class Coordinator {
       this.screenModes.pendingSources() +
       this.applier.pendingSources() +
       this.dragController.pendingSources() +
+      this.resizeHold.pendingSources() +
       this.focusMode.pendingSources();
     return { work: { ...work }, pending: armed };
   }
