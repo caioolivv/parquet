@@ -337,7 +337,12 @@ export class Coordinator {
         this.hider.forget(window);
         this.applier.forget(window);
         this.model.removeWindow(window);
-        this.relayouts.request({ motion: "quick" });
+        // The border already follows the newly focused window, which may
+        // still be hidden by a stack or focus mode until the relayout.
+        // See docs/mutter.md, "Focus and keyboard grabs".
+        const focused = this.tracker.getFocusedManaged();
+        if (closed && focused && this.hider.isHidden(focused)) this.relayouts.beforeNextPaint();
+        else this.relayouts.request({ motion: "quick" });
       }),
     );
 

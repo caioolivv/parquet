@@ -29,16 +29,17 @@ export interface RelayoutScheduleHooks {
 }
 
 // When the layout is applied. Requests are gathered into one relayout per
-// idle, with the motion of all of them; a window that opened at its tile gets
-// one before the next paint. None runs while the screen is locked: the work
-// waits for unlock. None runs inside another: a request made while one
-// applies is retried once it ends.
+// idle, with the motion of all of them. A window that opened at its tile or a
+// close that focuses a hidden window gets one before the next paint.
+// None runs while the screen is locked: the work waits for unlock.
+// None runs inside another: a request made while one applies is retried
+// once it ends.
 export class RelayoutSchedule {
   private readonly log = new Logger("RelayoutSchedule");
   private readonly hooks: RelayoutScheduleHooks;
   private active = false;
   private idleId: number | null = null;
-  // The relayout for pre-sized windows, before the next paint, or 0.
+  // A relayout due before the next paint, or 0.
   private laterId = 0;
   // The motion of the pending relayout: quick only when every request it
   // gathers is a window opening or closing.
@@ -112,8 +113,8 @@ export class RelayoutSchedule {
     });
   }
 
-  // The relayout for a window that opened at its tile. Any other that runs
-  // first does its work, and takes its motion in through pendingMotion.
+  // A relayout needed before the next paint. Any other that runs first does
+  // its work, and takes its motion in through pendingMotion.
   beforeNextPaint(): void {
     if (!this.active) return;
     this.pendingMotion = gatherMotion(this.pendingMotion, "quick");

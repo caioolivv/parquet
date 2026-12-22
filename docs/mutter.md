@@ -355,7 +355,10 @@ author's laptop; they show an order of magnitude, not a guarantee.
   `Main.pushModal` grab is held. When `pushModal` does not give the grab input,
   the shell is still left in a mode where none of them fire.
 - When the focused window closes, Mutter gives focus to the window used most
-  recently, even one that is hidden in the same stack.
+  recently, even one that is hidden in the same stack. On GNOME Shell 51,
+  the focus notification can arrive before the closing window's `unmanaged`
+  signal, and a paint can follow both before an idle relayout shows the
+  newly focused window.
 - With a modal dialog open, activating its parent window makes Mutter focus the
   modal instead.
 - A virtual keyboard created on the compositor's seat is listed on the seat

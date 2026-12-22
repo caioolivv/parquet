@@ -5,15 +5,14 @@
 // around a maximized or full-screen window, on a screen with tiling off,
 // around a window Parquet does not manage, on the lock screen, with the
 // setting off, or once the extension is disabled. Closing the focused window
-// leaves the border on the next one after the close animation (#196).
+// is covered paint by paint in focus-border-motion.serial.test.ts (#196, #218).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
-import { toggle, waitForMode } from "./lib/focus.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
-import { closeAndSettle, openInTurn } from "./lib/steps.js";
+import { openInTurn } from "./lib/steps.js";
 
 // The ring's width, in logical pixels, at the sandbox's scale of 1.
 const BORDER_PX = 3;
@@ -86,42 +85,6 @@ test("focus border: drawn around the focused tiled window, and moves with the fo
     assert.equal(await borderActors(s), 1, "still one border");
   });
 });
-
-for (const { name, focusMode, flags } of [
-  { name: "in focus mode", focusMode: true, flags: [] },
-  { name: "in tiling mode", focusMode: false, flags: [] },
-  { name: "with slow clients", focusMode: false, flags: ["--slow-commit", "250"] },
-]) {
-  test(`focus border: survives closing the focused window ${name}`, async (t) => {
-    await withSession(t, {}, async (s) => {
-      await s.setAnimations(true);
-      const ws = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
-      const closing = ws[2];
-      await s.focus(closing.title);
-      if (focusMode) {
-        await toggle(s);
-        await waitForMode(s, true);
-        await s.settled();
-      }
-      await waitForBorderOn(s, closing.id, "border before closing");
-
-      const remaining = await closeAndSettle(s, closing.id);
-      assert.equal(remaining.length, 2, "two windows left");
-      const focusedId = await s.focusedId();
-      const focused = remaining.find((w) => w.id === focusedId);
-      assert.ok(focused?.actor?.visible, "another window has focus and is shown");
-      const after = await border(s);
-      assert.equal(
-        after?.windowId,
-        focused.id,
-        "border on the newly focused window after the close animation",
-      );
-      assert.ok(after);
-      assert.ok(after.mapped, "the border is drawn");
-      assert.deepEqual(after.rect, ringAround(focused.frame), "around the new focused frame");
-    });
-  });
-}
 
 test("focus border: follows its window through a swap and a move", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -204,6 +167,24 @@ test("focus border: none while a window Parquet does not manage has the focus", 
 
     await s.focus(first.title);
     await waitForBorderOn(s, first.id, "around the managed window once it has the focus");
+  });
+});
+
+test("focus border: hidden in the overview", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [window] = await openInTurn(s, 1);
+    await waitForBorderOn(s, window.id, "around the window");
+
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (shown) => shown,
+      { what: "overview shown" },
+    );
+    assert.ok(!(await border(s))?.mapped, "the border is not drawn in the overview");
+
+    await s.eval("Main.overview.hide(); 0");
+    await waitForBorderOn(s, window.id, "the border back after the overview");
   });
 });
 
