@@ -243,6 +243,40 @@ test("pick over D-Bus: refused to a caller other than the preferences", async (t
   });
 });
 
+test("pick over D-Bus: refused under another modal, allowed over the overview", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await openInTurn(s, 1);
+    await listen(s);
+    await s.eval("Main.openRunDialog(); 0");
+    await s.waitFor(
+      () => s.eval<number>("Main.modalCount"),
+      (n) => n === 1,
+      { what: "the run dialog" },
+    );
+    assert.equal(await callPick(s), false);
+    await s.keys("Escape");
+    await s.waitFor(
+      () => s.eval<number>("Main.modalCount"),
+      (n) => n === 0,
+      { what: "the run dialog gone" },
+    );
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (shown) => shown,
+      { what: "the overview" },
+    );
+    await startPick(s);
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible"),
+      (shown) => !shown,
+      { what: "the overview hidden" },
+    );
+    await s.keys("Escape");
+    await ended(s, 1);
+  });
+});
+
 type Frame = { x: number; y: number; width: number };
 
 // The preferences window's frame while it is shown, and whether it has focus.

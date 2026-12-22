@@ -5,8 +5,10 @@
 
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
+import Shell from "gi://Shell";
 
 import { DBusSenderChecker } from "resource:///org/gnome/shell/misc/util.js";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import { Logger } from "../model/Logger.js";
 import { PICK_METHOD, PICK_PATH, PICK_SIGNAL, PICK_XML } from "../model/PickInterface.js";
@@ -64,8 +66,12 @@ export class PickService {
       invocation.return_gerror(e as GLib.Error);
       return;
     }
-    // destroy() may have run while the check waited.
-    const started = senders === this.senders && this.pick();
+    // destroy() may have run while the check waited. A pick grabs the pointer
+    // and keyboard, so it starts only over the desktop or the overview, not
+    // over a system dialog, the run dialog or a menu.
+    const mode = Main.actionMode as Shell.ActionMode;
+    const free = mode === Shell.ActionMode.NORMAL || mode === Shell.ActionMode.OVERVIEW;
+    const started = senders === this.senders && free && this.pick();
     this.log.debug("asked for a pick: %s", started ? "started" : "refused");
     invocation.return_value(new GLib.Variant("(b)", [started]));
   }
