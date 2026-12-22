@@ -102,10 +102,11 @@ export class StackStrips {
   private readonly hooks: StackStripHooks;
   private readonly strips = new Map<LeafNode, Strip>();
   private readonly fader = new Fader();
+  private readonly overviewFader = new Fader();
   private restackedId: number | null = null;
   private uiGroupChildAddedId: number | null = null;
   private focusId: number | null = null;
-  private overviewId: number | null = null;
+  private overviewIds: number[] = [];
   private desktop: Gio.Settings | null = null;
   private schemeId: number | null = null;
   private palette: TabPalette = tabPalette("light");
@@ -155,6 +156,7 @@ export class StackStrips {
     for (const [leaf, strip] of [...this.strips]) {
       if (!live.has(leaf)) this.drop(strip, animate);
     }
+    this.fadeOverviewIn();
   }
 
   // Not reactive: its children are, and it has no size of its own to take
@@ -486,7 +488,15 @@ export class StackStrips {
     if (this.restackedId !== null) return;
     this.restackedId = global.display.connect("restacked", () => this.restack());
     this.focusId = global.display.connect("notify::focus-window", () => this.restyleAll());
-    this.overviewId = Main.overview.connect("hidden", () => this.fadeIn());
+    this.overviewIds = [
+      Main.overview.connect("showing", () => this.fadeOverviewOut()),
+      Main.overview.connect("shown", () => this.overviewFader.cutShort()),
+      Main.overview.connect("hiding", () => {
+        this.overviewFader.cutShort();
+        this.fadeOverviewIn();
+      }),
+      Main.overview.connect("hidden", () => this.finishOverviewFade()),
+    ];
     this.uiGroupChildAddedId = Main.uiGroup.connect(
       "child-added",
       (_group: Clutter.Actor, child: Clutter.Actor) => {
@@ -518,8 +528,9 @@ export class StackStrips {
     this.restackedId = null;
     if (this.focusId !== null) global.display.disconnect(this.focusId);
     this.focusId = null;
-    if (this.overviewId !== null) Main.overview.disconnect(this.overviewId);
-    this.overviewId = null;
+    for (const id of this.overviewIds) Main.overview.disconnect(id);
+    this.overviewIds = [];
+    this.overviewFader.cutShort();
     if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
     this.uiGroupChildAddedId = null;
     if (this.desktop && this.schemeId !== null) this.desktop.disconnect(this.schemeId);
@@ -527,12 +538,33 @@ export class StackStrips {
     this.schemeId = null;
   }
 
+  private fadeOverviewOut(): void {
+    this.overviewFader.cutShort();
+    if (!this.hooks.animationsEnabled()) return;
+    for (const { holder, bar, workspaceId } of this.strips.values()) {
+      if (workspaceId !== this.hooks.activeWorkspaceId()) continue;
+      // The holder is as large as the window; only the bar is drawn.
+      this.overviewFader.fadeCopy(holder, bar);
+    }
+  }
+
   // The overview draws its own copies of the windows and keeps the window
-  // group, bars included, off screen until it is gone, when the windows are
-  // simply there. The bars fade in instead of popping in.
-  private fadeIn(): void {
+  // group, bars included, off screen until it is gone: copies of the bars
+  // fade in meanwhile, also those a sync brings while it closes.
+  private fadeOverviewIn(): void {
+    if (!Main.overview.closing || !this.hooks.animationsEnabled()) return;
+    for (const { holder, bar, workspaceId } of this.strips.values()) {
+      if (workspaceId === this.hooks.activeWorkspaceId()) this.overviewFader.fadeCopyIn(holder, bar);
+    }
+  }
+
+  // A bar without a copy, as a window covered it, fades in once it is drawn
+  // again.
+  private finishOverviewFade(): void {
+    const arrived = this.overviewFader.takeArrived();
     if (!this.hooks.animationsEnabled()) return;
     for (const { holder } of this.strips.values()) {
+      if (arrived.has(holder)) continue;
       holder.opacity = 0;
       holder.ease({ opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
     }

@@ -24,6 +24,7 @@ import {
   showMarks,
 } from "./StripChrome.js";
 import {
+  appearBox,
   bufferOf,
   copyRect,
   drawnNow,
@@ -154,6 +155,8 @@ export class FocusMode {
   private pendingUnparks: Parked[] = [];
   // Boxes of a mode that ended, fading out (see retire).
   private readonly fader = new Fader();
+  private readonly overviewFader = new Fader();
+  private overviewIds: number[] = [];
   // Snapshots of windows going to the strip, fading out where they were.
   private readonly ghosts = new Set<St.Widget>();
   // display `restacked`, connected while any thumbnail may exist.
@@ -420,6 +423,15 @@ export class FocusMode {
       followPointer: false,
     });
     if (this.restackedId === null) {
+      this.overviewIds = [
+        Main.overview.connect("showing", () => this.fadeOverviewOut()),
+        Main.overview.connect("shown", () => this.overviewFader.cutShort()),
+        Main.overview.connect("hiding", () => {
+          this.overviewFader.cutShort();
+          this.fadeOverviewIn();
+        }),
+        Main.overview.connect("hidden", () => this.finishOverviewFade()),
+      ];
       this.restackedId = global.display.connect("restacked", () => this.restack());
       this.uiGroupChildAddedId = Main.uiGroup.connect(
         "child-added",
@@ -715,8 +727,11 @@ export class FocusMode {
         ? revealFirst(state.first, swappedAt, others.length, state.capacity)
         : clampFirst(state.first, others.length, state.capacity);
 
+    // Under the overview nobody sees a flight: straight to the slot, where
+    // the fade below finds the box.
+    const inSight = animate && !Main.overview.visible;
     others.forEach((window, i) => {
-      this.syncSlot(state, window, layout.slots[i - state.first] ?? null, animate, visible, entering);
+      this.syncSlot(state, window, layout.slots[i - state.first] ?? null, inSight, visible, entering);
     });
     this.syncMarks(state, layout, others.length, visible);
     if (state.followPointer) {
@@ -725,6 +740,7 @@ export class FocusMode {
     }
     this.restackState(state);
     this.checkSelection();
+    this.fadeOverviewIn();
   }
 
   // Drops the thumbnails and parked windows of windows no longer in the key,
@@ -846,6 +862,7 @@ export class FocusMode {
 
   // Shows or hides each state's thumbnails with its workspace.
   onActiveWorkspaceChanged(): void {
+    this.overviewFader.cutShort();
     const active = this.hooks.activeWorkspaceId();
     for (const state of this.states.values()) {
       for (const thumb of state.thumbs.values()) {
@@ -853,6 +870,7 @@ export class FocusMode {
       }
       if (state.marks) showMarks(state.marks, state.workspaceId === active);
     }
+    this.fadeOverviewIn();
   }
 
   // Ends every state and shows every window at once: nothing is animated,
@@ -866,6 +884,7 @@ export class FocusMode {
     this.pendingUnparks = [];
     for (const p of parked) this.unpark(p, true);
     this.fader.cutShort();
+    this.overviewFader.cutShort();
     for (const ghost of [...this.ghosts]) {
       this.ghosts.delete(ghost);
       ghost.destroy();
@@ -898,8 +917,62 @@ export class FocusMode {
     ) {
       global.display.disconnect(this.restackedId);
       this.restackedId = null;
+      for (const id of this.overviewIds) Main.overview.disconnect(id);
+      this.overviewIds = [];
+      this.overviewFader.cutShort();
       if (this.uiGroupChildAddedId !== null) Main.uiGroup.disconnect(this.uiGroupChildAddedId);
       this.uiGroupChildAddedId = null;
+    }
+  }
+
+  private fadeOverviewOut(): void {
+    this.overviewFader.cutShort();
+    if (!this.hooks.animationsEnabled()) return;
+    for (const box of this.activeBoxes()) this.overviewFader.fadeCopy(box);
+  }
+
+  // Along with the overview's own closing, as entering the mode fades the
+  // strip in along with the windows' motion. Also after a sync while it
+  // closes: picking a window in it changes the strip.
+  private fadeOverviewIn(): void {
+    if (!Main.overview.closing || !this.hooks.animationsEnabled()) return;
+    for (const box of this.activeBoxes()) this.overviewFader.fadeCopyIn(box);
+  }
+
+  // The thumbnails and marks of the active workspace's strips.
+  private activeBoxes(): St.Widget[] {
+    const active = this.hooks.activeWorkspaceId();
+    return [...this.states.values()]
+      .filter((state) => state.workspaceId === active)
+      .flatMap((state) => [
+        ...[...state.thumbs.values()].map((thumb) => thumb.box),
+        ...(state.marks ? [state.marks.before, state.marks.after] : []),
+      ]);
+  }
+
+  // The real boxes are drawn again (see docs/mutter.md, "Window actors and
+  // visibility") and take their copies' place. One without a copy, as a
+  // window covered it, fades in now.
+  private finishOverviewFade(): void {
+    const arrived = this.overviewFader.takeArrived();
+    if (!this.hooks.animationsEnabled()) return;
+    for (const state of this.states.values()) {
+      if (state.workspaceId !== this.hooks.activeWorkspaceId()) continue;
+      for (const thumb of state.thumbs.values()) {
+        if (thumb.box.visible && !arrived.has(thumb.box)) {
+          thumb.box.remove_all_transitions();
+          thumb.appear();
+        }
+      }
+      if (state.marks) {
+        for (const mark of [state.marks.before, state.marks.after]) {
+          if (!mark.visible || arrived.has(mark)) continue;
+          mark.remove_all_transitions();
+          appearBox(mark, () => {
+            mark.reactive = true;
+          });
+        }
+      }
     }
   }
 
