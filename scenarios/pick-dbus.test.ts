@@ -44,6 +44,11 @@ function callPick(s: Session): Promise<boolean> {
     });`);
 }
 
+// The shell leaves unsafe mode, in which the extension checks no caller, and
+// takes Eval again from a timer or the call's reply.
+const CHECKED = "global.context.unsafe_mode = false;";
+const UNCHECKED = "global.context.unsafe_mode = true";
+
 // The signal arrives after whatever ended the pick, so it is waited for, and a
 // few frames later there is still only that many.
 async function ended(s: Session, times: number): Promise<void> {
@@ -221,6 +226,23 @@ test("pick over D-Bus: refused while locked, and locking ends one", async (t) =>
   });
 });
 
+test("pick over D-Bus: refused to a caller other than the preferences", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await listen(s);
+    const error = await s.evalAsync<string>(`const G = imports.gi.GLib;
+      ${CHECKED}
+      const restore = G.timeout_add(0, 5000, () => { ${UNCHECKED}; return false; });
+      imports.gi.Gio.DBus.session.call("${PICK_BUS_NAME}", "${PICK_PATH}", "${PICK_INTERFACE}",
+        "${PICK_METHOD}", null, null, 0, 4000, null, (bus, result) => {
+          ${UNCHECKED};
+          G.source_remove(restore);
+          try { bus.call_finish(result); done("accepted"); } catch (e) { done(e.message); }
+        });`);
+    assert.match(error, /AccessDenied/);
+    assert.equal(await s.eval<number>("global._pickEnded"), 0);
+  });
+});
+
 type Frame = { x: number; y: number; width: number };
 
 // The preferences window's frame while it is shown, and whether it has focus.
@@ -260,8 +282,15 @@ test("preferences: hide for a pick and come back, or stay if it cannot start", a
     await frames(s, 30);
 
     await listen(s);
+    // With callers checked, the preferences' own process still passes.
     let mark = s.logMark();
-    await slowClick(s, ...pickRow(frame));
+    await s.pointTo(...pickRow(frame));
+    await frames(s, 3);
+    await s.eval(`const C = imports.gi.Clutter, G = imports.gi.GLib;
+      ${CHECKED}
+      G.timeout_add(0, 3000, () => { ${UNCHECKED}; return false; });
+      global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
+      global._testPtr.notify_button(G.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED); 0`);
     await s.waitForLog(/picking a window/, mark);
     await s.waitFor(
       () => prefs(s),

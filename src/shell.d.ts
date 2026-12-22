@@ -6,6 +6,7 @@
 // is named here.
 
 import type Clutter from "@girs/clutter-51";
+import type Gio from "@girs/gio-2.0";
 import type Meta from "@girs/meta-51";
 import type Shell from "@girs/shell-51";
 import type St from "@girs/st-51";
@@ -47,6 +48,17 @@ declare module "@girs/gnome-shell/ui/windowManager" {
     // Ends a size-change effect: destroys its snapshot, thaws the actor and
     // tells Mutter the effect is complete.
     _sizeChangeWindowDone?(shellwm: Shell.WM, actor: Meta.WindowActor): void;
+  }
+}
+
+// js/misc/util.js, the same on GNOME 50 and 51.
+declare module "@girs/gnome-shell/misc/util" {
+  export class DBusSenderChecker {
+    constructor(allowList: string[]);
+    // Throws ACCESS_DENIED for a sender that owns none of the names.
+    checkInvocation(invocation: Gio.DBusMethodInvocation): Promise<void>;
+    destroy(): void;
+    _watchList?: number[];
   }
 }
 

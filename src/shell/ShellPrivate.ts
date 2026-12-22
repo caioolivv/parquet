@@ -6,13 +6,28 @@
 // lack the member, the function says what happens then.
 
 import type Clutter from "gi://Clutter";
+import Gio from "gi://Gio";
 import St from "gi://St";
 
+import type { DBusSenderChecker } from "resource:///org/gnome/shell/misc/util.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import type * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import type { MonitorGroup } from "resource:///org/gnome/shell/ui/workspaceAnimation.js";
 
 import type { MetaWindowActor } from "../model/types.js";
+
+// js/misc/util.js: DBusSenderChecker.destroy() walks its watches with for-in,
+// which unwatches array indices and leaves the watches. Without the list, its
+// own destroy() is all there is.
+export function destroySenderChecker(checker: DBusSenderChecker): void {
+  const watches = checker._watchList;
+  if (!watches) {
+    checker.destroy();
+    return;
+  }
+  for (const id of watches) Gio.bus_unwatch_name(id);
+  checker._watchList = [];
+}
 
 // js/ui/popupMenu.js: the icon an item shows its ornament in.
 export function ornamentIcon(item: PopupMenu.PopupImageMenuItem): St.Icon | null {

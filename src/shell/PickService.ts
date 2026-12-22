@@ -6,22 +6,28 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 
+import { DBusSenderChecker } from "resource:///org/gnome/shell/misc/util.js";
+
 import { Logger } from "../model/Logger.js";
 import { PICK_METHOD, PICK_PATH, PICK_SIGNAL, PICK_XML } from "../model/PickInterface.js";
+import { destroySenderChecker } from "./ShellPrivate.js";
+
+// The bus name of the process that shows extensions' preferences
+// (js/dbusServices/extensions), the only caller.
+const PREFERENCES_HOST = "org.gnome.Shell.Extensions";
 
 export class PickService {
   private readonly log = new Logger("PickService");
   private object: Gio.DBusExportedObject | null = null;
+  private senders: DBusSenderChecker | null = null;
 
   // `pick` starts a pick, or returns false if none may start now.
   constructor(private readonly pick: () => boolean) {}
 
   start(): void {
     const object = Gio.DBusExportedObject.wrapJSObject(PICK_XML, {
-      [PICK_METHOD]: (): boolean => {
-        const started = this.pick();
-        this.log.debug("asked for a pick: %s", started ? "started" : "refused");
-        return started;
+      [`${PICK_METHOD}Async`]: (_params: unknown, invocation: Gio.DBusMethodInvocation): void => {
+        void this.answer(invocation);
       },
     });
     try {
@@ -31,6 +37,10 @@ export class PickService {
       return;
     }
     this.object = object;
+    // As the shell limits its own pickers (PickColor, SelectArea): any
+    // process on the bus could otherwise take the pointer and keyboard again
+    // and again. Everyone passes while the shell is in unsafe mode.
+    this.senders = new DBusSenderChecker([PREFERENCES_HOST]);
   }
 
   // Tells callers that the pick is over.
@@ -41,5 +51,22 @@ export class PickService {
   destroy(): void {
     this.object?.unexport();
     this.object = null;
+    if (this.senders) destroySenderChecker(this.senders);
+    this.senders = null;
+  }
+
+  private async answer(invocation: Gio.DBusMethodInvocation): Promise<void> {
+    const senders = this.senders;
+    try {
+      await senders!.checkInvocation(invocation);
+    } catch (e) {
+      this.log.debug("refused a pick to %s", invocation.get_sender());
+      invocation.return_gerror(e as GLib.Error);
+      return;
+    }
+    // destroy() may have run while the check waited.
+    const started = senders === this.senders && this.pick();
+    this.log.debug("asked for a pick: %s", started ? "started" : "refused");
+    invocation.return_value(new GLib.Variant("(b)", [started]));
   }
 }
