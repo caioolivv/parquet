@@ -8,7 +8,8 @@
   live in the interaction between a changed path and an *unchanged* one
   (a new timeout vs. an existing early-`return`, a new suppression set vs. an
   existing event handler), and a hunk-only read cannot see that.
-- Check out the branch and run `npm run type-check`. State the result in the
+- Check the branch out in a worktree of your own (never the main checkout or
+  the author's) and run `npm run type-check`. State the result in the
   review.
 - Check the merge base. A PR stacked on another open PR shows unrelated files
   as new in `gh pr diff`; know which changes are actually under review.
@@ -29,6 +30,12 @@
   the first.
 - **Strong `MetaWindow` refs** in `Set`/`Map` members — confirm a
   corresponding removal on `onRemoved` / `destroy`, or it's a leak.
+- **Coverage.** Check the PR's list of affected paths against the code: an
+  interaction that reaches the change with no scenario, or a timing or
+  drawing change with no slow-client run, is a finding.
+- **Evidence**, for a change the user sees: extract frames from each
+  recording and look at every screenshot against what the issue decided. A
+  glitch in a frame, or a changed interaction with no recording, is a finding.
 - **`CHANGELOG.md` and `Closes #NN`** match the code, per the Git workflow in CLAUDE.md.
 - **Style**, against `docs/style.md`: comments that tell history or read like
   prompts, optional calls on Mutter methods that exist, code or settings with
