@@ -84,7 +84,7 @@ function addChoices(box: Gtk.Box, window: Gtk.Window): void {
     BEHAVIORS,
     {
       tile: [_("_Tile normally"), ""],
-      float: [_("Open _floating"), _("From the next window opened")],
+      float: [_("Open _floating"), _("This window now, others when they open")],
       never: [_("_Never tile"), ""],
     },
     current.behavior,

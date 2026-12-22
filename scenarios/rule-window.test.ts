@@ -7,6 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { centered, NATURAL, rect } from "./lib/assert.js";
+import { center, toggle, waitForMode } from "./lib/focus.js";
 import {
   answer,
   BUTTON,
@@ -48,6 +50,10 @@ function written(s: Session): Promise<{ never: boolean; float: boolean }> {
       float: settings.get_user_value("float-list-wm-classes") !== null };
   })()`);
 }
+
+const topmost = (s: Session): Promise<number> =>
+  s.eval(`Number(global.display.sort_windows_by_stacking(
+    global.get_window_actors().map(a => a.meta_window)).at(-1).get_id())`);
 
 const tiledIds = async (s: Session): Promise<number[]> => (await s.snapshot()).tiles.map((t) => t.id).sort();
 
@@ -104,7 +110,14 @@ test("rule window: a rule for one title is added, changed and removed", async (t
     await tiled(s, [w2.id]);
 
     // Never tile to open floating: the window is managed again, as floating.
-    await pickWindow(s, w1);
+    // It stays above the neighbor, which has the focus once the rule window
+    // closes.
+    await s.focus(w2.title);
+    await s.eval(`global.get_window_actors().map(a => a.meta_window)
+      .find(w => Number(w.get_id()) === ${w1.id}).raise(); 0`);
+    const [{ workArea }] = await s.monitors();
+    const float = centered(NATURAL, workArea);
+    await pick(s, ...center(float));
     await answer(s, await ruleWindowShown(s), "f", "a");
     await listsBecome(s, { never: [], float: [rule] });
     await s.waitFor(
@@ -113,6 +126,9 @@ test("rule window: a rule for one title is added, changed and removed", async (t
       { what: "the released window floating" },
     );
     await tiled(s, [w2.id]);
+    const again = (await s.settled()).find((w) => w.id === w1.id)!;
+    assert.equal(await topmost(s), w1.id, "the picked window on top");
+    assert.equal(rect(again.frame), rect(float), "at its own size");
 
     // And the rule removed, which leaves the open window as it is.
     await pickWindow(s, w1);
@@ -122,16 +138,16 @@ test("rule window: a rule for one title is added, changed and removed", async (t
   });
 });
 
-test("rule window: open floating leaves open windows and floats the next", async (t) => {
+test("rule window: open floating floats the picked window and the next, not the others", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 2);
     await pickWindow(s, ws[0]);
     await answer(s, await ruleWindowShown(s), "f", "a");
     await listsBecome(s, { never: [], float: ["gjs"] });
-    await tiled(
-      s,
-      ws.map((w) => w.id),
-    );
+    await tiled(s, [ws[1].id]);
+    const [{ workArea }] = await s.monitors();
+    const picked = (await s.settled()).find((w) => w.id === ws[0].id)!;
+    assert.equal(rect(picked.frame), rect(centered(NATURAL, workArea)), "centered at its own size");
 
     s.spawn("1", "0", "1", "--first-index", "3");
     const all = await s.waitForWindows(3);
@@ -143,6 +159,35 @@ test("rule window: open floating leaves open windows and floats the next", async
     );
   });
 });
+
+// The thumbnail's window is hidden when it is floated.
+for (const [behavior, key] of [
+  ["open floating", "f"],
+  ["never tile", "n"],
+]) {
+  test(`rule window: ${behavior} takes a picked thumbnail's window out of focus mode`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await openInTurn(s, 3);
+      await toggle(s);
+      await waitForMode(s, true);
+      await s.settled();
+      const [thumb] = await s.thumbnails();
+      await pick(s, ...center(thumb.rect));
+      await answer(s, await ruleWindowShown(s), "o", key, "a");
+      await s.waitFor(
+        () => tiledIds(s),
+        (ids) => ids.length === 2 && !ids.includes(thumb.id),
+        { what: "the picked window out of the layout" },
+      );
+      const window = (await s.settled()).find((w) => w.id === thumb.id)!;
+      const [{ workArea }] = await s.monitors();
+      assert.deepEqual(rect(window.frame), rect(centered(NATURAL, workArea)), "centered at its own size");
+      assert.ok(window.actor?.visible, "shown");
+      assert.equal(await topmost(s), thumb.id, "on top");
+      assert.ok(!(await s.thumbnails()).some((th) => th.id === thumb.id), "its thumbnail gone");
+    });
+  });
+}
 
 test("rule window: only a list that changes is written", async (t) => {
   await withSession(t, {}, async (s) => {

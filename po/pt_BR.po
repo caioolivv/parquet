@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 02:37-0300\n"
+"POT-Creation-Date: 2026-12-22 08:44-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -631,8 +631,8 @@ msgid "Open _floating"
 msgstr "Abrir _flutuando"
 
 #: src/ruleWindow.ts:87
-msgid "From the next window opened"
-msgstr "A partir da próxima janela aberta"
+msgid "This window now, others when they open"
+msgstr "Esta janela agora, as outras ao abrirem"
 
 #: src/ruleWindow.ts:88
 msgid "_Never tile"
@@ -660,11 +660,15 @@ msgstr "Uma regra para o aplicativo inteiro tem prioridade."
 
 #: src/ruleWindow.ts:119
 msgid "A rule for this title in every app comes first for this window."
-msgstr "Uma regra para este título em todos os aplicativos tem prioridade nesta janela."
+msgstr ""
+"Uma regra para este título em todos os aplicativos tem prioridade nesta "
+"janela."
 
 #: src/ruleWindow.ts:120
 msgid "This changes a rule for every app's windows with this title."
-msgstr "Isto altera uma regra para as janelas com este título em todos os aplicativos."
+msgstr ""
+"Isto altera uma regra para as janelas com este título em todos os "
+"aplicativos."
 
 #: src/ruleWindow.ts:152
 msgid "Untitled window"
@@ -699,19 +703,22 @@ msgstr "Escolher uma janela…"
 msgid "Preferences"
 msgstr "Preferências"
 
-#: src/ui/RulePicker.ts:118
+#: src/ui/RulePicker.ts:122
 msgid "Dialogs are never tiled: they stay with the window they belong to."
 msgstr ""
 "Diálogos nunca são organizados lado a lado: ficam junto da janela a que "
 "pertencem."
 
-#: src/ui/RulePicker.ts:121
+#: src/ui/RulePicker.ts:125
 msgid "This window is never tiled: it is on the built-in list."
 msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
 
-#: src/ui/RulePicker.ts:123
+#: src/ui/RulePicker.ts:127
 msgid "This window has nothing a rule could name it by."
 msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
+
+#~ msgid "From the next window opened"
+#~ msgstr "A partir da próxima janela aberta"
 
 #~ msgid "Dragging"
 #~ msgstr "Arrastar"

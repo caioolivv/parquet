@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 02:37-0300\n"
+"POT-Creation-Date: 2026-12-22 08:44-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -595,7 +595,7 @@ msgid "Open _floating"
 msgstr ""
 
 #: src/ruleWindow.ts:87
-msgid "From the next window opened"
+msgid "This window now, others when they open"
 msgstr ""
 
 #: src/ruleWindow.ts:88
@@ -663,14 +663,14 @@ msgstr ""
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/RulePicker.ts:118
+#: src/ui/RulePicker.ts:122
 msgid "Dialogs are never tiled: they stay with the window they belong to."
 msgstr ""
 
-#: src/ui/RulePicker.ts:121
+#: src/ui/RulePicker.ts:125
 msgid "This window is never tiled: it is on the built-in list."
 msgstr ""
 
-#: src/ui/RulePicker.ts:123
+#: src/ui/RulePicker.ts:127
 msgid "This window has nothing a rule could name it by."
 msgstr ""

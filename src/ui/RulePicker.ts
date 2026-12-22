@@ -27,6 +27,8 @@ export interface RulePickerHooks {
   thumbnails: Thumbnails;
   lists(): RuleLists;
   setLists(lists: RuleLists): void;
+  // Floats a tiled window, as the shortcut does.
+  float(window: MetaWindow): void;
 }
 
 export class RulePicker {
@@ -103,6 +105,8 @@ export class RulePicker {
       }
       this.log.info("rule for the picked window: %s, %s", choice.behavior, choice.scope);
       this.hooks.setLists(applyChoice(now, identifiers, title, choice));
+      // The float list is only read as a window opens; the picked one is open.
+      if (choice.behavior === "float") this.hooks.float(window);
     });
   }
 }

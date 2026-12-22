@@ -200,6 +200,17 @@ export class Coordinator {
         if (!sameEntries(float, settings.floatList)) settings.floatList = float;
         if (!sameEntries(never, settings.blacklist)) settings.blacklist = never;
       },
+      float: (window): void => {
+        if (window.is_fullscreen()) return;
+        // One a never-tile rule let go of may float already, by its new rule.
+        if (!this.floating.isFloating(window)) {
+          const thumbnail = this.focusMode.shownThumbnails().find((t) => t.window === window);
+          if (thumbnail) this.applier.animateFrom(window, thumbnail.rect);
+          this.toggleFloat(window);
+        }
+        // The rule window had the focus, so another may be above it.
+        if (this.floating.isFloating(window)) window.raise();
+      },
     });
     this.screenModes = new ScreenModes({
       tracker: this.tracker,
