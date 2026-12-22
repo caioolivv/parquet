@@ -1,0 +1,738 @@
+# Spanish translation of the tiling extension.
+# This file is distributed under the same license as the Parquet package.
+msgid ""
+msgstr ""
+"Project-Id-Version: parquet@caioolivv.github.io\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-22 09:08-0300\n"
+"PO-Revision-Date: 2026-12-22 04:23-0300\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/model/WindowRules.ts:89
+msgid "An entry with a colon but no title."
+msgstr "Una entrada con dos puntos, pero sin título."
+
+#: src/model/WindowRules.ts:89
+msgid "An empty entry."
+msgstr "Una entrada vacía."
+
+#: src/model/WindowRules.ts:92
+msgid "That rule is already in the list."
+msgstr "Esa regla ya está en la lista."
+
+#: src/prefs/AppearancePage.ts:13
+msgid "Appearance"
+msgstr "Apariencia"
+
+#: src/prefs/AppearancePage.ts:17
+msgid "Gaps"
+msgstr "Espaciado"
+
+#: src/prefs/AppearancePage.ts:18
+msgid "Between windows"
+msgstr "Entre ventanas"
+
+#: src/prefs/AppearancePage.ts:18 src/prefs/AppearancePage.ts:20
+msgid "In pixels"
+msgstr "En píxeles"
+
+#: src/prefs/AppearancePage.ts:20
+msgid "Around the screen's edge"
+msgstr "Alrededor de los bordes de la pantalla"
+
+#: src/prefs/AppearancePage.ts:24
+msgid "Focused window"
+msgstr "Ventana con el foco"
+
+#: src/prefs/AppearancePage.ts:29
+msgid "Border"
+msgstr "Borde"
+
+#: src/prefs/AppearancePage.ts:30
+msgid ""
+"Outline the focused window in the accent color, unless it is maximized or "
+"full screen"
+msgstr ""
+"Delinear la ventana con el foco en el color de acento, salvo si está "
+"maximizada o a pantalla completa"
+
+#: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:54
+msgid "Stacks"
+msgstr "Pilas"
+
+#: src/prefs/AppearancePage.ts:40
+msgid "Tab bar height"
+msgstr "Altura de la barra de pestañas"
+
+#: src/prefs/AppearancePage.ts:41
+msgid "Height of the tabs over a tile holding several windows, in pixels"
+msgstr ""
+"Altura de las pestañas sobre una celda que contiene varias ventanas, en "
+"píxeles"
+
+#: src/prefs/AppearancePage.ts:47 src/prefs/KeybindingsPage.ts:69
+#: src/prefs/ModesPage.ts:29
+msgid "Focus mode"
+msgstr "Modo de concentración"
+
+#: src/prefs/AppearancePage.ts:49
+msgid "Thumbnails"
+msgstr "Miniaturas"
+
+#: src/prefs/AppearancePage.ts:49
+msgid "Edge of the screen the thumbnails run along"
+msgstr "Borde de la pantalla junto al que se muestran las miniaturas"
+
+#: src/prefs/AppearancePage.ts:50
+msgid "Right"
+msgstr "Derecha"
+
+#: src/prefs/AppearancePage.ts:51
+msgid "Bottom"
+msgstr "Inferior"
+
+#: src/prefs/AppearancePage.ts:52
+msgid "Left"
+msgstr "Izquierda"
+
+#: src/prefs/AppearancePage.ts:53
+msgid "Top"
+msgstr "Superior"
+
+#: src/prefs/AppearancePage.ts:57
+msgid "Thumbnail size"
+msgstr "Tamaño de las miniaturas"
+
+#: src/prefs/AppearancePage.ts:57
+msgid "Side of each thumbnail, in pixels"
+msgstr "Lado de cada miniatura, en píxeles"
+
+#: src/prefs/BlacklistPage.ts:16 src/prefs/Welcome.ts:114 src/ruleWindow.ts:174
+msgid "Window Rules"
+msgstr "Reglas de ventanas"
+
+#: src/prefs/BlacklistPage.ts:18
+msgid ""
+"An app id (org.gnome.Nautilus) or window class, or an app and a window title "
+"separated by a colon (firefox:Picture-in-Picture). A rule starting with a "
+"colon matches that title in any app. Matching ignores case but is otherwise "
+"exact."
+msgstr ""
+"Un ID de aplicación (org.gnome.Nautilus) o una clase de ventana, o una "
+"aplicación y un título de ventana separados por dos puntos (firefox:Picture-"
+"in-Picture). Una regla que empieza con dos puntos coincide con ese título en "
+"cualquier aplicación. La coincidencia es exacta, salvo por las mayúsculas y "
+"minúsculas."
+
+#: src/prefs/BlacklistPage.ts:27
+msgid "Never tile"
+msgstr "Nunca colocar en mosaico"
+
+#: src/prefs/BlacklistPage.ts:28
+msgid "These windows are left alone, as if the extension were off."
+msgstr ""
+"Estas ventanas se dejan tal cual, como si la extensión estuviera desactivada."
+
+#: src/prefs/BlacklistPage.ts:35
+msgid "Open floating"
+msgstr "Abrir como flotante"
+
+#: src/prefs/BlacklistPage.ts:37
+msgid ""
+"These windows open floating at their own size, and the float shortcut still "
+"tiles them. A change here applies to windows opened afterward."
+msgstr ""
+"Estas ventanas se abren flotantes con su propio tamaño y el atajo de ventana "
+"flotante aún permite colocarlas en mosaico. Los cambios se aplican a las "
+"ventanas que se abran después."
+
+#: src/prefs/BlacklistPage.ts:44
+msgid "Always left alone"
+msgstr "Siempre excluidas"
+
+#: src/prefs/BlacklistPage.ts:45
+msgid "Built in, and dialogs and other windows that belong to another window."
+msgstr ""
+"Exclusiones integradas, además de diálogos y otras ventanas que pertenecen a "
+"otra ventana."
+
+#: src/prefs/BlacklistPage.ts:47
+msgid "Desktop portals"
+msgstr "Portales del escritorio"
+
+#: src/prefs/BlacklistPage.ts:84
+msgid "Add a rule"
+msgstr "Añadir una regla"
+
+#: src/prefs/BlacklistPage.ts:93
+msgid "Rule"
+msgstr "Regla"
+
+#: src/prefs/BlacklistPage.ts:105 src/prefs/ModesPage.ts:185
+msgid "Remove"
+msgstr "Quitar"
+
+#: src/prefs/BlacklistPage.ts:124
+msgid "Restore default rules"
+msgstr "Restaurar las reglas predeterminadas"
+
+#: src/prefs/GeneralPage.ts:14
+msgid "General"
+msgstr "General"
+
+#: src/prefs/GeneralPage.ts:18
+msgid "Troubleshooting"
+msgstr "Solución de problemas"
+
+#: src/prefs/GeneralPage.ts:20
+msgid "Log level"
+msgstr "Nivel de registro"
+
+#: src/prefs/GeneralPage.ts:20
+msgid "How much the extension writes to the system journal"
+msgstr ""
+"Cantidad de información que escribe la extensión en el registro del sistema"
+
+#: src/prefs/GeneralPage.ts:21
+msgid "Errors"
+msgstr "Errores"
+
+#: src/prefs/GeneralPage.ts:22
+msgid "Warnings"
+msgstr "Advertencias"
+
+#: src/prefs/GeneralPage.ts:23
+msgid "Information"
+msgstr "Información"
+
+#: src/prefs/GeneralPage.ts:24
+msgid "Debugging"
+msgstr "Depuración"
+
+#: src/prefs/GeneralPage.ts:33
+msgid "Top bar"
+msgstr "Barra superior"
+
+#: src/prefs/GeneralPage.ts:38
+msgid "Show the button in the top bar"
+msgstr "Mostrar el botón en la barra superior"
+
+#: src/prefs/GeneralPage.ts:39
+msgid "Set the screen's mode, and pick a window to stop or start tiling"
+msgstr ""
+"Cambiar el modo de la pantalla y elegir una ventana para incluirla o "
+"excluirla del mosaico"
+
+#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:57
+msgid "About"
+msgstr "Acerca de"
+
+#: src/prefs/GeneralPage.ts:56
+msgid "Welcome Slides"
+msgstr "Guía de bienvenida"
+
+#: src/prefs/GeneralPage.ts:56
+msgid "The basics, from the start"
+msgstr "Conceptos básicos, desde el principio"
+
+#: src/prefs/GeneralPage.ts:57
+msgid "Version, website and license"
+msgstr "Versión, sitio web y licencia"
+
+#: src/prefs/GeneralPage.ts:69
+msgid ""
+"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgstr ""
+"Coloca las ventanas en mosaico en todas las áreas de trabajo y monitores, "
+"con el teclado o el ratón."
+
+#. Translators: your names, one per line, shown in the About dialog.
+#: src/prefs/GeneralPage.ts:75
+msgid "translator-credits"
+msgstr ""
+
+#: src/prefs/KeybindingsPage.ts:18
+msgid "Focus"
+msgstr "Foco"
+
+#: src/prefs/KeybindingsPage.ts:20
+msgid "Focus the window to the left"
+msgstr "Dar el foco a la ventana de la izquierda"
+
+#: src/prefs/KeybindingsPage.ts:21
+msgid "Focus the window below"
+msgstr "Dar el foco a la ventana de abajo"
+
+#: src/prefs/KeybindingsPage.ts:22
+msgid "Focus the window above"
+msgstr "Dar el foco a la ventana de arriba"
+
+#: src/prefs/KeybindingsPage.ts:23
+msgid "Focus the window to the right"
+msgstr "Dar el foco a la ventana de la derecha"
+
+#: src/prefs/KeybindingsPage.ts:27
+msgid "Swap"
+msgstr "Intercambiar"
+
+#: src/prefs/KeybindingsPage.ts:29
+msgid "Swap with the window to the left"
+msgstr "Intercambiar con la ventana de la izquierda"
+
+#: src/prefs/KeybindingsPage.ts:30
+msgid "Swap with the window below"
+msgstr "Intercambiar con la ventana de abajo"
+
+#: src/prefs/KeybindingsPage.ts:31
+msgid "Swap with the window above"
+msgstr "Intercambiar con la ventana de arriba"
+
+#: src/prefs/KeybindingsPage.ts:32
+msgid "Swap with the window to the right"
+msgstr "Intercambiar con la ventana de la derecha"
+
+#: src/prefs/KeybindingsPage.ts:36
+msgid "Move"
+msgstr "Mover"
+
+#: src/prefs/KeybindingsPage.ts:38
+msgid "Move window or stack left"
+msgstr "Mover la ventana o pila a la izquierda"
+
+#: src/prefs/KeybindingsPage.ts:39
+msgid "Move window or stack down"
+msgstr "Mover la ventana o pila hacia abajo"
+
+#: src/prefs/KeybindingsPage.ts:40
+msgid "Move window or stack up"
+msgstr "Mover la ventana o pila hacia arriba"
+
+#: src/prefs/KeybindingsPage.ts:41
+msgid "Move window or stack right"
+msgstr "Mover la ventana o pila a la derecha"
+
+#: src/prefs/KeybindingsPage.ts:45
+msgid "Resize"
+msgstr "Cambiar el tamaño"
+
+#: src/prefs/KeybindingsPage.ts:47
+msgid "Narrower"
+msgstr "Más estrecha"
+
+#: src/prefs/KeybindingsPage.ts:48
+msgid "Taller"
+msgstr "Más alta"
+
+#: src/prefs/KeybindingsPage.ts:49
+msgid "Shorter"
+msgstr "Más baja"
+
+#: src/prefs/KeybindingsPage.ts:50
+msgid "Wider"
+msgstr "Más ancha"
+
+#: src/prefs/KeybindingsPage.ts:56
+msgid "Stack or unstack to the left"
+msgstr "Apilar o desapilar a la izquierda"
+
+#: src/prefs/KeybindingsPage.ts:57
+msgid "Stack or unstack downward"
+msgstr "Apilar o desapilar hacia abajo"
+
+#: src/prefs/KeybindingsPage.ts:58
+msgid "Stack or unstack upward"
+msgstr "Apilar o desapilar hacia arriba"
+
+#: src/prefs/KeybindingsPage.ts:59
+msgid "Stack or unstack to the right"
+msgstr "Apilar o desapilar a la derecha"
+
+#: src/prefs/KeybindingsPage.ts:60
+msgid "Next window of the stack"
+msgstr "Siguiente ventana de la pila"
+
+#: src/prefs/KeybindingsPage.ts:61
+msgid "Previous window of the stack"
+msgstr "Ventana anterior de la pila"
+
+#: src/prefs/KeybindingsPage.ts:65
+msgid "Windows and modes"
+msgstr "Ventanas y modos"
+
+#: src/prefs/KeybindingsPage.ts:67
+msgid "Rotate around the neighboring window"
+msgstr "Girar alrededor de la ventana vecina"
+
+#: src/prefs/KeybindingsPage.ts:68
+msgid "Float or tile the window"
+msgstr "Hacer flotante o colocar en mosaico la ventana"
+
+#: src/prefs/KeybindingsPage.ts:70
+msgid "Turn tiling off or on"
+msgstr "Desactivar o activar el mosaico"
+
+#: src/prefs/KeybindingsPage.ts:81
+msgid "Shortcuts"
+msgstr "Atajos de teclado"
+
+#: src/prefs/KeybindingsPage.ts:113
+msgid "Reset to the default"
+msgstr "Restaurar el valor predeterminado"
+
+#: src/prefs/KeybindingsPage.ts:123
+msgid "Disabled"
+msgstr "Desactivado"
+
+#: src/prefs/KeybindingsPage.ts:142
+msgid ""
+"Press the new shortcut, with Super, Ctrl or Alt.\n"
+"Escape cancels, Backspace disables it.\n"
+"\n"
+"To capture a shortcut that is already in use, allow this window to inhibit "
+"shortcuts when asked."
+msgstr ""
+"Pulse el nuevo atajo con Super, Ctrl o Alt.\n"
+"Escape cancela y Backspace lo desactiva.\n"
+"\n"
+"Para capturar un atajo que ya está en uso, permita que esta ventana inhiba "
+"los atajos cuando se le solicite."
+
+#: src/prefs/KeybindingsPage.ts:149
+msgid "Set Shortcut"
+msgstr "Establecer atajo"
+
+#: src/prefs/KeybindingsPage.ts:195
+#, javascript-format
+msgid "%s was removed from “%s”"
+msgstr "Se quitó %s de «%s»"
+
+#: src/prefs/ModesPage.ts:27 src/ui/PanelIndicator.ts:40
+msgid "Tiling"
+msgstr "Mosaico"
+
+#: src/prefs/ModesPage.ts:28
+msgid "No tiling"
+msgstr "Sin mosaico"
+
+#: src/prefs/ModesPage.ts:35 src/prefs/Welcome.ts:98
+msgid "Modes"
+msgstr "Modos"
+
+#: src/prefs/ModesPage.ts:38
+msgid "Default"
+msgstr "Predeterminado"
+
+#: src/prefs/ModesPage.ts:40
+msgid ""
+"The mode every screen starts in, unless set below. Focus mode starts once a "
+"screen has two windows."
+msgstr ""
+"Modo inicial de cada pantalla, salvo que se configure abajo. El modo de "
+"concentración comienza cuando hay dos ventanas en una pantalla."
+
+#: src/prefs/ModesPage.ts:118 src/prefs/ModesPage.ts:233
+msgid "Every monitor"
+msgstr "Todos los monitores"
+
+#: src/prefs/ModesPage.ts:119
+#, javascript-format
+msgid "%s, not connected"
+msgstr "%s, no conectado"
+
+#: src/prefs/ModesPage.ts:153
+msgid "Per workspace"
+msgstr "Por área de trabajo"
+
+#: src/prefs/ModesPage.ts:154
+msgid "An entry for a monitor wins over one for every monitor."
+msgstr ""
+"Una entrada para un monitor tiene prioridad sobre una para todos los "
+"monitores."
+
+#: src/prefs/ModesPage.ts:158
+msgid "No overrides"
+msgstr "Sin excepciones"
+
+#: src/prefs/ModesPage.ts:159
+msgid "Every screen starts in the default mode"
+msgstr "Todas las pantallas comienzan en el modo predeterminado"
+
+#: src/prefs/ModesPage.ts:166
+#, javascript-format
+msgid "Workspace %d"
+msgstr "Área de trabajo %d"
+
+#: src/prefs/ModesPage.ts:227
+msgid "Add an override"
+msgstr "Añadir una excepción"
+
+#: src/prefs/ModesPage.ts:229
+msgid "Workspace"
+msgstr "Área de trabajo"
+
+#: src/prefs/ModesPage.ts:238
+msgid "Monitor"
+msgstr "Monitor"
+
+#: src/prefs/ModesPage.ts:251
+msgid "Mode"
+msgstr "Modo"
+
+#: src/prefs/ModesPage.ts:256
+msgid "Add"
+msgstr "Añadir"
+
+#: src/prefs/ModesPage.ts:270
+#, javascript-format
+msgid "Workspace %d, %s: %s"
+msgstr "Área de trabajo %d, %s: %s"
+
+#: src/prefs/PickGroup.ts:26 src/ui/PanelIndicator.ts:123
+msgid "Pick a Window…"
+msgstr "Elegir una ventana…"
+
+#: src/prefs/PickGroup.ts:63
+msgid "Parquet did not answer. Check that it is turned on."
+msgstr "Parquet no respondió. Compruebe que esté activado."
+
+#: src/prefs/PickGroup.ts:100
+msgid "A window cannot be picked right now."
+msgstr "No se puede elegir una ventana en este momento."
+
+#: src/prefs/Welcome.ts:48
+msgid "no shortcut"
+msgstr "sin atajo"
+
+#: src/prefs/Welcome.ts:55
+msgid "Welcome to Parquet"
+msgstr "Bienvenido a Parquet"
+
+#: src/prefs/Welcome.ts:57
+msgid ""
+"Windows share the screen instead of piling up. A new window splits the space "
+"of the focused one, and closing a window gives its space back."
+msgstr ""
+"Las ventanas comparten la pantalla sin superponerse. Una ventana nueva "
+"divide el espacio de la que tiene el foco. Al cerrar una ventana, su espacio "
+"vuelve a quedar disponible."
+
+#: src/prefs/Welcome.ts:63
+msgid "The Keyboard"
+msgstr "El teclado"
+
+#: src/prefs/Welcome.ts:65
+#, javascript-format
+msgid "Focus a neighbor with %s."
+msgstr "Dé el foco a una ventana vecina con %s."
+
+#: src/prefs/Welcome.ts:66
+#, javascript-format
+msgid "Swap with it: %s."
+msgstr "Intercámbiela con la vecina: %s."
+
+#: src/prefs/Welcome.ts:67
+#, javascript-format
+msgid "Move the window or its whole stack: %s."
+msgstr "Mueva la ventana o toda su pila: %s."
+
+#: src/prefs/Welcome.ts:68
+#, javascript-format
+msgid "Resize it: %s."
+msgstr "Cambie su tamaño: %s."
+
+#: src/prefs/Welcome.ts:69
+#, javascript-format
+msgid "%s turns it around its neighbor."
+msgstr "%s la gira alrededor de su vecina."
+
+#: src/prefs/Welcome.ts:74
+msgid "The Mouse"
+msgstr "El ratón"
+
+#: src/prefs/Welcome.ts:76
+msgid ""
+"Drag a window onto another to swap them, or near a tile's edge to split that "
+"tile. Drag the border between two windows to resize both."
+msgstr ""
+"Arrastre una ventana sobre otra para intercambiarlas, o cerca del borde de "
+"una celda para dividirla. Arrastre el borde entre dos ventanas para cambiar "
+"el tamaño de ambas."
+
+#: src/prefs/Welcome.ts:82
+msgid "Floating and Stacks"
+msgstr "Ventanas flotantes y pilas"
+
+#: src/prefs/Welcome.ts:84
+#, javascript-format
+msgid "%s takes a window out of the layout, and puts it back."
+msgstr "%s saca una ventana del mosaico y permite volver a colocarla."
+
+#: src/prefs/Welcome.ts:87
+#, javascript-format
+msgid ""
+"%s joins a neighboring tile or takes the window out beside its stack; %s and "
+"%s switch between tabs."
+msgstr ""
+"%s une la ventana a una celda vecina o la saca junto a su pila; %s y %s "
+"cambian de pestaña."
+
+#: src/prefs/Welcome.ts:93
+msgid ""
+"Holding Ctrl while dropping a dragged window in the middle of a tile stacks "
+"it there too."
+msgstr ""
+"Mantener Ctrl al soltar una ventana arrastrada en el centro de una celda "
+"también la apila allí."
+
+#: src/prefs/Welcome.ts:101
+msgid ""
+"Each workspace and monitor is tiled, left alone, or in focus mode: one "
+"window in the middle, the others as thumbnails beside it."
+msgstr ""
+"Cada área de trabajo y monitor está en mosaico, sin mosaico o en modo de "
+"concentración: una ventana en el centro y las demás como miniaturas a su "
+"lado."
+
+#: src/prefs/Welcome.ts:105
+#, javascript-format
+msgid ""
+"%s turns tiling off and on, %s toggles focus mode, and so does the button in "
+"the top bar."
+msgstr ""
+"%s activa o desactiva el mosaico. %s y el botón de la barra superior cambian "
+"el modo de concentración."
+
+#: src/prefs/Welcome.ts:109
+msgid "The Modes page sets the mode each one starts in."
+msgstr "La página Modos establece el modo inicial de cada uno."
+
+#: src/prefs/Welcome.ts:116
+msgid ""
+"Some windows are best left alone, or opened floating. List them on the "
+"Window Rules page, or choose Pick a Window… in the top bar's menu and click "
+"one."
+msgstr ""
+"Conviene dejar algunas ventanas tal cual o abrirlas como flotantes. Añádalas "
+"en la página Reglas de ventanas o seleccione Elegir una ventana… en el menú "
+"de la barra superior y pulse una."
+
+#: src/prefs/Welcome.ts:167
+msgid "Back"
+msgstr "Atrás"
+
+#: src/prefs/Welcome.ts:168 src/prefs/Welcome.ts:194
+msgid "Next"
+msgstr "Siguiente"
+
+#: src/prefs/Welcome.ts:184
+msgid "Welcome"
+msgstr "Bienvenida"
+
+#: src/prefs/Welcome.ts:194
+msgid "Done"
+msgstr "Hecho"
+
+#: src/ruleWindow.ts:83
+msgid "Behavior"
+msgstr "Comportamiento"
+
+#: src/ruleWindow.ts:86
+msgid "_Tile normally"
+msgstr "Colocar en _mosaico normalmente"
+
+#: src/ruleWindow.ts:87
+msgid "Open _floating"
+msgstr "Abrir como _flotante"
+
+#: src/ruleWindow.ts:87
+msgid "This window now, others when they open"
+msgstr "Esta ventana ahora, las demás al abrirse"
+
+#: src/ruleWindow.ts:88
+msgid "_Never tile"
+msgstr "_Nunca colocar en mosaico"
+
+#: src/ruleWindow.ts:93
+msgid "Applies to"
+msgstr "Se aplica a"
+
+#: src/ruleWindow.ts:96
+msgid "_Every window of the app"
+msgstr "_Todas las ventanas de la aplicación"
+
+#: src/ruleWindow.ts:97
+msgid "_Only this title"
+msgstr "_Solo este título"
+
+#: src/ruleWindow.ts:101
+msgid "_Apply"
+msgstr "_Aplicar"
+
+#: src/ruleWindow.ts:118
+msgid "A rule for the whole app comes first."
+msgstr "Una regla para toda la aplicación tiene prioridad."
+
+#: src/ruleWindow.ts:119
+msgid "A rule for this title in every app comes first for this window."
+msgstr ""
+"Una regla para este título en todas las aplicaciones tiene prioridad para "
+"esta ventana."
+
+#: src/ruleWindow.ts:120
+msgid "This changes a rule for every app's windows with this title."
+msgstr ""
+"Esto cambia una regla para las ventanas con este título en todas las "
+"aplicaciones."
+
+#: src/ruleWindow.ts:152
+msgid "Untitled window"
+msgstr "Ventana sin título"
+
+#: src/ruleWindow.ts:165
+msgid "_Close"
+msgstr "_Cerrar"
+
+#: src/ui/PanelIndicator.ts:41
+msgid "No Tiling"
+msgstr "Sin mosaico"
+
+#: src/ui/PanelIndicator.ts:42
+msgid "Focus Mode"
+msgstr "Modo de concentración"
+
+#: src/ui/PanelIndicator.ts:102
+#, javascript-format
+msgid "Workspace %d, Monitor %d"
+msgstr "Área de trabajo %d, monitor %d"
+
+#: src/ui/PanelIndicator.ts:107
+msgid "Focus Mode (when there are two windows)"
+msgstr "Modo de concentración (con dos ventanas)"
+
+#: src/ui/PanelIndicator.ts:128
+msgid "Preferences"
+msgstr "Preferencias"
+
+#: src/ui/RulePicker.ts:157
+msgid "Dialogs are never tiled: they stay with the window they belong to."
+msgstr ""
+"Los diálogos nunca se colocan en mosaico: permanecen junto a la ventana a la "
+"que pertenecen."
+
+#: src/ui/RulePicker.ts:160
+msgid "This window is never tiled: it is on the built-in list."
+msgstr "Esta ventana nunca se coloca en mosaico: está en la lista integrada."
+
+#: src/ui/RulePicker.ts:162
+msgid "This window has nothing a rule could name it by."
+msgstr ""
+"Esta ventana no tiene ningún dato que permita identificarla en una regla."
+
+#~ msgid "From the next window opened"
+#~ msgstr "A partir de la próxima ventana que se abra"
