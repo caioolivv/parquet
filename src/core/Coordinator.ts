@@ -201,6 +201,7 @@ export class Coordinator {
       settings: this.settings,
       editScope: (workspaceId, window, afterDrop): EditScope =>
         this.editScope(workspaceId, window, afterDrop),
+      shake: (window): void => this.applier.shake(window),
       tileMinSize: (window): MinFrame => this.tileMinSize(window),
       readFrame: (window): WorkAreaRect => this.readFrame(window),
       isNoTiling: (workspaceId, monitorIndex): boolean =>

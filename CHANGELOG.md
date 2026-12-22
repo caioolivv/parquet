@@ -20,6 +20,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 - **2026-12-22 — #196 Focus border and stack bar survive closing a window.** Closing the focused window now keeps the focus border on the next window and the tab bar visible on the remaining stack.
 - **2026-12-22 — #104 Focus thumbnails keep window proportions.** Focus mode keeps each hidden window at its own size and fits its thumbnail into a square slot.
 - **2026-12-22 — #205 Refused layout changes.** The focused window shakes briefly when a move, stack, swap, rotate or drop cannot fit, unless animations are off.
+- **2026-12-22 — #205 Refused layout changes.** The focused window shakes briefly when a move, stack, swap, rotate or drop cannot fit, or a resize shortcut is at its limit, unless animations are off.
 - **2026-12-21 — #146 Modes illustration layout.** The introduction now shows evenly spaced tiles, distinct overlapping windows, and tidy focus thumbnails.
 - **2026-12-21 — #204 Move and stack shortcuts.** Moving a stacked window carries the whole stack, while the stack shortcut takes the focused window out into its own tile beside the stack.
 - **2026-12-21 — #81 Overview strip animations.** Focus mode thumbnails and stack bars fade out as the overview opens and back in as it closes.

@@ -339,6 +339,46 @@ test("refusal shake: a command with nothing to do stays still", async (t) => {
   });
 });
 
+for (const [limit, args] of [
+  ["the largest ratio", []],
+  ["a minimum size", ["--min-width", "800"]],
+] as const) {
+  test(`refusal shake: a resize shortcut at ${limit} shakes, a pointer resize does not`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      const [first] = await openInTurn(s, 1);
+      s.spawn("1", "0", "1", "--first-index", "2", ...args);
+      const windows = await s.waitForWindows(2);
+      const [left] = await putOnRight(s, windows.find((w) => w.id !== first.id)!.title);
+      await s.focus(left.title);
+      await atRest(s);
+      let width = (await s.window(left.title)).frame.width;
+      for (let i = 0; ; i++) {
+        assert.ok(i < 12, "the resize reaches its limit");
+        await s.keys("Super_L", "Control_L", "l");
+        await atRest(s);
+        const next = (await s.window(left.title)).frame.width;
+        if (next === width) break;
+        width = next;
+      }
+
+      const trees = (await s.snapshot()).trees;
+      await probe(s, left.id);
+      await s.keys("Super_L", "Control_L", "l");
+      await atRest(s);
+      assertShake(await stopProbe(s));
+      assert.deepEqual((await s.snapshot()).trees, trees);
+
+      const { frame } = await s.window(left.title);
+      const y = frame.y + Math.floor(frame.height / 2);
+      const mark = s.logMark();
+      await s.drag(left.id, [frame.x + frame.width - 1, y], [1900, y], { op: "RESIZING_E" });
+      await s.waitForLog(/resize end/, mark);
+      await atRest(s);
+      assert.equal(shakesSince(s, mark).length, 0, "no shake after a pointer resize at its limit");
+    });
+  });
+}
+
 test("refusal shake: a slow client's refused drop shakes once after it is back", async (t) => {
   await withSession(t, {}, async (s) => {
     const [top, bottom] = (await openInTurn(s, 2, ["--min-width", "1200", "--slow-commit", "70"])).sort(

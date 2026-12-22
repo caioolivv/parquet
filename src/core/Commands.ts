@@ -44,6 +44,7 @@ export interface CommandHooks {
   relayouts: RelayoutSchedule;
   settings: Settings | undefined;
   editScope: (workspaceId: number, window: MetaWindow, afterDrop?: boolean) => EditScope;
+  shake: (window: MetaWindow) => void;
   // A window's minimum size as the bounds on its tile count it.
   tileMinSize: MinFrameSize;
   readFrame: (window: MetaWindow) => WorkAreaRect;
@@ -441,7 +442,10 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): void {
     }
     next = bounded;
   }
-  if (Math.abs(next - split.ratio) < 1e-9) return;
+  if (Math.abs(next - split.ratio) < 1e-9) {
+    h.shake(focused);
+    return;
+  }
   h.model.moveSplit(split, next);
   h.relayouts.request();
 }
