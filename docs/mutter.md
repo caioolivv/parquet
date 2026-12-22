@@ -37,6 +37,12 @@ author's laptop; they show an order of magnitude, not a guarantee.
 - On Wayland a dialog is indistinguishable from a toplevel until the first
   frame: transient dialogs and pickers often set their `transient_for` link
   and final window type a beat after creation.
+- `MetaWindow` has no signal for `transient_for` itself. A focused non-modal
+  window that names its parent late gets no `restacked`,
+  `notify::appears-focused` or `notify::focus-window`; only its
+  `notify::suspend-state` was seen to fire, a side effect of the recheck of
+  what shows. A modal one changes its window type and was left with no window
+  focused.
 - The shell prepares its size-change effect in its ShellWM `size-change`
   handler, before the notify of the maximize flags reaches an extension. The
   shell's handler is connected at startup, so a handler connected later runs
