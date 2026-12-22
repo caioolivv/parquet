@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Clutter from "gi://Clutter";
+import GObject from "gi://GObject";
+import Meta from "gi://Meta";
 import St from "gi://St";
+
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import type { Logger } from "../model/Logger.js";
 import type { MetaWindowActor, WorkAreaRect } from "../model/types.js";
@@ -150,7 +154,9 @@ export function scrollSteps(holder: { scrollRemainder: number }, event: unknown)
 // Boxes fading out where they are, kept so they can be cut short (disable,
 // lock) rather than outlive their owner.
 export class Fader {
-  private readonly fading = new Set<St.Widget>();
+  private readonly fading = new Set<Clutter.Actor>();
+  // The boxes whose copies fade in, until the boxes themselves are drawn.
+  private readonly arriving = new Set<Clutter.Actor>();
 
   // Fades a thumbnail's box (or an overflow mark) out where it is,
   // shrinking a little as a strip's first thumbnails grow in, then destroys
@@ -168,10 +174,85 @@ export class Fader {
       box.set_size(width, height);
       box.set_scale(1, 1);
     }
+    box.set_pivot_point(0.5, 0.5);
+    this.fade(box);
+  }
+
+  // Fades a copy of `box` out as the overview opens: see copyOf for `drawn`.
+  fadeCopy(box: Clutter.Actor, drawn: Clutter.Actor = box): void {
+    const copy = this.copyOf(box, drawn);
+    if (copy) this.fade(copy);
+  }
+
+  // Fades a copy of `box` in as the overview closes, there until takeArrived.
+  // Does nothing for one that has its copy.
+  fadeCopyIn(box: Clutter.Actor, drawn: Clutter.Actor = box): void {
+    if (this.arriving.has(box)) return;
+    const copy = this.copyOf(box, drawn);
+    if (!copy) return;
+    this.fading.add(copy);
+    this.arriving.add(box);
+    copy.connect("destroy", () => this.arriving.delete(box));
+    copy.opacity = 0;
+    copy.set_scale(APPEAR_SCALE, APPEAR_SCALE);
+    copy.ease({
+      opacity: 255,
+      scale_x: 1,
+      scale_y: 1,
+      duration: FADE_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    });
+  }
+
+  // Drops the copies once the boxes are drawn again, and returns the boxes
+  // whose copies had faded in, which must not fade in a second time.
+  takeArrived(): Set<Clutter.Actor> {
+    const arrived = new Set(this.arriving);
+    this.cutShort();
+    return arrived;
+  }
+
+  // The window group is unmapped from the overview's showing to its hidden. A
+  // clone can still paint its source, just as in the workspace-switch slide.
+  // It goes just above the overview, so the panel and notifications still
+  // cover it. `drawn` is the part of the box that shows, which it scales
+  // about. Under a window it gets no copy, which would be drawn over that
+  // window.
+  private copyOf(box: Clutter.Actor, drawn: Clutter.Actor): Clutter.Clone | null {
+    if (!box.visible || box.width <= 0 || box.height <= 0 || isCovered(box, drawn)) return null;
+    const { x, y, width, height } = stageRect(box);
+    const part = stageRect(drawn);
+    const copy = new Clutter.Clone({
+      source: box,
+      name: `parquet-overview-copy:${box.name}`,
+      reactive: false,
+    });
+    copy.set_position(x, y);
+    copy.set_size(width, height);
+    copy.set_pivot_point((part.x + part.width / 2 - x) / width, (part.y + part.height / 2 - y) / height);
+    copy.opacity = box.opacity;
+    // A window picked in the overview can move the boxes under it.
+    box.bind_property("x", copy, "x", GObject.BindingFlags.DEFAULT);
+    box.bind_property("y", copy, "y", GObject.BindingFlags.DEFAULT);
+    Main.uiGroup.insert_child_above(copy, Main.layoutManager.overviewGroup);
+    // Clutter lays an unmapped box out only once it has a mapped clone, which
+    // draws nothing before that.
+    if (!box.has_allocation()) box.allocate_preferred_size(box.x, box.y);
+    let sourceId = box.connect("destroy", () => {
+      sourceId = 0;
+      if (this.fading.delete(copy)) copy.destroy();
+    });
+    copy.connect("destroy", () => {
+      this.fading.delete(copy);
+      if (sourceId !== 0) box.disconnect(sourceId);
+    });
+    return copy;
+  }
+
+  private fade(box: Clutter.Actor): void {
     this.fading.add(box);
     box.reactive = false;
     box.remove_all_transitions();
-    box.set_pivot_point(0.5, 0.5);
     box.ease({
       opacity: 0,
       scale_x: APPEAR_SCALE,
@@ -191,6 +272,45 @@ export class Fader {
       box.destroy();
     }
   }
+}
+
+// Where `actor`, a child of the window group or a child of one, is on the
+// stage: from what was set on it when it was made with the group unmapped, and
+// so not laid out yet.
+function stageRect(actor: Clutter.Actor): WorkAreaRect {
+  if (actor.has_allocation()) {
+    const [x, y] = actor.get_transformed_position();
+    const [width, height] = actor.get_transformed_size();
+    return { x, y, width, height };
+  }
+  const parent = actor.get_parent();
+  const outer = parent && parent !== global.window_group ? parent : null;
+  return {
+    x: actor.x + (outer?.x ?? 0),
+    y: actor.y + (outer?.y ?? 0),
+    width: actor.width,
+    height: actor.height,
+  };
+}
+
+// Whether a window stacked above `box`, a child of the window group, covers
+// any of `drawn`, the part of it that shows.
+function isCovered(box: Clutter.Actor, drawn: Clutter.Actor): boolean {
+  const { x, y, width, height } = stageRect(drawn);
+  for (let above = box.get_next_sibling(); above; above = above.get_next_sibling()) {
+    if (!above.visible || !(above instanceof Meta.WindowActor)) continue;
+    const frame = above.meta_window?.get_frame_rect();
+    if (!frame) continue;
+    if (
+      x < frame.x + frame.width &&
+      frame.x < x + width &&
+      y < frame.y + frame.height &&
+      frame.y < y + height
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Keeps `actors` directly below `anchor` in the window group, the first of

@@ -88,6 +88,22 @@ export function drawnNow(actor: MetaWindowActor, frame: WorkAreaRect, buffer: Wo
   });
 }
 
+// Grows a box in its slot, restoring input only once it has landed.
+export function appearBox(box: St.Widget, landed: () => void): void {
+  box.reactive = false;
+  box.set_pivot_point(0.5, 0.5);
+  box.opacity = 0;
+  box.set_scale(APPEAR_SCALE, APPEAR_SCALE);
+  box.ease({
+    opacity: 255,
+    scale_x: 1,
+    scale_y: 1,
+    duration: FADE_MS,
+    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    onStopped: landed,
+  });
+}
+
 export class Thumbnail {
   readonly window: MetaWindow;
   readonly actor: MetaWindowActor;
@@ -306,19 +322,7 @@ export class Thumbnail {
 
   // Fades in at its slot, growing a little; it takes the pointer once there.
   appear(): void {
-    const { box } = this;
-    box.reactive = false;
-    box.set_pivot_point(0.5, 0.5);
-    box.opacity = 0;
-    box.set_scale(APPEAR_SCALE, APPEAR_SCALE);
-    box.ease({
-      opacity: 255,
-      scale_x: 1,
-      scale_y: 1,
-      duration: FADE_MS,
-      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-      onStopped: () => this.land(),
-    });
+    appearBox(this.box, () => this.land());
   }
 
   // The window changed size (it reached its frame, or resized itself): fit

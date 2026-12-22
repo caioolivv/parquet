@@ -82,6 +82,26 @@ test("focus mode: a strip that does not fit stops shrinking, and scrolls", async
     assert.ok(capacity > 1 && capacity < 13, `${capacity} of 13 shown`);
     assert.deepEqual(await shown(s), order.slice(0, capacity), "the strip starts at its first slot");
     assert.deepEqual(await marks(s), { before: "", after: `+${13 - capacity}` });
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (v) => v,
+      { what: "the overview to open" },
+    );
+    await s.eval("Main.overview.hide(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("!Main.overview.visible && !Main.overview.animationInProgress"),
+      (v) => v,
+      { what: "the overview to close" },
+    );
+    await s.settled();
+    assert.deepEqual(await shown(s), order.slice(0, capacity), "the overview preserves the visible slots");
+    assert.deepEqual(await marks(s), { before: "", after: `+${13 - capacity}` });
+    assert.ok(
+      await s.eval<boolean>(
+        'global.window_group.get_children().some(c => c.name === "parquet-mark:after" && c.is_mapped() && c.opacity === 255 && c.reactive)',
+      ),
+    );
 
     // A wheel notch down over the strip scrolls it one thumbnail along, and
     // back up again.
