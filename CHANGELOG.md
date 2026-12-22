@@ -13,7 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
-- **2026-12-22 — #218 Focus border while a window closes.** Closing the focused window in a stack or in focus mode no longer makes the focus border disappear for a frame.
+- **2026-12-22 — #218 Focus border while a window closes.** Closing or switching windows in a stack keeps the focus border visible, even during a resize. In focus mode the border stays attached to the next window, transparent while it grows from its thumbnail.
 - **2026-12-22 — #213 Stack bar through moves.** A stack's tab bar now stays in place above its window through a move, a swap and a rotation, without stretching or fading out and back.
 - **2026-12-22 — #191 Fewer settings.** Eight settings are gone and now always use what was their default: resize step, drop zone edges, drop preview opacity, centering and default size of floated windows, and the top bar button's section, position and Top Bar Organizer switch. The button starts on the right, and an extension that sorts the top bar can move it.
 - **2026-12-22 — #196 Focus border and stack bar survive closing a window.** Closing the focused window now keeps the focus border on the next window and the tab bar visible on the remaining stack.

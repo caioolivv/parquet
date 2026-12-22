@@ -4,9 +4,11 @@
 // through the animations of a swap, a resize and a newly opened window (#82),
 // not waiting at the tile while the window is still on its way there. It
 // fades in with a new window, then stays opaque while a resize holds the
-// window behind its snapshot. Serial: it samples every paint. There is no
-// border on the parent commit to fail on; with the translation and scale bindings left out it fails on the swap, and
-// with the opacity binding kept past the fade it fails on the late resize.
+// window behind its snapshot. Serial: it samples every paint. The motion
+// test's parent commit predates the border; without the translation and
+// scale bindings it fails on the swap, and with the opacity binding kept
+// past the fade it fails on the late resize. The close handoffs have a
+// border on their parent commits and fail when it disappears (#218).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -213,15 +215,25 @@ type CloseSample = {
 };
 
 // A close must hand off the ring without a missing first paint (#218).
-for (const mode of ["tiled", "stacked", "floating", "focus mode"]) {
+for (const mode of ["tiled", "stacked", "two-member stack", "floating", "focus mode"]) {
   for (const flags of [[], ["--slow-commit", "250"]]) {
     test(`focus border: close handoff in ${mode}${flags.length ? " with slow clients" : ""}`, async (t) => {
       await withSession(t, {}, async (s) => {
         await s.setAnimations(true);
-        const [w1, , w3] = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
-        let closing = w3;
-        await s.focus(w3.title);
-        if (mode === "stacked") {
+        const count = mode === "two-member stack" ? 2 : 3;
+        const [w1, w2, w3] = (await openInTurn(s, count, flags)).sort((a, b) =>
+          a.title.localeCompare(b.title),
+        );
+        let closing = count === 2 ? w2 : w3;
+        await s.focus(closing.title);
+        if (mode === "two-member stack") {
+          await s.keys("Super_L", "Shift_L", "Alt_L", "h");
+          await s.waitFor(
+            () => s.stackThumbnails(),
+            (tabs) => tabs.length === 2 && tabs.every((tab) => tab.visible),
+            { what: "two visible stack tabs" },
+          );
+        } else if (mode === "stacked") {
           await s.keys("Super_L", "Shift_L", "Alt_L", "k");
           await s.waitFor(
             () => s.stackThumbnails(),
@@ -248,7 +260,7 @@ for (const mode of ["tiled", "stacked", "floating", "focus mode"]) {
           await toggle(s);
           await waitForMode(s, true);
         }
-        await s.settled();
+        const stacked = await s.settled();
         assert.equal(await s.focusedId(), closing.id);
 
         const before = (await s.snapshot()).focusBorder;
@@ -258,12 +270,17 @@ for (const mode of ["tiled", "stacked", "floating", "focus mode"]) {
         await s.eval(CLOSE_PROBE);
         const remaining = await closeAndSettle(s, closing.id);
         const samples = await s.eval<CloseSample[]>(CLOSE_STOP);
-        assert.equal(remaining.length, 2);
+        assert.equal(remaining.length, count - 1);
         const focused = remaining.find((w) => w.id === (samples.at(-1)?.focus ?? null));
         assert.ok(
           focused?.actor?.visible && focused.id === (await s.focusedId()),
           "successor shown and focused",
         );
+        if (mode === "two-member stack") {
+          const previous = stacked.find((w) => w.id === focused.id)!;
+          assert.equal(previous.actor?.visible, false, "successor was hidden in the stack");
+          assert.ok(focused.frame.height > previous.frame.height, "survivor grew into the tab bar's space");
+        }
         assert.ok(
           samples.some((p) => p.focus === focused.id && p.mapped && p.opacity === 255),
           "handoff sampled",
@@ -294,6 +311,46 @@ for (const mode of ["tiled", "stacked", "floating", "focus mode"]) {
     });
   }
 }
+
+// Tab keys show and place the next member before focusing it. If its client
+// has not committed the hidden resize yet, that placement holds its actor.
+test("focus border: tab keys during a slow resize", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setAnimations(true);
+    const [, w2, w3] = (await openInTurn(s, 3, ["--slow-commit", "250"])).sort((a, b) =>
+      a.title.localeCompare(b.title),
+    );
+    await s.focus(w3.title);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (tabs) => tabs.length === 2,
+      { what: "two stack tabs" },
+    );
+    await s.settled();
+    await s.eval(CLOSE_PROBE);
+    await s.keys("Super_L", "Control_L", "h");
+    await s.keys("Super_L", "bracketright");
+    await s.waitFor(
+      () => s.focusedId(),
+      (id) => id === w2.id,
+      { what: "the hidden member focused" },
+    );
+    await s.settled();
+    const samples = await s.eval<CloseSample[]>(CLOSE_STOP);
+    const selected = samples.filter((p) => p.focus === w2.id);
+    assert.ok(selected.length > 0, "tab handoff sampled");
+    assert.ok(
+      selected.some((p) => p.held),
+      "the selected member's resize hold was sampled",
+    );
+    assert.deepEqual(
+      selected.filter((p) => !p.mapped || p.opacity === 0),
+      [],
+      "no missing border",
+    );
+  });
+});
 
 // A handoff is only for a successor that gets a border.
 test("focus border: goes away on an empty workspace and when the last window closes", async (t) => {

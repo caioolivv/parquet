@@ -139,7 +139,11 @@ export class Coordinator {
     this.settings = settings;
     this.tracker = new WindowTracker(settings);
     this.focusBorder = new FocusBorder(
-      { wantsBorder: (window): boolean => this.wantsFocusBorder(window) },
+      {
+        wantsBorder: (window): boolean => this.wantsFocusBorder(window),
+        isTiledStackMember: (window): boolean => this.isTiledStackMember(window),
+        isAnimating: (window): boolean => this.applier.isAnimating(window),
+      },
       settings,
     );
     this.applier = new LayoutApplier({
@@ -1203,6 +1207,17 @@ export class Coordinator {
       return false;
     }
     return !this.screenModes.isOnNoTilingKey(window);
+  }
+
+  // Before a close's relayout, the stack may already be gone from the model.
+  // In focus mode its members are drawn from their thumbnails instead.
+  private isTiledStackMember(window: MetaWindow): boolean {
+    if (this.hider.isHidden(window, "focus")) return false;
+    if (!this.stacks.isHidden(window) && !this.model.leafOf(window)?.stack) return false;
+    return !this.focusMode.isActive(
+      this.workspaceManager.getWorkspaceIdForWindow(window),
+      this.workspaceManager.getMonitorIndexForWindow(window),
+    );
   }
 
   // The frames a relayout gives one screen of the active workspace, and the
