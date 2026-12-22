@@ -49,18 +49,6 @@ export class Settings {
     return this.gsettings.get_strv("float-list-wm-classes");
   }
 
-  get resizeStep(): number {
-    return this.gsettings.get_double("resize-step");
-  }
-
-  get dragPreviewOpacity(): number {
-    return this.gsettings.get_double("drag-preview-opacity");
-  }
-
-  get dragZoneEdgeFraction(): number {
-    return this.gsettings.get_double("drag-zone-edge-fraction");
-  }
-
   get floatCenterEnabled(): boolean {
     return this.gsettings.get_boolean("float-center-enabled");
   }

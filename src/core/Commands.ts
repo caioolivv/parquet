@@ -33,6 +33,7 @@ import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 // LayoutModel, and requests the relayout that shows it.
 
 const log = new Logger("Commands");
+const RESIZE_STEP = 0.05;
 
 export interface CommandHooks {
   model: LayoutModel;
@@ -389,8 +390,7 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): void {
   }
   if (!split) return;
 
-  const step = h.settings?.resizeStep ?? 0.05;
-  const delta = (grows ? step : -step) * (split.first === node ? 1 : -1);
+  const delta = (grows ? RESIZE_STEP : -RESIZE_STEP) * (split.first === node ? 1 : -1);
   let next = Math.min(RATIO_MAX, Math.max(RATIO_MIN, split.ratio + delta));
   // Stop where the shrinking side reaches its windows' minimum size. Past it
   // the client refuses the smaller tile, so the growing side only overlaps

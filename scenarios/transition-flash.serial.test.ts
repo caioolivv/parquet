@@ -46,14 +46,17 @@ async function traceChords(s: Session, c: Case): Promise<string[]> {
   const [left] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
   await s.focus(left.title);
   if (c.unequal) {
-    await s.setSetting("resize-step", "d", 0.2);
-    await s.keys("Super_L", "Control_L", "l");
-    await s.waitFor(
-      () => s.windows(),
-      (ws) => ws.some((w) => w.frame.width > 1200),
-      { what: "the left window grown to 70%" },
-    );
-    await s.settled();
+    let width = left.frame.width;
+    for (let i = 0; i < 4; i++) {
+      await s.keys("Super_L", "Control_L", "l");
+      await s.waitFor(
+        () => s.windows(),
+        (ws) => ws.some((w) => w.id === left.id && w.frame.width > width),
+        { what: "the left window grown by one resize step" },
+      );
+      width = (await s.settled()).find((w) => w.id === left.id)!.frame.width;
+    }
+    assert.ok(width > 1200, "the left window grown to 70%");
   }
   await s.traceStart();
   await s.keySequence(c.chords, c.gapMs);
