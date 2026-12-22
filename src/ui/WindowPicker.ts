@@ -34,6 +34,11 @@ export class WindowPicker {
     private readonly done: (window: MetaWindow | null) => void,
   ) {}
 
+  // Whether a pick holds the grab.
+  get picking(): boolean {
+    return this.grab !== null;
+  }
+
   begin(): void {
     if (this.grab !== null) return;
     // The overview draws windows away from their frames, which are what a

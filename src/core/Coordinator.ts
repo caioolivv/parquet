@@ -55,6 +55,7 @@ import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
 import { LockGuard } from "../shell/LockGuard.js";
+import { PickService } from "../shell/PickService.js";
 import type { Settings } from "../shell/Settings.js";
 import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
 import { WindowHider } from "../shell/WindowHider.js";
@@ -126,6 +127,7 @@ export class Coordinator {
   private readonly commands: Commands.CommandHooks;
   private readonly lockGuard = new LockGuard();
   private readonly rulePicker: RulePicker;
+  private readonly pickService: PickService;
   // Per-(workspace, monitor) focus mode. Owns hidden actors and their
   // clones, so it is torn down first on disable and on lock.
   private readonly focusMode: FocusMode;
@@ -211,6 +213,12 @@ export class Coordinator {
         // The rule window had the focus, so another may be above it.
         if (this.floating.isFloating(window)) window.raise();
       },
+      ended: (): void => this.pickService.ended(),
+    });
+    this.pickService = new PickService((): boolean => {
+      if (this.lockGuard.isLocked() || this.rulePicker.busy) return false;
+      this.rulePicker.start();
+      return true;
     });
     this.screenModes = new ScreenModes({
       tracker: this.tracker,
@@ -603,6 +611,7 @@ export class Coordinator {
 
     this.screenModes.start();
     this.focusBorder.start();
+    this.pickService.start();
     // Restored, at once: disable() showed every hidden window (stacks, focus
     // mode), which would otherwise be drawn for a frame before an idle one.
     this.relayouts.request({ immediate: saved !== null });
@@ -675,6 +684,8 @@ export class Coordinator {
     this.endFocusModeForDisable(resuming);
     this.screenModes.destroy();
     this.rulePicker.destroy();
+    // After the pick, whose end it reports.
+    this.pickService.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
     this.stackStrips.destroy();
