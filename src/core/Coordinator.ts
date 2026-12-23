@@ -2,6 +2,8 @@
 
 import GLib from "gi://GLib";
 
+import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
+
 import { DragController } from "../input/DragController.js";
 import { ResizeHold } from "../input/ResizeHold.js";
 import type { Size } from "../model/AppSizes.js";
@@ -57,6 +59,7 @@ import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import { PickService } from "../shell/PickService.js";
 import type { Settings } from "../shell/Settings.js";
+import { addWindowMenuItem, type WindowMenuItem } from "../shell/ShellPrivate.js";
 import { dependsOnTitle, floatRule, shouldTile } from "../shell/WindowFilter.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { WindowTracker } from "../shell/WindowTracker.js";
@@ -133,6 +136,8 @@ export class Coordinator {
   private readonly hider = new WindowHider();
   // Keeps the hidden members of every stack hidden.
   private readonly stacks = new Stacks(this.hider);
+  // Takes our item out of the window menu.
+  private removeMenuItem: (() => void) | null = null;
   // The windows with a tile of their own at the last relayout.
   private aloneInTile = new Set<MetaWindow>();
   // The strips of tabs along the top of stacks' tiles.
@@ -318,6 +323,8 @@ export class Coordinator {
     if (this.settings) {
       this.keybindings.start(this.settings, this.bindings());
     }
+
+    this.removeMenuItem = addWindowMenuItem((window) => this.floatMenuItem(window));
 
     this.floatRules = this.settings?.floatList ?? [];
     const initialWindows = this.workspaceManager.listAllWindows();
@@ -698,6 +705,8 @@ export class Coordinator {
 
     this.dragController.destroy();
     this.keybindings.destroy();
+    this.removeMenuItem?.();
+    this.removeMenuItem = null;
     this.resizeHold.destroy();
     this.lockGuard.destroy();
 
@@ -749,6 +758,19 @@ export class Coordinator {
     if (this.floating.isFloating(window)) this.unfloat(window);
     else this.float(window);
     this.relayouts.request();
+  }
+
+  // "Float" in a title bar's menu, the shortcut's action on that window.
+  private floatMenuItem(window: MetaWindow): WindowMenuItem | null {
+    if (!this.tracker.isManaged(window) || !this.tracker.isAdded(window)) return null;
+    return {
+      label: _("Float"),
+      checked: this.floating.isFloating(window),
+      // toggleFloat() would do nothing with tiling off, and a full-screen
+      // window has no place to float to.
+      sensitive: !window.is_fullscreen() && !this.screenModes.isOnNoTilingKey(window),
+      activate: (): void => this.toggleFloat(window),
+    };
   }
 
   // A rule added floats the open windows it matches, as if by hand; one removed

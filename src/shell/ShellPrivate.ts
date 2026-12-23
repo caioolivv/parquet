@@ -9,12 +9,14 @@ import type Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import St from "gi://St";
 
+import { InjectionManager } from "resource:///org/gnome/shell/extensions/extension.js";
 import type { DBusSenderChecker } from "resource:///org/gnome/shell/misc/util.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import type * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
+import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
+import { WindowMenu } from "resource:///org/gnome/shell/ui/windowMenu.js";
 import type { MonitorGroup } from "resource:///org/gnome/shell/ui/workspaceAnimation.js";
 
-import type { MetaWindowActor } from "../model/types.js";
+import type { MetaWindow, MetaWindowActor } from "../model/types.js";
 
 // js/misc/util.js: DBusSenderChecker.destroy() walks its watches with for-in,
 // which unwatches array indices and leaves the watches. Without the list, its
@@ -80,4 +82,38 @@ export function slideGroups(child: Clutter.Actor): SlideGroup[] {
     found.push({ workspaceId, monitor, actor: group });
   }
   return found;
+}
+
+// A checked item of ours in a window's menu; null leaves the menu as it is.
+export interface WindowMenuItem {
+  label: string;
+  checked: boolean;
+  sensitive: boolean;
+  activate: () => void;
+}
+
+// The items the shell's menu opens with, up to "Always on Top".
+const ITEMS_THROUGH_ALWAYS_ON_TOP = 6;
+
+// js/ui/windowMenu.js: WindowMenu._buildMenu() fills the menu a right-click on
+// a title bar opens, anew each time, and nothing public adds to it. Returns
+// what takes the item out again; without the method there is no item.
+export function addWindowMenuItem(itemFor: (window: MetaWindow) => WindowMenuItem | null): () => void {
+  if (typeof WindowMenu.prototype._buildMenu !== "function") return () => undefined;
+  const injections = new InjectionManager();
+  injections.overrideMethod(
+    WindowMenu.prototype,
+    "_buildMenu",
+    (buildMenu) =>
+      function (this: WindowMenu, window: MetaWindow): void {
+        buildMenu.call(this, window);
+        const wanted = itemFor(window);
+        if (!wanted) return;
+        const item = this.addAction(wanted.label, wanted.activate);
+        item.setOrnament(wanted.checked ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+        item.setSensitive(wanted.sensitive);
+        this.moveMenuItem(item, ITEMS_THROUGH_ALWAYS_ON_TOP);
+      },
+  );
+  return () => injections.clear();
 }

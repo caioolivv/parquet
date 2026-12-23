@@ -32,7 +32,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `PanelIndicator`, `WindowPick`, `WindowPicker` | `panel,rule-window,pick-dbus` |
 | `RulePicker`, `RuleWindowProcess`, `ruleWindow.ts`, `WindowChoice` | `rule-window,pick-dbus,panel,rules,float` |
 | `FocusBorder`, `ActorFollow` | `focus-border,stack-bar,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
-| `ShellPrivate` | `serial,paints,random,focus-mode,stacking` |
+| `ShellPrivate` | `serial,paints,random,focus-mode,stacking,float-menu` |
 | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
 | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
 | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
