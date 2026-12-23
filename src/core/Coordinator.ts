@@ -301,6 +301,7 @@ export class Coordinator {
         this.screenModes.isNoTiling(workspaceId, monitorIndex),
       rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
       dropFree: (w: MetaWindow): void => this.dropFree(w),
+      dropFloat: (w: MetaWindow): void => this.dropFloat(w),
     });
   }
 
@@ -1257,11 +1258,23 @@ export class Coordinator {
       this.rehomeIfMoved(window);
       return;
     }
-    // Left where it is, unlike a float toggled from the keyboard.
+    this.floatWhereItIs(window);
+  }
+
+  // Unlike a drag off a monitor with tiling off, an Alt-drop floats in focus
+  // mode too.
+  private dropFloat(window: MetaWindow): void {
+    if (this.screenModes.isOnNoTilingKey(window)) this.rehomeIfMoved(window);
+    else this.floatWhereItIs(window);
+  }
+
+  // Floats a dropped window where it is, at the size it has: unlike a float
+  // toggled from the keyboard, nothing moves it.
+  private floatWhereItIs(window: MetaWindow): void {
     this.maximizePolicy.release(window);
     this.floating.save(window, this.readFrame(window));
     this.model.removeWindow(window);
-    this.log.info("floating: %s, dragged off a monitor with tiling off", window.get_title() ?? "unknown");
+    this.log.info("floating: %s, where it was dropped", window.get_title() ?? "unknown");
   }
 
   // Moves a window's leaf to the tree of where the window now is, after

@@ -80,6 +80,9 @@ export interface DragHooks {
   // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
   // tiled monitor the window floats where it was dropped.
   dropFree: (window: MetaWindow) => void;
+  // Ends an Alt-drop: the window floats where it was dropped, or, on a
+  // monitor with tiling off, only stays there.
+  dropFloat: (window: MetaWindow) => void;
 }
 
 type Rect = WorkAreaRect;
@@ -87,6 +90,8 @@ type Zone = "center" | "left" | "right" | "top" | "bottom";
 
 type DropResolution =
   | { kind: "none" }
+  // Alt held over a tiled window: it floats where it is.
+  | { kind: "float" }
   // Onto a monitor with tiling off: the window leaves the tiles and stays.
   | { kind: "release" }
   | { kind: "snap-back"; previewRect: Rect }
@@ -111,6 +116,8 @@ type DragSession = {
   wasFloating: boolean;
   // Tiled in the model, but dragged as a floating window.
   fromNoTiling: boolean;
+  // The centered window of focus mode: it has no tiles to be dropped on.
+  inFocusMode: boolean;
   resolved: DropResolution;
   // Pointer position at grab-begin, and whether the pointer has since traveled
   // far enough for this grab to count as a drag. Until it has, the grab is
@@ -197,12 +204,20 @@ const RATIO_EPSILON = 1 / 4096;
 // Shift, which Mutter uses for edge snapping during a move (see docs/mutter.md,
 // "Size and position changes").
 const CTRL_MASK = 1 << 2;
+// Clutter.ModifierType.MOD1_MASK: Alt. A drop with it held floats the window.
+const ALT_MASK = 1 << 3;
 // Clutter.ModifierType.BUTTON1_MASK: the primary button, held through a
 // pointer drag (a keyboard move holds none, and never sets buttonSeen).
 const BUTTON1_MASK = 1 << 8;
 
 type Edge = "n" | "s" | "e" | "w";
 type Corner = "ne" | "nw" | "se" | "sw";
+
+// Whether Alt is held to float the window. Not when Alt is the user's
+// window-action key: every drag made with that key holds it.
+function altFloats(mods: number): boolean {
+  return (mods & ALT_MASK) !== 0 && (Meta.prefs_get_mouse_button_mods() & ALT_MASK) === 0;
+}
 
 function cornerForOp(op: number): Corner | null {
   const { RESIZING_NE, RESIZING_NW, RESIZING_SE, RESIZING_SW } = Meta.GrabOp;
@@ -411,8 +426,6 @@ export class DragController {
 
   private grabBeginId: number | null = null;
   private grabEndId: number | null = null;
-  // A centered focus-mode window under a move grab, put back at grab end.
-  private pinnedMove: MetaWindow | null = null;
   private timeline: Clutter.Timeline | null = null;
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
@@ -446,7 +459,6 @@ export class DragController {
     this.tearDownOverlay();
     this.session = null;
     this.resizeSession = null;
-    this.pinnedMove = null;
     this.dragging.clear();
   }
 
@@ -458,8 +470,15 @@ export class DragController {
     return this.dragging.size > 0;
   }
 
+  // A window closed while held still gets its grab-op-end, which would act on
+  // it: its drag ends here instead.
   forget(window: MetaWindow): void {
     this.dragging.delete(window);
+    if (this.session?.window !== window && this.resizeSession?.window !== window) return;
+    this.stopTick();
+    this.tearDownOverlay();
+    this.session = null;
+    this.resizeSession = null;
   }
 
   // A drag-resize holding a split: the one grab that relayouts as the pointer
@@ -510,15 +529,9 @@ export class DragController {
     const workspaceId = this.hooks.workspaceManager.getWorkspaceIdForWindow(window);
     const sourceMon = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
     const wasFloating = this.hooks.floating.isFloating(window);
-    // Focus mode: the centered window is held like a tile but has no tiles
-    // to be dropped on. Mutter moves it, and the relayout at the end puts it
-    // back.
-    if (!wasFloating && this.hooks.isFocusMode(workspaceId, sourceMon)) {
-      this.dragging.add(window);
-      this.pinnedMove = window;
-      this.log.debug("drag begin in focus mode: %s snaps back", window.get_title() ?? "?");
-      return;
-    }
+    // Focus mode: the centered window is held like a tile. Mutter moves it,
+    // and the relayout at the end puts it back unless it was floated.
+    const inFocusMode = !wasFloating && this.hooks.isFocusMode(workspaceId, sourceMon);
 
     // Dragged off a monitor with tiling off, a window is handled as a
     // floating one: tiled only with Ctrl, floating where it is dropped
@@ -554,6 +567,7 @@ export class DragController {
       sourceFrame,
       wasFloating: floats,
       fromNoTiling,
+      inFocusMode,
       resolved: { kind: "none" },
       framesByMonitor: new Map(),
       rawFramesByMonitor: new Map(),
@@ -579,14 +593,6 @@ export class DragController {
       this.finalizeResize();
       return;
     }
-    if (this.pinnedMove === window) {
-      this.pinnedMove = null;
-      this.dragging.delete(window);
-      this.hooks.requestRelayout();
-      this.log.debug("drag end in focus mode: %s", window.get_title() ?? "?");
-      return;
-    }
-
     const session = this.session;
     if (!session || session.window !== window) return;
 
@@ -594,8 +600,14 @@ export class DragController {
     this.tearDownOverlay();
     this.session = null;
     this.dragging.delete(window);
-    const resolved = session.resolved;
-    this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
+    let resolved = session.resolved;
+    // Edge tiling maximizes on the drop, after the last tick.
+    if (resolved.kind === "float" && window.is_maximized()) {
+      const [px, py, mods] = global.get_pointer();
+      resolved = this.resolveDrop(session, px, py, mods);
+    }
+    const where = session.inFocusMode ? " in focus mode" : "";
+    this.log.debug("drag end%s: %s -> %s", where, window.get_title() ?? "?", resolved.kind);
     // Floated while it was held: it stays where it was dropped.
     if (!session.wasFloating && this.hooks.floating.isFloating(window)) {
       this.hooks.requestRelayout();
@@ -609,6 +621,11 @@ export class DragController {
   private applyDrop(session: DragSession, resolved: DropResolution): void {
     const window = session.window;
     switch (resolved.kind) {
+      case "float":
+        this.hooks.dropFloat(window);
+        this.hooks.requestRelayout();
+        return;
+
       case "release":
         this.hooks.rehome(window);
         this.hooks.requestRelayout();
@@ -721,8 +738,8 @@ export class DragController {
 
     const resolved = this.resolveDrop(session, px, py, mods);
     session.resolved = resolved;
-    if (resolved.kind === "none" || resolved.kind === "release") this.hideOverlay();
-    else this.showOverlay(resolved.previewRect, resolved.kind === "stack");
+    if ("previewRect" in resolved) this.showOverlay(resolved.previewRect, resolved.kind === "stack");
+    else this.hideOverlay();
   }
 
   // Real pointer travel is required before the drop preview engages, so that
@@ -743,9 +760,15 @@ export class DragController {
 
   // Where the window would go if dropped at the pointer now.
   private resolveDrop(session: DragSession, px: number, py: number, mods: number): DropResolution {
+    // Alt wins over Ctrl, and a focus-mode drag takes no other drop. A window
+    // still maximized does not float: the layout would take its room back.
+    const alt = altFloats(mods) && !session.window.is_maximized();
+    if (session.inFocusMode) return alt ? { kind: "float" } : { kind: "none" };
     // Floating windows drag freely unless Ctrl is held; tiled drags are
     // always live.
-    if (session.wasFloating && (mods & CTRL_MASK) === 0) return { kind: "none" };
+    if (session.wasFloating && (alt || (mods & CTRL_MASK) === 0)) return { kind: "none" };
+    // Wherever the pointer is, on the top panel too.
+    if (alt) return { kind: "float" };
 
     const monitorCount = this.hooks.workspaceManager.getMonitorCount();
     let cursorMon = -1;

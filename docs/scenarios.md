@@ -13,7 +13,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,rule-float,stack-hidden-switch` |
 | `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,stack-tab,random,rule-float,stack-hidden-switch,workspaces` |
 | `WindowHider` | `focus-mode,stacking,rule-float,stack-hidden-switch` |
-| `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
+| `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing,alt-drop,float,modes` |
 | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
 | `LayoutEdits` | `min-size,refit,stacking,random,refusal-shake` |
 | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
