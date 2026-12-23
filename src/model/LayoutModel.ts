@@ -8,6 +8,7 @@ import {
   tryInsertNextTo,
   tryLayoutChange,
   tryMoveLeaf,
+  tryStackLeafOnto,
   tryStackOnto,
   trySwap,
 } from "./LayoutEdits.js";
@@ -177,6 +178,22 @@ export class LayoutModel {
     // order too, since relayout walks its keys in that order.
     const before = new Map(this.trees);
     const moved = tryMoveLeaf(this.editTrees(scope), scope, what, window, targetMon, insertion);
+    if (!moved) {
+      this.trees.clear();
+      for (const [key, root] of before) this.trees.set(key, root);
+    }
+    return moved;
+  }
+
+  tryStackLeafOnto(
+    scope: EditScope,
+    what: string,
+    window: MetaWindow,
+    targetMon: number,
+    target: MetaWindow,
+  ): boolean {
+    const before = new Map(this.trees);
+    const moved = tryStackLeafOnto(this.editTrees(scope), scope, what, window, targetMon, target);
     if (!moved) {
       this.trees.clear();
       for (const [key, root] of before) this.trees.set(key, root);

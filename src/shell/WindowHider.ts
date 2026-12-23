@@ -22,6 +22,7 @@ interface Hidden {
   actor: MetaWindowActor;
   holds: Map<object, HideOwner>;
   visibleId: number;
+  destroyId: number;
 }
 
 // Whether Mutter would have this window's actor shown: on the active
@@ -55,7 +56,13 @@ export class WindowHider {
     const visibleId = actor.connect("notify::visible", () => {
       if (actor.visible) actor.hide();
     });
-    this.hidden.set(window, { actor, holds: new Map([[hold, owner]]), visibleId });
+    // A hidden actor can be disposed before the tracker hears the window
+    // close, so take its signal connections down while it is still alive.
+    const destroyId = actor.connect("destroy", () => {
+      const held = this.hidden.get(window);
+      if (held) this.drop(window, held);
+    });
+    this.hidden.set(window, { actor, holds: new Map([[hold, owner]]), visibleId, destroyId });
     this.uiGroupChildAddedId ??= Main.uiGroup.connect(
       "child-added",
       (_group: Clutter.Actor, child: Clutter.Actor) => this.hideInSlide(child),
@@ -129,6 +136,7 @@ export class WindowHider {
     this.hidden.delete(window);
     try {
       entry.actor.disconnect(entry.visibleId);
+      entry.actor.disconnect(entry.destroyId);
     } catch {
       // The actor is already gone.
     }

@@ -78,6 +78,7 @@ export interface StackStripHooks {
   activeWorkspaceId(): number;
   // The bar scrolled: lay it out again.
   relayout(): void;
+  pressStack(actor: Clutter.Actor, leaf: LeafNode, clicked: MetaWindow | null, event: Clutter.Event): void;
 }
 
 interface Strip {
@@ -171,6 +172,12 @@ export class StackStrips {
           marks: null,
           shown: null,
         };
+        const created = strip;
+        created.bar.connect("button-press-event", (_actor, event) => {
+          if (event.get_button() !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
+          this.hooks.pressStack(created.holder, created.leaf, null, event);
+          return Clutter.EVENT_STOP;
+        });
       }
       this.strips.set(entry.leaf, strip);
       strip.leaf = entry.leaf;
@@ -412,6 +419,7 @@ export class StackStrips {
           palette: (): TabPalette => this.palette,
           scroll: (event): boolean => this.onScroll(strip, event),
           hovered: (): void => this.styleSeparators(strip),
+          press: (event): void => this.hooks.pressStack(strip.holder, strip.leaf, window, event),
         },
         this.log,
       );
