@@ -255,12 +255,11 @@ export class StackStrips {
 
   // Makes the holder follow the actor of the window the stack shows, or,
   // while it has none, stand at the tile.
-  private follow(strip: Strip, visible: boolean): void {
+  private follow(strip: Strip, visible: boolean, actor: MetaWindowActor | null): void {
     const window = strip.leaf.window;
     if (strip.followed?.window !== window) {
       this.unfollow(strip);
-      const actor = window.get_compositor_private() as MetaWindowActor | null;
-      if (actor && !actor.is_destroyed()) {
+      if (actor) {
         strip.followed = {
           window,
           actor,
@@ -349,6 +348,24 @@ export class StackStrips {
       strip.first = revealFirst(strip.first, members.indexOf(strip.shown), members.length, strip.capacity);
     }
 
+    // Release chrome in the old holder's coordinates, before following
+    // another window changes its transform ahead of its allocation.
+    const inSight = new Set(members.slice(strip.first, strip.first + strip.capacity));
+    const compositor = strip.leaf.window.get_compositor_private() as MetaWindowActor | null;
+    const actor = compositor && !compositor.is_destroyed() ? compositor : null;
+    // The old window can already be hidden, for example on leaving the
+    // workspace. Fade with the visibility of the window taking its place.
+    const fade = animate && (actor?.visible ?? visible);
+    for (const [window, tab] of [...strip.tabs]) {
+      if (inSight.has(window)) continue;
+      strip.tabs.delete(window);
+      this.release(tab, fade);
+    }
+    if (strip.marks && !layout.marks) {
+      dropMarks(strip.marks, fade ? this.fader : null);
+      strip.marks = null;
+    }
+
     // Tabs glide to their slots when only the tabs changed; when the tile
     // or the window's width did, the holder's own move or resize is the
     // animation.
@@ -356,18 +373,35 @@ export class StackStrips {
     const wasScale = strip.xScale;
     strip.layout = layout;
     this.measure(strip);
-    this.follow(strip, visible);
+    this.follow(strip, visible, actor);
     const resized = tileMoved || strip.xScale !== wasScale;
 
-    const inSight = new Set(members.slice(strip.first, strip.first + strip.capacity));
-    for (const [window, tab] of [...strip.tabs]) {
-      if (inSight.has(window)) continue;
-      strip.tabs.delete(window);
-      this.release(tab, animate && strip.holder.visible);
+    const fresh = this.addTabs(strip, members, inSight);
+    if (layout.marks) {
+      strip.marks ??= makeMarks(
+        strip.holder,
+        (direction) => this.scrollBy(strip, direction * strip.capacity),
+        (event) => this.onScroll(strip, event),
+      );
     }
+    this.placeChrome(strip, animate && !resized);
+    // A bar that appears fades in whole: its tabs fading too would lag behind it.
+    if (animate && strip.holder.visible) {
+      if (appearing && visible && !Main.overview.visible) {
+        strip.holder.opacity = FADE_FROM;
+        strip.entrance = {};
+      } else if (!strip.entrance) for (const tab of fresh) tab.appear(this.contentOpacity(strip));
+    }
+    this.styleStrip(strip);
+    this.orderChildren(strip);
+    this.restackStrip(strip);
+  }
+
+  // Makes the tabs in sight that the strip lacks, and returns them.
+  private addTabs(strip: Strip, members: MetaWindow[], inSight: Set<MetaWindow>): StackTab[] {
     const fresh: StackTab[] = [];
     members.forEach((window, i) => {
-      const slot = layout.slots[i - strip.first];
+      const slot = strip.layout.slots[i - strip.first];
       if (!slot || !inSight.has(window) || strip.tabs.has(window)) return;
       const tab = new StackTab(
         strip.holder,
@@ -384,27 +418,7 @@ export class StackStrips {
       strip.tabs.set(window, tab);
       fresh.push(tab);
     });
-    if (layout.marks) {
-      strip.marks ??= makeMarks(
-        strip.holder,
-        (direction) => this.scrollBy(strip, direction * strip.capacity),
-        (event) => this.onScroll(strip, event),
-      );
-    } else if (strip.marks) {
-      dropMarks(strip.marks, animate ? this.fader : null);
-      strip.marks = null;
-    }
-    this.placeChrome(strip, animate && !resized);
-    // A bar that appears fades in whole: its tabs fading too would lag behind it.
-    if (animate && strip.holder.visible) {
-      if (appearing && visible && !Main.overview.visible) {
-        strip.holder.opacity = FADE_FROM;
-        strip.entrance = {};
-      } else if (!strip.entrance) for (const tab of fresh) tab.appear(this.contentOpacity(strip));
-    }
-    this.styleStrip(strip);
-    this.orderChildren(strip);
-    this.restackStrip(strip);
+    return fresh;
   }
 
   // Puts the bar, the tabs, the separators and the marks at the layout's
@@ -543,7 +557,6 @@ export class StackStrips {
     strip.entrance = null;
     // What fades is taken out of the holder, which goes at once.
     const fade = animate && strip.holder.visible;
-    this.unfollow(strip);
     for (const tab of strip.tabs.values()) this.release(tab, fade);
     strip.tabs.clear();
     // The separators go with the holder.
@@ -551,6 +564,7 @@ export class StackStrips {
     if (fade) this.fader.fadeAway(strip.bar);
     if (strip.marks) dropMarks(strip.marks, fade ? this.fader : null);
     strip.marks = null;
+    this.unfollow(strip);
     strip.holder.destroy();
     if (this.strips.size === 0) this.disconnect();
   }
