@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-23 — #233 Even thumbnail spacing.** Focus mode's thumbnails stay the same distance apart whatever the gap between windows is, so a wide gap no longer spreads them along the strip.
+- **2026-12-23 — #236 One window rule.** "Never tile" is gone: its entries move to "Open floating", and adding or removing a rule now floats or tiles the windows already open.
 - **2026-12-22 — #237 Floating windows stay centered.** Floating a window that cannot be as small as its floating size, such as GNOME Calendar, now centers it instead of leaving it low or to the right.
 - **2026-12-22 — #241 Less rounded thumbnails.** Focus mode's thumbnails have smaller corners, which suit their wide and tall shapes better.
 - **2026-12-22 — #240 Stack tabs stay in place.** Switching between the windows of a stack no longer makes the tabs jump out of the bar and slide back when the apps' windows have different invisible margins.
