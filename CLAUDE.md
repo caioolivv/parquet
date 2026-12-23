@@ -147,7 +147,7 @@ CI for them (#37), so run them before committing a change to
 anything the shell executes.
 
 ```bash
-npm run test:scenarios                   # packs, then all of them (target about five minutes)
+npm run test:scenarios                   # packs, then all of them (target: eight minutes)
 SCENARIO='refit' npm run test:scenarios  # those whose name matches a regex
 SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name contains one
 ```
