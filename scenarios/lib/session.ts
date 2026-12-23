@@ -506,7 +506,8 @@ export class Session {
 
   // Drags window `id` from `from` to `to` in `steps` steps `stepMs` apart
   // (`path` replaces the line). `op` is a Meta.GrabOp name; `ctrl` holds
-  // Control, which a floating window needs to tile on drop. The grab is begun
+  // Control, which a floating window needs to tile on drop, and `alt` Alt,
+  // which floats a tiled one. The grab is begun
   // here and hot corners are turned off first (see docs/mutter.md, "Focus and
   // keyboard grabs"). Returns once the button is released.
   async drag(
@@ -517,6 +518,7 @@ export class Session {
       op?: string;
       ctrl?: boolean;
       shift?: boolean;
+      alt?: boolean;
       steps?: number;
       stepMs?: number;
       path?: Array<[number, number]>;
@@ -536,7 +538,11 @@ export class Session {
     const ctrl = opts.ctrl ?? false;
     const shift = opts.shift ?? false;
     // Modifiers held through the whole drag, pressed with the button.
-    const held = [...(ctrl ? ["C.KEY_Control_L"] : []), ...(shift ? ["C.KEY_Shift_L"] : [])];
+    const held = [
+      ...(ctrl ? ["C.KEY_Control_L"] : []),
+      ...(shift ? ["C.KEY_Shift_L"] : []),
+      ...(opts.alt ? ["C.KEY_Alt_L"] : []),
+    ];
     const press = held.map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.PRESSED);`).join(" ");
     const release = held
       .map((k) => `global._testKb.notify_keyval(now(), ${k}, C.KeyState.RELEASED);`)

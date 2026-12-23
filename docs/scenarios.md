@@ -13,7 +13,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,rule-float,stack-hidden-switch` |
 | `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,stack-tab,random,rule-float,stack-hidden-switch,workspaces` |
 | `WindowHider` | `focus-mode,stacking,rule-float,stack-hidden-switch` |
-| `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
+| `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing,alt-drop,float,modes` |
 | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
 | `LayoutEdits` | `min-size,refit,stacking,random,refusal-shake` |
 | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
@@ -32,7 +32,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `PanelIndicator`, `WindowPick`, `WindowPicker` | `panel,rule-window,pick-dbus` |
 | `RulePicker`, `RuleWindowProcess`, `ruleWindow.ts`, `WindowChoice` | `rule-window,pick-dbus,panel,rules,float` |
 | `FocusBorder`, `ActorFollow` | `focus-border,stack-bar,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
-| `ShellPrivate` | `serial,paints,random,focus-mode,stacking` |
+| `ShellPrivate` | `serial,paints,random,focus-mode,stacking,float-menu` |
 | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
 | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
 | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
