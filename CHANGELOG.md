@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-22 — #237 Floating windows stay centered.** Floating a window that cannot be as small as its floating size, such as GNOME Calendar, now centers it instead of leaving it low or to the right.
+- **2026-12-22 — #241 Less rounded thumbnails.** Focus mode's thumbnails have smaller corners, which suit their wide and tall shapes better.
 
 ## 0.4.0 — 2026-12-22
 
