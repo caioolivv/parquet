@@ -230,13 +230,15 @@ export class Fader {
       name: `parquet-overview-copy:${box.name}`,
       reactive: false,
     });
-    copy.set_position(x, y);
+    copy.set_position(x - box.translation_x, y - box.translation_y);
     copy.set_size(width, height);
     copy.set_pivot_point((part.x + part.width / 2 - x) / width, (part.y + part.height / 2 - y) / height);
     copy.opacity = box.opacity;
     // A window picked in the overview can move the boxes under it.
     box.bind_property("x", copy, "x", GObject.BindingFlags.DEFAULT);
     box.bind_property("y", copy, "y", GObject.BindingFlags.DEFAULT);
+    box.bind_property("translation-x", copy, "translation-x", GObject.BindingFlags.SYNC_CREATE);
+    box.bind_property("translation-y", copy, "translation-y", GObject.BindingFlags.SYNC_CREATE);
     Main.uiGroup.insert_child_above(copy, Main.layoutManager.overviewGroup);
     // Clutter lays an unmapped box out only once it has a mapped clone, which
     // draws nothing before that.
@@ -289,8 +291,8 @@ function stageRect(actor: Clutter.Actor): WorkAreaRect {
   const parent = actor.get_parent();
   const outer = parent && parent !== global.window_group ? parent : null;
   return {
-    x: actor.x + (outer?.x ?? 0),
-    y: actor.y + (outer?.y ?? 0),
+    x: actor.x + actor.translation_x + (outer?.x ?? 0) + (outer?.translation_x ?? 0),
+    y: actor.y + actor.translation_y + (outer?.y ?? 0) + (outer?.translation_y ?? 0),
     width: actor.width,
     height: actor.height,
   };
