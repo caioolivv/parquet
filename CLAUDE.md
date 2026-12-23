@@ -147,14 +147,16 @@ CI for them (#37), so run them before committing a change to
 anything the shell executes.
 
 ```bash
-npm run test:scenarios                   # packs, then all of them, about four minutes
+npm run test:scenarios                   # packs, then all of them (target about five minutes)
 SCENARIO='refit' npm run test:scenarios  # those whose name matches a regex
 SCENARIO_FILES=focus-mode,stacking npm run test:scenarios  # files whose name contains one
 ```
 
-- **Serial group:** a scenario that traces frames, samples every paint or
-  times anything goes in a `*.serial.test.ts` file, since load skews it
-  (details in `docs/scenarios.md`).
+- **Serial group:** timing, frame counts, pacing, power, and interactions
+  whose required phase cannot reliably be observed under load go in a
+  `*.serial.test.ts` file. Position and ordering probes can run in parallel
+  with explicit phase coverage and repeated eight-way runs (details in
+  `docs/scenarios.md`).
 - **Every path a change drives is covered.** Before coding, list the
   interactions that reach the changed code (for drawn chrome at least open,
   close, move, stack, resize, focus, overview, workspace switch, focus mode)

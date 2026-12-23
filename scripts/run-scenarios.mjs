@@ -3,8 +3,8 @@
 //
 // Files run in parallel, SCENARIO_JOBS at a time (each scenario has its own
 // sandboxed session), the longest of the last run first, so that none is left
-// to finish alone. Then the *.serial.test.ts files: those trace frames or time
-// things in milliseconds, which load from the other sessions would skew. Only
+// to finish alone. Then the *.serial.test.ts files: those measure timing or
+// need a phase that load from the other sessions could hide. Only
 // their sessions' starts run in parallel, SCENARIO_JOBS at a time; each
 // scenario then runs alone, beside shells with nothing to do (see
 // scripts/scenario-turns.mjs). SCENARIO_JOBS=1 runs everything one at a time.
@@ -41,7 +41,35 @@ if (!Number.isInteger(jobs) || jobs < 1) {
   process.exit(2);
 }
 
-const wanted = (process.env.SCENARIO_FILES ?? "").split(",").filter(Boolean);
+// Names that stand for several files in SCENARIO_FILES.
+const ALIASES = {
+  // Those that read what is painted or time it, outside the serial group.
+  paints: [
+    "animations-off",
+    "enable-disable",
+    "focus-border-motion",
+    "focus-mode-animation",
+    "focus-mode-overview",
+    "focus-mode-spawn",
+    "late-commit",
+    "maximized",
+    "never-tile-float",
+    "panel",
+    "presize",
+    "refusal-shake",
+    "resize-hold",
+    "spawn-flash",
+    "spawn-opacity",
+    "stack-bar",
+    "stack-tabs-margin",
+    "transition-flash",
+    "unmaximize",
+  ],
+};
+const wanted = (process.env.SCENARIO_FILES ?? "")
+  .split(",")
+  .filter(Boolean)
+  .flatMap((w) => ALIASES[w] ?? [w]);
 const files = readdirSync(DIR)
   .filter((f) => f.endsWith(".test.js"))
   .filter((f) => wanted.length === 0 || wanted.some((w) => f.includes(w)))
@@ -120,29 +148,49 @@ async function runGroup(label, group, concurrency, detail) {
 
 const isSerial = (f) => f.endsWith(".serial.test.js");
 const start = Date.now();
+const TARGET_SECONDS = 300;
+const budgeted =
+  !wanted.length &&
+  !process.env.SCENARIO &&
+  jobs === 8 &&
+  ![
+    "COST_MEASURE",
+    "POWER_MEASURE",
+    "FUZZ_SEEDS",
+    "FUZZ_STEPS",
+    "FUZZ_FOCUS",
+    "FUZZ_STACK",
+    "UNMAXIMIZE_GAPS",
+  ].some((key) => process.env[key] !== undefined);
 // A file never timed goes first: it may be a long one.
 const longestFirst = files
   .filter((f) => !isSerial(f))
   .sort((a, b) => (durations[b] ?? Infinity) - (durations[a] ?? Infinity) || a.localeCompare(b));
+const parallelStart = performance.now();
 const parallel = await runGroup("parallel group", longestFirst, jobs, `${jobs} at a time`);
 
+const parallelSeconds = (performance.now() - parallelStart) / 1000;
 const serialFiles = files.filter(isSerial);
 const turns = await serveTurns(jobs);
 process.env.SCENARIO_TURNS = turns.path;
 // Every file's process starts now, rather than during another's scenario.
+const serialStart = performance.now();
 const serial = await runGroup(
   "serial group",
   serialFiles,
   Math.max(1, serialFiles.length),
   "one scenario at a time",
 );
+const serialSeconds = (performance.now() - serialStart) / 1000;
 turns.close();
 
 mkdirSync(dirname(DURATIONS), { recursive: true });
 writeFileSync(DURATIONS, JSON.stringify(durations, null, 1) + "\n");
 process.stdout.write(
   `\nscenarios: parallel group ${parallel ? "passed" : "FAILED"}, serial group ` +
-    `${serial ? "passed" : "FAILED"}, ${Math.round((Date.now() - start) / 1000)}s; full report in ${REPORT}\n`,
+    `${serial ? "passed" : "FAILED"}, ${Math.round((Date.now() - start) / 1000)}s ` +
+    `(parallel ${parallelSeconds.toFixed(1)}s, serial ${serialSeconds.toFixed(1)}s)` +
+    `${budgeted ? ` / ${TARGET_SECONDS}s target` : ""}; full report in ${REPORT}\n`,
 );
 // Exit once the report is on disk.
 reportFile.end(() => process.exit(parallel && serial ? 0 : 1));
