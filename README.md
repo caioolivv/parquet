@@ -107,14 +107,18 @@ to the tile beside it and switch between the tabs.
 
 With the mouse, hold <kbd>Ctrl</kbd> while you drop a window in the middle of a
 tile. Click a tab to show its window, and drag the window away to take it out.
+Drag a tab to move the whole stack.
 
 ### Float
 
 ![The calendar leaves the layout, floats above the other windows, and goes back to its tile](docs/images/floating.webp)
 
 Take a window out of the layout and it floats above the others; the same
-shortcut puts it back. Window rules open chosen apps floating every time, or
-leave them alone.
+shortcut puts it back. A window rule keeps an app, or one of its windows,
+floating every time.
+
+With the mouse, hold <kbd>Alt</kbd> while you drop a window, or right-click its
+title bar and check **Float**.
 
 ### Focus mode
 
