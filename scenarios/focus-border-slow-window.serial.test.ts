@@ -3,8 +3,8 @@
 // A new window whose client redraws late is held hidden (its surface
 // container at opacity 0) while the actor itself is opaque and shown. The
 // focus border must not be drawn around its tile during that wait: it shows
-// with the window (#197). Serial: it samples every paint. It fails on the
-// parent commit, where the border follows only the actor's opacity.
+// with the window (#197). It fails when the border follows only the actor's
+// opacity. Serial: under load no paint may sample the hold.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -23,6 +23,15 @@ export const centered = (size: { width: number; height: number }, area: Rect): R
   height: size.height,
 });
 
+// A slow client's variant takes the path it names only if no commit wait ran out.
+export function assertCommittedInTime(log: string[]): void {
+  assert.deepEqual(
+    log.filter((l) => /commit timeout for /.test(l)),
+    [],
+    "commit in time",
+  );
+}
+
 export function tileFor(snap: Snapshot, id: number): SnapshotTile | undefined {
   return snap.tiles.find((t) => t.id === id);
 }

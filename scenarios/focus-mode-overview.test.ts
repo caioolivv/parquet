@@ -22,7 +22,9 @@ type Paint = {
 async function sample(s: Session, prefix: string): Promise<void> {
   await s.eval(`(() => {
     globalThis.__stripPaints = [];
+    globalThis.__stripOpeningPaints = 0;
     globalThis.__stripPaintId = global.stage.connect("after-paint", () => {
+      if (Main.overview.animationInProgress) __stripOpeningPaints++;
       for (const actor of [...global.window_group.get_children(), ...Main.uiGroup.get_children()]) {
         const name = actor.name ?? "";
         const copy = name.startsWith("parquet-overview-copy:");
@@ -77,6 +79,7 @@ test("stack bar: a bar under a maximized window is not drawn over it as the over
       [],
       "no copy of the covered bar",
     );
+    assert.ok((await s.eval<number>("__stripOpeningPaints")) > 0, "overview opening was painted");
   });
 });
 

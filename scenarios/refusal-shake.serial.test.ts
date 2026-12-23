@@ -4,51 +4,28 @@
 // briefly, leaving the model and frame alone. Samples are taken per paint, so
 // that a restarted shake or an offset left behind cannot hide. Without the
 // shake, every test here that expects one fails.
+// Serial: the shake lasts 200ms, and its length, delay and interruptions are timed.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { shapeOf, short, treeOn } from "./lib/assert.js";
+import {
+  actorOf,
+  assertStill,
+  atRest,
+  interrupt,
+  openTallBesideTwo,
+  probe,
+  type Sample,
+  shakesSince,
+  STACK_LEFT,
+  stopProbe,
+  UNSTACK,
+  watchMove,
+} from "./lib/refusal-shake.js";
 import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn, putOnRight } from "./lib/steps.js";
-
-type Sample = { ms: number; x: number; y: number; border: number | null; bar: number };
-
-const actorOf = (id: number): string =>
-  `global.get_window_actors().find(a => Number(a.meta_window.get_id()) === ${id})`;
-
-async function probe(s: Session, id: number): Promise<void> {
-  await s.eval(`(() => {
-    const actor = ${actorOf(id)};
-    const children = global.window_group.get_children();
-    const border = children.find(a => a.name === "parquet-focus-border");
-    const bar = children.find(a => a.name === "parquet-stack-strip")
-      ?.get_children().find(a => a.name === "parquet-stack-bar");
-    // How far the bar is drawn from the window, against where it stood at rest.
-    const apart = () => bar.get_transformed_position()[0] - actor.get_transformed_position()[0];
-    const rest = bar ? apart() : 0;
-    const now = () => imports.gi.GLib.get_monotonic_time() / 1000;
-    const start = now();
-    globalThis.shakeSamples = [];
-    globalThis.shakeProbeId = global.stage.connect("after-paint", () => {
-      // A maximized or full screen window has no border drawn to follow it.
-      shakeSamples.push({ ms: now() - start, x: actor.translation_x, y: actor.translation_y,
-        border: border?.visible ? border.translation_x : null, bar: bar ? actor.translation_x + apart() - rest : 0 });
-    });
-    return 0;
-  })()`);
-}
-
-async function stopProbe(s: Session): Promise<Sample[]> {
-  return s.eval<Sample[]>("global.stage.disconnect(shakeProbeId); shakeSamples");
-}
-
-function assertStill(samples: Sample[], why: string): void {
-  assert.ok(
-    samples.every((p) => p.x === 0),
-    why,
-  );
-}
 
 function assertShake(samples: Sample[], stack = false): void {
   const moving = samples.filter((p) => Math.abs(p.x) > 0.1);
@@ -71,47 +48,6 @@ function assertShake(samples: Sample[], stack = false): void {
   assert.equal(samples.at(-1)!.x, 0, "no offset left");
 }
 
-async function atRest(s: Session): Promise<void> {
-  await s.settled();
-  await s.waitFor(
-    () => s.cost(),
-    (c) => c.report?.pending === 0,
-    { what: "no work armed after shaking" },
-  );
-}
-
-const shakesSince = (s: Session, mark: number): string[] =>
-  s.logSince(mark).filter((l) => /shake test-window/.test(l));
-
-// Runs `action` in the shell while the window is mid-shake, and returns the
-// window's offset just before and just after it.
-async function interrupt(
-  s: Session,
-  id: number,
-  chord: string[],
-  action: string,
-): Promise<{ before: number; after: number }> {
-  await s.eval(`(() => {
-    const actor = ${actorOf(id)};
-    const GLib = imports.gi.GLib;
-    globalThis.shakeCut = null;
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3, () => {
-      const before = actor.translation_x;
-      if (Math.abs(before) <= 1) return true;
-      ${action};
-      shakeCut = { before, after: actor.translation_x };
-      return false;
-    });
-    return 0;
-  })()`);
-  await s.keys(...chord);
-  return (await s.waitFor(
-    () => s.eval<{ before: number; after: number } | null>("shakeCut"),
-    (v) => v !== null,
-    { what: "a shake to interrupt" },
-  ))!;
-}
-
 // How long after the refusal the shake started, from the log's timestamps.
 function startDelayMs(s: Session, mark: number): number {
   const at = (re: RegExp): number => {
@@ -123,28 +59,6 @@ function startDelayMs(s: Session, mark: number): number {
 }
 
 const MOVE_DOWN = ["Super_L", "Alt_L", "j"];
-// Records whether the window shook, and its offset as it is next moved or
-// resized.
-async function watchMove(s: Session, id: number): Promise<void> {
-  await s.eval(`(() => {
-    const actor = ${actorOf(id)};
-    const w = actor.meta_window;
-    globalThis.shakeMove = { shook: false, atMove: null };
-    const paint = global.stage.connect("after-paint", () => {
-      if (Math.abs(actor.translation_x) > 1) shakeMove.shook = true;
-    });
-    const moved = () => {
-      shakeMove.atMove = actor.translation_x;
-      ids.forEach(i => w.disconnect(i));
-      global.stage.disconnect(paint);
-    };
-    const ids = [w.connect("position-changed", moved), w.connect("size-changed", moved)];
-    return 0;
-  })()`);
-}
-
-const UNSTACK = ["Super_L", "Shift_L", "Alt_L", "l"];
-const STACK_LEFT = ["Super_L", "Shift_L", "Alt_L", "h"];
 
 for (const slow of [false, true]) {
   const client = slow ? ["--slow-commit", "70"] : [];
@@ -313,36 +227,6 @@ test("refusal shake: a real move, a maximize or a close ends it", async (t) => {
   });
 });
 
-test("refusal shake: a command with nothing to do stays still", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const [first] = await openInTurn(s, 1);
-    const mark = s.logMark();
-    await probe(s, first.id);
-    for (const chord of [
-      ["Super_L", "Alt_L", "h"],
-      ["Super_L", "Control_L", "l"],
-      ["Super_L", "Control_L", "j"],
-      STACK_LEFT,
-    ]) {
-      await s.keys(...chord);
-      await atRest(s);
-    }
-    assertStill(await stopProbe(s), "a lone tile has no neighbour and no split");
-
-    s.spawn("1", "0", "1", "--first-index", "2");
-    const windows = await s.waitForWindows(2);
-    const [left] = await putOnRight(s, windows.find((w) => w.id !== first.id)!.title);
-    await s.focus(left.title);
-    await atRest(s);
-    await probe(s, left.id);
-    // Side by side: there is no split a vertical resize could move.
-    await s.keys("Super_L", "Control_L", "j");
-    await atRest(s);
-    assertStill(await stopProbe(s), "no split along that axis");
-    assert.equal(shakesSince(s, mark).length, 0);
-  });
-});
-
 for (const [limit, args] of [
   ["the largest ratio", []],
   ["a minimum size", ["--min-width", "800"]],
@@ -383,39 +267,6 @@ for (const [limit, args] of [
   });
 }
 
-test("refusal shake: a slow client's refused drop shakes once after it is back", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const [top, bottom] = (await openInTurn(s, 2, ["--min-width", "1200", "--slow-commit", "70"])).sort(
-      (a, b) => a.frame.y - b.frame.y,
-    );
-    await atRest(s);
-    const trees = (await s.snapshot()).trees;
-    const from: [number, number] = [
-      bottom.frame.x + Math.floor(bottom.frame.width / 2),
-      bottom.frame.y + Math.floor(bottom.frame.height / 2),
-    ];
-    const to: [number, number] = [
-      top.frame.x + Math.floor(top.frame.width * 0.9),
-      top.frame.y + Math.floor(top.frame.height / 2),
-    ];
-    const mark = s.logMark();
-    await s.drag(bottom.id, from, to);
-    await s.waitForLog(/refused drop/, mark);
-    await s.waitForLog(/shake test-window/, mark);
-    await atRest(s);
-    const logs = s.logSince(mark);
-    const end = logs.findIndex((l) => /drag end: .* -> split-insert/.test(l));
-    const shakes = shakesSince(s, mark);
-    assert.equal(shakes.length, 1);
-    assert.ok(end >= 0 && logs.indexOf(shakes[0]) > end, "the shake follows the drop");
-    assert.ok(shakes[0].includes(bottom.title), "only the dragged window shakes");
-    assert.deepEqual((await s.snapshot()).trees, trees);
-    const back = await s.window(bottom.title);
-    assert.deepEqual(back.frame, bottom.frame);
-    assert.equal(back.actor?.translationX, 0);
-  });
-});
-
 test("refusal shake: a client that resizes in steps, maximized or full screen, shakes at once", async (t) => {
   await withSession(t, {}, async (s) => {
     s.spawn("1", "0", "1", "--min-height", "980");
@@ -452,23 +303,6 @@ test("refusal shake: a client that resizes in steps, maximized or full screen, s
   });
 });
 
-// w1, too tall for half the screen, beside w2 over w3.
-async function openTallBesideTwo(s: Session): Promise<WindowState[]> {
-  s.spawn("1", "0", "1", "--min-height", "980");
-  await s.waitForWindows(1);
-  for (let i = 2; i <= 3; i++) {
-    await s.settled();
-    s.spawn("1", "0", "1", "--first-index", String(i));
-    await s.waitForWindows(i);
-  }
-  const ws = (await s.settled()).sort((a, b) => a.title.localeCompare(b.title));
-  await s.waitFor(
-    async () => shapeOf(treeOn(await s.snapshot(), 0), short),
-    (v) => v.replace("*", "") === "V(w1, H(w2, w3))",
-  );
-  return ws;
-}
-
 test("refusal shake: a refused swap and a refused stack drop", async (t) => {
   await withSession(t, {}, async (s) => {
     const [w1, w2] = await openTallBesideTwo(s);
@@ -499,36 +333,7 @@ test("refusal shake: a refused swap and a refused stack drop", async (t) => {
   });
 });
 
-test("refusal shake: a grab ends it", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const [w1] = await openTallBesideTwo(s);
-    await s.focus(w1.title);
-    await atRest(s);
-    const { frame } = await s.window(w1.title);
-    const [x, y] = [frame.x + 200, frame.y + 12];
-    // A press to grab with, before the shake that the grab interrupts.
-    await s.pointTo(x, y);
-    await s.eval(`const C = imports.gi.Clutter;
-      global._testPtr.notify_button(imports.gi.GLib.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.PRESSED);
-      0`);
-    const offsets = await interrupt(
-      s,
-      w1.id,
-      ["Super_L", "Shift_L", "l"],
-      `const C = imports.gi.Clutter, Meta = imports.gi.Meta;
-      const sprite = global.stage.get_context().get_backend().get_pointer_sprite(global.stage);
-      globalThis.shakeGrabbed = actor.meta_window.begin_grab_op(Meta.GrabOp.MOVING, sprite,
-        global.get_current_time(), new imports.gi.Graphene.Point({ x: ${x}, y: ${y} }))`,
-    );
-    assert.equal(await s.eval("shakeGrabbed"), true, "the grab started");
-    assert.equal(offsets.after, 0, "a grab ends the shake at once");
-    await s.eval(`const C = imports.gi.Clutter;
-      global._testPtr.notify_button(imports.gi.GLib.get_monotonic_time(), C.BUTTON_PRIMARY, C.ButtonState.RELEASED);
-      0`);
-    await atRest(s);
-  });
-});
-
+// The shake must still be running when the focus-mode move commits.
 test("refusal shake: entering focus mode ends it", async (t) => {
   await withSession(t, {}, async (s) => {
     const [w1] = await openTallBesideTwo(s);
@@ -545,77 +350,5 @@ test("refusal shake: entering focus mode ends it", async (t) => {
     await atRest(s);
     assert.deepEqual(await s.eval("shakeMove"), { shook: true, atMove: 0 });
     assert.equal((await s.window(w1.title)).actor?.translationX, 0);
-  });
-});
-
-test("refusal shake: a refused drop from a monitor with tiling off shakes where it stays", async (t) => {
-  await withSession(t, { monitors: 2 }, async (s) => {
-    const [first, second] = await openInTurn(s, 2, ["--min-width", "1200"]);
-    const home = first.monitor;
-    await s.focus(second.title);
-    await s.keys("Super_L", "Alt_L", "l");
-    await s.waitFor(
-      () => s.settled(),
-      (ws) => ws.find((w) => w.id === second.id)!.monitor !== home,
-      { what: "the second window to cross over" },
-    );
-    await s.keys("Shift_L", "Super_L", "t");
-    await s.waitFor(
-      () => s.snapshot(),
-      (snap) => snap.noTiling?.length === 1,
-      { what: "tiling off on the second monitor" },
-    );
-    await atRest(s);
-
-    const dragged = await s.window(second.title);
-    const { frame } = await s.window(first.title);
-    const mark = s.logMark();
-    await s.drag(
-      dragged.id,
-      [dragged.frame.x + Math.floor(dragged.frame.width / 2), dragged.frame.y + 10],
-      [frame.x + Math.floor(frame.width * 0.95), frame.y + Math.floor(frame.height / 2)],
-      { ctrl: true },
-    );
-    await s.waitForLog(/refused drop/, mark);
-    await s.waitForLog(/shake test-window/, mark);
-    await atRest(s);
-    assert.equal(shakesSince(s, mark).length, 1);
-    assert.ok(shakesSince(s, mark)[0].includes(second.title));
-    const left = await s.window(second.title);
-    assert.equal(left.actor?.translationX, 0);
-    assert.ok(!(await s.snapshot()).tiles.some((x) => x.id === second.id), "left floating");
-  });
-});
-
-test("refusal shake: cycling the stack ends it", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const [, w2] = (await openInTurn(s, 2, ["--min-width", "1200"])).sort((a, b) =>
-      a.title.localeCompare(b.title),
-    );
-    await s.focus(w2.title);
-    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
-    await s.waitFor(
-      async () => shapeOf(treeOn(await s.snapshot(), 0), short),
-      (v) => v === "S(w1, *w2)",
-    );
-    await atRest(s);
-    // The offset as the window is hidden, and at the first paint after.
-    await s.eval(`(() => {
-      const actor = ${actorOf(w2.id)};
-      globalThis.shakeHidden = null;
-      const id = actor.connect("notify::visible", () => {
-        if (actor.visible) return;
-        actor.disconnect(id);
-        const before = actor.translation_x;
-        const paint = global.stage.connect("after-paint", () => {
-          global.stage.disconnect(paint);
-          shakeHidden = { shaking: before !== 0, after: actor.translation_x };
-        });
-      });
-      return 0;
-    })()`);
-    await s.keySequence([UNSTACK, ["Super_L", "bracketright"]], 85);
-    await atRest(s);
-    assert.deepEqual(await s.eval("shakeHidden"), { shaking: true, after: 0 });
   });
 });

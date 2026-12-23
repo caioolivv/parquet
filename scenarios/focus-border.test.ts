@@ -5,7 +5,7 @@
 // around a maximized or full-screen window, on a screen with tiling off,
 // around a window Parquet does not manage, on the lock screen, with the
 // setting off, or once the extension is disabled. Closing the focused window
-// is covered paint by paint in focus-border-motion.serial.test.ts (#196, #218).
+// is covered paint by paint in focus-border-motion*.test.ts (#196, #218).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

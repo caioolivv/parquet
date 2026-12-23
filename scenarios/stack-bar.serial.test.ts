@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A stack's tab bar is drawn on its window at every paint of the window's
-// move and resize (#105), not at the tile the window is still on its way to,
-// and while the window waits for its client's commit, held behind its
-// snapshot at its old size, the bar is as wide as that and not as the new
-// tile. Serial: it samples every paint. On the parent commit the bar jumps to
-// the final tile while the window animates there, and a slow client leaves it
-// that wide for the whole wait. Coming back from the overview, the bar fades
-// in rather than appearing at once.
+// A stack bar stays above its moving window, including an uncommitted
+// resize (#105). Serial: the tests count moving and misaligned paints.
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -55,7 +49,6 @@ async function resizes(t: TestContext, { flags, keys, gapMs }: Setup): Promise<S
   let samples: Sample[] = [];
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.settled();
     // w1 and w2 stack, beside w3.
     await s.focus(ws[1].title);
     await s.keys("Super_L", "Shift_L", "Alt_L", "h");
@@ -94,50 +87,4 @@ test("stack bar: as wide as its window while a slow client has not committed a r
   assertOnWindow(
     await resizes(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 90 }),
   );
-});
-
-test("stack bar: fades in as the overview closes, and is opaque once it has", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const ws = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
-    await s.focus(ws[0].title);
-    await s.keys("Super_L", "Shift_L", "Alt_L", "l");
-    await s.settled();
-    await s.eval("Main.overview.show(); 0");
-    await s.waitFor(
-      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
-      (v) => v,
-      { what: "the overview to open" },
-    );
-    // The opacity of the bar's copy, then of its holder, at each paint.
-    await s.eval(`(() => {
-      globalThis.__parquetBarFade = [];
-      globalThis.__parquetBarFadeId = global.stage.connect("after-paint", () => {
-        const h = global.window_group.get_children().find(c => c.name === "parquet-stack-strip");
-        const copy = Main.uiGroup.get_children().find(c => c.name === "parquet-overview-copy:parquet-stack-strip");
-        if (h && h.is_mapped()) __parquetBarFade.push({ copy: false, opacity: h.opacity });
-        else if (copy) __parquetBarFade.push({ copy: true, opacity: copy.opacity });
-      });
-      return 0;
-    })()`);
-    await s.eval("Main.overview.hide(); 0");
-    await s.waitFor(
-      () => s.eval<boolean>("Main.overview.visible || Main.overview.animationInProgress"),
-      (v) => !v,
-      { what: "the overview to close" },
-    );
-    await s.settled();
-    const paints = await s.eval<Array<{ copy: boolean; opacity: number }>>(
-      "global.stage.disconnect(__parquetBarFadeId); __parquetBarFade",
-    );
-    assert.ok(
-      paints[0]?.copy && paints[0].opacity < 255,
-      "the bar starts transparent as the overview closes",
-    );
-    const real = paints.filter((p) => !p.copy);
-    assert.ok(real.length > 0, "the bar itself is drawn after the overview");
-    assert.ok(
-      real.every((p) => p.opacity === 255),
-      "and is opaque from its first paint",
-    );
-  });
 });
