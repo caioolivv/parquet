@@ -13,7 +13,7 @@ import { toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { floatBy, setRules } from "./lib/rule-float.js";
 import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
-import { openInTurn } from "./lib/steps.js";
+import { closeAndSettle, openInTurn } from "./lib/steps.js";
 import { widthsDrawn } from "./lib/trace.js";
 
 test("float rule: a maximized window is un-maximized, as when floated", async (t) => {
@@ -440,6 +440,103 @@ test("float rule: a rule removed while its window is dragged tiles it on the dro
     await floatingBecome(s);
     assert.equal((await s.snapshot()).tiles.length, 2);
     assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+// The first three places of a scatter: the center, up-left and down-right.
+const slots = async (s: Session): Promise<string[]> => {
+  const [{ workArea }] = await s.monitors();
+  const middle = centered(NATURAL, workArea);
+  const dx = Math.trunc(0.14 * workArea.width);
+  const dy = Math.trunc(0.11 * workArea.height);
+  return [0, -1, 1].map((side) => rect({ ...middle, x: middle.x + side * dx, y: middle.y + side * dy }));
+};
+
+// Waits until `ws` are drawn at the first `ws.length` places, one each.
+const scattered = async (s: Session, ws: WindowState[]): Promise<void> => {
+  const expected = JSON.stringify((await slots(s)).slice(0, ws.length).sort());
+  await s.waitFor(
+    async () =>
+      (await s.windows())
+        .filter((w) => ws.some((x) => x.id === w.id))
+        .map((w) => rect(w.frame))
+        .sort(),
+    (now) => JSON.stringify(now) === expected,
+    { what: `the floats at ${expected}` },
+  );
+  await s.settled();
+};
+
+const floatApp = (s: Session): Promise<void> => s.setSetting("float-list-wm-classes", "as", ["gjs"]);
+
+test("float rule: windows floated together are offset, the topmost in the middle", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setAnimations(true);
+    const ws = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.focus(ws[1].title);
+    await s.settled();
+    await floatApp(s);
+    await floatingBecome(s, ...ws);
+    await scattered(s, ws);
+    assert.equal(rect((await s.window(ws[1].title)).frame), (await slots(s))[0]);
+    await setRules(s);
+    await floatingBecome(s);
+    assert.equal((await s.snapshot()).tiles.length, 3);
+    assert.deepEqual(await checkInvariants(s), []);
+  });
+});
+
+for (const { client, flags } of [
+  { client: "a window", flags: [] },
+  { client: "a slow client's window", flags: ["--slow-commit", "90"] },
+]) {
+  test(`float rule: ${client} opening beside another is offset`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await floatApp(s);
+      const ws = await openInTurn(s, 3, flags);
+      await scattered(s, ws);
+    });
+  });
+
+  test(`float rule: ${client} opening together with others is offset`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await floatApp(s);
+      s.spawn("3", "0", "1", ...flags);
+      await scattered(s, await s.waitForWindows(3));
+    });
+  });
+
+  test(`float rule: ${client} floated with others by a new rule is offset`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      const ws = await openInTurn(s, 3, flags);
+      await floatApp(s);
+      await scattered(s, ws);
+      await setRules(s);
+      await floatingBecome(s);
+      assert.deepEqual(await checkInvariants(s), []);
+    });
+  });
+}
+
+test("float rule: the middle is taken again once its window is closed", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await floatApp(s);
+    const [w1] = await openInTurn(s, 2);
+    await closeAndSettle(s, w1.id);
+    s.spawn("1", "0", "1", "--first-index", "3");
+    await scattered(s, await s.waitForWindows(2));
+  });
+});
+
+test("float rule: a window leaving full screen is offset from a float in the middle", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [w1, w2] = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
+    await floatBy(s, w1);
+    await makeFullscreen(s, w2);
+    await setRules(s, w1.title, w2.title);
+    await floatingBecome(s, w1, w2);
+    await leaveFullscreen(s, w2);
+    await scattered(s, [w1, w2]);
   });
 });
 

@@ -23,13 +23,18 @@ const floatAll = async (s: Session): Promise<void> => {
 
 // The windows `hidden` named, floated, are shown, stay shown when one of
 // them is activated, and after the extension is disabled. Every window floated
-// is centered at its own size, as if floated by hand.
+// is at its own size, one in the middle and the rest around it.
 const assertShown = async (s: Session, hidden: string[]): Promise<void> => {
   assert.deepEqual(await hiddenTitles(s), [], "floated windows left invisible");
   const [{ workArea }] = await s.monitors();
-  for (const w of await s.settled()) {
-    assert.equal(rect(w.frame), rect(centered(NATURAL, workArea)), `${w.title} centered`);
+  const floated = await s.settled();
+  for (const w of floated) {
+    const size = [w.frame.width, w.frame.height];
+    assert.deepEqual(size, [NATURAL.width, NATURAL.height], `${w.title} at its own size`);
   }
+  const places = floated.map((w) => rect(w.frame));
+  assert.equal(new Set(places).size, places.length, "no two on top of each other");
+  assert.ok(places.includes(rect(centered(NATURAL, workArea))), "one in the middle");
   await s.focus(hidden[0]);
   assert.deepEqual(await hiddenTitles(s), [], "invisible once activated");
   await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);

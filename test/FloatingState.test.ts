@@ -177,3 +177,21 @@ describe("a floating state snapshot", () => {
     assert.deepEqual(restored.ruled(), []);
   });
 });
+
+describe("where a floating window stands", () => {
+  const from = { x: 0, y: 0, width: 900, height: 900 };
+  const to = { x: 100, y: 100, width: 640, height: 400 };
+
+  it("is where it was sent until the client answers, and its frame once moved", () => {
+    const floating = new FloatingState();
+    assert.deepEqual(floating.standsAt(a, from), from);
+    floating.save(a, from);
+    floating.setHeading(a, from, to);
+    assert.deepEqual(floating.standsAt(a, from), to);
+    assert.deepEqual(floating.standsAt(a, { ...to, width: 636 }), to, "a size of the client's");
+    const moved = { ...to, x: 400 };
+    assert.deepEqual(floating.standsAt(a, moved), moved);
+    floating.forget(a);
+    assert.deepEqual(floating.standsAt(a, from), from);
+  });
+});

@@ -38,6 +38,7 @@ import {
 import { Logger } from "../model/Logger.js";
 import { rectToString } from "../model/Rect.js";
 import { type FitEnv, fitInsertion, type InsertionFit } from "../model/Refit.js";
+import { freeSlot } from "../model/Scatter.js";
 import {
   animationLog,
   type AnimationRecord,
@@ -365,7 +366,7 @@ export class Coordinator {
           // The float shortcut still works on it and inserts it into the layout.
           this.floating.save(window, this.readFrame(window));
           this.floating.setRule(window, rule);
-          this.placeOnFloat(window, { rememberPlacement: false });
+          this.placeOnFloat(window, { byRule: true, rememberPlacement: false });
           this.log.info("floating by rule: %s", window.get_title() ?? "unknown");
           return;
         }
@@ -536,7 +537,9 @@ export class Coordinator {
         this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
         // With tiling off it stays where Mutter restores it.
         const deferred = this.floating.takeDeferredPlacement(window);
-        if (deferred && !this.screenModes.isOnNoTilingKey(window)) this.placeOnFloat(window);
+        if (deferred && !this.screenModes.isOnNoTilingKey(window)) {
+          this.placeOnFloat(window, { byRule: true });
+        }
         this.relayouts.request();
       }),
     );
@@ -766,25 +769,27 @@ export class Coordinator {
   // layout.
   private floatByRules(windows: MetaWindow[], added: readonly string[]): void {
     const thumbnails = new Map(this.focusMode.shownThumbnails().map((t) => [t.window, t.rect]));
+    const moved: MetaWindow[] = [];
     for (const window of global.display.sort_windows_by_stacking(windows)) {
       const rule = floatRule(window, added);
       if (!rule) continue;
       const fullscreen = window.is_fullscreen();
       const stays =
         fullscreen || this.dragController.isDragging(window) || this.screenModes.isOnNoTilingKey(window);
-      const from = thumbnails.get(window);
-      if (from && !stays) this.applier.animateFrom(window, from);
       this.leaveLayout(window);
       this.floating.setRule(window, rule);
       if (fullscreen) this.floating.deferPlacement(window);
-      if (stays) {
-        // Not moved: removing the rule finds it untouched and puts it back.
-        this.floating.setPlacement(window, this.readFrame(window));
-        continue;
-      }
-      this.placeOnFloat(window);
-      window.raise();
+      // Not moved: removing the rule finds it untouched and puts it back.
+      if (stays) this.floating.setPlacement(window, this.readFrame(window));
+      else moved.push(window);
     }
+    // The topmost takes the middle, as when tiling is turned off.
+    for (const window of [...moved].reverse()) {
+      const from = thumbnails.get(window);
+      if (from) this.applier.animateFrom(window, from);
+      this.placeOnFloat(window, { byRule: true });
+    }
+    for (const window of moved) window.raise();
   }
 
   // Takes `window` out of the layout and centers it. The frame saved to come
@@ -904,31 +909,39 @@ export class Coordinator {
   // Centers a just-floated window on its own monitor, at the size its app
   // opened it at if known, otherwise a fraction of the work area: its tile's
   // geometry would almost always need a move and a resize. No gaps: a
-  // centered window has no neighbors to be spaced from.
-  private placeOnFloat(window: MetaWindow, options?: { rememberPlacement?: boolean }): void {
+  // centered window has no neighbors to be spaced from. One a rule floats
+  // takes the next place around the center when another float is there.
+  private placeOnFloat(
+    window: MetaWindow,
+    options?: { byRule?: boolean; rememberPlacement?: boolean },
+  ): void {
     this.maximizePolicy.release(window);
-    const rect = this.floatFrame(window);
+    const rect = this.floatFrame(window, options?.byRule === true);
     // Lets un-float tell a window still where it was put from one the user
     // moved. One floating from birth has no tile to go back to, so it keeps
     // none and always re-tiles where it is.
     if (options?.rememberPlacement !== false) {
       this.floating.setPlacement(window, rect);
     }
+    this.floating.setHeading(window, this.readFrame(window), rect);
     this.applier.placeFloating({ window, ...rect });
   }
 
   // Where floating `window` puts it: centered on its monitor, at the size its
   // app opened it at when that is known.
-  private floatFrame(window: MetaWindow): WorkAreaRect {
+  private floatFrame(window: MetaWindow, avoidOthers: boolean): WorkAreaRect {
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const { rect, source } = computeFloatFrame({
+    const { rect: centered, source } = computeFloatFrame({
       workArea,
       natural: this.floating.naturalSize(window),
       fraction: DEFAULT_FLOAT_FRACTION,
       min: minFrameSize(window),
     });
+    const rect = avoidOthers
+      ? freeSlot(workArea, centered, this.floatsBeside(window, workspaceId, monitorIndex))
+      : centered;
 
     this.log.debug(
       "float-geometry: %s -> %dx%d+%d+%d (%s)",
@@ -940,6 +953,20 @@ export class Coordinator {
       source,
     );
     return rect;
+  }
+
+  // The frames of the other floating windows seen on a screen.
+  private floatsBeside(window: MetaWindow, workspaceId: number, monitorIndex: number): WorkAreaRect[] {
+    return [...this.floating.getFloatingWindows().keys()]
+      .filter(
+        (other) =>
+          other !== window &&
+          !other.minimized &&
+          !isMaximized(other) &&
+          this.workspaceManager.getWorkspaceIdForWindow(other) === workspaceId &&
+          this.workspaceManager.getMonitorIndexForWindow(other) === monitorIndex,
+      )
+      .map((other) => this.floating.standsAt(other, this.readFrame(other)));
   }
 
   // The nearest window up `window`'s transient chain that is a focus-mode

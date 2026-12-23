@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scatterRects } from "../src/model/Scatter.js";
+import { freeSlot, scatterRects } from "../src/model/Scatter.js";
 
 const area = { x: 1920, y: 32, width: 1920, height: 1048 };
 const size = { width: 600, height: 400 };
@@ -33,4 +33,20 @@ test("every window stays within the area, an oversized one cut to it", () => {
     assert.ok(r.x >= area.x && r.y >= area.y);
     assert.ok(r.x + r.width <= area.x + area.width && r.y + r.height <= area.y + area.height);
   }
+});
+
+test("a free slot is the first, from the center out, that no other window sits at", () => {
+  const slots = scatterRects(area, [size, size, size]);
+  assert.deepEqual(freeSlot(area, size, []), slots[0]);
+  assert.deepEqual(freeSlot(area, size, [slots[0]]), slots[1]);
+  assert.deepEqual(freeSlot(area, size, [slots[1], slots[0]]), slots[2]);
+  assert.deepEqual(freeSlot(area, size, [slots[1]]), slots[0], "the center is free again");
+});
+
+test("a window of another size holds the slot that size would be put in", () => {
+  const slots = scatterRects(area, [size, size]);
+  const [big] = scatterRects(area, [{ width: 900, height: 600 }]);
+  assert.deepEqual(freeSlot(area, size, [big]), slots[1]);
+  assert.deepEqual(freeSlot(area, size, [{ ...slots[0], x: slots[0].x + 40 }]), slots[0], "moved");
+  assert.deepEqual(freeSlot(area, size, [area, slots[0]]), slots[1], "one as large as the area");
 });
