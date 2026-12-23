@@ -887,6 +887,7 @@ export class Coordinator {
       workArea,
       natural: this.floating.naturalSize(window),
       fraction: DEFAULT_FLOAT_FRACTION,
+      min: minFrameSize(window),
     });
 
     this.log.debug(
@@ -1170,6 +1171,7 @@ export class Coordinator {
       workArea,
       natural: own ? { x: 0, y: 0, ...own } : null,
       fraction: DEFAULT_FLOAT_FRACTION,
+      min: minFrameSize(window),
     });
     const parent = window.get_transient_for();
     const at = parent ? centeredOver(this.readFrame(parent), rect, workArea) : rect;

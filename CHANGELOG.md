@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-22 — #237 Floating windows stay centered.** Floating a window that cannot be as small as its floating size, such as GNOME Calendar, now centers it instead of leaving it low or to the right.
+
 ## 0.4.0 — 2026-12-22
 
 - **2026-12-22 — #209 Stack bar with a dialog open.** A stack's tab bar stays highlighted while you work in a dialog of the window it shows, instead of dimming.
