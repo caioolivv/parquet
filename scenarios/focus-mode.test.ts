@@ -373,6 +373,34 @@ test("focus mode: thumbnail windows stay hidden across a workspace switch and th
   });
 });
 
+test("focus mode: changing the gap between windows moves only the centered window", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await openInTurn(s, 4);
+    await s.setSetting("gap-inner", "i", 8);
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
+    const centeredId = (await s.snapshot()).focusMode![0].centered.id;
+    const centeredFrame = async (): Promise<Rect> =>
+      (await s.windows()).find((w) => w.id === centeredId)!.frame;
+    const thumbnails = async (): Promise<Rect[]> =>
+      (await s.thumbnails()).map((x) => x.rect).sort((a, b) => a.y - b.y);
+    const start = await centeredFrame();
+    const strip = await thumbnails();
+    assert.equal(strip.length, 3, "three thumbnails");
+
+    // The strip is on the right, so the window gives up the added gap.
+    for (const gap of [48, 0]) {
+      await s.setSetting("gap-inner", "i", gap);
+      const width = start.width - (gap - 8);
+      await s.waitFor(centeredFrame, (f) => f.width === width, { what: `gap ${gap} to apply` });
+      await s.settled();
+      assert.deepEqual(await centeredFrame(), { ...start, width }, `gap ${gap}: the centered window`);
+      assert.deepEqual(await thumbnails(), strip, `gap ${gap}: the thumbnails stay put`);
+    }
+  });
+});
+
 test("focus mode: the thumbnails go along the side chosen in the settings", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);

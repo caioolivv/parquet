@@ -30,6 +30,10 @@ export const MIN_THUMBNAIL_SHARE = 1 / 2;
 // thumbnails are scrolled out of sight beyond that end.
 export const OVERFLOW_MARK_PX = 36;
 
+// Between thumbnails, and between them and the overflow marks. It does not
+// follow the gap between windows, so a wide gap does not spread the strip.
+export const THUMBNAIL_GAP_PX = 8;
+
 export interface FocusLayoutInputs {
   // The work area, already inset by the outer gap.
   area: WorkAreaRect;
@@ -37,7 +41,7 @@ export interface FocusLayoutInputs {
   // The thumbnails' size, in pixels: the strip's thickness, and each square's
   // side while they all fit along it.
   thumbnailSize: number;
-  // Between the strip and the rest, and between thumbnails.
+  // Between the strip and the centered window.
   gap: number;
   // How far each thumbnail's app icon hangs below its square. Reserved under
   // every square, so an icon covers neither the next thumbnail nor the edge
@@ -93,7 +97,7 @@ export function computeFocusLayout(inputs: FocusLayoutInputs, count: number): Fo
       room,
       size: inputs.thumbnailSize,
       minShare: MIN_THUMBNAIL_SHARE,
-      gap,
+      gap: THUMBNAIL_GAP_PX,
       overhang,
       markPx: OVERFLOW_MARK_PX,
     },
