@@ -11,6 +11,7 @@ import {
   OVERFLOW_MARK_PX,
   parseFocusSide,
   revealFirst,
+  THUMBNAIL_GAP_PX,
 } from "../src/model/FocusLayout.js";
 import type { WorkAreaRect } from "../src/model/types.js";
 
@@ -139,6 +140,35 @@ describe("computeFocusLayout", () => {
         }
       }
     }
+  });
+
+  it("spaces the thumbnails the same whatever the gap, which only parts them from the window", () => {
+    for (const side of ["right", "bottom"] as const)
+      for (const count of [3, 40]) {
+        const inputs = { ...BASE, side, iconOverhang: 30 };
+        const reference = computeFocusLayout(inputs, count);
+        for (const gap of [0, 8, 48]) {
+          const l = computeFocusLayout({ ...inputs, gap }, count);
+          const where = `${side}, ${count} thumbnails, gap ${gap}`;
+          assert.deepEqual(l.strip, reference.strip, where);
+          assert.deepEqual(l.slots, reference.slots, where);
+          assert.equal(l.capacity, reference.capacity, where);
+          assert.deepEqual(l.marks, reference.marks, where);
+          const [a, b] = l.slots;
+          assert.equal(
+            side === "right" ? b.y - (a.y + a.height) - 30 : b.x - (a.x + a.width),
+            THUMBNAIL_GAP_PX,
+            where,
+          );
+          assert.equal(
+            side === "right"
+              ? l.strip.x - (l.centered.x + l.centered.width)
+              : l.strip.y - (l.centered.y + l.centered.height),
+            gap,
+            where,
+          );
+        }
+      }
   });
 
   it("has no slots without thumbnails", () => {
