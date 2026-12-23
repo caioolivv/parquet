@@ -46,7 +46,7 @@ const FOCUS_STYLE: ThumbnailStyle = {
   iconShare: 0.3,
   iconMinPx: 24,
   iconMaxPx: 64,
-  cornerRadiusPx: 20,
+  cornerRadiusPx: 12,
   hoverScale: 1.05,
   insetPx: 6,
   namePrefix: "parquet-thumb:",
