@@ -6,6 +6,7 @@ import {
   insertNextTo,
   type LeafNode,
   makeLeaf,
+  membersOf,
   reattach,
   type SplitNode,
   stackInto,
@@ -327,4 +328,37 @@ export function tryStackOnto(
   );
   scope.onRefused?.();
   return null;
+}
+
+// Joins two tiles without changing the order or shown member of the source stack.
+export function tryStackLeafOnto(
+  held: EditTrees,
+  scope: EditScope,
+  what: string,
+  window: MetaWindow,
+  targetMon: number,
+  target: MetaWindow,
+): boolean {
+  const { monitor: sourceMon, leaf: source } = sourceOf(held, scope, window);
+  const targetTree = held.treeFor(targetMon);
+  const dest = targetTree ? findLeaf(targetTree, target) : null;
+  if (sourceMon === null || !source?.stack || !dest || source === dest) return false;
+  const parent = source.parent;
+  const oldStack = dest.stack;
+  const oldShown = dest.window;
+  const trees = treesOf(held, scope, [sourceMon, targetMon]);
+  const before = measureOverflow(trees(), scope.fit);
+
+  held.setTree(sourceMon, detachLeaf(held.treeFor(sourceMon)!, source));
+  dest.stack = [...membersOf(dest), ...source.stack];
+  dest.window = source.window;
+  if (refitAfter(what, trees(), ancestorSplits(dest), scope, before)) return true;
+
+  if (oldStack) dest.stack = oldStack;
+  else delete dest.stack;
+  dest.window = oldShown;
+  held.setTree(sourceMon, parent ? reattach(source, parent) : source);
+  log.debug("refused %s: no room for stack", what);
+  scope.onRefused?.();
+  return false;
 }

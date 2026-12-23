@@ -421,3 +421,42 @@ describe("EditScope.onRefused", () => {
     assert.equal(calls(), 0);
   });
 });
+
+describe("LayoutModel.tryStackLeafOnto", () => {
+  it("appends the source members in order and preserves the shown window", () => {
+    const { model, scope, w } = setup({});
+    const source: LeafNode = { ...leaf(w.a), stack: [w.a, w.b] };
+    const target: LeafNode = { ...leaf(w.d), stack: [w.c, w.d] };
+    seedTree(model, 0, 0, split("vertical", 0.5, source, target));
+    assert.equal(model.tryStackLeafOnto(scope, "drop", w.a, 0, w.d), true);
+    assert.equal(model.treeFor(0, 0), target);
+    assert.deepEqual(target.stack, [w.c, w.d, w.a, w.b]);
+    assert.equal(target.window, w.a);
+  });
+
+  it("restores both roots, members, shown windows and key order on refusal", () => {
+    const { model, scope, w } = setup({ b: 1500 });
+    const source: LeafNode = { ...leaf(w.a), stack: [w.a, w.b] };
+    const target: LeafNode = { ...leaf(w.d), stack: [w.c, w.d] };
+    seedTree(model, 0, 0, source);
+    seedTree(model, 0, 1, target);
+    const keys = model.keys();
+    let refused = 0;
+    const smaller = {
+      ...scope,
+      workAreaFor: (m: number): WorkAreaRect => (m === 1 ? { ...AREAS[m], width: 1000 } : AREAS[m]),
+      onRefused: (): void => {
+        refused++;
+      },
+    };
+    assert.equal(model.tryStackLeafOnto(smaller, "drop", w.a, 1, w.d), false);
+    assert.equal(refused, 1);
+    assert.deepEqual(model.keys(), keys);
+    assert.equal(model.treeFor(0, 0), source);
+    assert.equal(model.treeFor(0, 1), target);
+    assert.deepEqual(source.stack, [w.a, w.b]);
+    assert.deepEqual(target.stack, [w.c, w.d]);
+    assert.equal(source.window, w.a);
+    assert.equal(target.window, w.d);
+  });
+});
