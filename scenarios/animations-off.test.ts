@@ -49,6 +49,11 @@ test("animations off: animations off takes no snapshot", async (t) => {
     await chord(s, "Shift_L", "Super_L", "f");
     await chord(s, "Shift_L", "Super_L", "f");
     const entries = parseTrace(await s.traceStop());
+    for (const { id } of await s.windows())
+      assert.ok(
+        entries.some((e) => e.id === id && e.layer === "actor"),
+        `window ${id} painted`,
+      );
     // What is seen: no stand-in, and no window hidden while it waits.
     assert.deepEqual(
       entries.filter((e) => e.layer === "clone").map((e) => e.title),

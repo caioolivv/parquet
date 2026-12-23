@@ -6,6 +6,8 @@ Read with CLAUDE.md's Testing section, which has the commands and the serial gro
 
 While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run test:scenarios`); run the full suite once before committing.
 
+`paints` stands for the files that read what is painted, or time it, outside the serial group (`ALIASES` in `scripts/run-scenarios.mjs`).
+
 | Changed | `SCENARIO_FILES=` |
 |---|---|
 | `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
@@ -17,12 +19,12 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
 | `MaximizePolicy`, `DeferredRaise` | `maximized,unmaximize,auto-maximize,float,directional-focus,focus-mode,lock-unlock,idle-work` |
 | `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
-| `FrameFit` | `min-size,refit,serial,random` |
-| `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,random` |
+| `FrameFit` | `serial,paints,min-size,refit,random` |
+| `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,paints,random` |
 | `RefusalShake` | `refusal-shake,idle-work,enable-disable` |
 | `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work` |
-| `SpawnGuard` | `serial,random,app-sizes,presize,spawn-flash,child-windows` |
-| `UnmaximizeSettle` | `maximized,unmaximize,auto-maximize,float,serial,random` |
+| `SpawnGuard` | `serial,paints,random,app-sizes,child-windows` |
+| `UnmaximizeSettle` | `serial,paints,auto-maximize,float,random` |
 | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
 | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
 | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
@@ -30,7 +32,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `PanelIndicator`, `WindowPick`, `WindowPicker` | `panel,rule-window,pick-dbus` |
 | `RulePicker`, `RuleWindowProcess`, `ruleWindow.ts`, `WindowChoice` | `rule-window,pick-dbus,panel,rules,float` |
 | `FocusBorder`, `ActorFollow` | `focus-border,stack-bar,idle-work,enable-disable,lock-unlock,focus-mode,workspaces,animations-off` |
-| `ShellPrivate` | `serial,random,panel,focus-mode,stacking` |
+| `ShellPrivate` | `serial,paints,random,focus-mode,stacking` |
 | `FloatingState`, `FloatGeometry`, `Keybindings` | `float,directional-focus,min-size,random` |
 | `MonitorMerge`, `WorkspaceManager` | `monitor,workspaces` |
 | `Settings`, `Stats`, anything arming a timer or idle | `idle-work,animations-off` |
@@ -41,13 +43,19 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 
 ## In depth
 
-- **Serial group.** A scenario that traces frames, samples at every paint or
-  times anything in milliseconds goes in a `*.serial.test.ts` file: load from
-  other sessions skews it. Only the starts of their sessions overlap, in
-  batches; each scenario then runs alone, beside idle shells
+- **Serial group.** Timing, frame-count, pacing and power measurements and
+  interactions whose required phase cannot reliably be observed under load
+  go in `*.serial.test.ts` files. Position and ordering checks may sample every
+  paint in parallel files if they assert that the relevant phase was sampled
+  and pass five consecutive runs with eight concurrent files. Only the starts
+  of serial sessions overlap, in batches; each scenario then runs alone, beside idle shells
   (`scripts/scenario-turns.mjs`), so the time node prints for one includes its
   wait (`SCENARIO_TIMING` does not). Split such a test into its own file
-  rather than serialising a large one. `SCENARIO_JOBS` sets how many files run at once
+  rather than serializing a large one. The default suite budget is about five
+  minutes on the reference 16-thread machine. New serial scenarios need a
+  reason in their header and measured runtime; keep the original checks and
+  client variants when moving scenarios between groups. `SCENARIO_JOBS` sets
+  how many files run at once
   (default half the cores, at most 8), longest first by
   `build/scenario-durations.json`; `SCENARIO_JOBS=1` runs everything one
   at a time, for telling a load-induced failure from a real one.

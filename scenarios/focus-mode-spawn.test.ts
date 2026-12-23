@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // How a window that appears with focus mode on is drawn. Split from
-// focus-mode-events.test.ts because it traces frames, so it runs in the serial
-// group.
+// focus-mode-events.test.ts because it traces frames.
 //
 // It fails on its outcome if opening a window leaves focus mode off.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { rect } from "./lib/assert.js";
+import { assertCommittedInTime, rect } from "./lib/assert.js";
 import { assertFocusMode, center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
@@ -53,6 +52,10 @@ test("focus mode: a new window opens centered, and the old centered window takes
     const mine = parseTrace(lines).filter((e) => e.id === added.id);
     const actor = mine.filter((e) => e.layer === "actor");
     assert.ok(actor.length > 0, "no trace lines for the new window");
+    assert.ok(
+      actor.some((e) => e.opacity > 0),
+      "new window visibly painted",
+    );
     const rest = actor[actor.length - 1].drawn;
     const outside = mine
       .filter((e) => e.opacity > 0 && !inside(e.drawn, rest))
@@ -74,11 +77,13 @@ test("focus mode: a slow thumbnail promotes from its retained frame", async (t) 
     const thumb = (await s.thumbnails())[0];
     assert.deepEqual(on.find((w) => w.id === thumb.id)!.frame, before.find((w) => w.id === thumb.id)!.frame);
     const centered = on.find((w) => w.id === first.id)!.frame;
+    const mark = s.logMark();
     await s.click(...center(thumb.rect));
     await waitForCentered(s, thumb.id);
     const after = await assertFocusMode(s, thumb.id);
     assert.deepEqual(after.find((w) => w.id === thumb.id)!.frame, centered, "promoted at the centered size");
     assert.deepEqual(after.find((w) => w.id === first.id)!.frame, centered, "demoted at the retained size");
+    assertCommittedInTime(s.logSince(mark));
     await toggle(s);
     await waitForMode(s, false);
     for (const w of await s.settled())

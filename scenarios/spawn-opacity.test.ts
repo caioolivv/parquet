@@ -18,9 +18,19 @@ import { type Session, withSession } from "./lib/session.js";
 async function recordOpacityAtClose(s: Session): Promise<void> {
   await s.eval(`
     global._scnOpacity = [];
+    global._scnOverlaps = [];
+    global._scnOverviewSpawns = 0;
     const seen = new Set();
     const roundOf = (t) => (/^test-window r\\d+ /.exec(t ?? "") ?? [t])[0];
     global.display.connect("window-created", (d, w) => {
+      if (Main.overview.animationInProgress) global._scnOverviewSpawns++;
+      const actor = w.get_compositor_private();
+      const ff = actor.connect("first-frame", () => {
+        actor.disconnect(ff);
+        if (global.get_window_actors().some(a => a !== actor &&
+            roundOf(a.meta_window.get_title()) === roundOf(w.get_title()) &&
+            Main.wm._mapping.has(a))) global._scnOverlaps.push(roundOf(w.get_title()));
+      });
       w.connect("unmanaging", () => {
         const round = roundOf(w.get_title());
         for (const a of global.get_window_actors()) {
@@ -68,6 +78,11 @@ test("spawn opacity: rapid spawns leave every window opaque", async (t) => {
     const seen = await closedOpacities(s, 2 * rounds);
     const bad = seen.filter(([, op]) => op !== 255);
     assert.deepEqual(bad, [], `windows left translucent, of ${seen.length}`);
+    assert.equal(
+      new Set(await s.eval<string[]>("global._scnOverlaps")).size,
+      rounds,
+      "each round mapped a second window during the first window's fade",
+    );
   });
 });
 
@@ -102,6 +117,10 @@ test("spawn opacity: windows mapped while the overview closes end opaque", async
       seen.filter(([, op]) => op !== 255),
       [],
       "windows left translucent",
+    );
+    assert.ok(
+      (await s.eval<number>("global._scnOverviewSpawns")) > 0,
+      "a window was created during the overview close",
     );
   });
 });

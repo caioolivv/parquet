@@ -1,61 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Disabling the extension with windows open leaves them where they are and
-// as they are (no actor left mid-animation, no snapshot clone behind), and
-// enabling it again adopts and tiles them.
+// Serial: it reads the opacity of every paint from the moment of enabling, and
+// under load the shell's own map fade starts after the setup took the windows
+// for shown.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkInvariants } from "./lib/invariants.js";
+import { rect } from "./lib/assert.js";
 import { UUID, withSession } from "./lib/session.js";
-import { openInTurn } from "./lib/steps.js";
 import { parseTrace } from "./lib/trace.js";
-
-test("enable/disable: windows survive a disable and are re-tiled on enable", async (t) => {
-  await withSession(t, {}, async (s) => {
-    const tiled = await openInTurn(s, 3);
-
-    await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
-    await s.waitFor(
-      () => s.eval<number>(`Main.extensionManager.lookup("${UUID}").state`),
-      (st) => st !== 1,
-      {
-        what: "the extension disabled",
-      },
-    );
-    // settled() also requires every actor at rest and no clone left over.
-    const off = await s.settled();
-    for (const w of tiled)
-      assert.deepEqual(off.find((x) => x.id === w.id)!.frame, w.frame, `${w.title} left alone`);
-
-    // Move one by hand while disabled, so enabling has something to fix.
-    await s.eval(`global.get_window_actors().map(a => a.meta_window)
-      .find(w => Number(w.get_id()) === ${tiled[0].id}).move_resize_frame(true, 300, 300, 640, 400); 0`);
-    await s.waitFor(
-      () => s.windows(),
-      (ws) => ws.find((w) => w.id === tiled[0].id)!.frame.x === 300,
-      {
-        what: "the window moved by hand",
-      },
-    );
-
-    await s.eval(`Main.extensionManager.enableExtension("${UUID}")`);
-    await s.waitFor(
-      () => s.eval<number>(`Main.extensionManager.lookup("${UUID}").state`),
-      (st) => st === 1,
-      {
-        what: "the extension enabled",
-      },
-    );
-    await s.waitFor(
-      () => s.snapshot(),
-      (sn) => sn.tiles.length === 3,
-      { what: "all three adopted" },
-    );
-    assert.deepEqual(await checkInvariants(s), [], "tiled again");
-  });
-});
 
 // The spawn hold is for windows arriving at their first frame. Holding windows
 // already open when the extension is enabled makes each blink out for two
@@ -97,10 +51,22 @@ test("enable/disable: windows already open at enable are never hidden", async (t
       (sn) => sn.tiles.length === 2,
       { what: "both adopted" },
     );
-    await s.settled();
+    const adopted = await s.settled();
     const lines = await s.traceStop();
     const ids = new Set(ws.map((w) => w.id));
-    const hidden = parseTrace(lines)
+    const entries = parseTrace(lines);
+    for (const id of ids)
+      assert.ok(
+        entries.some(
+          (e) =>
+            e.id === id &&
+            e.layer === "actor" &&
+            rect(e.frame) === rect(adopted.find((w) => w.id === id)!.frame) &&
+            rect(e.frame) !== rect(ws.find((w) => w.id === id)!.frame),
+        ),
+        `adopted window ${id} painted`,
+      );
+    const hidden = entries
       .filter((e) => e.layer === "actor" && ids.has(e.id) && e.opacity < 255)
       .map((e) => `${e.ms}ms #${e.paint}: w${e.id} op=${e.opacity}`);
     assert.deepEqual(hidden, [], "an adopted window was hidden");

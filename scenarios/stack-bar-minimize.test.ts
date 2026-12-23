@@ -2,7 +2,7 @@
 
 // A stack's bar shrinks with its shown window as the shell minimizes it, and
 // grows back with it: only a transition of ours leaves the bar at its own
-// size (#213). Serial: it samples every paint.
+// size (#213).
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
