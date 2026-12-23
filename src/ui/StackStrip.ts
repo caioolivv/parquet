@@ -85,7 +85,7 @@ interface Strip {
   workspaceId: number;
   monitorIndex: number;
   // Holds the bar and all that goes on it, in the coordinates of the shown
-  // window's actor, and goes where that actor is drawn, through every move,
+  // window's frame, and goes where that actor is drawn, through every move,
   // resize and cascade; a transition's scale it does not take (see fit).
   holder: Clutter.Actor;
   bar: St.Widget;
@@ -94,7 +94,7 @@ interface Strip {
   active: boolean;
   followed: Followed | null;
   // The last layout, and how far the shown window's frame sits inside its
-  // actor (the client's shadow), which its coordinates add.
+  // actor (the client's shadow), which the holder's transform adds.
   layout: StackLayout;
   margin: { x: number; y: number };
   // How wide the window's frame is drawn against the layout's: 1 once it is at
@@ -223,22 +223,22 @@ export class StackStrips {
   }
 
   // Where `rect`, in the stage's coordinates once the window is at its tile,
-  // is in the holder's: relative to the tile's window, from its actor's
+  // is in the holder's: relative to the tile's window, from its frame's
   // corner, and as wide as the window is now. A window waits for its client's
   // commit at its old size, and a bar laid out for the new one would stick out
   // past it.
   private local(strip: Strip, rect: WorkAreaRect): WorkAreaRect {
     const { window } = strip.layout;
     return {
-      x: Math.round((rect.x - window.x) * strip.xScale) + strip.margin.x,
-      y: rect.y - window.y + strip.margin.y,
+      x: Math.round((rect.x - window.x) * strip.xScale),
+      y: rect.y - window.y,
       width: Math.max(1, Math.round(rect.width * strip.xScale)),
       height: rect.height,
     };
   }
 
   // Reads the window's shadow margin and drawn width into the strip; whether
-  // either changed.
+  // the width changed.
   private measure(strip: Strip): boolean {
     const window = strip.leaf.window;
     const frame = window.get_frame_rect();
@@ -247,10 +247,7 @@ export class StackStrips {
     const followed = strip.followed?.window === window ? strip.followed.actor : null;
     const scale = followed && this.hooks.isAnimating(window) ? followed.scale_x : 1;
     const xScale = frame.width > 0 && width > 0 ? (frame.width * scale) / width : 1;
-    const changed =
-      frame.x - buffer.x !== strip.margin.x ||
-      frame.y - buffer.y !== strip.margin.y ||
-      xScale !== strip.xScale;
+    const changed = xScale !== strip.xScale;
     strip.margin = { x: frame.x - buffer.x, y: frame.y - buffer.y };
     strip.xScale = xScale;
     return changed;
@@ -287,7 +284,7 @@ export class StackStrips {
       return;
     }
     const { holder } = strip;
-    holder.set_position(strip.layout.window.x - strip.margin.x, strip.layout.window.y - strip.margin.y);
+    holder.set_position(strip.layout.window.x, strip.layout.window.y);
     holder.set_scale(1, 1);
     holder.set_translation(0, 0, 0);
     holder.visible = visible;
@@ -306,8 +303,10 @@ export class StackStrips {
     const { holder, margin } = strip;
     const upright = this.hooks.isAnimating(window);
     holder.set_scale(upright ? 1 : actor.scale_x, upright ? 1 : actor.scale_y);
-    holder.translation_x = actor.translation_x + (upright ? margin.x * (actor.scale_x - 1) : 0);
-    holder.translation_y = actor.translation_y + (upright ? margin.y * (actor.scale_y - 1) : 0);
+    // Keep the tabs in frame coordinates even when another actor has a
+    // different shadow. In-flight glides then share the same origin.
+    holder.translation_x = actor.translation_x + margin.x * actor.scale_x;
+    holder.translation_y = actor.translation_y + margin.y * actor.scale_y;
     if (changed) this.placeChrome(strip, false);
   }
 

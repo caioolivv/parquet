@@ -22,14 +22,18 @@ async function probe(s: Session, id: number): Promise<void> {
     const actor = ${actorOf(id)};
     const children = global.window_group.get_children();
     const border = children.find(a => a.name === "parquet-focus-border");
-    const bar = children.find(a => a.name === "parquet-stack-strip");
+    const bar = children.find(a => a.name === "parquet-stack-strip")
+      ?.get_children().find(a => a.name === "parquet-stack-bar");
+    // How far the bar is drawn from the window, against where it stood at rest.
+    const apart = () => bar.get_transformed_position()[0] - actor.get_transformed_position()[0];
+    const rest = bar ? apart() : 0;
     const now = () => imports.gi.GLib.get_monotonic_time() / 1000;
     const start = now();
     globalThis.shakeSamples = [];
     globalThis.shakeProbeId = global.stage.connect("after-paint", () => {
       // A maximized or full screen window has no border drawn to follow it.
       shakeSamples.push({ ms: now() - start, x: actor.translation_x, y: actor.translation_y,
-        border: border?.visible ? border.translation_x : null, bar: bar?.translation_x ?? 0 });
+        border: border?.visible ? border.translation_x : null, bar: bar ? actor.translation_x + apart() - rest : 0 });
     });
     return 0;
   })()`);
@@ -61,7 +65,7 @@ function assertShake(samples: Sample[], stack = false): void {
   );
   if (stack)
     assert.ok(
-      samples.every((p) => p.bar === p.x),
+      samples.every((p) => Math.abs(p.bar - p.x) < 0.1),
       "the stack bar follows the window",
     );
   assert.equal(samples.at(-1)!.x, 0, "no offset left");
