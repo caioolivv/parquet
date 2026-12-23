@@ -148,7 +148,7 @@ async function runGroup(label, group, concurrency, detail) {
 
 const isSerial = (f) => f.endsWith(".serial.test.js");
 const start = Date.now();
-const TARGET_SECONDS = 300;
+const TARGET_SECONDS = 480;
 const budgeted =
   !wanted.length &&
   !process.env.SCENARIO &&

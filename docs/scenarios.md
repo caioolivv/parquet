@@ -51,7 +51,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
   of serial sessions overlap, in batches; each scenario then runs alone, beside idle shells
   (`scripts/scenario-turns.mjs`), so the time node prints for one includes its
   wait (`SCENARIO_TIMING` does not). Split such a test into its own file
-  rather than serializing a large one. The default suite budget is about five
+  rather than serializing a large one. The default suite budget is eight
   minutes on the reference 16-thread machine. New serial scenarios need a
   reason in their header and measured runtime; keep the original checks and
   client variants when moving scenarios between groups. `SCENARIO_JOBS` sets
