@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-23 — #238 Reset saved window sizes.** The General preferences have a button that forgets the size saved for each app, so a wrong one no longer means deleting a file by hand.
 - **2026-12-23 — #234 Border on windows that open floating.** A window that an "Open floating" rule floats as it opens has its focus border at once, not only after the focus leaves and comes back.
 - **2026-12-23 — #233 Even thumbnail spacing.** Focus mode's thumbnails stay the same distance apart whatever the gap between windows is, so a wide gap no longer spreads them along the strip.
 - **2026-12-23 — #236 One window rule.** "Never tile" is gone: its entries move to "Open floating", and adding or removing a rule now floats or tiles the windows already open.

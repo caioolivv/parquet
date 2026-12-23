@@ -43,6 +43,43 @@ async function float(s: Session, win: WindowState): Promise<Rect> {
 
 const presized = (app: string): RegExp => new RegExp(`\\bpre-sized ${app.replaceAll(".", "\\.")} to`);
 
+const savedSizes = (s: Session): Promise<string> =>
+  s.eval<string>(`const GLib = imports.gi.GLib;
+    const path = GLib.build_filenamev([GLib.get_user_state_dir(), "parquet", "app-sizes.json"]);
+    GLib.file_test(path, GLib.FileTest.EXISTS)
+      ? new TextDecoder().decode(GLib.file_get_contents(path)[1]) : ""`);
+
+async function isPresized(s: Session, app: string): Promise<boolean> {
+  const mark = s.logMark();
+  await openOne(s, "--app-id", app);
+  return s.logSince(mark).some((l) => presized(app).test(l));
+}
+
+// Teaches an app its size and waits until that is on disk.
+async function teachSaved(s: Session, app: string): Promise<void> {
+  await openOne(s, "--app-id", app);
+  await s.waitFor(
+    () => savedSizes(s),
+    (text) => text.includes(app),
+    { what: "the size to be saved" },
+  );
+  assert.ok(await isPresized(s, app), "the next window is pre-sized");
+}
+
+// The key is unset once the file no longer holds the sizes.
+async function assertForgotten(s: Session, app: string): Promise<void> {
+  await s.waitFor(
+    () =>
+      s.eval<boolean>(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings()
+        .get_boolean("reset-app-sizes")`),
+    (asked) => !asked,
+    { what: "the reset to be done" },
+  );
+  assert.equal(await savedSizes(s), "{}");
+  assert.ok(!(await isPresized(s, app)), "the next window opens at its own size");
+  assert.ok(await isPresized(s, app), "and teaches it again");
+}
+
 // Without pre-sizing it fails only for want of the log line: the window's own
 // size is seen at its first frame, and floating it uses that.
 test("app sizes: a pre-sized window floats at the size its app picks, after disable and enable too", async (t) => {
@@ -61,18 +98,8 @@ test("app sizes: a pre-sized window floats at the size its app picks, after disa
     await s.settled();
 
     // What it knows is written down, and read back.
-    await s.eval(`Main.extensionManager.disableExtension("${UUID}"); 0`);
-    await s.waitFor(
-      () => s.extensionState(),
-      (v) => v !== 1,
-      { what: "the extension to stop" },
-    );
-    await s.eval(`Main.extensionManager.enableExtension("${UUID}"); 0`);
-    await s.waitFor(
-      () => s.extensionState(),
-      (v) => v === 1,
-      { what: "the extension to start" },
-    );
+    await setEnabled(s, false);
+    await setEnabled(s, true);
     mark = s.logMark();
     const third = await openOne(s, ...app);
     assert.equal(size(await float(s, third)), "700x500");
@@ -80,6 +107,35 @@ test("app sizes: a pre-sized window floats at the size its app picks, after disa
       s.logSince(mark).some((l) => presized("org.parquet.Sized").test(l)),
       "the third was pre-sized",
     );
+  });
+});
+
+async function setEnabled(s: Session, on: boolean): Promise<void> {
+  await s.eval(`Main.extensionManager.${on ? "enable" : "disable"}Extension("${UUID}"); 0`);
+  await s.waitFor(
+    () => s.extensionState(),
+    (v) => (v === 1) === on,
+    { what: `the extension to ${on ? "start" : "stop"}` },
+  );
+}
+
+test("app sizes: a reset forgets every saved size", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await teachSaved(s, "org.parquet.Forgotten");
+    await s.setSetting("reset-app-sizes", "b", true);
+    await assertForgotten(s, "org.parquet.Forgotten");
+  });
+});
+
+// The reset comes before the file has been read, which must not bring the old
+// sizes back.
+test("app sizes: a reset asked while the extension is off happens as it starts", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await teachSaved(s, "org.parquet.Off");
+    await setEnabled(s, false);
+    await s.setSetting("reset-app-sizes", "b", true);
+    await setEnabled(s, true);
+    await assertForgotten(s, "org.parquet.Off");
   });
 });
 

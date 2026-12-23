@@ -75,6 +75,15 @@ export class Settings {
     return this.gsettings.get_boolean("show-panel-indicator");
   }
 
+  // Set by Preferences; unset once the sizes are forgotten.
+  get resetAppSizes(): boolean {
+    return this.gsettings.get_boolean("reset-app-sizes");
+  }
+
+  set resetAppSizes(value: boolean) {
+    this.gsettings.set_boolean("reset-app-sizes", value);
+  }
+
   get logLevel(): LogLevel {
     return this.gsettings.get_string("log-level") as LogLevel;
   }

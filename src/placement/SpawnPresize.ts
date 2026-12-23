@@ -98,6 +98,8 @@ export class SpawnPresize {
   private saving = false;
   // Nothing is written before the file has been read, which would lose it.
   private loaded = false;
+  // Told once the file no longer holds the sizes that were forgotten.
+  private onForgotten: (() => void) | null = null;
 
   constructor(private readonly hooks: PresizeHooks) {}
 
@@ -117,6 +119,7 @@ export class SpawnPresize {
     if (this.dirty && this.loaded) this.saveNow();
     this.dirty = false;
     this.loaded = false;
+    this.onForgotten = null;
     this.sizes.clear();
   }
 
@@ -133,6 +136,17 @@ export class SpawnPresize {
     const app = identifiersOf(window)[0];
     if (app === undefined || isGame(identifiersOf(window)) || !this.sizes.learn(app, size)) return;
     this.log.debug("%s picks %dx%d for itself", app, size.width, size.height);
+    this.save();
+  }
+
+  // Forgets every app's size. `done` is called once that is written, so a
+  // reset cut short by disable() is asked for again.
+  forget(done: () => void): void {
+    this.log.info("forgetting the saved window sizes");
+    this.sizes.clear();
+    this.onForgotten = done;
+    // What the file holds is not wanted, so a load under way is not either.
+    this.loaded = true;
     this.save();
   }
 
@@ -268,7 +282,8 @@ export class SpawnPresize {
         // No file yet, the first time.
         this.log.debug("no app sizes loaded: %s", String(e));
       }
-      if (this.createdId === 0) return;
+      // Loaded already: forget() got here first.
+      if (this.createdId === 0 || this.loaded) return;
       this.sizes.load(text);
       this.loaded = true;
       if (this.dirty) this.save();
@@ -295,12 +310,19 @@ export class SpawnPresize {
       null,
       (_file, res) => {
         this.saving = false;
+        let written = false;
         try {
-          file.replace_contents_finish(res);
+          [written] = file.replace_contents_finish(res);
         } catch (e) {
           this.log.warn("could not save app sizes: %s", String(e));
         }
-        if (this.dirty && this.createdId !== 0) this.save();
+        // destroy() may have written while this was under way, and lost.
+        if (this.createdId === 0) return;
+        if (this.dirty) this.save();
+        else if (written) {
+          this.onForgotten?.();
+          this.onForgotten = null;
+        }
       },
     );
   }

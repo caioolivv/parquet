@@ -323,6 +323,8 @@ export class Coordinator {
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
     this.presize.start();
+    // Asked while the extension was off.
+    this.resetAppSizes();
     if (saved) this.restore(saved);
 
     // Each window is inserted after the previous one on its monitor, so the
@@ -572,6 +574,7 @@ export class Coordinator {
 
     if (this.settings) {
       this.unsubscribers.push(this.settings.onChanged("float-list-wm-classes", () => this.applyFloatRules()));
+      this.unsubscribers.push(this.settings.onChanged("reset-app-sizes", () => this.resetAppSizes()));
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
       for (const k of ["focus-mode-side", "focus-mode-thumbnail-size"]) {
@@ -1177,6 +1180,14 @@ export class Coordinator {
       }
     }
     return global.display.get_current_monitor();
+  }
+
+  private resetAppSizes(): void {
+    const settings = this.settings;
+    if (!settings?.resetAppSizes) return;
+    this.presize.forget(() => {
+      settings.resetAppSizes = false;
+    });
   }
 
   // The monitor a window that has just opened is tiled on. One given a tile

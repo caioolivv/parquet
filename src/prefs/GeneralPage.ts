@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// General preferences: the top bar's button, logging, and the welcome
-// slides and About.
+// General preferences: the top bar's button, logging, resetting the saved
+// window sizes, and the welcome slides and About.
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
@@ -24,6 +24,7 @@ export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>
       ["debug", _("Debugging")],
     ]),
   );
+  debug.add(resetSizesRow(ctx));
   page.add(debug);
   page.add(aboutGroup(ctx, metadata));
   return page;
@@ -40,6 +41,36 @@ function topBarGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGrou
     ),
   );
   return group;
+}
+
+function resetSizesRow(ctx: PrefsContext): InstanceType<typeof Adw.ActionRow> {
+  const row = new Adw.ActionRow({
+    title: _("Reset saved window sizes"),
+    subtitle: _("Forget the size each app opens its windows at"),
+  });
+  const button = new Gtk.Button({ label: _("Reset"), valign: Gtk.Align.CENTER });
+  button.connect("clicked", () => confirmReset(ctx));
+  row.add_suffix(button);
+  row.activatable_widget = button;
+  return row;
+}
+
+function confirmReset(ctx: PrefsContext): void {
+  const dialog = new Adw.AlertDialog({
+    heading: _("Reset saved window sizes?"),
+    body: _(
+      "The sizes saved for all apps are forgotten. This cannot be undone. Each app's size is saved again as it opens.",
+    ),
+    default_response: "cancel",
+    close_response: "cancel",
+  });
+  dialog.add_response("cancel", _("Cancel"));
+  dialog.add_response("reset", _("Reset"));
+  dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE);
+  dialog.connect("response", (_dialog: unknown, response: string) => {
+    if (response === "reset") ctx.settings.set_boolean("reset-app-sizes", true);
+  });
+  dialog.present(ctx.window);
 }
 
 function aboutGroup(
