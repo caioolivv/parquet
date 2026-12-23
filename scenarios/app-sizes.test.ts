@@ -193,10 +193,10 @@ test("app sizes: games open as they like", async (t) => {
   });
 });
 
-test("app sizes: a window a title rule leaves alone keeps its own size", async (t) => {
+test("app sizes: a window a title rule floats keeps its own size", async (t) => {
   await withSession(t, {}, async (s) => {
     await openOne(s, "--app-id", "org.parquet.Ruled");
-    await s.setSetting("blacklist-wm-classes", "as", ["org.parquet.Ruled:test-window r1 w1 size500x350"]);
+    await s.setSetting("float-list-wm-classes", "as", ["org.parquet.Ruled:test-window r1 w1 size500x350"]);
     const win = await openOne(s, "--app-id", "org.parquet.Ruled", "--size", "500x350");
     assert.equal(size(win.frame), "500x350");
   });

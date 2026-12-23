@@ -158,15 +158,14 @@ for (const kind of ["unmanaged", "maximized"]) {
   test(`focus border: goes away when the close focuses the ${kind} window`, async (t) => {
     await withSession(t, {}, async (s) => {
       await s.setAnimations(true);
-      const [next, closing] = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
-      if (kind === "unmanaged") {
-        await s.setSetting("blacklist-wm-classes", "as", [`:${next.title}`]);
-        await s.waitFor(
-          () => s.snapshot(),
-          (snap) => snap.tiles.length === 1,
-          { what: "the successor released from tiling" },
-        );
-      } else {
+      // The built-in list is left alone, so its window is never managed.
+      s.spawn("1", "0", "1", ...(kind === "unmanaged" ? ["--app-id", "xdg-desktop-portal"] : []));
+      await s.waitForWindows(1);
+      await s.settled();
+      s.spawn("1", "0", "1", "--first-index", "2");
+      await s.waitForWindows(2);
+      const [next, closing] = (await s.settled()).sort((a, b) => a.title.localeCompare(b.title));
+      if (kind === "maximized") {
         // A floated window stays maximized even as focus moves away.
         await s.focus(next.title);
         await s.keys("Super_L", "BackSpace");

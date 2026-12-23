@@ -48,10 +48,9 @@ export class Stacks {
     return this.hidden.has(window);
   }
 
-  // A window left tiling. A closed one is forgotten without touching its
-  // actor; one released by a rule stays open, and is shown (`show`) in place.
-  forget(window: MetaWindow, show: boolean): void {
-    if (this.hidden.delete(window)) this.hider.release(window, STACK_HOLD, show);
+  // A window closed: forgotten without touching its actor.
+  forget(window: MetaWindow): void {
+    if (this.hidden.delete(window)) this.hider.release(window, STACK_HOLD, false);
   }
 
   // Shows every hidden member that belongs on screen (disable).

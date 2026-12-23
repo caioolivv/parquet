@@ -79,8 +79,9 @@ async function pickToRules(s: Session, window: WindowState): Promise<RuleWindow>
   return ruleWindowShown(s);
 }
 
-const never = (s: Session): Promise<string[]> =>
-  s.eval(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings().get_strv("blacklist-wm-classes")`);
+const rules = (s: Session): Promise<string[]> =>
+  s.eval(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings()
+    .get_strv("float-list-wm-classes").filter(e => e.startsWith("gjs"))`);
 
 const extension = (s: Session, method: "enableExtension" | "disableExtension"): Promise<void> =>
   s.eval(`Main.extensionManager.${method}("${UUID}"); 0`);
@@ -97,9 +98,9 @@ test("pick over D-Bus: with the top-bar button hidden, applies the rule and ends
     await listen(s);
     const window = await pickToRules(s, ws[1]);
     assert.equal(await s.eval<number>("global._pickEnded"), 0);
-    await answer(s, window, "n", "a");
+    await answer(s, window, "f", "a");
     await ended(s, 1);
-    assert.deepEqual(await never(s), ["gjs"]);
+    assert.deepEqual(await rules(s), ["gjs"]);
   });
 });
 
@@ -117,7 +118,7 @@ test("pick over D-Bus: ends on Escape, a click on nothing and a closed window", 
     await s.keys("Escape");
     await ruleWindowGone(s, window.pid);
     await ended(s, 3);
-    assert.deepEqual(await never(s), []);
+    assert.deepEqual(await rules(s), []);
   });
 });
 

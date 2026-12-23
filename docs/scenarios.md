@@ -10,9 +10,9 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 
 | Changed | `SCENARIO_FILES=` |
 |---|---|
-| `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,never-tile,stack-hidden-switch` |
-| `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,stack-tab,random,never-tile,stack-hidden-switch,workspaces` |
-| `WindowHider` | `focus-mode,stacking,never-tile,stack-hidden-switch` |
+| `FocusMode`, `FocusSelection*`, `FocusLayout`, `Strip*`, `Thumbnail` | `focus-mode,rule-float,stack-hidden-switch` |
+| `Stacks`, `StackStrip`, `StackTab` | `stacking,stack-bar,stack-tab,random,rule-float,stack-hidden-switch,workspaces` |
+| `WindowHider` | `focus-mode,stacking,rule-float,stack-hidden-switch` |
 | `DragController` | `min-size,stacking,refit,focus-mode.test,unmaximize,frame-pacing` |
 | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
 | `LayoutEdits` | `min-size,refit,stacking,random,refusal-shake` |
@@ -25,7 +25,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work` |
 | `SpawnGuard` | `serial,paints,random,app-sizes,child-windows` |
 | `UnmaximizeSettle` | `serial,paints,auto-maximize,float,random` |
-| `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,never-tile` |
+| `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,rule-float` |
 | `SpawnPresize`, `AppSizes` | `app-sizes,presize,spawn-flash,maximized,child-windows,float` |
 | `LayoutModes`, `Scatter`, `ModeOverrides` | `modes,mode-settings,focus-mode` |
 | `ScreenModes` | `modes,mode-settings,focus-mode,panel,lock-unlock,idle-work,animations-off,enable-disable` |

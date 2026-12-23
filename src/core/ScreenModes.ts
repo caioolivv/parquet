@@ -654,7 +654,7 @@ export class ScreenModes {
   private panelScreen(): { workspaceId: number; monitorIndex: number } {
     const { workspaceManager } = this.hooks;
     // Any window, tiled or not: the button is clicked on the panel, so the
-    // pointer's monitor says nothing about a focused dialog or blacklisted
+    // pointer's monitor says nothing about a focused dialog or unmanaged
     // window.
     const focused = global.display.focus_window as MetaWindow | null | undefined;
     if (focused) {

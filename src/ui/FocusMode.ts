@@ -668,30 +668,29 @@ export class FocusMode {
     return false;
   }
 
-  // A window left tiling: its thumbnail is dropped. A closed one is not
-  // shown, as its actor may already be destroyed; one released by a rule
-  // stays open, and is shown (`show`) without waiting for a placement.
-  forget(window: MetaWindow, show: boolean): void {
+  // A window closed: its thumbnail is dropped, without showing an actor that
+  // may already be destroyed.
+  forget(window: MetaWindow): void {
     for (const state of this.states.values()) {
       const thumb = state.thumbs.get(window);
       if (thumb) {
-        this.release(thumb, show);
+        this.release(thumb, false);
         state.thumbs.delete(window);
       }
       const p = state.parked.get(window);
       if (p) {
         state.parked.delete(window);
-        this.unpark(p, show);
+        this.unpark(p, false);
       }
     }
     this.pendingReleases = this.pendingReleases.filter((t) => {
       if (t.window !== window) return true;
-      this.release(t, show);
+      this.release(t, false);
       return false;
     });
     this.pendingUnparks = this.pendingUnparks.filter((p) => {
       if (p.window !== window) return true;
-      this.unpark(p, show);
+      this.unpark(p, false);
       return false;
     });
     this.checkSelection();

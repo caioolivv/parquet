@@ -12,10 +12,9 @@ import {
   titleCouldMatter,
   titleOf,
 } from "../model/WindowRules.js";
-import type { Settings } from "./Settings.js";
 
-// Whether windows tile or float, by their type, their parent and the
-// user's rules.
+// Whether windows are managed, by their type, their parent and the built-in
+// list, and whether the user's rules float them.
 
 const log = new Logger("WindowFilter");
 
@@ -23,7 +22,7 @@ const log = new Logger("WindowFilter");
 // invisible until a prefs UI exists to validate entries as they are typed.
 const reportDiscard: DiscardReporter = (reason, entry) => log.debug("%s: %s", reason, JSON.stringify(entry));
 
-export function shouldTile(window: MetaWindow, settings: Settings | undefined): boolean {
+export function shouldTile(window: MetaWindow): boolean {
   // Window-type and parentage checks come first: they are cheaper than
   // identifier string matching and reject the majority of child windows
   // (dialogs, pickers, menus, tooltips, notifications).
@@ -53,18 +52,9 @@ export function shouldTile(window: MetaWindow, settings: Settings | undefined): 
     return false;
   }
 
-  const identifiers = identifiersOf(window);
-  const title = titleOf(window);
-
-  const builtin = builtinMatch(identifiers, title);
+  const builtin = builtinMatch(identifiersOf(window), titleOf(window));
   if (builtin) {
     log.debug("builtin blacklist match: %s", builtin);
-    return false;
-  }
-
-  const user = findMatch(settings?.blacklist ?? [], identifiers, title, reportDiscard);
-  if (user) {
-    log.debug("user blacklist match: %s", user);
     return false;
   }
 
@@ -73,22 +63,14 @@ export function shouldTile(window: MetaWindow, settings: Settings | undefined): 
 
 // Whether the user's rules could still change their mind about this window
 // when its title does.
-export function dependsOnTitle(window: MetaWindow, settings: Settings | undefined): boolean {
-  return titleCouldMatter(
-    [...(settings?.blacklist ?? []), ...(settings?.floatList ?? [])],
-    identifiersOf(window),
-  );
+export function dependsOnTitle(window: MetaWindow, rules: readonly string[]): boolean {
+  return titleCouldMatter(rules, identifiersOf(window));
 }
 
-// Whether this window starts out floating rather than tiled. Unlike the
-// blacklist ("never manage"), it stays fully managed and can be un-floated
-// onto the layout. Only consulted when the window is first added, so a new
-// entry does not yank open windows out of the layout.
-export function shouldFloatByDefault(window: MetaWindow, settings: Settings | undefined): boolean {
-  const match = findMatch(settings?.floatList ?? [], identifiersOf(window), titleOf(window), reportDiscard);
-  if (match) {
-    log.debug("float-by-default match: %s", match);
-    return true;
-  }
-  return false;
+// The rule that floats this window, or null. It stays managed, and the float
+// shortcut tiles it.
+export function floatRule(window: MetaWindow, rules: readonly string[]): string | null {
+  const match = findMatch(rules, identifiersOf(window), titleOf(window), reportDiscard);
+  if (match) log.debug("float rule match: %s", match);
+  return match;
 }
