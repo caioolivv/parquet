@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-23 — #238 Reset saved window sizes.** The General preferences have a button that forgets the size saved for each app, so a wrong one no longer means deleting a file by hand.
+- **2026-12-23 — #250 Move whole stacks with the pointer.** Drag any tab or the tab bar to move the entire stack, swap with another tile, or join another stack with Ctrl.
 - **2026-12-23 — #251 Float a window with the pointer.** Drop a tiled window with Alt held to float it where it is, or check Float in the menu a right-click on its title bar opens.
 - **2026-12-23 — #234 Border on windows that open floating.** A window that an "Open floating" rule floats as it opens has its focus border at once, not only after the focus leaves and comes back.
 - **2026-12-23 — #233 Even thumbnail spacing.** Focus mode's thumbnails stay the same distance apart whatever the gap between windows is, so a wide gap no longer spreads them along the strip.
