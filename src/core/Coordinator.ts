@@ -368,6 +368,10 @@ export class Coordinator {
           this.floating.setRule(window, rule);
           this.placeOnFloat(window, { byRule: true, rememberPlacement: false });
           this.log.info("floating by rule: %s", window.get_title() ?? "unknown");
+          // One that has the focus got it before it was added, so the relayout
+          // gives it its border. Syncing the border here instead could draw it
+          // out of place for a frame when the window is leaving a maximize.
+          this.relayouts.beforeNextPaint();
           return;
         }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);

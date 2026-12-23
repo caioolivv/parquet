@@ -4,13 +4,17 @@
 // (#82). It moves with the focus and with the window, and is not drawn
 // around a maximized or full-screen window, on a screen with tiling off,
 // around a window Parquet does not manage, on the lock screen, with the
-// setting off, or once the extension is disabled. Closing the focused window
-// is covered paint by paint in focus-border-motion*.test.ts (#196, #218).
+// setting off, or once the extension is disabled. A window a float rule floats
+// as it opens has it at once (#234); of those scenarios, the ones without the
+// focus, with tiling off and full screen pass without that fix, and guard what
+// it must not change. Closing the focused window is covered paint by paint in
+// focus-border-motion*.test.ts (#196, #218).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
+import { toggle, waitForMode } from "./lib/focus.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
@@ -164,6 +168,136 @@ test("focus border: none while a window Parquet does not manage has the focus", 
 
     await s.focus(first.title);
     await waitForBorderOn(s, first.id, "around the managed window once it has the focus");
+  });
+});
+
+const APP_ID = "org.example.FloatsOnOpen";
+
+async function setFloatRule(s: Session, rule: string): Promise<void> {
+  await s.setSetting("float-list-wm-classes", "as", [rule]);
+}
+
+async function waitForFloating(s: Session, id: number): Promise<void> {
+  await s.waitFor(
+    () => s.snapshot(),
+    (snap) => snap.floating.some((f) => f.id === id),
+    { what: "the new window floating" },
+  );
+}
+
+test("focus border: a window an app rule floats as it opens has it at once", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, APP_ID);
+    s.spawn("1", "0", "1", "--app-id", APP_ID);
+    const [added] = await s.waitForWindows(1);
+    await s.settled();
+    await waitForBorderOn(s, added.id, "around the window as it opened");
+    await waitForFloating(s, added.id);
+  });
+});
+
+test("focus border: a window a title rule floats as it opens has it at once", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, ":test-window r1 w2");
+    const [first] = await openInTurn(s, 1);
+    await waitForBorderOn(s, first.id, "around the tiled window");
+    s.spawn("1", "0", "1", "--first-index", "2");
+    const added = (await s.waitForWindows(2)).find((w) => w.id !== first.id)!;
+    await s.settled();
+    await waitForBorderOn(s, added.id, "around the window as it opened");
+    await waitForFloating(s, added.id);
+  });
+});
+
+test("focus border: a window floated as it opens without the focus does not take it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, ":test-window r1 w2");
+    const [first] = await openInTurn(s, 1);
+    await waitForBorderOn(s, first.id, "around the focused window");
+    await s.eval(`const Gio = imports.gi.Gio;
+      new Gio.Settings({ schema_id: "org.gnome.desktop.wm.preferences" })
+        .set_string("focus-new-windows", "strict"); 0`);
+    s.spawn("1", "0", "1", "--first-index", "2");
+    const added = (await s.waitForWindows(2)).find((w) => w.id !== first.id)!;
+    await waitForFloating(s, added.id);
+    await s.settled();
+    assert.equal(await s.focusedId(), first.id, "the focus stayed");
+    await waitForBorderOn(s, first.id, "still around the focused window");
+  });
+});
+
+test("focus border: a window floated as it opens in focus mode has it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, ":test-window r1 w3");
+    await openInTurn(s, 2);
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
+    s.spawn("1", "0", "1", "--first-index", "3");
+    const added = (await s.waitForWindows(3)).find((w) => w.title === "test-window r1 w3")!;
+    await waitForFloating(s, added.id);
+    await s.settled();
+    await waitForBorderOn(s, added.id, "around the floating window in focus mode");
+  });
+});
+
+test("focus border: none on a window floated as it opens with tiling off", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, ":test-window r1 w2");
+    const [first] = await openInTurn(s, 1);
+    await s.keys("Shift_L", "Super_L", "t");
+    await waitForNoBorder(s, "no border with tiling off");
+    s.spawn("1", "0", "1", "--first-index", "2");
+    const added = (await s.waitForWindows(2)).find((w) => w.id !== first.id)!;
+    await waitForFloating(s, added.id);
+    await s.settled();
+    assert.equal(await s.focusedId(), added.id);
+    assert.equal(await border(s), null, "no border on a screen with tiling off");
+  });
+});
+
+test("focus border: a window floated as it opens full screen has it once out", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, APP_ID);
+    s.spawn("1", "0", "1", "--app-id", APP_ID, "--fullscreen");
+    const [added] = await s.waitForWindows(1);
+    await waitForFloating(s, added.id);
+    await s.settled();
+    assert.equal(await border(s), null, "no border on the full-screen window");
+    await onWindow(s, added.id, "unmake_fullscreen()");
+    await waitForBorderOn(s, added.id, "the border once out of full screen");
+  });
+});
+
+test("focus border: a window floated as it opens maximized has it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, APP_ID);
+    // Over 80% of the work area: Mutter maximizes it before its first frame.
+    s.spawn("1", "0", "1", "--app-id", APP_ID, "--size", "1800x1000");
+    const [added] = await s.waitForWindows(1);
+    await waitForFloating(s, added.id);
+    await s.settled();
+    await waitForBorderOn(s, added.id, "around the window once it is floating");
+  });
+});
+
+test("focus border: a window floated as it opens in the overview has it after", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setFloatRule(s, APP_ID);
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (shown) => shown,
+      { what: "overview shown" },
+    );
+    s.spawn("1", "0", "1", "--app-id", APP_ID);
+    const [added] = await s.waitForWindows(1);
+    assert.ok(!(await border(s))?.mapped, "the border is not drawn in the overview");
+    // It has its first frame, and so is added, once the overview closes.
+    await s.eval("Main.overview.hide(); 0");
+    await waitForFloating(s, added.id);
+    await s.settled();
+    await waitForBorderOn(s, added.id, "the border after the overview");
   });
 });
 
