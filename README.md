@@ -89,17 +89,24 @@ preferences.
 ![A window swaps places with its neighbor, moves across the screen and is resized](docs/images/moving.webp)
 
 Swap a window with its neighbor, move it somewhere else in the layout, or
-resize it. With the mouse, drag a window onto another to swap them, or near a
-tile's edge to split that tile. Drag the border between two windows to resize
-both.
+resize it.
+
+![With the mouse, a window is dropped on another to swap them, another is dropped at the top of a tile to split it, and the border between two windows is dragged](docs/images/moving-mouse.webp)
+
+With the mouse, drag a window onto another to swap them, or near a tile's edge
+to split that tile. Drag the border between two windows to resize both.
 
 ### Stack
 
 ![Three windows share one tile, with a tab for each](docs/images/stacking.webp)
 
-Several windows can share one tile, with a tab for each. Send a window to the
-tile beside it with the keyboard, or hold <kbd>Ctrl</kbd> while you drop it in
-the middle of a tile.
+Several windows can share one tile, with a tab for each. Shortcuts send a window
+to the tile beside it and switch between the tabs.
+
+![With the mouse, two windows are dropped on a third to share its tile, the tabs are clicked, and one window is dragged out again](docs/images/stacking-mouse.webp)
+
+With the mouse, hold <kbd>Ctrl</kbd> while you drop a window in the middle of a
+tile. Click a tab to show its window, and drag the window away to take it out.
 
 ### Float
 
@@ -114,7 +121,11 @@ leave them alone.
 ![One window fills the middle of the screen and the others become thumbnails at its side](docs/images/focus-mode.webp)
 
 One window takes the screen and the others wait beside it as live thumbnails.
-Click one, or pick it with the keyboard, to bring it to the middle.
+Pick one with the keyboard to bring it to the middle.
+
+![With the mouse, thumbnails are clicked one after another, and each window grows into the middle](docs/images/focus-mode-mouse.webp)
+
+With the mouse, click a thumbnail.
 
 ### Make it yours
 
