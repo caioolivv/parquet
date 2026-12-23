@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 13:58-0300\n"
+"POT-Creation-Date: 2026-12-23 14:31-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Spanish\n"
@@ -194,37 +194,65 @@ msgstr "Información"
 msgid "Debugging"
 msgstr "Depuración"
 
-#: src/prefs/GeneralPage.ts:33
+#: src/prefs/GeneralPage.ts:34
 msgid "Top bar"
 msgstr "Barra superior"
 
-#: src/prefs/GeneralPage.ts:38
+#: src/prefs/GeneralPage.ts:39
 msgid "Show the button in the top bar"
 msgstr "Mostrar el botón en la barra superior"
 
-#: src/prefs/GeneralPage.ts:39
+#: src/prefs/GeneralPage.ts:40
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Cambiar el modo de la pantalla y elegir una ventana para incluirla o "
 "excluirla del mosaico"
 
-#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:57
+#: src/prefs/GeneralPage.ts:48
+msgid "Reset saved window sizes"
+msgstr "Restablecer los tamaños de ventana guardados"
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Forget the size each app opens its windows at"
+msgstr "Olvidar el tamaño con el que cada aplicación abre sus ventanas"
+
+#: src/prefs/GeneralPage.ts:51 src/prefs/GeneralPage.ts:68
+msgid "Reset"
+msgstr "Restablecer"
+
+#: src/prefs/GeneralPage.ts:60
+msgid "Reset saved window sizes?"
+msgstr "¿Restablecer los tamaños de ventana guardados?"
+
+#: src/prefs/GeneralPage.ts:62
+msgid ""
+"The sizes saved for all apps are forgotten. This cannot be undone. Each "
+"app's size is saved again as it opens."
+msgstr ""
+"Se olvidan los tamaños guardados de todas las aplicaciones. Esto no se puede "
+"deshacer. El tamaño de cada aplicación se vuelve a guardar cuando se abre."
+
+#: src/prefs/GeneralPage.ts:67
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/prefs/GeneralPage.ts:80 src/prefs/GeneralPage.ts:88
 msgid "About"
 msgstr "Acerca de"
 
-#: src/prefs/GeneralPage.ts:56
+#: src/prefs/GeneralPage.ts:87
 msgid "Welcome Slides"
 msgstr "Guía de bienvenida"
 
-#: src/prefs/GeneralPage.ts:56
+#: src/prefs/GeneralPage.ts:87
 msgid "The basics, from the start"
 msgstr "Conceptos básicos, desde el principio"
 
-#: src/prefs/GeneralPage.ts:57
+#: src/prefs/GeneralPage.ts:88
 msgid "Version, website and license"
 msgstr "Versión, sitio web y licencia"
 
-#: src/prefs/GeneralPage.ts:69
+#: src/prefs/GeneralPage.ts:100
 msgid ""
 "Tiles windows on every workspace and monitor, from the keyboard or the mouse."
 msgstr ""
@@ -232,7 +260,7 @@ msgstr ""
 "con el teclado o el ratón."
 
 #. Translators: your names, one per line, shown in the About dialog.
-#: src/prefs/GeneralPage.ts:75
+#: src/prefs/GeneralPage.ts:106
 msgid "translator-credits"
 msgstr ""
 

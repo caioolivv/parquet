@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 13:58-0300\n"
+"POT-Creation-Date: 2026-12-23 14:44-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -183,41 +183,67 @@ msgstr ""
 msgid "Debugging"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:33
+#: src/prefs/GeneralPage.ts:34
 msgid "Top bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:38
+#: src/prefs/GeneralPage.ts:39
 msgid "Show the button in the top bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:39
+#: src/prefs/GeneralPage.ts:40
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:57
+#: src/prefs/GeneralPage.ts:48
+msgid "Reset saved window sizes"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Forget the size each app opens its windows at"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:51 src/prefs/GeneralPage.ts:68
+msgid "Reset"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:60
+msgid "Reset saved window sizes?"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:62
+msgid ""
+"The sizes saved for all apps are forgotten. This cannot be undone. Each "
+"app's size is saved again as it opens."
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:67
+msgid "Cancel"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:80 src/prefs/GeneralPage.ts:88
 msgid "About"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:56
+#: src/prefs/GeneralPage.ts:87
 msgid "Welcome Slides"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:56
+#: src/prefs/GeneralPage.ts:87
 msgid "The basics, from the start"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:57
+#: src/prefs/GeneralPage.ts:88
 msgid "Version, website and license"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:69
+#: src/prefs/GeneralPage.ts:100
 msgid ""
 "Tiles windows on every workspace and monitor, from the keyboard or the mouse."
 msgstr ""
 
 #. Translators: your names, one per line, shown in the About dialog.
-#: src/prefs/GeneralPage.ts:75
+#: src/prefs/GeneralPage.ts:106
 msgid "translator-credits"
 msgstr ""
 
