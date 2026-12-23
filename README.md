@@ -12,8 +12,8 @@ nothing overlaps.
 ![Four windows open one after another and share the screen, then two of them become tabs of one tile](docs/images/tiling.webp)
 
 A new window splits the space of the focused one, and closing a window gives
-its space back. Every workspace and monitor has its own layout, and everything
-works from the keyboard or the mouse.
+its space back. Every workspace and monitor has its own layout, and most
+things work from the keyboard or the mouse.
 
 ## Install
 
