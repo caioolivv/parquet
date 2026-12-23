@@ -251,6 +251,13 @@
       <description>Shows a button in the top bar to set the current screen's layout mode, and to pick a window to stop or start tiling.</description>
     </key>
 
+    <!-- Saved window sizes -->
+    <key type="b" name="reset-app-sizes">
+      <default>false</default>
+      <summary>Forget the saved window sizes</summary>
+      <description>Set by Preferences to make the extension forget the size it has saved for each app. The extension unsets it once that is written, the next time it runs if it is off.</description>
+    </key>
+
     <!-- Preferences -->
     <key type="b" name="welcome-shown">
       <default>false</default>
