@@ -596,6 +596,11 @@ export class DragController {
     this.dragging.delete(window);
     const resolved = session.resolved;
     this.log.debug("drag end: %s -> %s", window.get_title() ?? "?", resolved.kind);
+    // Floated while it was held: it stays where it was dropped.
+    if (!session.wasFloating && this.hooks.floating.isFloating(window)) {
+      this.hooks.requestRelayout();
+      return;
+    }
     this.applyDrop(session, resolved);
   }
 

@@ -32,6 +32,7 @@ export default class ParquetExtension extends Extension {
     const fresh = saved !== null && GLib.get_monotonic_time() - saved.at < RESUME_WITHIN_US;
     pinLogLevel(GLib.getenv("PARQUET_LOG_LEVEL"));
     this.settings = new Settings(this.getSettings());
+    this.settings.moveNeverTileRules();
     this.coordinator = new Coordinator(this.settings);
     this.coordinator.start(fresh ? saved.state : null);
   }

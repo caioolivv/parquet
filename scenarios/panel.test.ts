@@ -196,21 +196,18 @@ test("panel: picking leaves the overview, which draws windows elsewhere", async 
 
 test("panel: a focused window that is not tiled still names the screen", async (t) => {
   await withSession(t, { monitors: 2 }, async (s) => {
-    s.spawn("2", "100", "1");
-    const [a, b] = await s.waitForWindows(2);
+    s.spawn("1", "0", "1");
+    const [a] = await s.waitForWindows(1);
+    await s.settled();
+    // The built-in list is left alone, so its window is never tiled.
+    s.spawn("1", "0", "1", "--app-id", "xdg-desktop-portal", "--first-index", "2");
+    const b = (await s.waitForWindows(2)).find((w) => w.id !== a.id)!;
     await s.settled();
     await s.eval(
       `global.get_window_actors().map(x => x.meta_window).find(w => w.get_id() === ${b.id}).move_to_monitor(1); 0`,
     );
     await s.settled();
-    await s.focus(b.title);
-    const wmClass = await s.eval<string>(`global.display.focus_window.get_wm_class()`);
-    await s.setSetting("blacklist-wm-classes", "as", [`${wmClass}:${b.title}`]);
-    await s.waitFor(
-      () => tiled(s, b.id),
-      (yes) => !yes,
-      { what: "the window out of the layout" },
-    );
+    assert.ok(!(await tiled(s, b.id)), "the second window is in no layout");
     await s.focus(a.title);
     await s.focus(b.title);
 

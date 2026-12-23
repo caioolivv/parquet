@@ -100,8 +100,6 @@ export class LayoutApplier {
       this.hooks.isDragging(window),
     isPlaced: (window): boolean => !this.hooks.floating.isFloating(window) && this.hooks.isLaidOut(window),
   });
-  // Windows placed as they left the layout, and the handler that forgets each.
-  private readonly released = new Map<MetaWindow, number>();
   // Watches each window's first placement for its client overriding it.
   private readonly spawnGuards = new SpawnGuards({
     lastTarget: (window): WorkAreaRect | undefined => this.lastTarget.get(window),
@@ -167,21 +165,6 @@ export class LayoutApplier {
     // Animated, a window hidden elsewhere would have its clone drawn over the
     // workspace on screen.
     this.place(frame, animationsEnabled() && belongsOnScreen(frame.window), true);
-  }
-
-  // Places a window that has just left the layout for good, as if floated.
-  // Nothing else tells the applier when it closes, so it listens for that
-  // itself. `from` is where it is drawn, when that is not its frame.
-  placeReleased(frame: WindowFrame, from?: WorkAreaRect): void {
-    const { window } = frame;
-    this.released.set(
-      window,
-      window.connect("unmanaged", () => this.forget(window)),
-    );
-    // On screen already, so it moves rather than appears.
-    this.noteShown(window);
-    if (from) this.animateFrom(window, from);
-    this.placeFloating(frame);
   }
 
   // The per-frame body of apply(). `allowFloating` opts out of the two floating
@@ -559,9 +542,6 @@ export class LayoutApplier {
   // a workspace change, say).
   forget(window: MetaWindow): void {
     this.refusalShake.cancel(window);
-    const unmanagedId = this.released.get(window);
-    if (unmanagedId !== undefined) window.disconnect(unmanagedId);
-    this.released.delete(window);
     this.animateFromHints.delete(window);
     this.answered.delete(window);
     this.revealOnPlace.delete(window);
@@ -622,8 +602,6 @@ export class LayoutApplier {
   // So no settle fires after the extension is disabled.
   destroy(): void {
     this.refusalShake.destroy();
-    for (const [window, unmanagedId] of this.released) window.disconnect(unmanagedId);
-    this.released.clear();
     this.settles.destroy();
     this.placedWindows.clear();
     this.spawnGuards.destroy();

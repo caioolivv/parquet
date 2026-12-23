@@ -160,4 +160,20 @@ describe("a floating state snapshot", () => {
       "a detached origin is not saved",
     );
   });
+
+  it("keeps the rule that floated a window, and forgets it for a float made by hand", () => {
+    const floating = new FloatingState();
+    floating.save(a, rect);
+    floating.setRule(a, "gimp");
+    floating.save(b, rect);
+    const restored = new FloatingState();
+    restored.restore(
+      floating.snapshot(idOf, () => true),
+      windowOf,
+      () => null,
+    );
+    assert.deepEqual(restored.ruled(), [[a, "gimp"]]);
+    restored.save(a, rect);
+    assert.deepEqual(restored.ruled(), []);
+  });
 });

@@ -8,6 +8,7 @@ import {
   builtinMatch,
   findMatch,
   identifiersOf,
+  mergeRules,
   parseRule,
   RULE_WINDOW_ID,
   ruleProblem,
@@ -176,4 +177,23 @@ test("titleCouldMatter: only rules with a title, for this app or any", () => {
   assert.equal(titleCouldMatter([":Picture-in-Picture"], ["code"]), true);
   assert.equal(titleCouldMatter([":Picture-in-Picture"], []), true);
   assert.equal(titleCouldMatter(["firefox:", ""], ["firefox"]), false);
+});
+
+describe("mergeRules", () => {
+  it("adds what the list does not say yet, after its own rules", () => {
+    assert.deepEqual(mergeRules(["Firefox", "zoom"], ["firefox", "gimp", "gimp", " ZOOM "]), [
+      "Firefox",
+      "zoom",
+      "gimp",
+    ]);
+  });
+
+  it("keeps an entry the parser discards, once", () => {
+    assert.deepEqual(mergeRules(["a:"], ["a:", "b:", ""]), ["a:", "b:", ""]);
+  });
+
+  it("changes nothing when run again", () => {
+    const once = mergeRules(["zoom"], ["gimp", ":Library"]);
+    assert.deepEqual(mergeRules(once, ["gimp", ":Library"]), once);
+  });
 });

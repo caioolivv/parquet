@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // A thumbnail's window picked to open floating flies out of its thumbnail, as
-// one a never-tile rule releases does. Serial: it traces every paint. #80.
+// one a float rule reaches does. Serial: it traces every paint. #80.
 
 import { test } from "node:test";
 

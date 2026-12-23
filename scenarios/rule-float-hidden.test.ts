@@ -1,5 +1,5 @@
-// Issue #77: a never-tile rule releases windows that focus mode or a
-// stack has hidden, and they must be shown again.
+// Issue #77: a float rule reaches windows that focus mode or a stack has
+// hidden, and they must be shown again.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -11,9 +11,9 @@ import { openInTurn } from "./lib/steps.js";
 const hiddenTitles = (s: Session): Promise<string[]> =>
   s.eval(`global.get_window_actors().filter(a => !a.visible).map(a => a.meta_window.get_title())`);
 
-const neverTile = async (s: Session): Promise<void> => {
+const floatAll = async (s: Session): Promise<void> => {
   const wmClass = await s.eval<string>(`global.get_window_actors()[0].meta_window.get_wm_class()`);
-  await s.setSetting("blacklist-wm-classes", "as", [wmClass]);
+  await s.setSetting("float-list-wm-classes", "as", [wmClass]);
   await s.waitFor(
     () => s.snapshot(),
     (snap) => snap.tiles.length === 0,
@@ -21,11 +21,11 @@ const neverTile = async (s: Session): Promise<void> => {
   await s.settled();
 };
 
-// The windows `hidden` named, released, are shown, stay shown when one of
-// them is activated, and after the extension is disabled. Every window released
+// The windows `hidden` named, floated, are shown, stay shown when one of
+// them is activated, and after the extension is disabled. Every window floated
 // is centered at its own size, as if floated by hand.
 const assertShown = async (s: Session, hidden: string[]): Promise<void> => {
-  assert.deepEqual(await hiddenTitles(s), [], "released windows left invisible");
+  assert.deepEqual(await hiddenTitles(s), [], "floated windows left invisible");
   const [{ workArea }] = await s.monitors();
   for (const w of await s.settled()) {
     assert.equal(rect(w.frame), rect(centered(NATURAL, workArea)), `${w.title} centered`);
@@ -42,7 +42,7 @@ const assertShown = async (s: Session, hidden: string[]): Promise<void> => {
   assert.deepEqual(await hiddenTitles(s), [], "invisible after disable");
 };
 
-test("rules: a never-tile rule shows focus mode's thumbnail windows", async (t) => {
+test("rules: a float rule shows focus mode's thumbnail windows", async (t) => {
   await withSession(t, {}, async (s) => {
     await openInTurn(s, 3);
     await toggle(s);
@@ -54,12 +54,12 @@ test("rules: a never-tile rule shows focus mode's thumbnail windows", async (t) 
     const hidden = await hiddenTitles(s);
     assert.equal(hidden.length, 2, "two windows hidden behind thumbnails");
 
-    await neverTile(s);
+    await floatAll(s);
     await assertShown(s, hidden);
   });
 });
 
-test("rules: a never-tile rule shows a stack's covered window", async (t) => {
+test("rules: a float rule shows a stack's covered window", async (t) => {
   await withSession(t, {}, async (s) => {
     const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.focus(windows[2].title);
@@ -70,14 +70,14 @@ test("rules: a never-tile rule shows a stack's covered window", async (t) => {
     );
     await s.settled();
 
-    await neverTile(s);
+    await floatAll(s);
     await assertShown(s, hidden);
   });
 });
 
 // Focus mode leaves a stack's hidden window to the stack: the rule lets go of
 // windows held by each.
-test("rules: a never-tile rule shows a stack's covered window and a thumbnail's in focus mode", async (t) => {
+test("rules: a float rule shows a stack's covered window and a thumbnail's in focus mode", async (t) => {
   await withSession(t, {}, async (s) => {
     const windows = (await openInTurn(s, 3)).sort((a, b) => a.title.localeCompare(b.title));
     await s.focus(windows[2].title);
@@ -97,7 +97,7 @@ test("rules: a never-tile rule shows a stack's covered window and a thumbnail's 
     );
     await s.settled();
 
-    await neverTile(s);
+    await floatAll(s);
     await assertShown(s, hidden);
   });
 });

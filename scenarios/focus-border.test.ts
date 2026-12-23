@@ -152,18 +152,15 @@ test("focus border: none on a screen with tiling off", async (t) => {
 
 test("focus border: none while a window Parquet does not manage has the focus", async (t) => {
   await withSession(t, {}, async (s) => {
-    const ws = await openInTurn(s, 2);
-    const [first, second] = ws.sort((a, b) => a.title.localeCompare(b.title));
-    await waitForBorderOn(s, second.id, "around the focused window");
+    const [first] = await openInTurn(s, 1);
+    await waitForBorderOn(s, first.id, "around the focused window");
 
-    // A rule that matches the focused window lets it go.
-    await s.setSetting("blacklist-wm-classes", "as", [`:${second.title}`]);
-    await s.waitFor(
-      () => s.snapshot(),
-      (snap) => snap.tiles.length === 1,
-      { what: "the window no longer tiled" },
-    );
-    await waitForNoBorder(s, "no border on a window Parquet lets go of");
+    // The built-in list is left alone.
+    s.spawn("1", "0", "1", "--app-id", "xdg-desktop-portal", "--first-index", "2");
+    await s.waitForWindows(2);
+    await s.settled();
+    await s.focus("test-window r1 w2");
+    await waitForNoBorder(s, "no border on a window Parquet does not manage");
 
     await s.focus(first.title);
     await waitForBorderOn(s, first.id, "around the managed window once it has the focus");

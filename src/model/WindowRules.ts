@@ -3,7 +3,7 @@
 import { N_ } from "./Format.js";
 import type { MetaWindow } from "./types.js";
 
-// Blacklist and float-list rule matching, kept free of gi://
+// Built-in exclusion and float-rule matching, kept free of gi://
 // imports so it can be unit-tested under Node. WindowFilter owns the logging
 // and the window-type checks that need Meta.
 
@@ -92,6 +92,18 @@ export function ruleProblem(entry: string, rules: readonly string[], except?: nu
     return N_("That rule is already in the list.");
   }
   return null;
+}
+
+// `rules` with those of `added` that say something none of them does. An entry
+// the parser discards is compared as written.
+export function mergeRules(rules: readonly string[], added: readonly string[]): string[] {
+  const merged = [...rules];
+  for (const entry of added) {
+    const meaning = meaningOf(entry);
+    const known = merged.some((rule) => rule === entry || (meaning !== null && meaningOf(rule) === meaning));
+    if (!known) merged.push(entry);
+  }
+  return merged;
 }
 
 export function matchesRule(rule: Rule, identifiers: string[], title: string | null): boolean {

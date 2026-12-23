@@ -47,7 +47,6 @@ import {
 } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
-import type { RuleLists } from "../model/WindowChoice.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 import { isMaximized, minFrameSize } from "../placement/FrameFit.js";
@@ -57,9 +56,9 @@ import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import { PickService } from "../shell/PickService.js";
 import type { Settings } from "../shell/Settings.js";
-import { dependsOnTitle, shouldFloatByDefault, shouldTile } from "../shell/WindowFilter.js";
+import { dependsOnTitle, floatRule, shouldTile } from "../shell/WindowFilter.js";
 import { WindowHider } from "../shell/WindowHider.js";
-import { type AddedTiming, WindowTracker } from "../shell/WindowTracker.js";
+import { WindowTracker } from "../shell/WindowTracker.js";
 import { WorkspaceManager } from "../shell/WorkspaceManager.js";
 import { FocusBorder } from "../ui/FocusBorder.js";
 import { FocusMode, iconOverhang } from "../ui/FocusMode.js";
@@ -91,13 +90,11 @@ export type SavedState = {
 
 const DIRECTIONS: readonly Direction[] = ["left", "right", "up", "down"];
 
-function sameEntries(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((entry, i) => entry === b[i]);
-}
-
 export class Coordinator {
   private readonly log = new Logger("Coordinator");
   private readonly floating = new FloatingState();
+  // The float rules as last applied, to tell which were added.
+  private floatRules: readonly string[] = [];
   private readonly tracker: WindowTracker;
   private readonly model = new LayoutModel();
   private readonly applier: LayoutApplier;
@@ -150,7 +147,7 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
-    this.tracker = new WindowTracker(settings);
+    this.tracker = new WindowTracker();
     this.focusBorder = new FocusBorder(
       {
         wantsBorder: (window): boolean => this.wantsFocusBorder(window),
@@ -191,22 +188,19 @@ export class Coordinator {
     });
     this.rulePicker = new RulePicker({
       thumbnails: (): ReturnType<FocusMode["shownThumbnails"]> => this.focusMode.shownThumbnails(),
-      lists: (): RuleLists => ({ never: settings?.blacklist ?? [], float: settings?.floatList ?? [] }),
-      // Floating first: a window the never-tile list lets go of is managed
-      // again as soon as that list is written, and floats by the other. Only a
-      // list that changes is written, so the other keeps following its default.
-      setLists: ({ never, float }): void => {
-        if (!settings) return;
-        if (!sameEntries(float, settings.floatList)) settings.floatList = float;
-        if (!sameEntries(never, settings.blacklist)) settings.blacklist = never;
+      rules: (): string[] => settings?.floatList ?? [],
+      setRules: (rules): void => {
+        if (settings) settings.floatList = [...rules];
       },
       float: (window): void => {
         if (window.is_fullscreen()) return;
-        // One a never-tile rule let go of may float already, by its new rule.
+        // The new rule may have floated it already.
         if (!this.floating.isFloating(window)) {
           const thumbnail = this.focusMode.shownThumbnails().find((t) => t.window === window);
           if (thumbnail) this.applier.animateFrom(window, thumbnail.rect);
           this.toggleFloat(window);
+          const rule = floatRule(window, settings?.floatList ?? []);
+          if (rule && this.floating.isFloating(window)) this.floating.setRule(window, rule);
         }
         // The rule window had the focus, so another may be above it.
         if (this.floating.isFloating(window)) window.raise();
@@ -323,6 +317,7 @@ export class Coordinator {
       this.keybindings.start(this.settings, this.bindings());
     }
 
+    this.floatRules = this.settings?.floatList ?? [];
     const initialWindows = this.workspaceManager.listAllWindows();
     this.log.info("starting, %d initial windows", initialWindows.length);
     this.tracker.start(initialWindows);
@@ -335,6 +330,16 @@ export class Coordinator {
     const prevByKey = new Map<string, MetaWindow>();
     for (const window of this.tracker.getManagedWindows()) {
       if (this.model.leafOf(window) || this.floating.isFloating(window)) continue;
+      const rule = floatRule(window, this.floatRules);
+      if (rule) {
+        // Open before the extension started, it floats where it is.
+        if (!isMaximized(window) && !window.is_fullscreen()) {
+          this.floating.setNaturalSize(window, this.readFrame(window));
+        }
+        this.floating.save(window, this.readFrame(window));
+        this.floating.setRule(window, rule);
+        continue;
+      }
       const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
       const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
       const key = `${workspaceId}:${monitorIndex}`;
@@ -350,18 +355,18 @@ export class Coordinator {
         // Before the relayout, as for a window removed.
         this.resizeHold.stop();
         const presized = this.presize.settle(window);
-        this.captureNaturalSize(window, ctx.timing, presized?.own ?? null);
-        if (ctx.timing === "first-frame") {
-          this.applier.noteArriving(window);
-          this.relayouts.noteOpening(window);
-        }
-        if (shouldFloatByDefault(window, this.settings)) {
+        this.captureNaturalSize(window, presized?.own ?? null);
+        this.applier.noteArriving(window);
+        this.relayouts.noteOpening(window);
+        const rule = floatRule(window, this.floatRules);
+        if (rule) {
           // Managed, but never entered the layout: it is floating from birth,
           // so there is no tile to come back to and nothing to re-tile around.
           // The float shortcut still works on it and inserts it into the layout.
           this.floating.save(window, this.readFrame(window));
+          this.floating.setRule(window, rule);
           this.placeOnFloat(window, { rememberPlacement: false });
-          this.log.info("floating by default: %s", window.get_title() ?? "unknown");
+          this.log.info("floating by rule: %s", window.get_title() ?? "unknown");
           return;
         }
         const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
@@ -385,7 +390,7 @@ export class Coordinator {
     );
 
     this.unsubscribers.push(
-      this.tracker.onRemoved((window, closed) => {
+      this.tracker.onRemoved((window) => {
         this.dragController.forget(window);
         // Before the relayout: the neighbours animate into the room.
         this.resizeHold.stop();
@@ -394,10 +399,9 @@ export class Coordinator {
         this.screenModes.forget(window);
         this.floating.forget(window);
         // Its thumbnail goes; a closed centered window is replaced, or the
-        // mode ends, at the relayout below (see focusFrames). A window that
-        // stays open is shown once the last of the two lets it go.
-        this.focusMode.forget(window, !closed);
-        this.stacks.forget(window, !closed);
+        // mode ends, at the relayout below (see focusFrames).
+        this.focusMode.forget(window);
+        this.stacks.forget(window);
         this.focusBorder.forget(window);
         this.hider.forget(window);
         this.applier.forget(window);
@@ -406,7 +410,7 @@ export class Coordinator {
         // still be hidden by a stack or focus mode until the relayout.
         // See docs/mutter.md, "Focus and keyboard grabs".
         const focused = this.tracker.getFocusedManaged();
-        if (closed && focused && this.hider.isHidden(focused)) this.relayouts.beforeNextPaint();
+        if (focused && this.hider.isHidden(focused)) this.relayouts.beforeNextPaint();
         else this.relayouts.request({ motion: "quick" });
       }),
     );
@@ -530,6 +534,9 @@ export class Coordinator {
         const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
         const g = global.display.get_monitor_geometry(monitorIndex);
         this.applier.awaitUnmaximizeCommit(window, { x: g.x, y: g.y, width: g.width, height: g.height });
+        // With tiling off it stays where Mutter restores it.
+        const deferred = this.floating.takeDeferredPlacement(window);
+        if (deferred && !this.screenModes.isOnNoTilingKey(window)) this.placeOnFloat(window);
         this.relayouts.request();
       }),
     );
@@ -557,24 +564,7 @@ export class Coordinator {
     );
 
     if (this.settings) {
-      this.unsubscribers.push(
-        this.settings.onChanged("blacklist-wm-classes", () => {
-          this.releaseNeverTiled();
-          // And the other way: a window no rule matches any more is managed
-          // again, as if it had just opened. Floating windows never stopped
-          // being managed, and the filter refuses a dialog while it has a parent.
-          for (const window of this.workspaceManager.listAllWindows()) {
-            if (this.tracker.isManaged(window) || !shouldTile(window, this.settings)) continue;
-            this.applier.forget(window);
-            // Out of the layout its size was its own, and floating it again
-            // needs it. Set before the add, which may float it at once.
-            if (!isMaximized(window) && !window.is_fullscreen()) {
-              this.floating.setNaturalSize(window, this.readFrame(window));
-            }
-            this.tracker.adopt(window, this.tracker.getFocused());
-          }
-        }),
-      );
+      this.unsubscribers.push(this.settings.onChanged("float-list-wm-classes", () => this.applyFloatRules()));
       this.unsubscribers.push(this.settings.onChanged("gap-inner", () => this.relayouts.request()));
       this.unsubscribers.push(this.settings.onChanged("gap-outer", () => this.relayouts.request()));
       for (const k of ["focus-mode-side", "focus-mode-thumbnail-size"]) {
@@ -717,12 +707,11 @@ export class Coordinator {
   }
 
   // Records the frame the app asked for, before the first relayout overwrites
-  // it with a tile: the closest thing to a preferred size. Adopted windows
-  // (often left at a tile) and ones that spawn maximized or full screen are
-  // skipped, falling through to the fraction default at float time. For a
+  // it with a tile: the closest thing to a preferred size. Ones that spawn
+  // maximized or full screen are skipped, falling through to the fraction
+  // default at float time. For a
   // pre-sized window `own` is the size its app would have picked.
-  private captureNaturalSize(window: MetaWindow, timing: AddedTiming, own: Size | null): void {
-    if (timing !== "first-frame") return;
+  private captureNaturalSize(window: MetaWindow, own: Size | null): void {
     if (window.maximized_horizontally || window.maximized_vertically || window.is_fullscreen()) return;
 
     const frame = window.get_frame_rect();
@@ -751,11 +740,63 @@ export class Coordinator {
     this.relayouts.request();
   }
 
+  // A rule added floats the open windows it matches, as if by hand; one removed
+  // tiles again those it floated, unless another rule still does.
+  private applyFloatRules(): void {
+    const rules = this.settings?.floatList ?? [];
+    const added = rules.filter((rule) => !this.floatRules.includes(rule));
+    this.floatRules = rules;
+    // The last floated goes back first, undoing the float it can; an earlier
+    // one whose sibling was rebuilt goes by geometry.
+    for (const [window, rule] of this.floating.ruled().reverse()) {
+      if (rules.includes(rule)) continue;
+      const other = floatRule(window, rules);
+      if (other) this.floating.setRule(window, other);
+      else this.unfloat(window);
+    }
+    this.floatByRules(
+      this.tracker.getManagedWindows().filter((w) => this.tracker.isAdded(w) && !this.floating.isFloating(w)),
+      added,
+    );
+    this.relayouts.request();
+  }
+
+  // Unlike the shortcut this reaches windows that must not be moved now: on a
+  // screen with tiling off, full screen or being dragged, they only leave the
+  // layout.
+  private floatByRules(windows: MetaWindow[], added: readonly string[]): void {
+    const thumbnails = new Map(this.focusMode.shownThumbnails().map((t) => [t.window, t.rect]));
+    for (const window of global.display.sort_windows_by_stacking(windows)) {
+      const rule = floatRule(window, added);
+      if (!rule) continue;
+      const fullscreen = window.is_fullscreen();
+      const stays =
+        fullscreen || this.dragController.isDragging(window) || this.screenModes.isOnNoTilingKey(window);
+      const from = thumbnails.get(window);
+      if (from && !stays) this.applier.animateFrom(window, from);
+      this.leaveLayout(window);
+      this.floating.setRule(window, rule);
+      if (fullscreen) this.floating.deferPlacement(window);
+      if (stays) {
+        // Not moved: removing the rule finds it untouched and puts it back.
+        this.floating.setPlacement(window, this.readFrame(window));
+        continue;
+      }
+      this.placeOnFloat(window);
+      window.raise();
+    }
+  }
+
   // Takes `window` out of the layout and centers it. The frame saved to come
   // back to is its tile, not its frame: a maximized window's frame is the
   // whole work area, which says nothing about where it belongs, so maximize,
   // float and un-float is a round trip like any other.
   private float(window: MetaWindow): void {
+    this.leaveLayout(window);
+    this.placeOnFloat(window);
+  }
+
+  private leaveLayout(window: MetaWindow): void {
     this.floating.save(window, this.tileFrameOf(window) ?? this.readFrame(window));
     this.floating.rememberOrigin(
       window,
@@ -766,7 +807,6 @@ export class Coordinator {
     );
     this.model.removeWindow(window);
     this.log.info("floating: %s", window.get_title() ?? "unknown");
-    this.placeOnFloat(window);
   }
 
   // Puts `window` back in the layout. A float still where it was centered
@@ -802,7 +842,7 @@ export class Coordinator {
       this.model.insertAt(workspaceId, monitorIndex, window, floatFrame, workArea);
       this.fitInserted("un-float", workspaceId, monitorIndex, window);
     }
-    // In focus mode it has focus, so it is centered rather than hidden.
+    // In focus mode it is centered if it has the focus, a thumbnail otherwise.
     this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "un-floated");
     this.log.info(
       "re-tiled: %s (%s)",
@@ -900,37 +940,6 @@ export class Coordinator {
       source,
     );
     return rect;
-  }
-
-  // Lets go of every window a never-tile rule now matches. One leaves its tile
-  // as if floated by hand, growing out of its thumbnail if it had one, and is
-  // raised, since it may not have the focus. One already out of the layout, or
-  // full screen, stays where it is.
-  private releaseNeverTiled(): void {
-    const released = this.tracker.getManagedWindows().filter((w) => !shouldTile(w, this.settings));
-    if (released.length === 0) return;
-    // Read before the first one leaves: releasing it forgets its natural size.
-    const thumbnails = new Map(this.focusMode.shownThumbnails().map((t) => [t.window, t.rect]));
-    const placed = global.display
-      .sort_windows_by_stacking(
-        released.filter(
-          (w) =>
-            this.tracker.isAdded(w) &&
-            !this.floating.isFloating(w) &&
-            !w.is_fullscreen() &&
-            !this.dragController.isDragging(w) &&
-            !this.screenModes.isOnNoTilingKey(w),
-        ),
-      )
-      .map((window) => ({ window, rect: this.floatFrame(window), from: thumbnails.get(window) }));
-    for (const window of released) this.tracker.release(window);
-    // Placed once released: still managed, the move would reach the tracker's
-    // listeners as one of the window's own.
-    for (const { window, rect, from } of placed) {
-      this.applier.placeReleased({ window, ...rect }, from);
-      window.raise();
-    }
-    this.relayouts.request();
   }
 
   // The nearest window up `window`'s transient chain that is a focus-mode
@@ -1120,9 +1129,7 @@ export class Coordinator {
   // told: its title, which a rule may look at, can still change.
   private willTile(window: MetaWindow): boolean {
     return (
-      shouldTile(window, this.settings) &&
-      !shouldFloatByDefault(window, this.settings) &&
-      !dependsOnTitle(window, this.settings)
+      shouldTile(window) && !floatRule(window, this.floatRules) && !dependsOnTitle(window, this.floatRules)
     );
   }
 

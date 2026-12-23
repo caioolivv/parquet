@@ -37,6 +37,7 @@ export type SavedFloating = {
     frame: WorkAreaRect;
     placement: WorkAreaRect | null;
     origin: SavedOrigin | null;
+    rule: string | null;
   }>;
   naturalSizes: Array<{ window: WindowId; frame: WorkAreaRect }>;
 };
@@ -67,6 +68,11 @@ export class FloatingState {
   // it back exactly, which its frame is not: the tree re-flows the moment the
   // window leaves it, so the saved frame can describe a tile that is gone.
   private readonly origins = new Map<MetaWindow, FloatOrigin>();
+  // The rule that floated a window; none for one floated by hand, which
+  // removing a rule leaves floating.
+  private readonly rules = new Map<MetaWindow, string>();
+  // Windows a rule floated while full screen, to be centered when they leave it.
+  private readonly unplaced = new Set<MetaWindow>();
 
   isFloating(window: MetaWindow): boolean {
     return this.windows.has(window);
@@ -74,6 +80,7 @@ export class FloatingState {
 
   save(window: MetaWindow, frame: WorkAreaRect): void {
     this.windows.set(window, copyRect(frame));
+    this.rules.delete(window);
     this.log.debug(
       "save: %s (%dx%d @ %d,%d)",
       window.get_title() ?? "unknown",
@@ -82,6 +89,24 @@ export class FloatingState {
       frame.x,
       frame.y,
     );
+  }
+
+  setRule(window: MetaWindow, rule: string): void {
+    this.rules.set(window, rule);
+  }
+
+  // The windows a rule floated, the first floated first.
+  ruled(): Array<[MetaWindow, string]> {
+    return [...this.rules];
+  }
+
+  deferPlacement(window: MetaWindow): void {
+    this.unplaced.add(window);
+  }
+
+  // Whether `window` still has to be centered; asked once.
+  takeDeferredPlacement(window: MetaWindow): boolean {
+    return this.unplaced.delete(window);
   }
 
   // Ends `window`'s float and returns what the shortcut reads to put it back.
@@ -99,6 +124,8 @@ export class FloatingState {
     this.windows.delete(window);
     this.placements.delete(window);
     this.origins.delete(window);
+    this.rules.delete(window);
+    this.unplaced.delete(window);
     this.log.debug("unfloat: %s", window.get_title() ?? "unknown");
     return unfloated;
   }
@@ -143,6 +170,8 @@ export class FloatingState {
     this.naturalSizes.delete(window);
     this.placements.delete(window);
     this.origins.delete(window);
+    this.rules.delete(window);
+    this.unplaced.delete(window);
     for (const [floated, origin] of this.origins) {
       const holds =
         origin.kind === "split"
@@ -163,6 +192,7 @@ export class FloatingState {
         frame: copyRect(frame),
         placement: copyOrNull(this.placements.get(window)),
         origin: origin && isInTree(nodeOf(origin)) ? saveOrigin(origin, idOf) : null,
+        rule: this.rules.get(window) ?? null,
       };
     });
     const naturalSizes = [...this.naturalSizes].map(([window, frame]) => ({
@@ -185,13 +215,14 @@ export class FloatingState {
       const window = windowOf(id);
       if (window) this.naturalSizes.set(window, copyRect(frame));
     }
-    for (const { window: id, frame, placement, origin } of saved.floats) {
+    for (const { window: id, frame, placement, origin, rule } of saved.floats) {
       const window = windowOf(id);
       if (!window) continue;
       this.windows.set(window, copyRect(frame));
       if (placement) this.placements.set(window, copyRect(placement));
       const restored = origin ? loadOrigin(origin, windowOf, nodeHolding) : null;
       if (restored) this.origins.set(window, restored);
+      if (rule !== null) this.rules.set(window, rule);
     }
   }
 
@@ -200,6 +231,8 @@ export class FloatingState {
     this.naturalSizes.clear();
     this.placements.clear();
     this.origins.clear();
+    this.rules.clear();
+    this.unplaced.clear();
   }
 }
 

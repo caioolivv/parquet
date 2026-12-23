@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Editing a window's rules: picks a window with the pointer, asks in a window
-// of its own what to do with it, and writes the answer to the two lists.
+// of its own what to do with it, and writes the answer to the float list.
 
 import GLib from "gi://GLib";
 import Shell from "gi://Shell";
@@ -17,7 +17,6 @@ import {
   offeredChoices,
   type Offers,
   parseChoice,
-  type RuleLists,
   type RuleRequest,
 } from "../model/WindowChoice.js";
 import { builtinMatch, identifiersOf, titleOf } from "../model/WindowRules.js";
@@ -26,8 +25,8 @@ import { type Thumbnails, WindowPicker } from "./WindowPicker.js";
 
 export interface RulePickerHooks {
   thumbnails: Thumbnails;
-  lists(): RuleLists;
-  setLists(lists: RuleLists): void;
+  rules(): readonly string[];
+  setRules(rules: readonly string[]): void;
   // Floats a tiled window, as the shortcut does.
   float(window: MetaWindow): void;
   // A pick is over: nothing more of it will happen.
@@ -94,21 +93,21 @@ export class RulePicker {
   }
 
   // The rules are made from what the window was called when it was picked,
-  // which is what the user is shown, and from the lists as they are when the
+  // which is what the user is shown, and from the rules as they are when the
   // answer comes.
   private ask(window: MetaWindow): void {
     this.log.debug("picked %s", window.get_title() ?? "unknown");
     const identifiers = identifiersOf(window);
     const title = titleOf(window);
-    const lists = this.hooks.lists();
-    const offers = offeredChoices(lists, identifiers, title);
+    const rules = this.hooks.rules();
+    const offers = offeredChoices(rules, identifiers, title);
     const request: RuleRequest = {
       app: Shell.WindowTracker.get_default().get_window_app(window)?.get_name() ?? "",
       title,
       explanation: explanationFor(window, identifiers, title, offers.app.length + offers.title.length),
-      current: currentChoice(lists, identifiers, title),
+      current: currentChoice(rules, identifiers, title),
       offers,
-      effects: effectsOf(lists, identifiers, title, offers),
+      effects: effectsOf(rules, identifiers, title, offers),
     };
     this.closeWindow();
     this.log.debug("asking about it: %s", request.explanation ?? "its rules");
@@ -123,7 +122,7 @@ export class RulePicker {
     if (asking.running) this.asking = asking;
   }
 
-  // Writes the choice the window printed, if the lists still allow it: the
+  // Writes the choice the window printed, if the rules still allow it: the
   // preferences may have changed them since the pick.
   private answer(
     window: MetaWindow,
@@ -132,7 +131,7 @@ export class RulePicker {
     title: string | null,
     offers: Offers,
   ): void {
-    const now = this.hooks.lists();
+    const now = this.hooks.rules();
     const choice = parseChoice(reply, offeredChoices(now, identifiers, title));
     if (!choice) {
       if (parseChoice(reply, offers)) this.log.debug("the rules no longer allow that choice");
@@ -140,8 +139,10 @@ export class RulePicker {
       return;
     }
     this.log.info("rule for the picked window: %s, %s", choice.behavior, choice.scope);
-    this.hooks.setLists(applyChoice(now, identifiers, title, choice));
-    // The float list is only read as a window opens; the picked one is open.
+    // Only a list that changes is written, so it keeps following its default.
+    const next = applyChoice(now, identifiers, title, choice);
+    if (next !== now) this.hooks.setRules(next);
+    // A rule the list had already floats nothing by itself.
     if (choice.behavior === "float") this.hooks.float(window);
   }
 }

@@ -101,7 +101,7 @@ for (const [name, mode] of [
 // A child that names its parent only after it has the focus, without which it
 // would be tiled: keep it out of the layout.
 async function stackLateParent(s: Session): Promise<Stacked> {
-  await s.setSetting("blacklist-wm-classes", "as", [`:${CHILD} (late parent)`]);
+  await s.setSetting("float-list-wm-classes", "as", [`:${CHILD} (late parent)`]);
   return stackDialogParent(s, "late-nonmodal");
 }
 

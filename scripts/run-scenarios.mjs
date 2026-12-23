@@ -53,7 +53,7 @@ const ALIASES = {
     "focus-mode-spawn",
     "late-commit",
     "maximized",
-    "never-tile-float",
+    "rule-float",
     "panel",
     "presize",
     "refusal-shake",

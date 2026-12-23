@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The window rules: apps, or app windows by title, that are never
-// tiled, and those that open floating. Entries are checked with the parser
-// the extension itself uses, so one it would ignore is refused here.
+// The window rules: apps, or app windows by title, that open floating.
+// Entries are checked with the parser the extension itself uses, so one it
+// would ignore is refused here.
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
@@ -20,25 +20,11 @@ export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
       "matches that title in any app. Matching ignores case but is otherwise exact.",
   );
   page.add(pickGroup(ctx));
-  page.add(
-    ruleGroup(
-      ctx,
-      "blacklist-wm-classes",
-      _("Never tile"),
-      `${_("These windows are left alone, as if the extension were off.")} ${syntax}`,
-    ),
+  const floating = _(
+    "These windows open floating at their own size, and the float shortcut still tiles them. " +
+      "Adding a rule floats the open windows it matches, and removing it tiles them again.",
   );
-  page.add(
-    ruleGroup(
-      ctx,
-      "float-list-wm-classes",
-      _("Open floating"),
-      _(
-        "These windows open floating at their own size, and the float shortcut still tiles them. " +
-          "A change here applies to windows opened afterward.",
-      ),
-    ),
-  );
+  page.add(ruleGroup(ctx, "float-list-wm-classes", _("Open floating"), `${floating} ${syntax}`));
 
   const builtin = new Adw.PreferencesGroup({
     title: _("Always left alone"),

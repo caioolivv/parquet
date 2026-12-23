@@ -4,6 +4,7 @@ import type Gio from "gi://Gio";
 
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, type LogLevel, setLogLevel } from "../model/Logger.js";
 import { type ModeConfig, parseMode, parseOverrides } from "../model/ModeOverrides.js";
+import { mergeRules } from "../model/WindowRules.js";
 
 // Wraps the extension's GSettings for live configuration, owning the
 // change subscriptions and applying the configured logging level.
@@ -31,19 +32,21 @@ export class Settings {
     return this.gsettings.get_int("gap-outer");
   }
 
-  get blacklist(): string[] {
-    return this.gsettings.get_strv("blacklist-wm-classes");
-  }
-
-  // The two lists are written by picking a window.
-  set blacklist(value: string[]) {
-    this.gsettings.set_strv("blacklist-wm-classes", value);
+  // Entries of the never-tile list become float rules. The list is emptied
+  // only once they are written, so a shell that dies in between merges again.
+  moveNeverTileRules(): void {
+    const old = this.gsettings.get_strv("blacklist-wm-classes");
+    if (old.length === 0) return;
+    if (!this.gsettings.set_strv("float-list-wm-classes", mergeRules(this.floatList, old))) return;
+    // Not reset(), which would bring back a system default to merge again.
+    this.gsettings.set_strv("blacklist-wm-classes", []);
   }
 
   get floatList(): string[] {
     return this.gsettings.get_strv("float-list-wm-classes");
   }
 
+  // Written by picking a window.
   set floatList(value: string[]) {
     this.gsettings.set_strv("float-list-wm-classes", value);
   }

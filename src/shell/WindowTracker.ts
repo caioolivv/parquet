@@ -2,7 +2,6 @@
 
 import { Logger } from "../model/Logger.js";
 import type { MetaWindow, MetaWindowActor } from "../model/types.js";
-import type { Settings } from "./Settings.js";
 import { shouldTile } from "./WindowFilter.js";
 
 // Owns the managed window set and its signal connections. Reports window
@@ -10,18 +9,9 @@ import { shouldTile } from "./WindowFilter.js";
 
 export type WindowAddedContext = {
   focusAtCreation: MetaWindow | null;
-  // How it reached the layout. "first-frame": just created, its frame still
-  // the size the app asked for. "adopted": already open when management
-  // started (at enable, or a blacklist rule stopped matching), so its frame
-  // says nothing about the app's preference.
-  timing: AddedTiming;
 };
-export type AddedTiming = "first-frame" | "adopted";
 type WindowAddedCallback = (window: MetaWindow, ctx: WindowAddedContext) => void;
 type WindowCallback = (window: MetaWindow) => void;
-// `closed` tells a window that is going away from one released (a never-tile
-// rule now matches it), which stays open.
-type WindowRemovedCallback = (window: MetaWindow, closed: boolean) => void;
 
 type WindowSignals = {
   unmanaged: number;
@@ -35,20 +25,16 @@ type WindowSignals = {
 
 export class WindowTracker {
   private readonly log = new Logger("WindowTracker");
-  private readonly settings: Settings | undefined;
   private readonly tracked = new Set<MetaWindow>();
   // Windows that have completed their add (passed first-frame and entered the
   // layout). Only these become maximize-keep candidates, so apps that spawn
   // maximized are tiled normally, and only these count for focus.
   private readonly addedWindows = new Set<MetaWindow>();
 
-  constructor(settings: Settings | undefined) {
-    this.settings = settings;
-  }
   private readonly displaySignalIds: number[] = [];
   private readonly windowSignals = new Map<MetaWindow, WindowSignals>();
   private readonly addedListeners = new Set<WindowAddedCallback>();
-  private readonly removedListeners = new Set<WindowRemovedCallback>();
+  private readonly removedListeners = new Set<WindowCallback>();
   private readonly movedListeners = new Set<WindowCallback>();
   private readonly focusChangedListeners = new Set<WindowCallback>();
   private readonly maximizeClearedListeners = new Set<WindowCallback>();
@@ -145,7 +131,7 @@ export class WindowTracker {
     };
   }
 
-  onRemoved(callback: WindowRemovedCallback): () => void {
+  onRemoved(callback: WindowCallback): () => void {
     this.removedListeners.add(callback);
     return () => {
       this.removedListeners.delete(callback);
@@ -215,7 +201,7 @@ export class WindowTracker {
 
   // The window with keyboard focus right now, if we manage it. Unlike the
   // sticky getFocused(), a keybinding on an unmanaged window (a dialog, a
-  // blacklisted app) must do nothing, not act on the last tiled one.
+  // window on the built-in list) must do nothing, not act on the last tiled one.
   getFocusedManaged(): MetaWindow | null {
     const focused = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
     return focused && this.tracked.has(focused) ? focused : null;
@@ -239,7 +225,7 @@ export class WindowTracker {
   }
 
   // Keeps `windows` maximized again after the extension was turned off and
-  // on in one go, those still added and maximized: an adopted window shows
+  // on in one go, those still added and maximized: a window open at enable shows
   // no rising edge, and would be tiled.
   restoreKeptMaximized(windows: readonly MetaWindow[]): void {
     for (const window of windows) {
@@ -247,18 +233,7 @@ export class WindowTracker {
     }
   }
 
-  release(window: MetaWindow): void {
-    this.untrackWindow(window, "released");
-  }
-
-  // Starts managing a window that is already open, as enable() does for the
-  // ones it finds. A window that is not tileable or is already managed is left
-  // alone. `focusAtCreation` is the window to place it beside.
-  adopt(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
-    this.trackWindow(window, "immediate", focusAtCreation);
-  }
-
-  // Past first-frame (or adopted): the window has been announced to listeners
+  // Past first-frame, or open at enable: the window has been announced to listeners
   // and is expected to have a place in the layout.
   isAdded(window: MetaWindow): boolean {
     return this.addedWindows.has(window);
@@ -272,11 +247,7 @@ export class WindowTracker {
     return Array.from(this.tracked);
   }
 
-  private trackWindow(
-    window: MetaWindow,
-    addedTiming: "immediate" | "deferred",
-    focusAtCreation: MetaWindow | null = null,
-  ): void {
+  private trackWindow(window: MetaWindow, addedTiming: "immediate" | "deferred"): void {
     if (!this.isTileable(window) || this.tracked.has(window)) {
       this.log.debug("skipped (not tileable or already tracked): %s", window.get_title() ?? "unknown");
       this.pendingFocusAtCreation.delete(window);
@@ -287,7 +258,7 @@ export class WindowTracker {
     this.log.debug("tracking: %s (%s)", window.get_title() ?? "unknown", addedTiming);
 
     const unmanagedId = window.connect("unmanaged", () => {
-      this.untrackWindow(window, "closed");
+      this.untrackWindow(window, true);
     });
 
     const workspaceChangedId = window.connect("workspace-changed", () => {
@@ -348,7 +319,7 @@ export class WindowTracker {
     this.windowSignals.set(window, signals);
 
     if (addedTiming === "immediate") {
-      this.emitAdded(window, focusAtCreation, "adopted");
+      this.emitAdded(window, null);
       return;
     }
 
@@ -377,9 +348,8 @@ export class WindowTracker {
     signals.firstFrame = { actor, id: firstFrameId };
   }
 
-  // `removed` is what listeners hear of it, or null for a window never
-  // announced to them.
-  private untrackWindow(window: MetaWindow, removed: "closed" | "released" | null): void {
+  // `announce` is false for a window the listeners never heard of.
+  private untrackWindow(window: MetaWindow, announce: boolean): void {
     if (!this.tracked.has(window)) {
       return;
     }
@@ -405,8 +375,8 @@ export class WindowTracker {
       this.windowSignals.delete(window);
     }
 
-    if (removed) {
-      this.emitRemoved(window, removed === "closed");
+    if (announce) {
+      this.emitRemoved(window);
     }
   }
 
@@ -455,23 +425,22 @@ export class WindowTracker {
   private emitAddedIfStillTileable(window: MetaWindow): void {
     if (!this.isTileable(window)) {
       this.log.debug("no longer tileable at first-frame, dropping: %s", window.get_title() ?? "unknown");
-      this.untrackWindow(window, null);
+      this.untrackWindow(window, false);
       return;
     }
     const focusAtCreation = this.pendingFocusAtCreation.get(window) ?? null;
     this.pendingFocusAtCreation.delete(window);
-    this.emitAdded(window, focusAtCreation, "first-frame");
+    this.emitAdded(window, focusAtCreation);
   }
 
-  private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null, timing: AddedTiming): void {
+  private emitAdded(window: MetaWindow, focusAtCreation: MetaWindow | null): void {
     // Both add paths come through here with the identifiers populated (on
     // Wayland they are null at window-created), so this line is where a
-    // blacklist or float-list entry can be read off, including for a window
-    // adopted at enable(). Quoted because titles contain spaces, and titleOf
+    // float-list entry can be read off, including for a window
+    // open at enable(). Quoted because titles contain spaces, and titleOf
     // trims.
     this.log.debug(
-      'added (%s): title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
-      timing,
+      'added: title="%s" sandboxed=%s gtk=%s wm_class=%s client=%s minimized=%s monitor=%d',
       window.get_title() ?? "(null)",
       window.get_sandboxed_app_id() ?? "(null)",
       window.get_gtk_application_id() ?? "(null)",
@@ -490,7 +459,7 @@ export class WindowTracker {
     if (caughtUpFocus) {
       this.lastFocused = window;
     }
-    const ctx: WindowAddedContext = { focusAtCreation, timing };
+    const ctx: WindowAddedContext = { focusAtCreation };
     for (const listener of this.addedListeners) {
       listener(window, ctx);
     }
@@ -499,9 +468,9 @@ export class WindowTracker {
     }
   }
 
-  private emitRemoved(window: MetaWindow, closed: boolean): void {
+  private emitRemoved(window: MetaWindow): void {
     for (const listener of this.removedListeners) {
-      listener(window, closed);
+      listener(window);
     }
   }
 
@@ -586,7 +555,7 @@ export class WindowTracker {
   // dialogs and pickers often set their transient_for link or final window
   // type a beat after creation.
   private isTileable(window: MetaWindow): boolean {
-    return shouldTile(window, this.settings);
+    return shouldTile(window);
   }
 
   private safeDisconnectWindow(window: MetaWindow, signalId: number): void {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Picking a window opens a window of the extension's own, in another process,
-// that edits the never-tile and float lists: for every window of the app or
+// that edits the float list: for every window of the app or
 // only those with the title. It is driven here by its mnemonics. #80.
 
 import assert from "node:assert/strict";
@@ -23,33 +23,23 @@ import {
 import { type Session, UUID, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
-type Lists = { never: string[]; float: string[] };
+// The float list, its defaults left out.
+const rules = (s: Session): Promise<string[]> =>
+  s.eval(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings()
+    .get_strv("float-list-wm-classes").filter(e => e.startsWith("gjs"))`);
 
-// The two lists, the float list's defaults left out.
-function lists(s: Session): Promise<Lists> {
-  return s.eval(`(() => {
-    const settings = Main.extensionManager.lookup("${UUID}").stateObj.getSettings();
-    return { never: settings.get_strv("blacklist-wm-classes"),
-      float: settings.get_strv("float-list-wm-classes").filter(e => e.startsWith("gjs")) };
-  })()`);
-}
-
-async function listsBecome(s: Session, expected: Lists): Promise<void> {
+async function rulesBecome(s: Session, expected: string[]): Promise<void> {
   await s.waitFor(
-    () => lists(s),
+    () => rules(s),
     (now) => JSON.stringify(now) === JSON.stringify(expected),
-    { what: `the lists to be ${JSON.stringify(expected)}` },
+    { what: `the rules to be ${JSON.stringify(expected)}` },
   );
 }
 
-// Which of the two keys hold a value of the user's own.
-function written(s: Session): Promise<{ never: boolean; float: boolean }> {
-  return s.eval(`(() => {
-    const settings = Main.extensionManager.lookup("${UUID}").stateObj.getSettings();
-    return { never: settings.get_user_value("blacklist-wm-classes") !== null,
-      float: settings.get_user_value("float-list-wm-classes") !== null };
-  })()`);
-}
+// Whether the list holds a value of the user's own.
+const written = (s: Session): Promise<boolean> =>
+  s.eval(`Main.extensionManager.lookup("${UUID}").stateObj.getSettings()
+    .get_user_value("float-list-wm-classes") !== null`);
 
 const topmost = (s: Session): Promise<number> =>
   s.eval(`Number(global.display.sort_windows_by_stacking(
@@ -75,22 +65,22 @@ async function pickWindow(s: Session, window: WindowState): Promise<void> {
 
 const byTitle = (ws: WindowState[], n: number): WindowState => ws.find((w) => w.title.endsWith(`w${n}`))!;
 
-test("rule window: never tiles every window of the app, then tiles them again", async (t) => {
+test("rule window: floats every window of the app, then tiles them again", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 2);
     await pickWindow(s, ws[0]);
     let window = await ruleWindowShown(s);
     // Never tiled itself, and no leaf of any tree.
     assert.ok(!JSON.stringify((await s.snapshot()).trees).includes(`"id":${window.id}`));
-    await answer(s, window, "n", "a");
-    await listsBecome(s, { never: ["gjs"], float: [] });
+    await answer(s, window, "f", "a");
+    await rulesBecome(s, ["gjs"]);
     await tiled(s, []);
 
     // Picked again, its rule is preselected: only the behavior is changed.
     await pickWindow(s, ws[0]);
     window = await ruleWindowShown(s);
     await answer(s, window, "t", "a");
-    await listsBecome(s, { never: [], float: [] });
+    await rulesBecome(s, []);
     await tiled(
       s,
       ws.map((w) => w.id),
@@ -98,53 +88,55 @@ test("rule window: never tiles every window of the app, then tiles them again", 
   });
 });
 
-test("rule window: a rule for one title is added, changed and removed", async (t) => {
+test("rule window: a rule for one title is added and removed", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 2);
     const [w1, w2] = [byTitle(ws, 1), byTitle(ws, 2)];
-    const rule = `gjs:${w1.title}`;
 
     await pickWindow(s, w1);
-    await answer(s, await ruleWindowShown(s), "o", "n", "a");
-    await listsBecome(s, { never: [rule], float: [] });
+    await answer(s, await ruleWindowShown(s), "o", "f", "a");
+    await rulesBecome(s, [`gjs:${w1.title}`]);
     await tiled(s, [w2.id]);
-
-    // Never tile to open floating: the window is managed again, as floating.
     // It stays above the neighbor, which has the focus once the rule window
     // closes.
-    await s.focus(w2.title);
-    await s.eval(`global.get_window_actors().map(a => a.meta_window)
-      .find(w => Number(w.get_id()) === ${w1.id}).raise(); 0`);
     const [{ workArea }] = await s.monitors();
-    const float = centered(NATURAL, workArea);
-    await pick(s, ...center(float));
-    await answer(s, await ruleWindowShown(s), "f", "a");
-    await listsBecome(s, { never: [], float: [rule] });
-    await s.waitFor(
-      () => s.snapshot(),
-      (snap) => snap.floating.some((f) => f.id === w1.id),
-      { what: "the released window floating" },
-    );
-    await tiled(s, [w2.id]);
-    const again = (await s.settled()).find((w) => w.id === w1.id)!;
+    const floated = (await s.settled()).find((w) => w.id === w1.id)!;
     assert.equal(await topmost(s), w1.id, "the picked window on top");
-    assert.equal(rect(again.frame), rect(float), "at its own size");
+    assert.equal(rect(floated.frame), rect(centered(NATURAL, workArea)), "at its own size");
 
-    // And the rule removed, which leaves the open window as it is.
     await pickWindow(s, w1);
     await answer(s, await ruleWindowShown(s), "t", "a");
-    await listsBecome(s, { never: [], float: [] });
-    await tiled(s, [w2.id]);
+    await rulesBecome(s, []);
+    await tiled(s, [w1.id, w2.id]);
   });
 });
 
-test("rule window: open floating floats the picked window and the next, not the others", async (t) => {
+test("rule window: choosing the rule again floats a window un-floated by hand", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [w1, w2] = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
+    await s.setSetting("float-list-wm-classes", "as", [`gjs:${w1.title}`]);
+    await tiled(s, [w2.id]);
+    await s.focus(w1.title);
+    await s.keys("Super_L", "BackSpace");
+    await tiled(s, [w1.id, w2.id]);
+
+    // The app's rule writes a list; the title's, already there, writes none.
+    await pickWindow(s, w1);
+    await answer(s, await ruleWindowShown(s), "e", "f", "a");
+    await rulesBecome(s, ["gjs"]);
+    await tiled(s, []);
+    await s.setSetting("float-list-wm-classes", "as", []);
+    await tiled(s, [w1.id, w2.id]);
+  });
+});
+
+test("rule window: open floating floats the app's open windows and the next", async (t) => {
   await withSession(t, {}, async (s) => {
     const ws = await openInTurn(s, 2);
     await pickWindow(s, ws[0]);
     await answer(s, await ruleWindowShown(s), "f", "a");
-    await listsBecome(s, { never: [], float: ["gjs"] });
-    await tiled(s, [ws[1].id]);
+    await rulesBecome(s, ["gjs"]);
+    await tiled(s, []);
     const [{ workArea }] = await s.monitors();
     const picked = (await s.settled()).find((w) => w.id === ws[0].id)!;
     assert.equal(rect(picked.frame), rect(centered(NATURAL, workArea)), "centered at its own size");
@@ -161,33 +153,28 @@ test("rule window: open floating floats the picked window and the next, not the 
 });
 
 // The thumbnail's window is hidden when it is floated.
-for (const [behavior, key] of [
-  ["open floating", "f"],
-  ["never tile", "n"],
-]) {
-  test(`rule window: ${behavior} takes a picked thumbnail's window out of focus mode`, async (t) => {
-    await withSession(t, {}, async (s) => {
-      await openInTurn(s, 3);
-      await toggle(s);
-      await waitForMode(s, true);
-      await s.settled();
-      const [thumb] = await s.thumbnails();
-      await pick(s, ...center(thumb.rect));
-      await answer(s, await ruleWindowShown(s), "o", key, "a");
-      await s.waitFor(
-        () => tiledIds(s),
-        (ids) => ids.length === 2 && !ids.includes(thumb.id),
-        { what: "the picked window out of the layout" },
-      );
-      const window = (await s.settled()).find((w) => w.id === thumb.id)!;
-      const [{ workArea }] = await s.monitors();
-      assert.deepEqual(rect(window.frame), rect(centered(NATURAL, workArea)), "centered at its own size");
-      assert.ok(window.actor?.visible, "shown");
-      assert.equal(await topmost(s), thumb.id, "on top");
-      assert.ok(!(await s.thumbnails()).some((th) => th.id === thumb.id), "its thumbnail gone");
-    });
+test("rule window: open floating takes a picked thumbnail's window out of focus mode", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await openInTurn(s, 3);
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.settled();
+    const [thumb] = await s.thumbnails();
+    await pick(s, ...center(thumb.rect));
+    await answer(s, await ruleWindowShown(s), "o", "f", "a");
+    await s.waitFor(
+      () => tiledIds(s),
+      (ids) => ids.length === 2 && !ids.includes(thumb.id),
+      { what: "the picked window out of the layout" },
+    );
+    const window = (await s.settled()).find((w) => w.id === thumb.id)!;
+    const [{ workArea }] = await s.monitors();
+    assert.deepEqual(rect(window.frame), rect(centered(NATURAL, workArea)), "centered at its own size");
+    assert.ok(window.actor?.visible, "shown");
+    assert.equal(await topmost(s), thumb.id, "on top");
+    assert.ok(!(await s.thumbnails()).some((th) => th.id === thumb.id), "its thumbnail gone");
   });
-}
+});
 
 test("rule window: only a list that changes is written", async (t) => {
   await withSession(t, {}, async (s) => {
@@ -198,10 +185,11 @@ test("rule window: only a list that changes is written", async (t) => {
     await s.keys("Alt_L", "a");
     await frames(s, 10);
     assert.equal((await ruleWindow(s))?.pid, window.pid);
-    // The float list keeps following its default, which a release can change.
-    await answer(s, window, "n", "a");
-    await listsBecome(s, { never: ["gjs"], float: [] });
-    assert.deepEqual(await written(s), { never: true, float: false });
+    // The list keeps following its default, which a release can change.
+    assert.equal(await written(s), false);
+    await answer(s, window, "f", "a");
+    await rulesBecome(s, ["gjs"]);
+    assert.equal(await written(s), true);
   });
 });
 
@@ -228,7 +216,7 @@ test("rule window: Escape writes nothing, and a second pick replaces the window"
     await ruleWindowGone(s, first.pid);
     await s.keys("Escape");
     await ruleWindowGone(s, second.pid);
-    assert.deepEqual(await lists(s), { never: [], float: [] });
+    assert.deepEqual(await rules(s), []);
   });
 });
 
@@ -246,8 +234,8 @@ test("rule window: the pick goes on when the top bar's button is hidden", async 
     );
     const { x, y, width, height } = w.frame;
     await slowClick(s, x + Math.round(width / 2), y + Math.round(height / 2));
-    await answer(s, await ruleWindowShown(s), "n", "a");
-    await listsBecome(s, { never: ["gjs"], float: [] });
+    await answer(s, await ruleWindowShown(s), "f", "a");
+    await rulesBecome(s, ["gjs"]);
   });
 });
 
@@ -259,7 +247,7 @@ test("rule window: closes with the picked window", async (t) => {
     await s.eval(`global.get_window_actors().map(a => a.meta_window)
       .find(w => w.get_id() === ${w.id}).delete(global.get_current_time()); 0`);
     await ruleWindowGone(s, window.pid);
-    assert.deepEqual(await lists(s), { never: [], float: [] });
+    assert.deepEqual(await rules(s), []);
   });
 });
 
@@ -272,7 +260,7 @@ test("rule window: closes when the session locks", async (t) => {
     await ruleWindowGone(s, window.pid);
     await s.unlock();
     await frames(s, 3);
-    assert.deepEqual(await lists(s), { never: [], float: [] });
+    assert.deepEqual(await rules(s), []);
   });
 });
 
@@ -293,7 +281,7 @@ async function explained(s: Session, window: WindowState, explanation: RegExp): 
   await pick(s, x + Math.round(width / 2), y + Math.round(height / 2));
   await s.waitForLog(explanation, mark);
   await answer(s, await ruleWindowShown(s), "c");
-  assert.deepEqual(await lists(s), { never: [], float: [] });
+  assert.deepEqual(await rules(s), []);
 }
 
 test("rule window: a dialog is only explained", async (t) => {
