@@ -15,6 +15,7 @@ import {
   flattenToFrames,
   type LeafNode,
   leafRect,
+  membersOf,
   type SplitNode,
   splitNodeRect,
   type TreeNode,
@@ -30,6 +31,7 @@ import {
   subtreeMinSpan,
 } from "../model/MinSize.js";
 import { work } from "../model/Stats.js";
+import { transientAncestor } from "../model/Transients.js";
 import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
 import type { Settings } from "../shell/Settings.js";
@@ -65,6 +67,13 @@ export interface DragHooks {
   // Puts a window in a stack with a tiled window, or refuses with
   // nothing changed.
   stackOnto: (window: MetaWindow, target: MetaWindow) => boolean;
+  moveLeaf: (
+    workspaceId: number,
+    window: MetaWindow,
+    targetMon: number,
+    insertion: { target: MetaWindow; axis: SplitAxis; place: "before" | "after" } | null,
+  ) => boolean;
+  stackLeafOnto: (workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow) => boolean;
   // How far a stack's shown window sits below the top of its tile, its
   // strip and a gap; 0 for a window in no stack.
   stackInset: (window: MetaWindow) => number;
@@ -92,6 +101,7 @@ type DragSession = {
   sourceMon: number;
   sourceFrame: Rect | null;
   wasFloating: boolean;
+  wholeStack: boolean;
   // Tiled in the model, but dragged as a floating window.
   fromNoTiling: boolean;
   // The centered window of focus mode: it has no tiles to be dropped on.
@@ -312,6 +322,16 @@ export class DragController {
   private overlay: ReturnType<typeof makeOverlay> | null = null;
   private session: DragSession | null = null;
   private resizeSession: ResizeSession | null = null;
+  private stackPress: {
+    filter: number;
+    grab: Clutter.Grab;
+    members: MetaWindow[];
+    clicked: MetaWindow | null;
+    frameOrigin: { x: number; y: number };
+    // The last tick found the button up.
+    released: boolean;
+  } | null = null;
+  private overviewId: number | null = null;
 
   constructor(hooks: DragHooks) {
     this.hooks = hooks;
@@ -319,6 +339,7 @@ export class DragController {
 
   start(): void {
     if (this.grabBeginId !== null) return;
+    this.overviewId = Main.overview.connect("showing", () => this.cancelStackDrag());
     this.grabBeginId = global.display.connect(
       "grab-op-begin",
       (_display, window: MetaWindow, op: Meta.GrabOp) => this.onGrabBegin(window, op),
@@ -329,6 +350,9 @@ export class DragController {
   }
 
   destroy(): void {
+    this.cancelStackDrag();
+    if (this.overviewId !== null) Main.overview.disconnect(this.overviewId);
+    this.overviewId = null;
     if (this.grabBeginId !== null) {
       global.display.disconnect(this.grabBeginId);
       this.grabBeginId = null;
@@ -355,6 +379,8 @@ export class DragController {
   // A window closed while held still gets its grab-op-end, which would act on
   // it: its drag ends here instead.
   forget(window: MetaWindow): void {
+    if (this.stackPress?.members.includes(window)) this.cancelStackDrag(window);
+    else this.interruptStackDrag();
     this.dragging.delete(window);
     if (this.session?.window !== window && this.resizeSession?.window !== window) return;
     this.stopTick();
@@ -367,6 +393,178 @@ export class DragController {
   // moves. A move drag or a held window does not.
   isResizing(): boolean {
     return this.resizeSession?.kind === "locked";
+  }
+
+  // A stage grab keeps the pointer on the bar even beyond its bounds. Move
+  // the shown window by the pointer delta in stage coordinates, including
+  // the offset above its frame. See docs/mutter.md, "Focus and keyboard grabs".
+  pressStack(actor: Clutter.Actor, leaf: LeafNode, clicked: MetaWindow | null, event: Clutter.Event): void {
+    // A press whose release never arrived ends here, or its grab would leak.
+    this.finishStackDrop();
+    const window = leaf.window;
+    const { workspaceManager, model } = this.hooks;
+    // A window on every workspace reports the active one, not the one its
+    // tile is on, which the drop needs: such a stack only takes the click.
+    const placed = model.contains(
+      window,
+      workspaceManager.getWorkspaceIdForWindow(window),
+      workspaceManager.getMonitorIndexForWindow(window),
+    );
+    if (!this.anyDragging() && leaf.stack && placed) this.onMoveGrabBegin(window);
+    if (this.session?.window !== window) {
+      clicked?.activate(global.get_current_time());
+      return;
+    }
+    this.session.wholeStack = true;
+    [this.session.startX, this.session.startY] = event.get_coords();
+    const frame = window.get_frame_rect();
+    const grab = global.stage.grab(actor);
+    // A stage filter sees motion even when the pressed tab no longer picks.
+    const filter = Clutter.Event.add_filter(global.stage, (event) => this.stackEvent(event));
+    this.stackPress = {
+      filter,
+      grab,
+      members: [...membersOf(leaf)],
+      clicked,
+      frameOrigin: { x: frame.x, y: frame.y },
+      released: false,
+    };
+    for (const member of this.stackPress.members) this.dragging.add(member);
+  }
+
+  private stackEvent(event: Clutter.Event): boolean {
+    const press = this.stackPress;
+    const session = this.session;
+    if (!press || !session) return Clutter.EVENT_PROPAGATE;
+    if (event.type() === Clutter.EventType.MOTION) {
+      if ((event.get_state() & BUTTON1_MASK) === 0) {
+        this.finishStackDrop();
+        return Clutter.EVENT_PROPAGATE;
+      }
+      const [x, y] = event.get_coords();
+      this.moveStack(session, x, y, event.get_state());
+      return Clutter.EVENT_STOP;
+    }
+    if (event.type() === Clutter.EventType.BUTTON_RELEASE && event.get_button() === Clutter.BUTTON_PRIMARY) {
+      const [x, y] = event.get_coords();
+      this.moveStack(session, x, y, event.get_state());
+      this.finishStackDrop();
+      return Clutter.EVENT_STOP;
+    }
+    if (event.type() === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape) {
+      this.cancelStackDrag();
+      return Clutter.EVENT_STOP;
+    }
+    return Clutter.EVENT_PROPAGATE;
+  }
+
+  private moveStack(session: DragSession, x: number, y: number, mods: number): void {
+    const press = this.stackPress;
+    if (!press) return;
+    if (!session.engaged) {
+      if (!this.engage(session, x, y)) return;
+      // A window that opened or closed since the press can have changed it.
+      session.sourceFrame = this.tileOf(session.window, session.workspaceId, session.sourceMon);
+      this.hooks.endFollowingAnimation(session.window);
+      session.window.activate(global.get_current_time());
+      // The focus moving elsewhere cancels the drag from inside the call.
+      if (this.stackPress !== press) return;
+    }
+    session.window.move_frame(
+      true,
+      Math.round(press.frameOrigin.x + x - session.startX),
+      Math.round(press.frameOrigin.y + y - session.startY),
+    );
+    this.preview(session, x, y, mods);
+  }
+
+  private finishStackDrop(): void {
+    const press = this.stackPress;
+    const session = this.session;
+    if (!press || !session) return;
+    this.finishStackPress();
+    if (!session.engaged) press.clicked?.activate(global.get_current_time());
+    else if (session.resolved.kind === "release")
+      this.releaseStack(session, press.members, session.resolved.targetMon);
+    this.onGrabEnd(session.window);
+  }
+
+  private finishStackPress(): void {
+    const press = this.stackPress;
+    if (!press) return;
+    this.stackPress = null;
+    Clutter.Event.remove_filter(press.filter);
+    press.grab.dismiss();
+    for (const member of press.members) this.dragging.delete(member);
+  }
+
+  cancelStackDrag(closing?: MetaWindow): void {
+    const session = this.session;
+    const press = this.stackPress;
+    if (!press || !session) return;
+    if (session.engaged && session.window !== closing)
+      session.window.move_frame(true, press.frameOrigin.x, press.frameOrigin.y);
+    this.finishStackPress();
+    session.resolved = { kind: "none" };
+    this.onGrabEnd(session.window);
+  }
+
+  validateStackDrag(): void {
+    const press = this.stackPress;
+    const session = this.session;
+    if (!press || !session) return;
+    const leaf = this.hooks.model.leafOf(session.window);
+    const members = leaf ? membersOf(leaf) : [];
+    if (
+      press.grab.is_revoked() ||
+      leaf?.window !== session.window ||
+      !this.hooks.model.contains(session.window, session.workspaceId, session.sourceMon) ||
+      members.length !== press.members.length ||
+      members.some((w, i) => w !== press.members[i]) ||
+      this.hooks.isFocusMode(session.workspaceId, session.sourceMon) ||
+      this.hooks.isNoTiling(session.workspaceId, session.sourceMon)
+    ) {
+      this.cancelStackDrag();
+    }
+  }
+
+  // Activating a window with a modal dialog focuses the dialog.
+  stackFocusChanged(window: MetaWindow): void {
+    const held = this.session?.window;
+    if (window !== held && !transientAncestor(window, (w) => w === held)) this.interruptStackDrag();
+  }
+
+  // Ends a stack's drag, but not a press that may still be a click.
+  interruptStackDrag(): void {
+    if (this.session?.engaged) this.cancelStackDrag();
+  }
+
+  private releaseStack(session: DragSession, members: MetaWindow[], targetMon: number): void {
+    const shown = session.window;
+    const frame = shown.get_frame_rect();
+    const area = this.hooks.workspaceManager.getWorkAreaForMonitor(session.workspaceId, targetMon);
+    const onTarget = this.hooks.workspaceManager.getMonitorIndexForWindow(shown) === targetMon;
+    for (const window of members) this.dragging.add(window);
+    // The pointer can reach another monitor before enough of the frame does.
+    // Only in that case place the shown window within the destination first.
+    if (!onTarget) {
+      const x = Math.max(area.x, Math.min(frame.x, area.x + area.width - frame.width));
+      const y = Math.max(area.y, Math.min(frame.y, area.y + area.height - frame.height));
+      shown.move_frame(true, x, y);
+      if (this.hooks.workspaceManager.getMonitorIndexForWindow(shown) !== targetMon)
+        shown.move_to_monitor(targetMon);
+    }
+    const landed = shown.get_frame_rect();
+    for (const window of members) {
+      if (window !== shown) {
+        window.move_resize_frame(true, landed.x, landed.y, landed.width, landed.height);
+        if (this.hooks.workspaceManager.getMonitorIndexForWindow(window) !== targetMon)
+          window.move_to_monitor(targetMon);
+      }
+      this.hooks.rehome(window);
+    }
+    for (const window of members) this.dragging.delete(window);
+    session.resolved = { kind: "none" };
   }
 
   private onGrabBegin(window: MetaWindow, op: Meta.GrabOp): void {
@@ -421,24 +619,10 @@ export class DragController {
     const fromNoTiling = !wasFloating && this.hooks.isNoTiling(workspaceId, sourceMon);
     const floats = wasFloating || fromNoTiling;
 
-    let sourceFrame: Rect | null = null;
-    if (!floats) {
-      const tree = this.hooks.model.treeFor(workspaceId, sourceMon);
-      const leaf = tree ? findLeaf(tree, window) : null;
-      if (tree && leaf) {
-        const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, sourceMon);
-        const r = leafRect(tree, leaf, workArea);
-        if (r) {
-          const gapInner = this.hooks.settings?.gapInner ?? 0;
-          const gapOuter = this.hooks.settings?.gapOuter ?? 0;
-          const [gapped] = applyGaps([{ window, ...r }], workArea, gapInner, gapOuter);
-          sourceFrame = { x: gapped.x, y: gapped.y, width: gapped.width, height: gapped.height };
-        }
-      }
-    } else {
-      const fr = window.get_frame_rect();
-      sourceFrame = { x: fr.x, y: fr.y, width: fr.width, height: fr.height };
-    }
+    const frame = window.get_frame_rect();
+    const sourceFrame: Rect | null = floats
+      ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height }
+      : this.tileOf(window, workspaceId, sourceMon);
 
     const [startX, startY] = global.get_pointer();
 
@@ -448,6 +632,7 @@ export class DragController {
       sourceMon,
       sourceFrame,
       wasFloating: floats,
+      wholeStack: false,
       fromNoTiling,
       inFocusMode,
       resolved: { kind: "none" },
@@ -468,6 +653,20 @@ export class DragController {
     // click costs no St.Widget and no accent lookup.
     this.startTick(window);
     this.log.debug("drag begin: %s (floating=%s)", window.get_title() ?? "?", wasFloating);
+  }
+
+  // The window's tile, gaps taken off; null when it has none on that monitor.
+  private tileOf(window: MetaWindow, workspaceId: number, monitorIndex: number): Rect | null {
+    const tree = this.hooks.model.treeFor(workspaceId, monitorIndex);
+    const leaf = tree ? findLeaf(tree, window) : null;
+    if (!tree || !leaf) return null;
+    const workArea = this.hooks.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
+    const r = leafRect(tree, leaf, workArea);
+    if (!r) return null;
+    const gapInner = this.hooks.settings?.gapInner ?? 0;
+    const gapOuter = this.hooks.settings?.gapOuter ?? 0;
+    const [gapped] = applyGaps([{ window, ...r }], workArea, gapInner, gapOuter);
+    return { x: gapped.x, y: gapped.y, width: gapped.width, height: gapped.height };
   }
 
   private onGrabEnd(window: MetaWindow): void {
@@ -534,12 +733,17 @@ export class DragController {
       case "stack": {
         // Into the target's stack, shown there. A floating window is
         // un-floated only once it is in.
-        if (!this.hooks.stackOnto(session.window, resolved.target)) {
+        if (
+          !(session.wholeStack
+            ? this.hooks.stackLeafOnto(session.workspaceId, window, resolved.targetMon, resolved.target)
+            : this.hooks.stackOnto(window, resolved.target))
+        ) {
           if (session.fromNoTiling) this.hooks.dropFree(window);
           this.hooks.requestRelayout();
           return;
         }
         if (session.wasFloating) this.hooks.floating.unfloat(session.window);
+        if (session.wholeStack) this.hooks.requestRelayout();
         return;
       }
 
@@ -547,7 +751,8 @@ export class DragController {
         if (session.wasFloating) this.hooks.floating.unfloat(session.window);
         // Also for one dragged as floating from a tree; a floating
         // window has no leaf to remove.
-        this.hooks.model.placeAlone(session.window, session.workspaceId, resolved.targetMon);
+        if (session.wholeStack) this.hooks.moveLeaf(session.workspaceId, window, resolved.targetMon, null);
+        else this.hooks.model.placeAlone(session.window, session.workspaceId, resolved.targetMon);
         this.hooks.requestRelayout();
         return;
       }
@@ -557,14 +762,16 @@ export class DragController {
         // leaves the model as it was: a tiled window snaps back, a floating
         // one stays where it was dropped, un-floated only once accepted.
         if (
-          !this.hooks.tryInsertNextTo(
-            session.workspaceId,
-            session.window,
-            resolved.targetMon,
-            resolved.target,
-            resolved.axis,
-            resolved.place,
-          )
+          !(session.wholeStack
+            ? this.hooks.moveLeaf(session.workspaceId, window, resolved.targetMon, resolved)
+            : this.hooks.tryInsertNextTo(
+                session.workspaceId,
+                session.window,
+                resolved.targetMon,
+                resolved.target,
+                resolved.axis,
+                resolved.place,
+              ))
         ) {
           if (session.fromNoTiling) this.hooks.dropFree(window);
           this.hooks.requestRelayout();
@@ -613,11 +820,27 @@ export class DragController {
     if (!session) return;
 
     const [px, py, mods] = global.get_pointer();
+    if (this.stackPress) {
+      this.validateStackDrag();
+      if (!this.stackPress) return;
+      // A quick click's release may already be queued when the press installs
+      // the event filter, which then never sees it. One tick is left for the
+      // filter, whose events carry where the button was let go.
+      const up = (mods & BUTTON1_MASK) === 0;
+      if (up && this.stackPress.released) this.finishStackDrop();
+      else if (!up && session.engaged) this.preview(session, px, py, mods);
+      if (this.stackPress) this.stackPress.released = up;
+      return;
+    }
     if ((mods & BUTTON1_MASK) !== 0) session.buttonSeen = true;
     else if (session.buttonSeen) return;
 
     if (!session.engaged && !this.engage(session, px, py)) return;
 
+    this.preview(session, px, py, mods);
+  }
+
+  private preview(session: DragSession, px: number, py: number, mods: number): void {
     const resolved = this.resolveDrop(session, px, py, mods);
     session.resolved = resolved;
     if ("previewRect" in resolved) this.showOverlay(resolved.previewRect, resolved.kind === "stack");
@@ -644,7 +867,7 @@ export class DragController {
   private resolveDrop(session: DragSession, px: number, py: number, mods: number): DropResolution {
     // Alt wins over Ctrl, and a focus-mode drag takes no other drop. A window
     // still maximized does not float: the layout would take its room back.
-    const alt = altFloats(mods) && !session.window.is_maximized();
+    const alt = !session.wholeStack && altFloats(mods) && !session.window.is_maximized();
     if (session.inFocusMode) return alt ? { kind: "float" } : { kind: "none" };
     // Floating windows drag freely unless Ctrl is held; tiled drags are
     // always live.

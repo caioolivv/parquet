@@ -146,6 +146,8 @@ export class Coordinator {
     isAnimating: (window): boolean => this.applier.isAnimating(window),
     afterCommit: (window, ready): (() => void) | null => this.applier.afterCommit(window, ready),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
+    pressStack: (actor, leaf, clicked, event): void =>
+      this.dragController.pressStack(actor, leaf, clicked, event),
     relayout: (): void => this.relayouts.request(),
   });
   // The ring around the focused window.
@@ -297,6 +299,10 @@ export class Coordinator {
           axis,
           place,
         ),
+      moveLeaf: (ws, window, mon, insertion): boolean =>
+        this.model.tryMoveLeaf(this.editScope(ws, window, true), "drop stack", window, mon, insertion),
+      stackLeafOnto: (ws, window, mon, target): boolean =>
+        this.model.tryStackLeafOnto(this.editScope(ws, window, true), "drop stack", window, mon, target),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean =>
         Commands.stackOnto(this.commands, window, target, "drop", true),
       stackInset: (window: MetaWindow): number => this.stackInset(window),
@@ -363,6 +369,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onAdded((window, ctx) => {
+        this.dragController.interruptStackDrag();
         // Before the relayout, as for a window removed.
         this.resizeHold.stop();
         const presized = this.presize.settle(window);
@@ -479,6 +486,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onFocusChanged((newFocus) => {
+        this.dragController.stackFocusChanged(newFocus);
         this.resizeHold.focusChanged(newFocus);
         // A thumbnail's window got focus (click, Alt+Tab, dock, the app
         // itself): it becomes the centered window, so nobody types into one
@@ -502,6 +510,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.tracker.onUntrackedFocus((window) => {
+        this.dragController.stackFocusChanged(window);
         // A dialog over a thumbnail's window sits over something nobody can
         // see: center that window so the user sees what the dialog belongs to.
         const ancestor = this.thumbnailAncestorOf(window);
@@ -560,6 +569,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.workspaceManager.onActiveWorkspaceChanged(() => {
+        this.dragController.cancelStackDrag();
         this.applier.cancelShake();
         this.resizeHold.stop();
         this.focusMode.clearSelection("workspace changed");
@@ -576,6 +586,7 @@ export class Coordinator {
 
     this.unsubscribers.push(
       this.workspaceManager.onMonitorsChanged(() => {
+        this.dragController.cancelStackDrag();
         this.handleMonitorsChanged();
       }),
     );
@@ -601,6 +612,7 @@ export class Coordinator {
     this.lockGuard.start();
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.handleUnlocked()));
     // The top bar's button is gone while locked, and so is any pick.
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.dragController.cancelStackDrag()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.rulePicker.cancel()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.syncPanel()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.screenModes.syncPanel()));
@@ -694,6 +706,7 @@ export class Coordinator {
     this.pickService.destroy();
     // Nothing may stay hidden once the extension is gone: a stack's members
     // are shown at its tile, on top of each other.
+    this.dragController.cancelStackDrag();
     this.stackStrips.destroy();
     this.focusBorder.destroy();
     this.stacks.destroy();
@@ -1349,6 +1362,7 @@ export class Coordinator {
   // The relayout itself, which only RelayoutSchedule calls: it holds every
   // relayout back while locked, and never runs one inside another.
   private performRelayout(motion: MotionKind): void {
+    this.dragController.validateStackDrag();
     // Windows under the pointer's drag or a held resize shortcut are placed
     // without animation, once per frame.
     const live = this.dragController.anyDragging() || this.resizeHold.isMoving();

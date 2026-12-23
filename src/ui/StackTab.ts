@@ -30,6 +30,7 @@ export interface StackTabHooks {
   scroll(event: unknown): boolean;
   // The pointer came onto the tab or left it.
   hovered(): void;
+  press(event: Clutter.Event): void;
 }
 
 type Signal = { target: { disconnect(id: number): void }; id: number };
@@ -96,7 +97,11 @@ export class StackTab {
         return Clutter.EVENT_STOP;
       }
       if (button !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
-      window.activate(global.get_current_time());
+      // A press on the close button is the button's: it bubbles up here too.
+      // See docs/mutter.md, "Shell internals".
+      const target = global.stage.get_event_actor(event) ?? null;
+      if (target !== null ? close.contains(target) : close.hover) return Clutter.EVENT_PROPAGATE;
+      hooks.press(event);
       return Clutter.EVENT_STOP;
     };
     this.signals.push({

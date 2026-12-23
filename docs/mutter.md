@@ -383,6 +383,13 @@ author's laptop; they show an order of magnitude, not a guarantee.
   The shell's own top-bar drag (`ui/panel.js`) calls `begin_grab_op` with the
   pointer's sprite and position. A null sprite segfaults the shell, although
   the introspection data marks it nullable.
+- A move grab begun on a stack's tab bar, above the window's frame, moves
+  the frame up to the pointer. A Clutter stage grab and a `move_frame` by
+  pointer travel preserve the offset, including at 125% scale. A stage
+  event filter receives motion and release throughout that grab, including
+  when the pointer leaves the bar. A very quick click can queue its release
+  before a filter installed by the press sees it; the seat's button state
+  still reports that it has been released.
 - A new virtual pointer starts at (0, 0), the hot corner: the overview opens,
   skews a grab and takes the keyboard focus for its search, unless hot corners
   are off.
