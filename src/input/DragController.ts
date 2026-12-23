@@ -6,6 +6,7 @@ import St from "gi://St";
 
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
+import { dropOnTile, type DropResolution } from "../model/Drop.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import { applyGaps } from "../model/Gaps.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
@@ -28,7 +29,6 @@ import {
   type RatioBounds,
   subtreeMinSpan,
 } from "../model/MinSize.js";
-import { splitRect } from "../model/Rect.js";
 import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
@@ -86,28 +86,6 @@ export interface DragHooks {
 }
 
 type Rect = WorkAreaRect;
-type Zone = "center" | "left" | "right" | "top" | "bottom";
-
-type DropResolution =
-  | { kind: "none" }
-  // Alt held over a tiled window: it floats where it is.
-  | { kind: "float" }
-  // Onto a monitor with tiling off: the window leaves the tiles and stays.
-  | { kind: "release" }
-  | { kind: "snap-back"; previewRect: Rect }
-  | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
-  | { kind: "swap"; targetMon: number; target: MetaWindow; previewRect: Rect }
-  // Ctrl held over a tile's center: the window joins its stack.
-  | { kind: "stack"; targetMon: number; target: MetaWindow; previewRect: Rect }
-  | {
-      kind: "split-insert";
-      targetMon: number;
-      target: MetaWindow;
-      axis: SplitAxis;
-      place: "before" | "after";
-      previewRect: Rect;
-    };
-
 type DragSession = {
   window: MetaWindow;
   workspaceId: number;
@@ -187,7 +165,6 @@ type ResizeSession = ResizePendingCorner | ResizeLocked | ResizeSnapBack;
 const TICK_TIMELINE_MS = 1000;
 const OVERLAY_BORDER_RADIUS_PX = 12;
 const DRAG_PREVIEW_OPACITY = 0.4;
-const DROP_ZONE_EDGE_FRACTION = 0.25;
 // Minimum pixel dominance gap before a corner drag locks to one axis.
 const CORNER_LOCK_THRESHOLD_PX = 10;
 // Pointer travel required before a move grab engages the drop preview. Below
@@ -278,101 +255,6 @@ function overlayStyle(accentHex: string, stacking = false): string {
     `border: ${stacking ? 6 : 2}px solid ${accentHex};` +
     `border-radius: ${OVERLAY_BORDER_RADIUS_PX}px;`
   );
-}
-
-// The zone of a tile the pointer is over: its center, or the edge it is
-// nearest. Each edge takes a quarter of the tile's width or height.
-function zoneFor(hit: WindowFrame, px: number, py: number): Zone {
-  const f = DROP_ZONE_EDGE_FRACTION;
-  const dx = (px - hit.x) / hit.width;
-  const dy = (py - hit.y) / hit.height;
-
-  if (dx >= f && dx <= 1 - f && dy >= f && dy <= 1 - f) {
-    return "center";
-  }
-  const dists = [
-    { z: "left" as Zone, d: dx },
-    { z: "right" as Zone, d: 1 - dx },
-    { z: "top" as Zone, d: dy },
-    { z: "bottom" as Zone, d: 1 - dy },
-  ];
-  dists.sort((a, b) => a.d - b.d);
-  return dists[0].z;
-}
-
-// Edge zone: split-insert. Derive preview from the un-gapped tile rect so
-// the split math matches the BSP tree, then apply gaps to the halves so the
-// overlay reflects the final post-relayout positions (not the gapped hit rect
-// divided by 2, which would be too small).
-function splitInsertAt(
-  hit: WindowFrame,
-  zone: Exclude<Zone, "center">,
-  rawFrames: WindowFrame[],
-  workArea: WorkAreaRect,
-  gapInner: number,
-  gapOuter: number,
-  targetMon: number,
-): DropResolution {
-  let axis: SplitAxis;
-  let place: "before" | "after";
-  const splitAxis: SplitAxis = zone === "left" || zone === "right" ? "vertical" : "horizontal";
-  const rawHit = rawFrames.find((f) => f.window === hit.window) ?? hit;
-  const [rawFirst, rawSecond] = splitRect(rawHit, splitAxis, 0.5);
-  const [gappedFirst] = applyGaps([{ window: hit.window, ...rawFirst }], workArea, gapInner, gapOuter);
-  const [gappedSecond] = applyGaps([{ window: hit.window, ...rawSecond }], workArea, gapInner, gapOuter);
-  let previewRect: Rect;
-  switch (zone) {
-    case "left":
-      axis = "vertical";
-      place = "before";
-      previewRect = {
-        x: gappedFirst.x,
-        y: gappedFirst.y,
-        width: gappedFirst.width,
-        height: gappedFirst.height,
-      };
-      break;
-    case "right":
-      axis = "vertical";
-      place = "after";
-      previewRect = {
-        x: gappedSecond.x,
-        y: gappedSecond.y,
-        width: gappedSecond.width,
-        height: gappedSecond.height,
-      };
-      break;
-    case "top":
-      axis = "horizontal";
-      place = "before";
-      previewRect = {
-        x: gappedFirst.x,
-        y: gappedFirst.y,
-        width: gappedFirst.width,
-        height: gappedFirst.height,
-      };
-      break;
-    case "bottom":
-    default:
-      axis = "horizontal";
-      place = "after";
-      previewRect = {
-        x: gappedSecond.x,
-        y: gappedSecond.y,
-        width: gappedSecond.width,
-        height: gappedSecond.height,
-      };
-      break;
-  }
-
-  return {
-    kind: "split-insert",
-    targetMon,
-    target: hit.window,
-    axis,
-    place,
-    previewRect,
-  };
 }
 
 // The split whose line the dragged edge is, and the child of it that holds
@@ -792,7 +674,7 @@ export class DragController {
 
     // A tiled window dropped where tiling is off stays where it is dropped.
     if (this.hooks.isNoTiling(session.workspaceId, cursorMon)) {
-      return session.wasFloating ? { kind: "none" } : { kind: "release" };
+      return session.wasFloating ? { kind: "none" } : { kind: "release", targetMon: cursorMon };
     }
 
     const tree = this.hooks.model.treeFor(session.workspaceId, cursorMon);
@@ -855,24 +737,17 @@ export class DragController {
       return { kind: "none" };
     }
 
-    const zone = zoneFor(hit, px, py);
-
-    if (zone === "center") {
-      const fullRect: Rect = { x: hit.x, y: hit.y, width: hit.width, height: hit.height };
-      // A floating window is only resolved with Ctrl held, so it always
-      // stacks here.
-      if (session.wasFloating || (mods & CTRL_MASK) !== 0) {
-        return { kind: "stack", targetMon: cursorMon, target: hit.window, previewRect: fullRect };
-      }
-      return {
-        kind: "swap",
-        targetMon: cursorMon,
-        target: hit.window,
-        previewRect: fullRect,
-      };
-    }
-
-    return splitInsertAt(hit, zone, rawFrames, workArea, gapInner, gapOuter, cursorMon);
+    return dropOnTile(
+      hit,
+      px,
+      py,
+      session.wasFloating || (mods & CTRL_MASK) !== 0,
+      rawFrames,
+      workArea,
+      gapInner,
+      gapOuter,
+      cursorMon,
+    );
   }
 
   private onResizeGrabBegin(window: MetaWindow, op: number, isCorner: boolean): void {
