@@ -185,17 +185,6 @@ If you speak Spanish or French, corrections are very welcome. To add a
 language, copy `po/parquet@caioolivv.github.io.pot` to `po/<language>.po`, fill
 it in and open a pull request.
 
-## Known limitations
-
-- Floating windows are moved, resized and focused with the mouse, not with
-  Parquet's shortcuts.
-- Some apps open their child windows as if they were separate windows, so they
-  get tiled. A window rule fixes it for that app.
-- Some apps flash for a moment when they open or when they change size on their
-  own.
-
-The rest is in the [open issues](https://github.com/caioolivv/parquet/issues).
-
 ## Contributing
 
 Bug reports and ideas are welcome as
