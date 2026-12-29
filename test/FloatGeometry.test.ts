@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../src/model/FloatGeometry.js";
+import {
+  computeFloatFrame,
+  coversMostOfWorkArea,
+  floatEntry,
+  floatStep,
+  isStillAtPlacement,
+} from "../src/model/FloatGeometry.js";
 import type { WorkAreaRect } from "../src/model/types.js";
 
 const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
@@ -105,5 +111,45 @@ describe("coversMostOfWorkArea", () => {
     assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1728, height: 944 }, WA), true);
     assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1728, height: 900 }, WA), false);
     assert.equal(coversMostOfWorkArea({ x: 0, y: 0, width: 1700, height: 1048 }, WA), false);
+  });
+});
+
+describe("floatStep", () => {
+  const frame = { x: 640, y: 356, width: 640, height: 400 };
+
+  it("moves 5% of the work area's width or height, keeping the size", () => {
+    assert.deepEqual(floatStep(frame, WA, "left"), { ...frame, x: 544 });
+    assert.deepEqual(floatStep(frame, WA, "right"), { ...frame, x: 736 });
+    assert.deepEqual(floatStep(frame, WA, "up"), { ...frame, y: 304 });
+    assert.deepEqual(floatStep(frame, WA, "down"), { ...frame, y: 408 });
+  });
+
+  it("stops at the edge", () => {
+    assert.deepEqual(floatStep({ ...frame, x: 1270 }, WA, "right"), { ...frame, x: 1280 });
+    assert.deepEqual(floatStep({ ...frame, y: 40 }, WA, "up"), { ...frame, y: 32 });
+  });
+
+  it("is null at the edge or past it", () => {
+    assert.equal(floatStep({ ...frame, x: 1280 }, WA, "right"), null);
+    assert.equal(floatStep({ ...frame, x: -5 }, WA, "left"), null);
+    assert.equal(floatStep({ ...frame, y: 680 }, WA, "down"), null);
+    assert.equal(floatStep({ ...frame, width: 3000 }, WA, "right"), null);
+  });
+});
+
+describe("floatEntry", () => {
+  const frame = { x: 1280, y: 600, width: 640, height: 400 };
+  const next = { x: 1920, y: 0, width: 1280, height: 720 };
+
+  it("comes in by the near edge, the other coordinate kept inside", () => {
+    assert.deepEqual(floatEntry(frame, next, "right"), { ...frame, x: 1920, y: 320 });
+    assert.deepEqual(floatEntry(frame, next, "left"), { ...frame, x: 2560, y: 320 });
+    assert.deepEqual(floatEntry(frame, next, "down"), { ...frame, x: 1920, y: 0 });
+    assert.deepEqual(floatEntry(frame, next, "up"), { ...frame, x: 1920, y: 320 });
+  });
+
+  it("keeps the top left corner of a window that does not fit", () => {
+    const large = { ...frame, width: 1600, height: 900 };
+    assert.deepEqual(floatEntry(large, next, "left"), { ...large, x: 1920, y: 0 });
   });
 });

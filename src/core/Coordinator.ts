@@ -266,8 +266,13 @@ export class Coordinator {
       isOnNoTilingKey: (window): boolean => this.screenModes.isOnNoTilingKey(window),
       blockedByMode: (window, command): boolean => this.screenModes.blockedByMode(window, command),
       blockedByFocusMode: (window, command): boolean => this.screenModes.blockedByFocusMode(window, command),
+      blockedByNoTiling: (window, command): boolean => this.screenModes.blockedByNoTiling(window, command),
       startSelection: (focused, direction): boolean => this.screenModes.startSelection(focused, direction),
       raise: (window): void => this.maximizePolicy.raise(window),
+      moveFloating: (window, rect): void => {
+        this.floating.setMoved(window, this.readFrame(window), rect);
+        this.applier.placeFloating({ window, ...rect });
+      },
     };
     this.resizeHold = new ResizeHold(
       {
@@ -876,12 +881,14 @@ export class Coordinator {
   // tile may no longer name that sibling). A float the user moved, or one
   // maximized when floated, re-tiles where it is.
   private unfloat(window: MetaWindow): void {
+    // Where it was sent, if the client has yet to follow. Read first:
+    // unfloat() forgets it.
+    const liveFrame = this.floating.standsAt(window, this.readFrame(window));
     const record = this.floating.unfloat(window);
     const saved = record?.frame ?? null;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const liveFrame = window.get_frame_rect();
     const placed = record?.placement ?? null;
     const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
     const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
@@ -1052,7 +1059,6 @@ export class Coordinator {
     const directional = {
       focus: Commands.focusInDirection,
       swap: Commands.swapInDirection,
-      move: Commands.moveInDirection,
       stack: Commands.stackInDirection,
     };
     for (const [command, run] of Object.entries(directional)) {
@@ -1064,6 +1070,23 @@ export class Coordinator {
       bindings[name] = (): void => {
         this.keyHold.stop();
         run();
+      };
+    }
+    for (const direction of DIRECTIONS) {
+      const name = `move-${direction}`;
+      bindings[name] = {
+        // Autorepeat moves a tile again, as it does with the other commands.
+        autorepeat: true,
+        press: (modifiers, repeated): void => {
+          if (!repeated) this.keyHold.stop();
+          const float = Commands.moveInDirection(c, direction, repeated);
+          if (!float) return;
+          const repeat = Commands.floatRepeat(c, float, direction);
+          this.keyHold.begin(name, float, modifiers, {
+            tick: (heldMs) => !this.dragController.anyDragging() && repeat(heldMs),
+          });
+        },
+        release: (): void => this.keyHold.release(name),
       };
     }
     for (const direction of DIRECTIONS) {

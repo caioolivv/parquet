@@ -195,3 +195,33 @@ describe("where a floating window stands", () => {
     assert.deepEqual(floating.standsAt(a, from), from);
   });
 });
+
+describe("FloatingState.setMoved", () => {
+  const from = { x: 0, y: 0, width: 640, height: 400 };
+  const to = { ...from, x: 96 };
+
+  it("forgets where the window was centered and keeps where it was sent", () => {
+    const floating = new FloatingState();
+    floating.save(a, from);
+    floating.setPlacement(a, from);
+    floating.setMoved(a, from, to);
+    assert.deepEqual(floating.standsAt(a, from), to);
+    assert.equal(floating.unfloat(a)?.placement, null);
+  });
+
+  it("counts from the last place while the client answers the earlier ones", () => {
+    const floating = new FloatingState();
+    floating.save(a, from);
+    const last = { ...to, x: 192 };
+    floating.setMoved(a, from, to);
+    floating.setMoved(a, from, last);
+    assert.deepEqual(floating.standsAt(a, from), last);
+    assert.deepEqual(floating.standsAt(a, to), last, "the first move answered, the second not");
+    const next = { ...to, x: 288 };
+    floating.setMoved(a, to, next);
+    assert.deepEqual(floating.standsAt(a, last), next);
+    // Arrived: a place on the way is then one the user can choose.
+    floating.setMoved(a, next, last);
+    assert.deepEqual(floating.standsAt(a, to), to);
+  });
+});

@@ -22,7 +22,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `FrameFit` | `max-size,serial,paints,min-size,refit,random` |
 | `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,paints,random` |
 | `RefusalShake` | `refusal-shake,idle-work,enable-disable` |
-| `KeyHold`, `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work` |
+| `KeyHold`, `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work,float-directional` |
 | `SpawnGuard` | `serial,paints,random,app-sizes,child-windows` |
 | `UnmaximizeSettle` | `serial,paints,auto-maximize,float,random` |
 | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,rule-float` |

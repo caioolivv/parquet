@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Direction } from "./LayoutTree.js";
 import type { WorkAreaRect } from "./types.js";
 
 // Geometry for placing floating windows and interpreting their frames, so
@@ -80,6 +81,50 @@ export function isStillAtPlacement(placed: WorkAreaRect, live: WorkAreaRect): bo
   return (
     Math.abs(placed.x - live.x) <= MOVED_TOLERANCE_PX && Math.abs(placed.y - live.y) <= MOVED_TOLERANCE_PX
   );
+}
+
+// The share of the work area's width or height one press moves a float by.
+const MOVE_STEP_FRACTION = 0.05;
+
+// `frame` one step toward `direction`, stopped at the work area's edge, or null
+// when it is at that edge or past it. The size stays.
+export function floatStep(
+  frame: WorkAreaRect,
+  area: WorkAreaRect,
+  direction: Direction,
+): WorkAreaRect | null {
+  const horizontal = direction === "left" || direction === "right";
+  const step = Math.round((horizontal ? area.width : area.height) * MOVE_STEP_FRACTION);
+  const { x, y, width, height } = frame;
+  switch (direction) {
+    case "left":
+      return x <= area.x ? null : { x: Math.max(area.x, x - step), y, width, height };
+    case "up":
+      return y <= area.y ? null : { x, y: Math.max(area.y, y - step), width, height };
+    case "right": {
+      const last = area.x + area.width - width;
+      return x >= last ? null : { x: Math.min(last, x + step), y, width, height };
+    }
+    case "down": {
+      const last = area.y + area.height - height;
+      return y >= last ? null : { x, y: Math.min(last, y + step), width, height };
+    }
+  }
+}
+
+// `frame` just inside the edge of `area` it comes in by, moving `direction`,
+// its other coordinate kept within the area. One too large for the area keeps
+// its top left corner inside.
+export function floatEntry(frame: WorkAreaRect, area: WorkAreaRect, direction: Direction): WorkAreaRect {
+  const { width, height } = frame;
+  const x = direction === "right" ? area.x : direction === "left" ? area.x + area.width - width : frame.x;
+  const y = direction === "down" ? area.y : direction === "up" ? area.y + area.height - height : frame.y;
+  return {
+    x: Math.max(area.x, Math.min(x, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(y, area.y + area.height - height)),
+    width,
+    height,
+  };
 }
 
 // True when a rect covers most of the work area — a maximized or

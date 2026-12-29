@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Resize } from "../input/ResizeHold.js";
+import { floatEntry, floatStep, isStillAtPlacement } from "../model/FloatGeometry.js";
 import type { FloatingState } from "../model/FloatingState.js";
-import { RESIZE_STEP } from "../model/HeldResize.js";
+import { HOLD_DELAY_MS, RESIZE_STEP } from "../model/HeldResize.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
@@ -36,6 +37,9 @@ import type { RelayoutSchedule } from "./RelayoutSchedule.js";
 
 const log = new Logger("Commands");
 
+// Between the steps of a float a held move shortcut carries on.
+const FLOAT_REPEAT_MS = 100;
+
 export interface CommandHooks {
   model: LayoutModel;
   workspaceManager: WorkspaceManager;
@@ -56,10 +60,13 @@ export interface CommandHooks {
   // Whether `command` does nothing on the window's screen, as its mode says.
   blockedByMode: (window: MetaWindow, command: string) => boolean;
   blockedByFocusMode: (window: MetaWindow, command: string) => boolean;
+  blockedByNoTiling: (window: MetaWindow, command: string) => boolean;
   // Starts a thumbnail selection instead, if focus mode's strip is that way.
   startSelection: (focused: MetaWindow, direction: Direction) => boolean;
   // Raises a window directional focus moved to.
   raise: (window: MetaWindow) => void;
+  // Sends a floating window the user moves to `rect`.
+  moveFloating: (window: MetaWindow, rect: WorkAreaRect) => void;
 }
 
 // Every tile on the workspace's screens that show theirs: a screen in focus
@@ -191,11 +198,16 @@ export function cycleFocusedStack(h: CommandHooks, steps: number): void {
 // Moves the focused window or its whole stack in `direction`: beside the
 // tile there, onto an empty monitor beyond the edge, or round its sibling
 // at the edge. Refused, with nothing changed, when the windows would not fit.
-export function moveInDirection(h: CommandHooks, direction: Direction): void {
+// A floating window moves by a step instead, and is returned if it did, for a
+// shortcut still held to carry on. `repeated`: the keyboard's autorepeat,
+// which moves tiles again but leaves a float to the hold.
+export function moveInDirection(h: CommandHooks, direction: Direction, repeated: boolean): MetaWindow | null {
   const focused = h.tracker.getFocusedManaged();
-  if (!focused) return;
-  if (h.blockedByMode(focused, "move")) return;
-  if (h.floating.isFloating(focused)) return;
+  if (!focused) return null;
+  if (h.blockedByNoTiling(focused, "move")) return null;
+  // Before focus mode: a float is not in its strip.
+  if (h.floating.isFloating(focused)) return !repeated && moveFloat(h, focused, direction) ? focused : null;
+  if (h.blockedByFocusMode(focused, "move")) return null;
 
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
   const sourceMon = h.workspaceManager.getMonitorIndexForWindow(focused);
@@ -217,6 +229,84 @@ export function moveInDirection(h: CommandHooks, direction: Direction): void {
         : insertBeside(h, move, frames, target);
   }
   if (moved) h.relayouts.request();
+  return null;
+}
+
+// Where a floating window stands, for a move to count from: where it was sent
+// while the client has yet to answer.
+function floatStance(h: CommandHooks, window: MetaWindow): FloatStance {
+  const live = h.readFrame(window);
+  const at = h.floating.standsAt(window, live);
+  // Once there, the size is the client's, which may not be the one asked for.
+  const { width, height } = isStillAtPlacement(at, live) ? live : at;
+  const frame = { x: at.x, y: at.y, width, height };
+  const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(window);
+  const areas = Array.from({ length: h.workspaceManager.getMonitorCount() }, (_, monitorIndex) => ({
+    monitorIndex,
+    area: h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
+  }));
+  const x = frame.x + width / 2;
+  const y = frame.y + height / 2;
+  // By its center, not get_monitor(), which lags a client yet to answer.
+  const own =
+    areas.find(({ area: a }) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ??
+    areas[h.workspaceManager.getMonitorIndexForWindow(window)];
+  return { frame, area: own.area, others: areas.filter((a) => a !== own) };
+}
+
+interface FloatStance {
+  frame: WorkAreaRect;
+  area: WorkAreaRect;
+  others: Array<{ monitorIndex: number; area: WorkAreaRect }>;
+}
+
+const isHeldInPlace = (window: MetaWindow): boolean =>
+  window.is_fullscreen() || window.maximized_horizontally || window.maximized_vertically;
+
+// A press of the move shortcut on a float: a step, or from the screen's edge
+// onto the monitor beyond it. Returns whether it moved.
+function moveFloat(h: CommandHooks, window: MetaWindow, direction: Direction): boolean {
+  // Maximized, snapped or full screen: not the user's to place by steps.
+  if (isHeldInPlace(window)) return false;
+  const { frame, area, others } = floatStance(h, window);
+  let next = floatStep(frame, area, direction);
+  if (!next) {
+    // Where tiling is off, no shortcut could bring it back.
+    const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(window);
+    const reachable = others.filter((o) => !h.isNoTiling(workspaceId, o.monitorIndex));
+    // The whole work area as the tile: any monitor beyond that edge.
+    const beyond = emptyMonitorInDirection(area, area, direction, reachable);
+    const target = reachable.find((o) => o.monitorIndex === beyond);
+    if (!target) {
+      h.shake(window);
+      return false;
+    }
+    next = floatEntry(frame, target.area, direction);
+  }
+  log.debug("move %s: float %s -> %s", direction, window.get_title() ?? "unknown", rectToString(next));
+  h.moveFloating(window, next);
+  return true;
+}
+
+// What a held move shortcut does to the float its press moved, each frame: one
+// more step every FLOAT_REPEAT_MS after the delay, up to the screen's edge.
+export function floatRepeat(
+  h: CommandHooks,
+  window: MetaWindow,
+  direction: Direction,
+): (heldMs: number) => boolean {
+  let due = HOLD_DELAY_MS;
+  return (heldMs) => {
+    if (h.tracker.getFocusedManaged() !== window || !h.floating.isFloating(window)) return false;
+    if (isHeldInPlace(window) || h.isOnNoTilingKey(window)) return false;
+    if (heldMs < due) return true;
+    const { frame, area } = floatStance(h, window);
+    const next = floatStep(frame, area, direction);
+    if (!next) return false;
+    due += FLOAT_REPEAT_MS;
+    h.moveFloating(window, next);
+    return true;
+  };
 }
 
 interface Move {

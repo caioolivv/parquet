@@ -13,11 +13,12 @@ import type { Settings } from "./Settings.js";
 // action IDs back to their names for input handled under a grab.
 
 // A shortcut whose release counts too, such as one that acts for as long as it
-// is held. The keyboard's autorepeat does not press it again.
+// is held. The keyboard's autorepeat presses it again only with `autorepeat`.
 export interface HeldShortcut {
-  // `modifiers`: those down as it was pressed.
-  press: (modifiers: number) => void;
+  // `modifiers`: those down as it was pressed. `repeated`: the autorepeat's.
+  press: (modifiers: number, repeated: boolean) => void;
   release: () => void;
+  autorepeat?: boolean;
 }
 
 export type Shortcut = (() => void) | HeldShortcut;
@@ -38,12 +39,15 @@ export class KeybindingRegistry {
     this.enabled = true;
     for (const [name, shortcut] of Object.entries(bindings)) {
       const schemaKey = `keybinding-${name}`;
+      let flags = Meta.KeyBindingFlags.NONE;
+      if (typeof shortcut !== "function") {
+        flags = Meta.KeyBindingFlags.TRIGGER_RELEASE;
+        if (!shortcut.autorepeat) flags |= Meta.KeyBindingFlags.IGNORE_AUTOREPEAT;
+      }
       const action = Main.wm.addKeybinding(
         schemaKey,
         settings.raw,
-        typeof shortcut === "function"
-          ? Meta.KeyBindingFlags.NONE
-          : Meta.KeyBindingFlags.TRIGGER_RELEASE | Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+        flags,
         Shell.ActionMode.NORMAL,
         (_display: Meta.Display, _window: Meta.Window, event: Clutter.Event) => {
           if (typeof shortcut === "function") {
@@ -54,7 +58,8 @@ export class KeybindingRegistry {
             shortcut.release();
           } else {
             this.log.debug("keybinding %s", name);
-            shortcut.press(event.get_state());
+            const repeated = (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED) !== 0;
+            shortcut.press(event.get_state(), repeated);
           }
         },
       );
