@@ -49,6 +49,7 @@ export interface DragHooks {
   floating: FloatingState;
   settings: Settings | undefined;
   requestRelayout: () => void;
+  animationsEnabled: () => boolean;
   // Ends an animation of ours that follows the window's frame, which
   // would otherwise go on drawing it toward a tile while the grab moves it.
   endFollowingAnimation: (w: MetaWindow) => void;
@@ -389,8 +390,8 @@ export class DragController {
     this.resizeSession = null;
   }
 
-  // A drag-resize holding a split: the one grab that relayouts as the pointer
-  // moves. A move drag or a held window does not.
+  // A drag-resize holding a split: the one grab that can relayout as the
+  // pointer moves. A move drag or a held window does not.
   isResizing(): boolean {
     return this.resizeSession?.kind === "locked";
   }
@@ -1140,7 +1141,9 @@ export class DragController {
     this.hooks.model.moveSplit(session.targetSplit, ratio);
 
     this.moveCompanion(session, ratio, wantsFirst);
-    this.hooks.requestRelayout();
+    // The other windows following the edge is motion like any other: with the
+    // desktop's animations off they take their new size once, at the release.
+    if (this.hooks.animationsEnabled()) this.hooks.requestRelayout();
   }
 
   // A corner grab locks to the axis the pointer has clearly moved along.

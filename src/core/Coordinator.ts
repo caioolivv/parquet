@@ -278,6 +278,7 @@ export class Coordinator {
       floating: this.floating,
       settings: this.settings,
       requestRelayout: (): void => this.relayouts.request(),
+      animationsEnabled,
       endFollowingAnimation: (w: MetaWindow): void => this.applier.endFollowingAnimation(w),
       minFrameSize: (w: MetaWindow): MinFrame => this.tileMinSize(w),
       trySwap: (workspaceId: number, a: MetaWindow, b: MetaWindow): boolean =>
