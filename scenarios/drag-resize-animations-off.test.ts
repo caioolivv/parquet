@@ -104,8 +104,13 @@ test("drag-resize: with animations off a neighbor's minimum still bounds the rel
 for (const [client, args] of CLIENTS) {
   test(`drag-resize: with animations off a stack's tab bar follows the dragged edge${client}`, async (t) => {
     await withSession(t, {}, async (s) => {
-      s.spawn("3", "100", "1", ...args);
-      await s.waitForWindows(3);
+      // One at a time: three slow ones at once can take the focus, and so
+      // their tiles, in another order.
+      for (const n of [1, 2, 3]) {
+        s.spawn("1", "0", "1", "--first-index", String(n), ...args);
+        await s.waitForWindows(n);
+        await s.settled();
+      }
       const [, , lower] = byPlace(await s.settled());
       await s.focus(lower.title);
       await s.keys("Super_L", "Shift_L", "Alt_L", "k");
