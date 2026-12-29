@@ -3,7 +3,7 @@
 // Test helper: open GTK windows a fixed number of milliseconds apart in
 // whatever compositor WAYLAND_DISPLAY points at.
 //
-//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--snap N] [--animate] [--app-id ID] [--first-index N]
+//   WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland gjs -m scripts/spawn-windows.js [count] [gapMs] [rounds] [holdMs] [--min-width N] [--min-height N] [--size WxH] [--slow-commit MS] [--maximized] [--fullscreen] [--fixed] [--max-size WxH] [--snap N] [--animate] [--app-id ID] [--first-index N]
 //
 //   count   windows per round            (default 2)
 //   gapMs   delay between window opens   (default 100)
@@ -44,6 +44,11 @@
 //           sends as an xdg-toplevel maximum size equal to its minimum: a
 //           client that never grows to a tile larger than its own size.
 //           Titles get " fixed".
+//   --max-size WxH
+//           let the *last* window of each round grow no larger than this, 0 for
+//           an axis without a limit: unlike --fixed it can be made smaller, so
+//           it answers a resize, late with --slow-commit. A GTK 3 client, like
+//           --snap's, with the same options ignored. Titles get " max<W>x<H>".
 //   --snap N
 //           round every size the window is given to a multiple of N, as a
 //           terminal rounds to whole cells, with no size limit declared (a
@@ -101,8 +106,10 @@ const sizeOption = takeOption("--size");
 const sizeMatch = sizeOption === undefined ? null : /^(\d+)x(\d+)$/.exec(sizeOption);
 if (sizeOption !== undefined && !sizeMatch) throw new Error(`--size wants WxH, got ${sizeOption}`);
 const snap = Number.parseInt(takeOption("--snap") ?? "0", 10) || 0;
-const { default: Gtk } = await import(`gi://Gtk?version=${snap > 0 ? "3.0" : "4.0"}`);
-const Gdk = snap > 0 ? (await import("gi://Gdk?version=3.0")).default : null;
+const maxMatch = /^(\d+)x(\d+)$/.exec(takeOption("--max-size") ?? "");
+const gtk3 = snap > 0 || maxMatch !== null;
+const { default: Gtk } = await import(`gi://Gtk?version=${gtk3 ? "3.0" : "4.0"}`);
+const Gdk = gtk3 ? (await import("gi://Gdk?version=3.0")).default : null;
 const [defaultWidth, defaultHeight] = sizeMatch ? [Number(sizeMatch[1]), Number(sizeMatch[2])] : [640, 400];
 const slowCommit = Number.parseInt(takeOption("--slow-commit") ?? "0", 10) || 0;
 // A flag, not an option: remove it before the positional numbers are parsed.
@@ -127,19 +134,42 @@ const [count = 2, gapMs = 100, rounds = 1, holdMs = 1500] = args
 
 // GDK sends the program name as the Wayland app id; it has to be set first.
 if (appId !== undefined) GLib.set_prgname(appId);
-Gtk.init(snap > 0 ? [] : undefined);
+Gtk.init(gtk3 ? [] : undefined);
 const loop = new GLib.MainLoop(null, false);
 let open = [];
 
-function openSnapping(round, index) {
+// A GTK 3 window, the only kind that can declare a size step or a maximum.
+function openHinted(round, index) {
+  const limited = maxMatch !== null && index === count;
+  const hint = (snap > 0 ? ` snap${snap}` : "") + (limited ? ` max${maxMatch[1]}x${maxMatch[2]}` : "");
   const win = new Gtk.Window({
-    title: `test-window r${round} w${index + firstIndex - 1} snap${snap}`,
+    title: `test-window r${round} w${index + firstIndex - 1}${hint}`,
     default_width: defaultWidth,
     default_height: defaultHeight,
   });
-  win.add(new Gtk.Label({ label: `round ${round}, window ${index}` }));
-  const hints = new Gdk.Geometry({ width_inc: snap, height_inc: snap, base_width: 0, base_height: 0 });
-  win.set_geometry_hints(null, hints, Gdk.WindowHints.RESIZE_INC | Gdk.WindowHints.BASE_SIZE);
+  const label = new Gtk.Label({ label: `round ${round}, window ${index}` });
+  if (slowCommit > 0) {
+    let last = "";
+    label.connect("draw", () => {
+      const size = `${label.get_allocated_width()}x${label.get_allocated_height()}`;
+      if (last && size !== last) GLib.usleep(slowCommit * 1000);
+      last = size;
+      return false;
+    });
+  }
+  win.add(label);
+  const hints = new Gdk.Geometry();
+  let mask = 0;
+  if (snap > 0) {
+    hints.width_inc = hints.height_inc = snap;
+    mask |= Gdk.WindowHints.RESIZE_INC | Gdk.WindowHints.BASE_SIZE;
+  }
+  if (limited) {
+    // No limit on an axis is one no monitor reaches.
+    [hints.max_width, hints.max_height] = [Number(maxMatch[1]) || 32767, Number(maxMatch[2]) || 32767];
+    mask |= Gdk.WindowHints.MAX_SIZE;
+  }
+  win.set_geometry_hints(null, hints, mask);
   win.show_all();
   open.push(win);
   print(`opened round ${round} window ${index}`);
@@ -162,7 +192,7 @@ function slowContents(label) {
 }
 
 function openWindow(round, index) {
-  if (snap > 0) return openSnapping(round, index);
+  if (gtk3) return openHinted(round, index);
   const win = new Gtk.Window({
     title: `test-window r${round} w${index + firstIndex - 1}${sizeMatch ? ` size${defaultWidth}x${defaultHeight}` : ""}`,
     default_width: defaultWidth,

@@ -25,6 +25,7 @@ $T spawn $D 1 0 1 --fullscreen       # window already full screen at first frame
 $T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
 $T spawn $D 1 0 1 --app-id org.x.Y   # another app: the first of an app is not pre-sized
 $T spawn $D 2 300 1 --fixed          # last window non-resizable (max size = its own)
+$T spawn $D 2 300 1 --max-size 500x0 # last window at most 500 wide, any height
 $T spawn $D --dialog modal --close-after 2500 # maximized parent + child window
 $T app   $D spotify                  # allowlisted real app, run inside the sandbox
 $T app   $D firefox                  # also blackbox, xeyes, glxgears (X11); run again for a 2nd window
