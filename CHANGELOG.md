@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-29 — #261 Resize one window at a time with animations off.** With GNOME's animations off, dragging a window's edge no longer resizes the windows beside it as you drag; they take their new size once, when you let go.
+
 ## 1.0.0 — 2026-12-29
 
 - **2026-12-29 — First stable release.** The extension is the same as 0.5.0; the README is now written for users, with recordings of each feature (#89).
