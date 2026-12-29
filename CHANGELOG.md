@@ -13,6 +13,10 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-29
+
+- **2026-12-29 — First stable release.** The extension is the same as 0.5.0; the README is now written for users, with recordings of each feature (#89).
+
 ## 0.5.0 — 2026-12-23
 
 - **2026-12-23 — #238 Reset saved window sizes.** The General preferences have a button that forgets the size saved for each app, so a wrong one no longer means deleting a file by hand.
