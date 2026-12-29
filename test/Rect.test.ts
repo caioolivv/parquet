@@ -3,7 +3,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { isSizeChange, sameRect, splitRect, truncRect, wholeRect, withinPixel } from "../src/model/Rect.js";
+import {
+  centerAtMost,
+  isSizeChange,
+  sameRect,
+  splitRect,
+  truncRect,
+  wholeRect,
+  withinPixel,
+} from "../src/model/Rect.js";
 
 describe("Rect", () => {
   it("truncates fractional input and clamps negative sizes to 0", () => {
@@ -12,6 +20,27 @@ describe("Rect", () => {
       y: -3,
       width: 0,
       height: 99,
+    });
+  });
+
+  describe("centerAtMost", () => {
+    const tile = { x: 100, y: 50, width: 955, height: 1080 };
+
+    it("centers on each axis the maximum is smaller on, at whole pixels", () => {
+      const both = centerAtMost(tile, { width: 400, height: 300 });
+      assert.deepEqual(both, { x: 377, y: 440, width: 400, height: 300 });
+      const wide = centerAtMost(tile, { width: 0, height: 301 });
+      assert.deepEqual(wide, { x: 100, y: 439, width: 955, height: 301 });
+      const tall = centerAtMost(tile, { width: 400, height: 5000 });
+      assert.deepEqual(tall, { x: 377, y: 50, width: 400, height: 1080 });
+    });
+
+    it("leaves a rect within the maximum alone, its own result included", () => {
+      assert.deepEqual(centerAtMost(tile, { width: 0, height: 0 }), tile);
+      assert.deepEqual(centerAtMost(tile, { width: 955, height: 2000 }), tile);
+      const max = { width: 400, height: 301 };
+      const once = centerAtMost(tile, max);
+      assert.deepEqual(centerAtMost(once, max), once);
     });
   });
 

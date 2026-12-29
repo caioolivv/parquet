@@ -9,7 +9,14 @@ import { work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor, WindowFrame, WorkAreaRect } from "../model/types.js";
 import { belongsOnScreen } from "../shell/WindowHider.js";
 import { animateCascade, animationsEnabled, type MotionKind, motionOf } from "./Animations.js";
-import { clampToMaxSize, clampToMinSize, isMaximized, matchesTarget, readFrame } from "./FrameFit.js";
+import {
+  centerInTile,
+  clampToMaxSize,
+  clampToMinSize,
+  isMaximized,
+  matchesTarget,
+  readFrame,
+} from "./FrameFit.js";
 import { RefusalShake } from "./RefusalShake.js";
 import { SpawnGuards } from "./SpawnGuard.js";
 import { SpawnHold } from "./SpawnHold.js";
@@ -180,7 +187,10 @@ export class LayoutApplier {
       this.transitions.cancel(window);
       return;
     }
-    const wanted = truncRect(frame);
+    // A float, and a window scattered as tiling goes off, has no tile to be
+    // centered in.
+    const tiled = !allowFloating && this.hooks.isLaidOut(window);
+    const wanted = tiled ? centerInTile(window, frame) : truncRect(frame);
     const previous = this.lastTarget.get(window);
     this.lastTarget.set(window, wanted);
     const arriving = !this.placedWindows.has(window) && this.arriving.delete(window);
@@ -196,7 +206,7 @@ export class LayoutApplier {
       this.spawnGuards.arm(window);
     }
     if (isMaximized(window)) {
-      this.placeMaximized(frame, animate, allowFloating);
+      this.placeMaximized({ window, ...wanted }, animate, allowFloating);
       return;
     }
 
@@ -216,7 +226,7 @@ export class LayoutApplier {
     if (this.retargetFollowingCascade(window, current, target, animate, applyGeometry)) return;
     if (this.supersedePendingTransition(window, current, target, animate, applyGeometry)) return;
     const grows = hinted && animate && this.placedWindows.has(window) ? hinted : null;
-    if (withinPixel(current, frame)) {
+    if (withinPixel(current, wanted)) {
       // A window just hidden in a strip may have a snapshot still fading
       // over its unchanged frame. The snapshot must go with the window.
       if (frame.instant) this.transitions.cancel(window);

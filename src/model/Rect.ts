@@ -56,6 +56,19 @@ export function truncRect(rect: WorkAreaRect): WorkAreaRect {
   };
 }
 
+// `rect` no larger than `max` on each axis, in the middle of the room it leaves.
+// An axis of `max` that is 0 has no limit.
+export function centerAtMost(rect: WorkAreaRect, max: { width: number; height: number }): WorkAreaRect {
+  const width = max.width > 0 ? Math.min(rect.width, max.width) : rect.width;
+  const height = max.height > 0 ? Math.min(rect.height, max.height) : rect.height;
+  return {
+    x: rect.x + Math.trunc((rect.width - width) / 2),
+    y: rect.y + Math.trunc((rect.height - height) / 2),
+    width,
+    height,
+  };
+}
+
 export function sameRect(a: WorkAreaRect | null, b: WorkAreaRect): boolean {
   return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
