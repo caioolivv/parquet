@@ -60,7 +60,7 @@ export function clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAr
 }
 
 // The largest frame the window's client accepts, 0 on an axis without a limit.
-function maxFrameSize(window: MetaWindow): { width: number; height: number } {
+export function maxFrameSize(window: MetaWindow): { width: number; height: number } {
   const [known, width, height] = window.get_max_size();
   if (!known || (width <= 0 && height <= 0)) return { width: 0, height: 0 };
   const max = window.client_rect_to_frame_rect(

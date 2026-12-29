@@ -225,3 +225,54 @@ describe("FloatingState.setMoved", () => {
     assert.deepEqual(floating.standsAt(a, to), to);
   });
 });
+
+describe("what a resize of a float counts from", () => {
+  const from = { x: 640, y: 356, width: 640, height: 400 };
+  const to = { ...from, x: 592, width: 736 };
+  const center = { x: 960.5, y: 556 };
+  const sent = (at = from, next = to): FloatingState => {
+    const floating = new FloatingState();
+    floating.save(a, from);
+    floating.setMoved(a, at, next, center);
+    return floating;
+  };
+
+  it("is the size and center it was sent, before the client answers and after", () => {
+    for (const live of [from, to]) assert.deepEqual(sent().resizesFrom(a, live), { frame: to, center });
+  });
+
+  it("is the size asked for when the client only rounds it, but a move takes the client's", () => {
+    const rounded = { ...to, width: 703 };
+    assert.deepEqual(sent().resizesFrom(a, rounded), { frame: to, center });
+    assert.deepEqual(sent().movesFrom(a, rounded), rounded);
+  });
+
+  it("is the frame it has once it was moved, resized on its own or taken hold of", () => {
+    for (const live of [
+      { ...to, x: 300 },
+      { ...to, width: 1000 },
+    ]) {
+      const own = { frame: live, center: { x: live.x + live.width / 2, y: 556 } };
+      assert.deepEqual(sent().resizesFrom(a, live), own);
+    }
+    const floating = sent();
+    floating.clearHeading(a);
+    assert.deepEqual(floating.resizesFrom(a, to), { frame: to, center: { x: 960, y: 556 } });
+  });
+
+  it("keeps the center of a client that refuses the size", () => {
+    const smaller = { ...from, x: 688, width: 544 };
+    const refused = { ...smaller, width: 640 };
+    assert.deepEqual(sent(from, smaller).resizesFrom(a, refused), { frame: refused, center });
+  });
+
+  it("tells the answers apart by size when an edge keeps the position", () => {
+    const edge = [640, 736, 832, 928].map((width) => ({ ...from, x: 0, width }));
+    const floating = sent(edge[0], edge[1]);
+    floating.setMoved(a, edge[0], edge[2], center);
+    assert.deepEqual(floating.resizesFrom(a, edge[1]).frame, edge[2]);
+    assert.deepEqual(floating.movesFrom(a, edge[1]), edge[2]);
+    floating.setMoved(a, edge[1], edge[3], center);
+    for (const live of edge) assert.deepEqual(floating.resizesFrom(a, live).frame, edge[3]);
+  });
+});

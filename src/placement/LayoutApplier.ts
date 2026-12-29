@@ -167,11 +167,12 @@ export class LayoutApplier {
   // way geometry is written for them (the Coordinator calls it when a window is
   // floated). It shares apply()'s per-frame body because a window can be
   // maximized at that moment, and only that path unmaximizes first and defers
-  // the resize past the client's in-flight configure.
-  placeFloating(frame: WindowFrame): void {
+  // the resize past the client's in-flight configure. `animate`: not for a
+  // placement every frame, as a held shortcut makes.
+  placeFloating(frame: WindowFrame, animate = true): void {
     // Animated, a window hidden elsewhere would have its clone drawn over the
     // workspace on screen.
-    this.place(frame, animationsEnabled() && belongsOnScreen(frame.window), true);
+    this.place(frame, animate && animationsEnabled() && belongsOnScreen(frame.window), true);
   }
 
   // The per-frame body of apply(). `allowFloating` opts out of the two floating

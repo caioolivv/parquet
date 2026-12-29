@@ -17,7 +17,12 @@ import {
   type SnapshotTree,
   type WindowRef,
 } from "../model/DebugSnapshot.js";
-import { computeFloatFrame, coversMostOfWorkArea, isStillAtPlacement } from "../model/FloatGeometry.js";
+import {
+  computeFloatFrame,
+  coversMostOfWorkArea,
+  isStillAtPlacement,
+  type SizeLimits,
+} from "../model/FloatGeometry.js";
 import { FloatingState, type FloatOrigin, type SavedFloating } from "../model/FloatingState.js";
 import { type FocusLayout, parseFocusSide } from "../model/FocusLayout.js";
 import * as Frames from "../model/Frames.js";
@@ -60,7 +65,7 @@ import type {
 } from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
-import { centerInTile, isMaximized, minFrameSize } from "../placement/FrameFit.js";
+import { centerInTile, isMaximized, maxFrameSize, minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
@@ -273,6 +278,11 @@ export class Coordinator {
         this.floating.setMoved(window, this.readFrame(window), rect);
         this.applier.placeFloating({ window, ...rect });
       },
+      resizeFloating: (window, { frame, center }, held): void => {
+        this.floating.setMoved(window, this.readFrame(window), frame, center);
+        this.applier.placeFloating({ window, ...frame }, !held);
+      },
+      sizeLimits: (window): SizeLimits => ({ min: minFrameSize(window), max: maxFrameSize(window) }),
     };
     this.resizeHold = new ResizeHold(
       {
@@ -1095,7 +1105,15 @@ export class Coordinator {
         press: (modifiers): void => {
           this.keyHold.stop();
           const resize = Commands.resizeInDirection(c, direction);
-          if (resize) this.resizeHold.begin(name, resize, modifiers);
+          if (!resize) return;
+          if ("split" in resize) {
+            this.resizeHold.begin(name, resize, modifiers);
+            return;
+          }
+          const carryOn = Commands.floatResizeHold(c, resize);
+          this.keyHold.begin(name, resize.window, modifiers, {
+            tick: (heldMs) => !this.dragController.anyDragging() && carryOn(heldMs),
+          });
         },
         release: (): void => this.keyHold.release(name),
       };

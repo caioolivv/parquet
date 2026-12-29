@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { isStillAtPlacement } from "./FloatGeometry.js";
+import {
+  type CenteredFrame,
+  centerOf,
+  isStillAtPlacement,
+  isWithinCell,
+  type Point,
+} from "./FloatGeometry.js";
 import {
   containsNode,
   extractWindows,
@@ -13,6 +19,7 @@ import {
   type TreeNode,
 } from "./LayoutTree.js";
 import { Logger } from "./Logger.js";
+import { sameRect } from "./Rect.js";
 import type { MetaWindow, SplitAxis, WindowId, WorkAreaRect } from "./types.js";
 
 // Owns floating-window state and the geometry and tree origins needed to
@@ -52,6 +59,16 @@ export interface Unfloated {
   origin: FloatOrigin | null;
 }
 
+// Where a window was sent to float: the frame it had before, the places it was
+// sent to in between, which a slow client answers first, and the center a
+// resize keeps.
+interface Heading {
+  from: WorkAreaRect;
+  via: WorkAreaRect[];
+  to: WorkAreaRect;
+  center: Point | null;
+}
+
 // The floating windows, and what placing them reads: the tile each left, where
 // it was centered, where it sat in its tree, and the size its app opened it at.
 // Every map holds strong MetaWindow refs, so forget() is called for each
@@ -72,12 +89,7 @@ export class FloatingState {
   // The rule that floated a window; none for one floated by hand, which
   // removing a rule leaves floating.
   private readonly rules = new Map<MetaWindow, string>();
-  // Where each window was last sent to float, the frame it had before, and the
-  // places it was sent to in between: a slow client answers those first.
-  private readonly headings = new Map<
-    MetaWindow,
-    { from: WorkAreaRect; via: WorkAreaRect[]; to: WorkAreaRect }
-  >();
+  private readonly headings = new Map<MetaWindow, Heading>();
   // Windows a rule floated while full screen, to be centered when they leave it.
   private readonly unplaced = new Set<MetaWindow>();
 
@@ -158,29 +170,66 @@ export class FloatingState {
     this.placements.set(window, copyRect(frame));
   }
 
-  setHeading(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect): void {
+  setHeading(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect, center: Point | null = null): void {
     const last = this.headings.get(window);
-    if (last && !isStillAtPlacement(last.to, from) && isUnderWay(last, from)) {
-      this.headings.set(window, { from: last.from, via: [...last.via, last.to], to: copyRect(to) });
-    } else {
-      this.headings.set(window, { from: copyRect(from), via: [], to: copyRect(to) });
-    }
+    const via = last ? (placesAhead(last, from) ?? []) : [];
+    this.headings.set(window, { from: copyRect(from), via, to: copyRect(to), center });
   }
 
-  // A move by the user: the window is no longer where it was centered, so
-  // tiling it again goes by where it is.
-  setMoved(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect): void {
+  // Drops where `window` was sent: the user has hold of it.
+  clearHeading(window: MetaWindow): void {
+    this.headings.delete(window);
+  }
+
+  // A move or resize by the user, the latter around `center`: the window is no
+  // longer where it was centered, so tiling it again goes by where it is.
+  setMoved(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect, center: Point | null = null): void {
     this.placements.delete(window);
-    this.setHeading(window, from, to);
+    this.setHeading(window, from, to, center);
   }
 
   // The frame to take a floating window to have: where it was sent while
   // `live` still reads as before the client answered it, or has reached that
-  // position (at whatever size the client chose), and `live` once it moved.
+  // position, and `live` once it moved or took a size of its own.
   standsAt(window: MetaWindow, live: WorkAreaRect): WorkAreaRect {
+    return this.sent(window, live)?.to ?? live;
+  }
+
+  // As standsAt(), for a move: once there, the size is the client's, which may
+  // not be the one asked for.
+  movesFrom(window: MetaWindow, live: WorkAreaRect): WorkAreaRect {
+    const sent = this.sent(window, live);
+    if (!sent) return live;
+    const { x, y } = sent.to;
+    const { width, height } = sent.answered ? live : sent.to;
+    return { x, y, width, height };
+  }
+
+  // As standsAt(), for a resize: a size the client only rounded counts as the
+  // one asked for, and the center stays the one last resized around, so that
+  // neither drifts with each answer.
+  resizesFrom(window: MetaWindow, live: WorkAreaRect): CenteredFrame {
+    const sent = this.sent(window, live);
+    if (!sent) return { frame: live, center: centerOf(live) };
+    const frame = isWithinCell(sent.to, live) ? sent.to : this.movesFrom(window, live);
+    return { frame, center: sent.center ?? centerOf(sent.answered ? live : sent.to) };
+  }
+
+  // Where `window` was sent, and whether the client has answered it. Null once
+  // it is elsewhere, or at a size that is neither the one it was sent nor the
+  // one it had, as when a client refuses to shrink.
+  private sent(
+    window: MetaWindow,
+    live: WorkAreaRect,
+  ): { to: WorkAreaRect; center: Point | null; answered: boolean } | null {
     const heading = this.headings.get(window);
-    if (!heading) return live;
-    return isUnderWay(heading, live) || isStillAtPlacement(heading.to, live) ? heading.to : live;
+    const ahead = heading ? placesAhead(heading, live) : null;
+    if (!heading || !ahead) return null;
+    const { from, to, center } = heading;
+    const answered = ahead.length === 0;
+    const refused = live.width === from.width && live.height === from.height;
+    if (answered && !refused && !isWithinCell(to, live)) return null;
+    return { to, center, answered };
   }
 
   // Records where `window` sits in `tree`, to be called while it is still
@@ -271,11 +320,21 @@ export class FloatingState {
   }
 }
 
-// Whether `live` is a frame the window has on its way to where it was sent.
-function isUnderWay({ from, via }: { from: WorkAreaRect; via: WorkAreaRect[] }, live: WorkAreaRect): boolean {
-  const unanswered =
-    live.x === from.x && live.y === from.y && live.width === from.width && live.height === from.height;
-  return unanswered || via.some((place) => isStillAtPlacement(place, live));
+// The places a window at `live` was sent to and has yet to reach: none once it
+// is at the last, null when it is at none of them.
+function placesAhead({ from, via, to }: Heading, live: WorkAreaRect): WorkAreaRect[] | null {
+  const places = [...via, to];
+  if (sameRect(from, live)) return places;
+  // By size among those at its position, which a resize at a screen edge keeps.
+  let at = -1;
+  let least = Infinity;
+  places.forEach((place, i) => {
+    const off = Math.abs(place.width - live.width) + Math.abs(place.height - live.height);
+    if (!isStillAtPlacement(place, live) || off > least) return;
+    at = i;
+    least = off;
+  });
+  return at < 0 ? null : places.slice(at + 1);
 }
 
 // Where `window` sits in `tree`, or null for a window alone in it or in no

@@ -19,10 +19,10 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
 | `MaximizePolicy`, `DeferredRaise` | `maximized,unmaximize,auto-maximize,float,directional-focus,focus-mode,lock-unlock,idle-work` |
 | `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
-| `FrameFit` | `max-size,serial,paints,min-size,refit,random` |
-| `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,paints,random` |
+| `FrameFit` | `max-size,serial,paints,min-size,refit,random,float-resize` |
+| `LayoutApplier`, `WindowTransition`, `Animations`, `SpawnHold` | `serial,paints,random,float-resize` |
 | `RefusalShake` | `refusal-shake,idle-work,enable-disable` |
-| `KeyHold`, `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work,float-directional` |
+| `KeyHold`, `ResizeHold`, `HeldResize` | `resize-hold,resize-min-size,refusal-shake,idle-work,float-directional,float-resize` |
 | `SpawnGuard` | `serial,paints,random,app-sizes,child-windows` |
 | `UnmaximizeSettle` | `serial,paints,auto-maximize,float,random` |
 | `WindowTracker`, `WindowFilter`, `WindowRules` | `smoke,rules,child-windows,spawn-opacity,spawn-flash,app-sizes,presize,rule-float` |
