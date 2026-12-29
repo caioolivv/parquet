@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-29 — #261 Resize one window at a time with animations off.** With GNOME's animations off, dragging a window's edge no longer resizes the windows beside it as you drag; they take their new size once, when you let go.
+- **2026-12-29 — #264 Border on child windows.** A focused window that belongs to another one, such as an extension's preferences, has the focus border; dialogs attached to their parent, menus and pop-ups do not.
 
 ## 1.0.0 — 2026-12-29
 

@@ -210,7 +210,7 @@
     <key type="b" name="show-focus-border">
       <default>true</default>
       <summary>Border around the focused window</summary>
-      <description>Draws a border in the system accent color around the focused window when Parquet manages it on a screen it tiles, unless it is maximized or full screen.</description>
+      <description>Draws a border in the system accent color around the focused window on a screen Parquet tiles, dialogs and other windows of their own included, unless it is maximized or full screen.</description>
     </key>
 
     <!-- Logging -->

@@ -88,3 +88,40 @@ for (const size of [[], ["--size", "1800x1000"]]) {
     });
   });
 }
+
+test("focus border: comes with a slow child window, and follows its late resize", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await s.setAnimations(true);
+    await s.eval(PROBE);
+    s.spawn("--dialog", "nonmodal", "--maximize-at", "0", "--dialog-at", "1000", "--slow-commit", "250");
+    const [child] = await s.waitForWindows(1, "test-dialog child");
+    await s.settled();
+    const ringOnChild = (): Promise<boolean> =>
+      s.eval<boolean>(`(() => {
+        const holder = global.window_group.get_children().find(a => a.name === "parquet-focus-border");
+        const w = global.display.focus_window;
+        if (!holder?.visible || Number(w?.get_id()) !== ${child.id}) return false;
+        const ring = holder.get_first_child().get_transformed_extents();
+        const f = w.get_frame_rect();
+        return ring.get_x() === f.x - 3 && ring.get_width() === f.width + 6 &&
+          ring.get_y() === f.y - 3 && ring.get_height() === f.height + 6;
+      })()`);
+    await s.waitFor(ringOnChild, (on) => on, { what: "the border around the child" });
+    const samples = (await s.eval<Sample[]>(STOP)).filter((p) => p.id === child.id);
+    const opening = samples.filter((p) => p.actor < 255);
+    assert.ok(opening.length > 0, `paints of the child opening were sampled (${samples.length} in all)`);
+    assert.deepEqual(
+      opening.filter((p) => p.ring > p.actor + 1),
+      [],
+      "the border is drawn no more than the opening child is",
+    );
+
+    await s.eval("global.display.focus_window.move_resize_frame(true, 100, 100, 700, 500); 0");
+    await s.waitFor(
+      async () => (await s.window(child.title)).frame,
+      (f) => f.width === 700 && f.height === 500,
+      { what: "the child's late commit" },
+    );
+    await s.waitFor(ringOnChild, (on) => on, { what: "the border around the resized child" });
+  });
+});
