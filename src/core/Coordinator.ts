@@ -49,7 +49,14 @@ import {
   type WorkReport,
 } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
-import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
+import type {
+  MetaWindow,
+  SplitAxis,
+  WindowFrame,
+  WindowGrab,
+  WindowId,
+  WorkAreaRect,
+} from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
 import { centerInTile, isMaximized, minFrameSize } from "../placement/FrameFit.js";
@@ -144,6 +151,7 @@ export class Coordinator {
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     isAnimating: (window): boolean => this.applier.isAnimating(window),
+    grabOn: (window): WindowGrab | null => this.dragController.grabOn(window),
     afterCommit: (window, ready): (() => void) | null => this.applier.afterCommit(window, ready),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     pressStack: (actor, leaf, clicked, event): void =>
@@ -1431,7 +1439,7 @@ export class Coordinator {
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
-    this.stackStrips.startEntrances();
+    this.stackStrips.windowsPlaced();
     this.screenModes.refreshPanel();
     // A window that just opened, floated, or moved to a screen in another
     // mode: none of it changes the focus, which the border follows itself.
@@ -1610,14 +1618,16 @@ export class Coordinator {
       const tiles = new Map(Frames.gappedFrames(tree, workArea, settings).map((f) => [f.window, f]));
       for (const leaf of leaves) {
         const tile = tiles.get(leaf.window);
-        if (tile)
-          strips.push({
-            leaf,
-            workspaceId,
-            monitorIndex,
-            layout: Frames.stackLayout(tile, membersOf(leaf).length, settings),
-            fromTile: membersOf(leaf).some((w) => this.aloneInTile.has(w)),
-          });
+        if (!tile) continue;
+        const layout = Frames.stackLayout(tile, membersOf(leaf).length, settings);
+        strips.push({
+          leaf,
+          workspaceId,
+          monitorIndex,
+          layout,
+          frame: centerInTile(leaf.window, layout.window),
+          fromTile: membersOf(leaf).some((w) => this.aloneInTile.has(w)),
+        });
       }
     }
     this.aloneInTile = alone;

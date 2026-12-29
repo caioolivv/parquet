@@ -5,11 +5,13 @@ import { describe, it } from "node:test";
 
 import {
   computeStackLayout,
+  roomInFlight,
   STACK_TAB_GAP,
   stripSlots,
   type StripSlotsInputs,
 } from "../src/model/StripLayout.js";
 import { schemeFor, tabBackground, tabPalette } from "../src/model/TabStyle.js";
+import type { WorkAreaRect } from "../src/model/types.js";
 
 describe("stripSlots", () => {
   // Focus mode's strip along the bottom of a 960px-wide area; its own
@@ -136,3 +138,31 @@ describe("tabPalette", () => {
     assert.equal(tabBackground(p, true, true), p.selectedHover);
   });
 });
+
+describe("roomInFlight", () => {
+  // A window of 400x300 from the middle of a tile to that of one twice as wide.
+  const flight = {
+    window: { from: rect(300, 400, 400, 300), to: rect(800, 390, 400, 300) },
+    room: { from: rect(0, 50, 1000, 1000), to: rect(0, 40, 2000, 1000) },
+  };
+
+  it("goes from the old room to the new one as the window does", () => {
+    assert.deepEqual(roomInFlight(flight, flight.window.from), flight.room.from);
+    assert.deepEqual(roomInFlight(flight, rect(550, 395, 400, 300)), rect(0, 45, 1500, 1000));
+    assert.deepEqual(roomInFlight(flight, flight.window.to), flight.room.to);
+  });
+
+  it("does not leave the way between them", () => {
+    assert.deepEqual(roomInFlight(flight, rect(100, 400, 400, 300)), flight.room.from);
+    assert.deepEqual(roomInFlight(flight, rect(900, 390, 400, 300)), flight.room.to);
+  });
+
+  it("is at the new room with a window that has nowhere to go", () => {
+    const still = { ...flight, window: { from: flight.window.to, to: flight.window.to } };
+    assert.deepEqual(roomInFlight(still, flight.window.to), flight.room.to);
+  });
+});
+
+function rect(x: number, y: number, width: number, height: number): WorkAreaRect {
+  return { x, y, width, height };
+}

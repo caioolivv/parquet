@@ -32,7 +32,14 @@ import {
 } from "../model/MinSize.js";
 import { work } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
-import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import type {
+  MetaWindow,
+  MetaWindowActor,
+  SplitAxis,
+  WindowFrame,
+  WindowGrab,
+  WorkAreaRect,
+} from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
@@ -395,6 +402,11 @@ export class DragController {
     this.tearDownOverlay();
     this.session = null;
     this.resizeSession = null;
+  }
+
+  grabOn(window: MetaWindow): WindowGrab | null {
+    if (!this.dragging.has(window)) return null;
+    return this.resizeSession?.window === window ? "resize" : "move";
   }
 
   // A drag-resize holding a split: the one grab that can relayout as the
