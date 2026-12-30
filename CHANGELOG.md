@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-29 — #91 Directional focus and movement for floating windows.** The focus shortcuts go from a floating window to the tile in that direction, and the move shortcuts move it a step at a time, held to keep going, and from the screen edge onto the next monitor. With tiling off, neither does anything, for any window.
 - **2026-12-29 — #261 Resize one window at a time with animations off.** With GNOME's animations off, dragging a window's edge no longer resizes the windows beside it as you drag; they take their new size once, when you let go.
 - **2026-12-29 — #264 Border on child windows.** A focused window that belongs to another one, such as an extension's preferences, has the focus border; dialogs attached to their parent, menus and pop-ups do not.
 - **2026-12-29 — #109 Center windows that cannot fill their tile.** A window whose app limits it to less than its tile, such as a small fixed-size window or a Windows app in Wine, now sits in the middle of the tile instead of its top-left corner. In a stack it is centered below the tab bar, which stays as wide as the tile.

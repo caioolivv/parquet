@@ -5,6 +5,7 @@ import GLib from "gi://GLib";
 import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
 
 import { DragController, type RestInTile } from "../input/DragController.js";
+import { KeyHold } from "../input/KeyHold.js";
 import { ResizeHold } from "../input/ResizeHold.js";
 import type { Size } from "../model/AppSizes.js";
 import {
@@ -128,7 +129,8 @@ export class Coordinator {
   private started = false;
   private readonly maximizePolicy: MaximizePolicy;
   private readonly dragController: DragController;
-  // A resize shortcut held down.
+  // The shortcut held down, and what it does when it resizes.
+  private readonly keyHold = new KeyHold();
   private readonly resizeHold: ResizeHold;
   private readonly commands: Commands.CommandHooks;
   private readonly lockGuard = new LockGuard();
@@ -264,21 +266,29 @@ export class Coordinator {
       isOnNoTilingKey: (window): boolean => this.screenModes.isOnNoTilingKey(window),
       blockedByMode: (window, command): boolean => this.screenModes.blockedByMode(window, command),
       blockedByFocusMode: (window, command): boolean => this.screenModes.blockedByFocusMode(window, command),
+      blockedByNoTiling: (window, command): boolean => this.screenModes.blockedByNoTiling(window, command),
       startSelection: (focused, direction): boolean => this.screenModes.startSelection(focused, direction),
       raise: (window): void => this.maximizePolicy.raise(window),
-    };
-    this.resizeHold = new ResizeHold({
-      canResize: (window, split): boolean =>
-        !this.dragController.anyDragging() && Commands.canResize(this.commands, window, split),
-      bound: (window, split, ratio): number => Commands.boundRatio(this.commands, window, split, ratio),
-      move: (split, ratio): void => {
-        this.model.moveSplit(split, ratio);
-        // Not from idle: a release could land before it, and the windows
-        // would then take the last step animated.
-        this.relayouts.request({ immediate: true });
+      moveFloating: (window, rect): void => {
+        this.floating.setMoved(window, this.readFrame(window), rect);
+        this.applier.placeFloating({ window, ...rect });
       },
-      refused: (window): void => this.applier.shake(window),
-    });
+    };
+    this.resizeHold = new ResizeHold(
+      {
+        canResize: (window, split): boolean =>
+          !this.dragController.anyDragging() && Commands.canResize(this.commands, window, split),
+        bound: (window, split, ratio): number => Commands.boundRatio(this.commands, window, split, ratio),
+        move: (split, ratio): void => {
+          this.model.moveSplit(split, ratio);
+          // Not from idle: a release could land before it, and the windows
+          // would then take the last step animated.
+          this.relayouts.request({ immediate: true });
+        },
+        refused: (window): void => this.applier.shake(window),
+      },
+      this.keyHold,
+    );
     this.dragController = new DragController({
       model: this.model,
       tracker: this.tracker,
@@ -380,7 +390,7 @@ export class Coordinator {
       this.tracker.onAdded((window, ctx) => {
         this.dragController.interruptStackDrag();
         // Before the relayout, as for a window removed.
-        this.resizeHold.stop();
+        this.keyHold.stop();
         const presized = this.presize.settle(window);
         this.captureNaturalSize(window, presized?.own ?? null);
         this.applier.noteArriving(window);
@@ -424,7 +434,7 @@ export class Coordinator {
       this.tracker.onRemoved((window) => {
         this.dragController.forget(window);
         // Before the relayout: the neighbours animate into the room.
-        this.resizeHold.stop();
+        this.keyHold.stop();
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
         this.screenModes.forget(window);
@@ -496,7 +506,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onFocusChanged((newFocus) => {
         this.dragController.stackFocusChanged(newFocus);
-        this.resizeHold.focusChanged(newFocus);
+        this.keyHold.focusChanged(newFocus);
         // A thumbnail's window got focus (click, Alt+Tab, dock, the app
         // itself): it becomes the centered window, so nobody types into one
         // they cannot see. Deferred to the relayout, not run inside the notify.
@@ -580,7 +590,7 @@ export class Coordinator {
       this.workspaceManager.onActiveWorkspaceChanged(() => {
         this.dragController.cancelStackDrag();
         this.applier.cancelShake();
-        this.resizeHold.stop();
+        this.keyHold.stop();
         this.focusMode.clearSelection("workspace changed");
         this.focusMode.onActiveWorkspaceChanged();
         this.relayouts.request();
@@ -629,11 +639,11 @@ export class Coordinator {
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.screenModes.endFocusModeForLock()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.focusBorder.sync()));
     this.unsubscribers.push(this.lockGuard.onLocked(() => this.applier.cancelShake()));
-    this.unsubscribers.push(this.lockGuard.onLocked(() => this.resizeHold.stop()));
+    this.unsubscribers.push(this.lockGuard.onLocked(() => this.keyHold.stop()));
     this.unsubscribers.push(this.lockGuard.onUnlocked(() => this.focusBorder.sync()));
 
     this.dragController.start();
-    this.resizeHold.start();
+    this.keyHold.start();
     this.applier.start();
 
     this.screenModes.start();
@@ -729,7 +739,7 @@ export class Coordinator {
     this.keybindings.destroy();
     this.removeMenuItem?.();
     this.removeMenuItem = null;
-    this.resizeHold.destroy();
+    this.keyHold.destroy();
     this.lockGuard.destroy();
 
     while (this.unsubscribers.length > 0) {
@@ -871,12 +881,14 @@ export class Coordinator {
   // tile may no longer name that sibling). A float the user moved, or one
   // maximized when floated, re-tiles where it is.
   private unfloat(window: MetaWindow): void {
+    // Where it was sent, if the client has yet to follow. Read first:
+    // unfloat() forgets it.
+    const liveFrame = this.floating.standsAt(window, this.readFrame(window));
     const record = this.floating.unfloat(window);
     const saved = record?.frame ?? null;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
-    const liveFrame = window.get_frame_rect();
     const placed = record?.placement ?? null;
     const untouched = placed !== null && isStillAtPlacement(placed, liveFrame);
     const savedIsUsable = saved !== null && !coversMostOfWorkArea(saved, workArea);
@@ -1047,29 +1059,45 @@ export class Coordinator {
     const directional = {
       focus: Commands.focusInDirection,
       swap: Commands.swapInDirection,
-      move: Commands.moveInDirection,
       stack: Commands.stackInDirection,
     };
     for (const [command, run] of Object.entries(directional)) {
       for (const direction of DIRECTIONS) bindings[`${command}-${direction}`] = (): void => run(c, direction);
     }
-    // Any other command ends a held resize: it may move what was being resized.
+    // Any other command ends a held shortcut: it may move what that was moving.
     for (const [name, run] of Object.entries(bindings)) {
       if (typeof run !== "function") continue;
       bindings[name] = (): void => {
-        this.resizeHold.stop();
+        this.keyHold.stop();
         run();
+      };
+    }
+    for (const direction of DIRECTIONS) {
+      const name = `move-${direction}`;
+      bindings[name] = {
+        // Autorepeat moves a tile again, as it does with the other commands.
+        autorepeat: true,
+        press: (modifiers, repeated): void => {
+          if (!repeated) this.keyHold.stop();
+          const float = Commands.moveInDirection(c, direction, repeated);
+          if (!float) return;
+          const repeat = Commands.floatRepeat(c, float, direction);
+          this.keyHold.begin(name, float, modifiers, {
+            tick: (heldMs) => !this.dragController.anyDragging() && repeat(heldMs),
+          });
+        },
+        release: (): void => this.keyHold.release(name),
       };
     }
     for (const direction of DIRECTIONS) {
       const name = `resize-${direction}`;
       bindings[name] = {
         press: (modifiers): void => {
-          this.resizeHold.stop();
+          this.keyHold.stop();
           const resize = Commands.resizeInDirection(c, direction);
           if (resize) this.resizeHold.begin(name, resize, modifiers);
         },
-        release: (): void => this.resizeHold.release(name),
+        release: (): void => this.keyHold.release(name),
       };
     }
     return bindings;
@@ -1760,7 +1788,7 @@ export class Coordinator {
       this.screenModes.pendingSources() +
       this.applier.pendingSources() +
       this.dragController.pendingSources() +
-      this.resizeHold.pendingSources() +
+      this.keyHold.pendingSources() +
       this.focusMode.pendingSources();
     return { work: { ...work }, pending: armed };
   }

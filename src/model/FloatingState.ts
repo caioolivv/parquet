@@ -72,8 +72,12 @@ export class FloatingState {
   // The rule that floated a window; none for one floated by hand, which
   // removing a rule leaves floating.
   private readonly rules = new Map<MetaWindow, string>();
-  // Where each window was last sent to float, and the frame it had then.
-  private readonly headings = new Map<MetaWindow, { from: WorkAreaRect; to: WorkAreaRect }>();
+  // Where each window was last sent to float, the frame it had before, and the
+  // places it was sent to in between: a slow client answers those first.
+  private readonly headings = new Map<
+    MetaWindow,
+    { from: WorkAreaRect; via: WorkAreaRect[]; to: WorkAreaRect }
+  >();
   // Windows a rule floated while full screen, to be centered when they leave it.
   private readonly unplaced = new Set<MetaWindow>();
 
@@ -155,19 +159,28 @@ export class FloatingState {
   }
 
   setHeading(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect): void {
-    this.headings.set(window, { from: copyRect(from), to: copyRect(to) });
+    const last = this.headings.get(window);
+    if (last && !isStillAtPlacement(last.to, from) && isUnderWay(last, from)) {
+      this.headings.set(window, { from: last.from, via: [...last.via, last.to], to: copyRect(to) });
+    } else {
+      this.headings.set(window, { from: copyRect(from), via: [], to: copyRect(to) });
+    }
+  }
+
+  // A move by the user: the window is no longer where it was centered, so
+  // tiling it again goes by where it is.
+  setMoved(window: MetaWindow, from: WorkAreaRect, to: WorkAreaRect): void {
+    this.placements.delete(window);
+    this.setHeading(window, from, to);
   }
 
   // The frame to take a floating window to have: where it was sent while
-  // `live` still reads as before the client answered, or has reached that
+  // `live` still reads as before the client answered it, or has reached that
   // position (at whatever size the client chose), and `live` once it moved.
   standsAt(window: MetaWindow, live: WorkAreaRect): WorkAreaRect {
     const heading = this.headings.get(window);
     if (!heading) return live;
-    const { from, to } = heading;
-    const unanswered =
-      live.x === from.x && live.y === from.y && live.width === from.width && live.height === from.height;
-    return unanswered || isStillAtPlacement(to, live) ? to : live;
+    return isUnderWay(heading, live) || isStillAtPlacement(heading.to, live) ? heading.to : live;
   }
 
   // Records where `window` sits in `tree`, to be called while it is still
@@ -256,6 +269,13 @@ export class FloatingState {
     this.unplaced.clear();
     this.headings.clear();
   }
+}
+
+// Whether `live` is a frame the window has on its way to where it was sent.
+function isUnderWay({ from, via }: { from: WorkAreaRect; via: WorkAreaRect[] }, live: WorkAreaRect): boolean {
+  const unanswered =
+    live.x === from.x && live.y === from.y && live.width === from.width && live.height === from.height;
+  return unanswered || via.some((place) => isStillAtPlacement(place, live));
 }
 
 // Where `window` sits in `tree`, or null for a window alone in it or in no
