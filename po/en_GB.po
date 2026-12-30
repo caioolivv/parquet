@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 18:29-0300\n"
+"POT-Creation-Date: 2026-12-30 19:09-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -39,7 +39,7 @@ msgid "Gaps"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:18
-msgid "Between windows"
+msgid "Between Windows"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:18 src/prefs/AppearancePage.ts:20
@@ -47,11 +47,11 @@ msgid "In pixels"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:20
-msgid "Around the screen's edge"
+msgid "Around the Screen's Edge"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:24
-msgid "Focused window"
+msgid "Focused Window"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:29
@@ -67,8 +67,8 @@ msgstr ""
 "full screen"
 
 #: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
-#: src/prefs/ModesPage.ts:29
-msgid "Focus mode"
+#: src/prefs/ModesPage.ts:29 src/ui/PanelIndicator.ts:42
+msgid "Focus Mode"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:37
@@ -96,7 +96,7 @@ msgid "Top"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:45
-msgid "Thumbnail size"
+msgid "Thumbnail Size"
 msgstr ""
 
 #: src/prefs/AppearancePage.ts:45
@@ -123,11 +123,11 @@ msgid ""
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:27
-msgid "Open floating"
+msgid "Open Floating"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:30
-msgid "Always left alone"
+msgid "Always Left Alone"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:31
@@ -139,7 +139,7 @@ msgid "Desktop portals"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:70
-msgid "Add a rule"
+msgid "Add a Rule"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:79
@@ -151,7 +151,7 @@ msgid "Remove"
 msgstr ""
 
 #: src/prefs/BlacklistPage.ts:110
-msgid "Restore default rules"
+msgid "Restore Defaults"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:13
@@ -163,7 +163,7 @@ msgid "Troubleshooting"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:19
-msgid "Log level"
+msgid "Log Level"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:19
@@ -187,11 +187,11 @@ msgid "Debugging"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:32
-msgid "Top bar"
+msgid "Top Bar"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:37
-msgid "Show the button in the top bar"
+msgid "Show Button"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:38
@@ -199,7 +199,7 @@ msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:46
-msgid "Reset saved window sizes"
+msgid "Reset Saved Window Sizes"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:47
@@ -211,7 +211,7 @@ msgid "Reset"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:58
-msgid "Reset saved window sizes?"
+msgid "Reset Saved Window Sizes?"
 msgstr ""
 
 #: src/prefs/GeneralPage.ts:60
@@ -333,7 +333,7 @@ msgid "Previous window of the stack"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:65
-msgid "Windows and modes"
+msgid "Windows and Modes"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:67
@@ -353,7 +353,7 @@ msgid "Shortcuts"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:113
-msgid "Reset to the default"
+msgid "Reset to the Default"
 msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:123
@@ -404,8 +404,8 @@ msgstr ""
 msgid "Tiling"
 msgstr ""
 
-#: src/prefs/ModesPage.ts:28
-msgid "No tiling"
+#: src/prefs/ModesPage.ts:28 src/ui/PanelIndicator.ts:41
+msgid "No Tiling"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:35 src/prefs/Welcome.ts:98
@@ -432,7 +432,7 @@ msgid "%s, not connected"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:153
-msgid "Per workspace"
+msgid "Per Workspace"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:154
@@ -453,7 +453,7 @@ msgid "Workspace %d"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:227
-msgid "Add an override"
+msgid "Add an Override"
 msgstr ""
 
 #: src/prefs/ModesPage.ts:229
@@ -623,7 +623,7 @@ msgid "Open windows now, and new ones as they open"
 msgstr ""
 
 #: src/ruleWindow.ts:92
-msgid "Applies to"
+msgid "Applies To"
 msgstr ""
 
 #: src/ruleWindow.ts:95
@@ -656,14 +656,6 @@ msgstr ""
 
 #: src/ruleWindow.ts:164
 msgid "_Close"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:41
-msgid "No Tiling"
-msgstr ""
-
-#: src/ui/PanelIndicator.ts:42
-msgid "Focus Mode"
 msgstr ""
 
 #: src/ui/PanelIndicator.ts:102

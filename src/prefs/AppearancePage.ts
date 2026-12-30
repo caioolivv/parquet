@@ -15,13 +15,13 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   });
 
   const gaps = new Adw.PreferencesGroup({ title: _("Gaps") });
-  gaps.add(spinRow(ctx, "gap-inner", _("Between windows"), _("In pixels"), { min: 0, max: 200, step: 1 }));
+  gaps.add(spinRow(ctx, "gap-inner", _("Between Windows"), _("In pixels"), { min: 0, max: 200, step: 1 }));
   gaps.add(
-    spinRow(ctx, "gap-outer", _("Around the screen's edge"), _("In pixels"), { min: 0, max: 200, step: 1 }),
+    spinRow(ctx, "gap-outer", _("Around the Screen's Edge"), _("In pixels"), { min: 0, max: 200, step: 1 }),
   );
   page.add(gaps);
 
-  const focused = new Adw.PreferencesGroup({ title: _("Focused window") });
+  const focused = new Adw.PreferencesGroup({ title: _("Focused Window") });
   focused.add(
     switchRow(
       ctx,
@@ -32,7 +32,7 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
   );
   page.add(focused);
 
-  const focus = new Adw.PreferencesGroup({ title: _("Focus mode") });
+  const focus = new Adw.PreferencesGroup({ title: _("Focus Mode") });
   focus.add(
     choiceRow(ctx, "focus-mode-side", _("Thumbnails"), _("Edge of the screen the thumbnails run along"), [
       ["right", _("Right")],
@@ -42,7 +42,7 @@ export function appearancePage(ctx: PrefsContext): Adw.PreferencesPage {
     ]),
   );
   focus.add(
-    spinRow(ctx, "focus-mode-thumbnail-size", _("Thumbnail size"), _("Side of each thumbnail, in pixels"), {
+    spinRow(ctx, "focus-mode-thumbnail-size", _("Thumbnail Size"), _("Side of each thumbnail, in pixels"), {
       min: 64,
       max: 512,
       step: 8,

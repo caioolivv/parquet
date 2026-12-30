@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 18:29-0300\n"
+"POT-Creation-Date: 2026-12-30 19:09-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Spanish\n"
@@ -39,7 +39,7 @@ msgid "Gaps"
 msgstr "Espaciado"
 
 #: src/prefs/AppearancePage.ts:18
-msgid "Between windows"
+msgid "Between Windows"
 msgstr "Entre ventanas"
 
 #: src/prefs/AppearancePage.ts:18 src/prefs/AppearancePage.ts:20
@@ -47,11 +47,11 @@ msgid "In pixels"
 msgstr "En píxeles"
 
 #: src/prefs/AppearancePage.ts:20
-msgid "Around the screen's edge"
+msgid "Around the Screen's Edge"
 msgstr "Alrededor de los bordes de la pantalla"
 
 #: src/prefs/AppearancePage.ts:24
-msgid "Focused window"
+msgid "Focused Window"
 msgstr "Ventana con el foco"
 
 #: src/prefs/AppearancePage.ts:29
@@ -67,8 +67,8 @@ msgstr ""
 "maximizada o a pantalla completa"
 
 #: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
-#: src/prefs/ModesPage.ts:29
-msgid "Focus mode"
+#: src/prefs/ModesPage.ts:29 src/ui/PanelIndicator.ts:42
+msgid "Focus Mode"
 msgstr "Modo de concentración"
 
 #: src/prefs/AppearancePage.ts:37
@@ -96,7 +96,7 @@ msgid "Top"
 msgstr "Superior"
 
 #: src/prefs/AppearancePage.ts:45
-msgid "Thumbnail size"
+msgid "Thumbnail Size"
 msgstr "Tamaño de las miniaturas"
 
 #: src/prefs/AppearancePage.ts:45
@@ -132,11 +132,11 @@ msgstr ""
 "mosaico."
 
 #: src/prefs/BlacklistPage.ts:27
-msgid "Open floating"
+msgid "Open Floating"
 msgstr "Abrir como flotante"
 
 #: src/prefs/BlacklistPage.ts:30
-msgid "Always left alone"
+msgid "Always Left Alone"
 msgstr "Siempre excluidas"
 
 #: src/prefs/BlacklistPage.ts:31
@@ -150,7 +150,7 @@ msgid "Desktop portals"
 msgstr "Portales del escritorio"
 
 #: src/prefs/BlacklistPage.ts:70
-msgid "Add a rule"
+msgid "Add a Rule"
 msgstr "Añadir una regla"
 
 #: src/prefs/BlacklistPage.ts:79
@@ -162,8 +162,8 @@ msgid "Remove"
 msgstr "Quitar"
 
 #: src/prefs/BlacklistPage.ts:110
-msgid "Restore default rules"
-msgstr "Restaurar las reglas predeterminadas"
+msgid "Restore Defaults"
+msgstr "Restaurar valores predeterminados"
 
 #: src/prefs/GeneralPage.ts:13
 msgid "General"
@@ -174,7 +174,7 @@ msgid "Troubleshooting"
 msgstr "Solución de problemas"
 
 #: src/prefs/GeneralPage.ts:19
-msgid "Log level"
+msgid "Log Level"
 msgstr "Nivel de registro"
 
 #: src/prefs/GeneralPage.ts:19
@@ -199,12 +199,12 @@ msgid "Debugging"
 msgstr "Depuración"
 
 #: src/prefs/GeneralPage.ts:32
-msgid "Top bar"
+msgid "Top Bar"
 msgstr "Barra superior"
 
 #: src/prefs/GeneralPage.ts:37
-msgid "Show the button in the top bar"
-msgstr "Mostrar el botón en la barra superior"
+msgid "Show Button"
+msgstr "Mostrar el botón"
 
 #: src/prefs/GeneralPage.ts:38
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
@@ -213,7 +213,7 @@ msgstr ""
 "excluirla del mosaico"
 
 #: src/prefs/GeneralPage.ts:46
-msgid "Reset saved window sizes"
+msgid "Reset Saved Window Sizes"
 msgstr "Restablecer los tamaños de ventana guardados"
 
 #: src/prefs/GeneralPage.ts:47
@@ -225,7 +225,7 @@ msgid "Reset"
 msgstr "Restablecer"
 
 #: src/prefs/GeneralPage.ts:58
-msgid "Reset saved window sizes?"
+msgid "Reset Saved Window Sizes?"
 msgstr "¿Restablecer los tamaños de ventana guardados?"
 
 #: src/prefs/GeneralPage.ts:60
@@ -349,7 +349,7 @@ msgid "Previous window of the stack"
 msgstr "Ventana anterior de la pila"
 
 #: src/prefs/KeybindingsPage.ts:65
-msgid "Windows and modes"
+msgid "Windows and Modes"
 msgstr "Ventanas y modos"
 
 #: src/prefs/KeybindingsPage.ts:67
@@ -369,7 +369,7 @@ msgid "Shortcuts"
 msgstr "Atajos"
 
 #: src/prefs/KeybindingsPage.ts:113
-msgid "Reset to the default"
+msgid "Reset to the Default"
 msgstr "Restaurar el valor predeterminado"
 
 #: src/prefs/KeybindingsPage.ts:123
@@ -427,8 +427,8 @@ msgstr ""
 msgid "Tiling"
 msgstr "Mosaico"
 
-#: src/prefs/ModesPage.ts:28
-msgid "No tiling"
+#: src/prefs/ModesPage.ts:28 src/ui/PanelIndicator.ts:41
+msgid "No Tiling"
 msgstr "Sin mosaico"
 
 #: src/prefs/ModesPage.ts:35 src/prefs/Welcome.ts:98
@@ -457,7 +457,7 @@ msgid "%s, not connected"
 msgstr "%s, no conectado"
 
 #: src/prefs/ModesPage.ts:153
-msgid "Per workspace"
+msgid "Per Workspace"
 msgstr "Por área de trabajo"
 
 #: src/prefs/ModesPage.ts:154
@@ -480,7 +480,7 @@ msgid "Workspace %d"
 msgstr "Área de trabajo %d"
 
 #: src/prefs/ModesPage.ts:227
-msgid "Add an override"
+msgid "Add an Override"
 msgstr "Añadir una excepción"
 
 #: src/prefs/ModesPage.ts:229
@@ -666,7 +666,7 @@ msgid "Open windows now, and new ones as they open"
 msgstr "Las ventanas abiertas ahora, y las nuevas al abrirse"
 
 #: src/ruleWindow.ts:92
-msgid "Applies to"
+msgid "Applies To"
 msgstr "Se aplica a"
 
 #: src/ruleWindow.ts:95
@@ -705,14 +705,6 @@ msgstr "Ventana sin título"
 msgid "_Close"
 msgstr "_Cerrar"
 
-#: src/ui/PanelIndicator.ts:41
-msgid "No Tiling"
-msgstr "Sin mosaico"
-
-#: src/ui/PanelIndicator.ts:42
-msgid "Focus Mode"
-msgstr "Modo de concentración"
-
 #: src/ui/PanelIndicator.ts:102
 #, javascript-format
 msgid "Workspace %d, Monitor %d"
@@ -740,6 +732,15 @@ msgstr "Esta ventana nunca se coloca en mosaico: está en la lista integrada."
 msgid "This window has nothing a rule could name it by."
 msgstr ""
 "Esta ventana no tiene ningún dato que permita identificarla en una regla."
+
+#~ msgid "Focus mode"
+#~ msgstr "Modo de concentración"
+
+#~ msgid "Show the button in the top bar"
+#~ msgstr "Mostrar el botón en la barra superior"
+
+#~ msgid "No tiling"
+#~ msgstr "Sin mosaico"
 
 #~ msgid "About"
 #~ msgstr "Acerca de"

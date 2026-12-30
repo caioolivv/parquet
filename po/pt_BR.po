@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 18:29-0300\n"
+"POT-Creation-Date: 2026-12-30 19:09-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -39,7 +39,7 @@ msgid "Gaps"
 msgstr "Espaçamentos"
 
 #: src/prefs/AppearancePage.ts:18
-msgid "Between windows"
+msgid "Between Windows"
 msgstr "Entre janelas"
 
 #: src/prefs/AppearancePage.ts:18 src/prefs/AppearancePage.ts:20
@@ -47,11 +47,11 @@ msgid "In pixels"
 msgstr "Em pixels"
 
 #: src/prefs/AppearancePage.ts:20
-msgid "Around the screen's edge"
+msgid "Around the Screen's Edge"
 msgstr "Nas bordas da tela"
 
 #: src/prefs/AppearancePage.ts:24
-msgid "Focused window"
+msgid "Focused Window"
 msgstr "Janela em foco"
 
 #: src/prefs/AppearancePage.ts:29
@@ -67,8 +67,8 @@ msgstr ""
 "maximizada ou em tela cheia"
 
 #: src/prefs/AppearancePage.ts:35 src/prefs/KeybindingsPage.ts:69
-#: src/prefs/ModesPage.ts:29
-msgid "Focus mode"
+#: src/prefs/ModesPage.ts:29 src/ui/PanelIndicator.ts:42
+msgid "Focus Mode"
 msgstr "Modo foco"
 
 #: src/prefs/AppearancePage.ts:37
@@ -96,7 +96,7 @@ msgid "Top"
 msgstr "Em cima"
 
 #: src/prefs/AppearancePage.ts:45
-msgid "Thumbnail size"
+msgid "Thumbnail Size"
 msgstr "Tamanho das miniaturas"
 
 #: src/prefs/AppearancePage.ts:45
@@ -131,11 +131,11 @@ msgstr ""
 "abertas que ela abrange, e removê-la as devolve ao mosaico."
 
 #: src/prefs/BlacklistPage.ts:27
-msgid "Open floating"
+msgid "Open Floating"
 msgstr "Abrir flutuando"
 
 #: src/prefs/BlacklistPage.ts:30
-msgid "Always left alone"
+msgid "Always Left Alone"
 msgstr "Sempre deixadas como estão"
 
 #: src/prefs/BlacklistPage.ts:31
@@ -148,7 +148,7 @@ msgid "Desktop portals"
 msgstr "Portais do desktop"
 
 #: src/prefs/BlacklistPage.ts:70
-msgid "Add a rule"
+msgid "Add a Rule"
 msgstr "Adicionar uma regra"
 
 #: src/prefs/BlacklistPage.ts:79
@@ -160,8 +160,8 @@ msgid "Remove"
 msgstr "Remover"
 
 #: src/prefs/BlacklistPage.ts:110
-msgid "Restore default rules"
-msgstr "Restaurar regras padrão"
+msgid "Restore Defaults"
+msgstr "Restaurar padrões"
 
 #: src/prefs/GeneralPage.ts:13
 msgid "General"
@@ -172,7 +172,7 @@ msgid "Troubleshooting"
 msgstr "Solução de problemas"
 
 #: src/prefs/GeneralPage.ts:19
-msgid "Log level"
+msgid "Log Level"
 msgstr "Nível de log"
 
 #: src/prefs/GeneralPage.ts:19
@@ -196,12 +196,12 @@ msgid "Debugging"
 msgstr "Depuração"
 
 #: src/prefs/GeneralPage.ts:32
-msgid "Top bar"
+msgid "Top Bar"
 msgstr "Barra superior"
 
 #: src/prefs/GeneralPage.ts:37
-msgid "Show the button in the top bar"
-msgstr "Mostrar o botão na barra superior"
+msgid "Show Button"
+msgstr "Mostrar botão"
 
 #: src/prefs/GeneralPage.ts:38
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
@@ -209,7 +209,7 @@ msgstr ""
 "Define o modo da tela, e escolhe uma janela para parar ou voltar a organizar"
 
 #: src/prefs/GeneralPage.ts:46
-msgid "Reset saved window sizes"
+msgid "Reset Saved Window Sizes"
 msgstr "Redefinir os tamanhos de janela salvos"
 
 #: src/prefs/GeneralPage.ts:47
@@ -221,7 +221,7 @@ msgid "Reset"
 msgstr "Redefinir"
 
 #: src/prefs/GeneralPage.ts:58
-msgid "Reset saved window sizes?"
+msgid "Reset Saved Window Sizes?"
 msgstr "Redefinir os tamanhos de janela salvos?"
 
 #: src/prefs/GeneralPage.ts:60
@@ -345,7 +345,7 @@ msgid "Previous window of the stack"
 msgstr "Janela anterior da pilha"
 
 #: src/prefs/KeybindingsPage.ts:65
-msgid "Windows and modes"
+msgid "Windows and Modes"
 msgstr "Janelas e modos"
 
 #: src/prefs/KeybindingsPage.ts:67
@@ -365,7 +365,7 @@ msgid "Shortcuts"
 msgstr "Atalhos"
 
 #: src/prefs/KeybindingsPage.ts:113
-msgid "Reset to the default"
+msgid "Reset to the Default"
 msgstr "Restaurar o padrão"
 
 #: src/prefs/KeybindingsPage.ts:123
@@ -423,8 +423,8 @@ msgstr "Caio Lima de Oliveira"
 msgid "Tiling"
 msgstr "Lado a lado"
 
-#: src/prefs/ModesPage.ts:28
-msgid "No tiling"
+#: src/prefs/ModesPage.ts:28 src/ui/PanelIndicator.ts:41
+msgid "No Tiling"
 msgstr "Sem lado a lado"
 
 #: src/prefs/ModesPage.ts:35 src/prefs/Welcome.ts:98
@@ -453,7 +453,7 @@ msgid "%s, not connected"
 msgstr "%s, não conectado"
 
 #: src/prefs/ModesPage.ts:153
-msgid "Per workspace"
+msgid "Per Workspace"
 msgstr "Por área de trabalho"
 
 #: src/prefs/ModesPage.ts:154
@@ -474,7 +474,7 @@ msgid "Workspace %d"
 msgstr "Área de trabalho %d"
 
 #: src/prefs/ModesPage.ts:227
-msgid "Add an override"
+msgid "Add an Override"
 msgstr "Adicionar uma exceção"
 
 #: src/prefs/ModesPage.ts:229
@@ -658,7 +658,7 @@ msgid "Open windows now, and new ones as they open"
 msgstr "Janelas abertas agora, e novas ao abrirem"
 
 #: src/ruleWindow.ts:92
-msgid "Applies to"
+msgid "Applies To"
 msgstr "Aplica-se a"
 
 #: src/ruleWindow.ts:95
@@ -697,14 +697,6 @@ msgstr "Janela sem título"
 msgid "_Close"
 msgstr "_Fechar"
 
-#: src/ui/PanelIndicator.ts:41
-msgid "No Tiling"
-msgstr "Sem lado a lado"
-
-#: src/ui/PanelIndicator.ts:42
-msgid "Focus Mode"
-msgstr "Modo foco"
-
 #: src/ui/PanelIndicator.ts:102
 #, javascript-format
 msgid "Workspace %d, Monitor %d"
@@ -731,6 +723,15 @@ msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
 #: src/ui/RulePicker.ts:163
 msgid "This window has nothing a rule could name it by."
 msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
+
+#~ msgid "Focus mode"
+#~ msgstr "Modo foco"
+
+#~ msgid "Show the button in the top bar"
+#~ msgstr "Mostrar o botão na barra superior"
+
+#~ msgid "No tiling"
+#~ msgstr "Sem lado a lado"
 
 #~ msgid "About"
 #~ msgstr "Sobre"

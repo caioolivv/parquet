@@ -24,10 +24,10 @@ export function blacklistPage(ctx: PrefsContext): Adw.PreferencesPage {
     "These windows open floating at their own size, and the float shortcut still tiles them. " +
       "Adding a rule floats the open windows it matches, and removing it tiles them again.",
   );
-  page.add(ruleGroup(ctx, "float-list-wm-classes", _("Open floating"), `${floating} ${syntax}`));
+  page.add(ruleGroup(ctx, "float-list-wm-classes", _("Open Floating"), `${floating} ${syntax}`));
 
   const builtin = new Adw.PreferencesGroup({
-    title: _("Always left alone"),
+    title: _("Always Left Alone"),
     description: _("Built in, and dialogs and other windows that belong to another window."),
   });
   builtin.add(new Adw.ActionRow({ title: BUILTIN_BLACKLIST.join(", "), subtitle: _("Desktop portals") }));
@@ -67,7 +67,7 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
     return true;
   };
 
-  const adder = entryRow({ title: _("Add a rule") });
+  const adder = entryRow({ title: _("Add a Rule") });
   adder.connect("apply", () => {
     if (!accept(adder, adder.text)) return;
     ctx.settings.set_strv(key, [...rules(), adder.text.trim()]);
@@ -107,7 +107,7 @@ function ruleGroup(ctx: PrefsContext, key: string, title: string, description: s
   const value = ctx.settings.get_default_value(key)?.recursiveUnpack();
   const defaults = Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
   const missing = (): string[] => defaults.filter((rule) => ruleProblem(rule, rules()) === null);
-  const restore = new Gtk.Button({ label: _("Restore default rules"), valign: Gtk.Align.CENTER });
+  const restore = new Gtk.Button({ label: _("Restore Defaults"), valign: Gtk.Align.CENTER });
   restore.add_css_class("flat");
   restore.connect("clicked", () => ctx.settings.set_strv(key, [...rules(), ...missing()]));
   group.set_header_suffix(restore);

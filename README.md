@@ -133,9 +133,9 @@ With the mouse, click a thumbnail.
 
 ### Make it yours
 
-The preferences set the gaps, the border around the focused window, the
-shortcuts, the window rules, and the mode each workspace and monitor starts in:
-tiling, no tiling or focus mode.
+The preferences set the gaps, the border around the focused window, the window
+rules, the mode each workspace and monitor starts in (tiling, no tiling or focus
+mode), and the shortcuts.
 
 ## Shortcuts
 
