@@ -49,5 +49,6 @@
     (`js/ui/workspaceAnimation.js`), to draw thumbnails in the workspace-switch
     slide, and to hide the clones of hidden windows there.
 - **Debug hooks.** `debugSnapshot`, `debugWork` and `debugAnimations` on the
-  extension object only read state, for the scenario tests. They change
-  nothing, and the extension itself never calls them.
+  extension object are for the scenario tests, and the extension itself never
+  calls them. `debugSnapshot` and `debugWork` only read state. `debugAnimations`
+  turns on the timing of animations, which stays on for the rest of the session.
