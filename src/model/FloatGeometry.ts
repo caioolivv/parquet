@@ -127,6 +127,68 @@ export function floatEntry(frame: WorkAreaRect, area: WorkAreaRect, direction: D
   };
 }
 
+// Drawing in cells, as a terminal does, a client settles up to a cell short
+// of the size it was sent; further off, the size is another one.
+const CELL_PX = 40;
+
+export function isWithinCell(sent: WorkAreaRect, live: WorkAreaRect): boolean {
+  return Math.abs(sent.width - live.width) <= CELL_PX && Math.abs(sent.height - live.height) <= CELL_PX;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export function centerOf({ x, y, width, height }: WorkAreaRect): Point {
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+// A float's frame and the point it is resized around: its exact center, which
+// the frame's whole pixels can miss by half of one.
+export interface CenteredFrame {
+  frame: WorkAreaRect;
+  center: Point;
+}
+
+export type Side = "width" | "height";
+
+// The frame sizes a client accepts: 0 on an axis without a limit.
+export interface SizeLimits {
+  min: Record<Side, number>;
+  max: Record<Side, number>;
+}
+
+// The furthest `side` of `frame` can grow or shrink, by `sign`: its present
+// size when that is already at or past the limit.
+export function floatSizeLimit(
+  frame: WorkAreaRect,
+  area: WorkAreaRect,
+  { min, max }: SizeLimits,
+  side: Side,
+  sign: 1 | -1,
+): number {
+  if (sign > 0) return Math.max(frame[side], Math.min(max[side] || Infinity, area[side]));
+  return Math.min(frame[side], min[side] || MIN_FLOAT_SIZE_PX);
+}
+
+// `from` with `side` at `size`, around its center, or pushed back inside the
+// work area, which moves the center.
+export function floatSized(
+  { frame, center }: CenteredFrame,
+  area: WorkAreaRect,
+  side: Side,
+  size: number,
+): CenteredFrame {
+  const start = side === "width" ? "x" : "y";
+  const centered = Math.round(center[start] - size / 2);
+  const at = Math.max(area[start], Math.min(centered, area[start] + area[side] - size));
+  return {
+    frame: { ...frame, [start]: at, [side]: size },
+    center: at === centered ? center : { ...center, [start]: at + size / 2 },
+  };
+}
+
 // Centers this close are level: rounding puts a centered float up to half a
 // pixel off the tiles it is centered over.
 const LEVEL_TOLERANCE_PX = 1;

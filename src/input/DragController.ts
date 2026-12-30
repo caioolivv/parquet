@@ -591,6 +591,7 @@ export class DragController {
     const {
       MOVING,
       MOVING_UNCONSTRAINED,
+      KEYBOARD_MOVING,
       RESIZING_N,
       RESIZING_S,
       RESIZING_E,
@@ -604,6 +605,10 @@ export class DragController {
     const isMove = op === MOVING || op === MOVING_UNCONSTRAINED;
     const isCardinal = op === RESIZING_N || op === RESIZING_S || op === RESIZING_E || op === RESIZING_W;
     const isCorner = op === RESIZING_NE || op === RESIZING_NW || op === RESIZING_SE || op === RESIZING_SW;
+
+    // Resized by the user, by keyboard too: a float's size and center are then
+    // the ones it has.
+    if (!isMove && op !== KEYBOARD_MOVING) this.hooks.floating.clearHeading(window);
 
     // A cascade following the window's frame would hold the window at its
     // tile while the grab moves the frame. Any grab: the cascade's own size

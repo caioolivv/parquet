@@ -2,14 +2,19 @@
 
 import type { Resize } from "../input/ResizeHold.js";
 import {
+  type CenteredFrame,
+  centerOf,
   floatEntry,
+  floatSized,
+  floatSizeLimit,
   floatStep,
-  isStillAtPlacement,
   nearestByCenter,
+  type Side,
+  type SizeLimits,
   windowUnderCenter,
 } from "../model/FloatGeometry.js";
 import type { FloatingState } from "../model/FloatingState.js";
-import { HOLD_DELAY_MS, RESIZE_STEP } from "../model/HeldResize.js";
+import { heldRatio, HOLD_DELAY_MS, RESIZE_STEP } from "../model/HeldResize.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
 import type { EditScope } from "../model/LayoutEdits.js";
 import type { LayoutModel } from "../model/LayoutModel.js";
@@ -27,7 +32,7 @@ import {
 } from "../model/LayoutTree.js";
 import { Logger } from "../model/Logger.js";
 import { constrainRatio, type MinFrameSize, RATIO_MAX, RATIO_MIN, ratioBounds } from "../model/MinSize.js";
-import { rectToString } from "../model/Rect.js";
+import { rectToString, sameRect } from "../model/Rect.js";
 import type { MetaWindow, WindowFrame, WorkAreaRect } from "../model/types.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
@@ -72,6 +77,10 @@ export interface CommandHooks {
   raise: (window: MetaWindow) => void;
   // Sends a floating window the user moves to `rect`.
   moveFloating: (window: MetaWindow, rect: WorkAreaRect) => void;
+  // Sends a floating window the user resizes to `to`, at once while `held`.
+  resizeFloating: (window: MetaWindow, to: CenteredFrame, held: boolean) => void;
+  // The frame sizes a window's client accepts.
+  sizeLimits: (window: MetaWindow) => SizeLimits;
 }
 
 // Every tile on the workspace's screens that show theirs: a screen in focus
@@ -236,18 +245,13 @@ export function moveInDirection(h: CommandHooks, direction: Direction, repeated:
 // Where a floating window stands, for a move to count from: where it was sent
 // while the client has yet to answer.
 function floatStance(h: CommandHooks, window: MetaWindow): FloatStance {
-  const live = h.readFrame(window);
-  const at = h.floating.standsAt(window, live);
-  // Once there, the size is the client's, which may not be the one asked for.
-  const { width, height } = isStillAtPlacement(at, live) ? live : at;
-  const frame = { x: at.x, y: at.y, width, height };
+  const frame = h.floating.movesFrom(window, h.readFrame(window));
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(window);
   const areas = Array.from({ length: h.workspaceManager.getMonitorCount() }, (_, monitorIndex) => ({
     monitorIndex,
     area: h.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex),
   }));
-  const x = frame.x + width / 2;
-  const y = frame.y + height / 2;
+  const { x, y } = centerOf(frame);
   // By its center, not get_monitor(), which lags a client yet to answer.
   const own =
     areas.find(({ area: a }) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ??
@@ -478,12 +482,15 @@ function findEmptyMonitorInDirection(
 // nearest vertical split above it, up and down the nearest horizontal one,
 // by the resize step. The ratio grows when the window is the split's first
 // child and the key points away from it, and shrinks the other way round.
-// Returns what moved, for a shortcut still held to carry on.
-export function resizeInDirection(h: CommandHooks, direction: Direction): Resize | null {
+// A floating window is resized around its center instead. Returns what
+// changed, for a shortcut still held to carry on.
+export function resizeInDirection(h: CommandHooks, direction: Direction): Resize | FloatResize | null {
   const focused = h.tracker.getFocusedManaged();
   if (!focused) return null;
-  if (h.blockedByMode(focused, "resize")) return null;
-  if (h.floating.isFloating(focused)) return null;
+  if (h.blockedByNoTiling(focused, "resize")) return null;
+  // Before focus mode, as for a move.
+  if (h.floating.isFloating(focused)) return resizeFloat(h, focused, direction);
+  if (h.blockedByFocusMode(focused, "resize")) return null;
 
   const wantedAxis = directionAxis(direction);
   const grows = direction === "right" || direction === "down";
@@ -514,6 +521,66 @@ export function resizeInDirection(h: CommandHooks, direction: Direction): Resize
   h.model.moveSplit(split, next);
   h.relayouts.request();
   return { window: focused, split, sign };
+}
+
+const within = (size: number, limit: number, sign: 1 | -1): number =>
+  sign > 0 ? Math.min(size, limit) : Math.max(size, limit);
+
+// What a press of a resize shortcut did to a float, `to` where it sent it.
+export interface FloatResize {
+  window: MetaWindow;
+  side: Side;
+  sign: 1 | -1;
+  to: CenteredFrame;
+}
+
+// A press of the resize shortcut on a float: a step of the work area.
+function resizeFloat(h: CommandHooks, window: MetaWindow, direction: Direction): FloatResize | null {
+  if (isHeldInPlace(window)) return null;
+  const side = direction === "left" || direction === "right" ? "width" : "height";
+  const sign = direction === "right" || direction === "down" ? 1 : -1;
+  const { area } = floatStance(h, window);
+  const from = h.floating.resizesFrom(window, h.readFrame(window));
+  const size = from.frame[side];
+  const limit = floatSizeLimit(from.frame, area, h.sizeLimits(window), side, sign);
+  if (size === limit) {
+    h.shake(window);
+    return null;
+  }
+  const step = Math.max(1, Math.round(area[side] * RESIZE_STEP));
+  const to = floatSized(from, area, side, within(size + sign * step, limit, sign));
+  log.debug("resize %s: float %s -> %s", direction, window.get_title() ?? "unknown", rectToString(to.frame));
+  h.resizeFloating(window, to, false);
+  return { window, side, sign, to };
+}
+
+// What a held resize shortcut does to the float its press resized, each frame:
+// it goes on at the pace of a tile's split, up to the limit.
+export function floatResizeHold(
+  h: CommandHooks,
+  { window, side, sign, to: from }: FloatResize,
+): (heldMs: number) => boolean {
+  let last = from.frame;
+  return (heldMs) => {
+    if (h.tracker.getFocusedManaged() !== window || !h.floating.isFloating(window)) return false;
+    if (isHeldInPlace(window) || h.isOnNoTilingKey(window)) return false;
+    // Moved or resized by something else.
+    if (!sameRect(h.floating.standsAt(window, h.readFrame(window)), last)) return false;
+    if (heldMs < HOLD_DELAY_MS) return true;
+    const { area } = floatStance(h, window);
+    const limit = floatSizeLimit(last, area, h.sizeLimits(window), side, sign);
+    const wanted = Math.round(from.frame[side] + heldRatio(0, sign, heldMs) * area[side]);
+    const size = within(wanted, limit, sign);
+    if (size !== last[side]) {
+      const to = floatSized(from, area, side, size);
+      last = to.frame;
+      h.resizeFloating(window, to, true);
+    }
+    if (size !== limit) return true;
+    // After the placement, which would end the shake.
+    h.shake(window);
+    return false;
+  };
 }
 
 // `ratio` for a split above `window`, stopped where the shrinking side reaches

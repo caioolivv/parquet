@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  type CenteredFrame,
   computeFloatFrame,
   coversMostOfWorkArea,
   floatEntry,
+  floatSized,
+  floatSizeLimit,
   floatStep,
   isStillAtPlacement,
   nearestByCenter,
@@ -191,5 +194,47 @@ describe("nearestByCenter", () => {
     assert.equal(windowUnderCenter(from, frames), left);
     assert.equal(windowUnderCenter({ ...from, x: 200 }, frames), low);
     assert.equal(windowUnderCenter({ ...from, x: 2000 }, frames), null);
+  });
+});
+
+describe("resizing a float", () => {
+  const frame = { x: 640, y: 356, width: 640, height: 400 };
+  const from = { frame, center: { x: 960, y: 556 } };
+  const free = { min: { width: 0, height: 0 }, max: { width: 0, height: 0 } };
+
+  it("grows and shrinks one side around the center", () => {
+    assert.deepEqual(floatSized(from, WA, "width", 736).frame, { ...frame, x: 592, width: 736 });
+    assert.deepEqual(floatSized(from, WA, "height", 348).frame, { ...frame, y: 382, height: 348 });
+  });
+
+  it("returns to the same frame through odd sizes, any number of times", () => {
+    let at: CenteredFrame = from;
+    for (let i = 0; i < 9; i++) {
+      for (const width of [693, 747, 801, 747, 693, 640]) at = floatSized(at, WA, "width", width);
+    }
+    assert.deepEqual(at, from);
+  });
+
+  it("pushes it back inside at an edge, and goes on from there", () => {
+    const right = { frame: { ...frame, x: 1270 }, center: { x: 1590, y: 556 } };
+    const pushed = floatSized(right, WA, "width", 736);
+    assert.deepEqual(pushed, { frame: { ...frame, x: 1184, width: 736 }, center: { x: 1552, y: 556 } });
+    assert.deepEqual(floatSized(pushed, WA, "width", 640).frame.x, 1232);
+    const top = { frame: { ...frame, y: 32 }, center: { x: 960, y: 232 } };
+    assert.equal(floatSized(top, WA, "height", 452).frame.y, 32);
+  });
+
+  it("is limited by the client's sizes and the work area", () => {
+    const limits = { min: { width: 300, height: 100 }, max: { width: 800, height: 0 } };
+    assert.equal(floatSizeLimit(frame, WA, limits, "width", 1), 800);
+    assert.equal(floatSizeLimit(frame, WA, limits, "width", -1), 300);
+    assert.equal(floatSizeLimit(frame, WA, limits, "height", 1), WA.height);
+    assert.equal(floatSizeLimit(frame, WA, limits, "height", -1), 100);
+    assert.equal(floatSizeLimit(frame, WA, free, "width", -1), 200, "no minimum declared");
+  });
+
+  it("never shrinks a window past the limit to grow it, nor the reverse", () => {
+    assert.equal(floatSizeLimit({ ...frame, width: 2500 }, WA, free, "width", 1), 2500);
+    assert.equal(floatSizeLimit({ ...frame, width: 150 }, WA, free, "width", -1), 150);
   });
 });
