@@ -25,10 +25,10 @@ export default class ParquetPreferences extends ExtensionPreferences {
     // button, in every language; the height is libadwaita's default.
     window.set_default_size(940, 576);
     window.add(generalPage(ctx));
-    window.add(keybindingsPage(ctx));
     window.add(appearancePage(ctx));
     window.add(blacklistPage(ctx));
     window.add(modesPage(ctx));
+    window.add(keybindingsPage(ctx));
     addMainMenu(ctx, this.metadata);
     // The welcome slides, once, the first time the window opens.
     if (!ctx.settings.get_boolean("welcome-shown")) {
