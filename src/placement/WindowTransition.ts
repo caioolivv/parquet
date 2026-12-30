@@ -158,6 +158,7 @@ interface FollowedCascade {
   timeline: Clutter.Timeline | null;
   sizeChangedId: number;
   positionChangedId: number;
+  minimizedId: number;
   actorDestroyId: number;
   // The wait for the frame once the ease is over.
   timeoutId: number | null;
@@ -497,6 +498,7 @@ export class WindowTransitions {
       timeline: null,
       sizeChangedId: 0,
       positionChangedId: 0,
+      minimizedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
       startedAt: GLib.get_monotonic_time() / 1000,
@@ -512,6 +514,11 @@ export class WindowTransitions {
     // window is redrawn where it should be before that paint, not after it.
     c.sizeChangedId = window.connect("size-changed", () => this.cascadeFrameChanged(c));
     c.positionChangedId = window.connect("position-changed", () => this.cascadeFrameChanged(c));
+    // The shell shrinks a minimized window by its scale, which a stretched one
+    // would go on writing over.
+    c.minimizedId = window.connect("notify::minimized", () => {
+      if (c.stretched) this.dropCascade(window, true);
+    });
     this.cascades.set(window, c);
     this.runCascade(c, c.from);
     return true;
@@ -704,8 +711,12 @@ export class WindowTransitions {
     this.stopCascadeClock(c);
     window.disconnect(c.sizeChangedId);
     window.disconnect(c.positionChangedId);
+    window.disconnect(c.minimizedId);
     const { actor } = c;
-    if (actor.is_destroyed()) return;
+    if (actor.is_destroyed()) {
+      if (restoreActor && c.stretched) keepOverPivot(actor);
+      return;
+    }
     if (c.actorDestroyId !== 0) actor.disconnect(c.actorDestroyId);
     if (!restoreActor) return;
     if (c.stretched) {
@@ -1058,6 +1069,15 @@ function setTransform(actor: MetaWindowActor, t: ActorTransform): void {
   actor.translation_y = t.translationY;
   actor.scale_x = t.scaleX;
   actor.scale_y = t.scaleY;
+}
+
+// Draws an actor transformed by setTransform where it was, about the pivot it
+// has now: the shell closes a window by its scale about its center, which moves
+// a stretched one aside.
+function keepOverPivot(actor: MetaWindowActor): void {
+  const [x, y] = actor.get_pivot_point();
+  actor.translation_x -= x * actor.width * (1 - actor.scale_x);
+  actor.translation_y -= y * actor.height * (1 - actor.scale_y);
 }
 
 // The opacity finish() writes back. A recorded 0 is never a window's resting
