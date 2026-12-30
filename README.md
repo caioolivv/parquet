@@ -137,6 +137,10 @@ The preferences set the gaps, the border around the focused window, the window
 rules, the mode each workspace and monitor starts in (tiling, no tiling or focus
 mode), and the shortcuts.
 
+Parquet's button in the top bar sets the mode of the current screen. With
+**Pick a Window…** in its menu, click a window and choose whether it, or its
+whole app, tiles or opens floating. The preferences can hide the button.
+
 ## Shortcuts
 
 All of them can be changed in the preferences.
