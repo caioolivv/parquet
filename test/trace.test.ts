@@ -158,6 +158,33 @@ describe("movesAwayFromTarget", () => {
     assert.equal(movesAwayFromTarget([a(1, 500, RIGHT), a(2, 560, RIGHT), a(3, 964, LEFT)]).length, 1);
   });
 
+  it("lets an ease carry on further in a paint that came late, but no faster", () => {
+    // From a real trace: the paint after the key took 41ms after ones of 17ms.
+    const a = (paint: number, ms: number, x: number, target: string): string =>
+      `${ms}.0ms #${paint}@0:${paint} w7: "a" drawn 976x1061+${x - 14}+28 op=255 scale=1.000,1.000 ` +
+      `at 948x1032+${x}+40 frame ${RIGHT} target ${target}`;
+    const ease = [a(1, 100, 500, RIGHT), a(2, 117, 565, RIGHT)];
+    assert.deepEqual(movesAwayFromTarget([...ease, a(3, 158, 661, LEFT)]), []);
+    assert.equal(movesAwayFromTarget([...ease, a(3, 158, 760, LEFT)]).length, 1);
+    // As long a wait, but the paints between showed the window standing still.
+    assert.equal(movesAwayFromTarget([...ease, a(6, 158, 661, LEFT)]).length, 1);
+  });
+
+  it("lets an ease start in the paint its target changes in, straight for the old one", () => {
+    // From a real trace: a swap's crossfade had its first step in the paint
+    // that showed the next key's target, before the relayout.
+    const WIDE = "1332x1032+8+40";
+    const NARROW = "564x1032+1348+40";
+    const a = (paint: number, at: string, target: string): string =>
+      `${paint}.0ms #${paint} w7: "a" drawn ${at} op=255 scale=1.000,1.000 at ${at} frame ${WIDE} target ${target}`;
+    const rest = a(1, NARROW, WIDE);
+    assert.deepEqual(movesAwayFromTarget([rest, a(2, "701x1032+1108+40", NARROW)]), []);
+    // The same way at the wrong width, too far at once, or with no new target.
+    assert.equal(movesAwayFromTarget([rest, a(2, "564x1032+1108+40", NARROW)]).length, 1);
+    assert.equal(movesAwayFromTarget([rest, a(2, "1255x1032+142+40", NARROW)]).length, 1);
+    assert.equal(movesAwayFromTarget([a(1, NARROW, NARROW), a(2, "701x1032+1108+40", NARROW)]).length, 1);
+  });
+
   it("places an actor by its drawn frame, not its shadow-inclusive extents", () => {
     // A crossfade handing over from clone to actor at the same spot: the
     // actor's extents are off-center by its scaled shadow, its frame is not.

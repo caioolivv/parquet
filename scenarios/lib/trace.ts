@@ -78,6 +78,21 @@ export function parseTrace(lines: string[]): TraceEntry[] {
 const center = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// Whether `now` is a first step of an ease from `was` to `to`: every side the
+// same share of its way there, and no more than half.
+function startsToward(now: Rect, was: Rect, to: Rect, tol: number): boolean {
+  const sides = ["x", "y", "width", "height"] as const;
+  const way = (side: (typeof sides)[number]): number => to[side] - was[side];
+  const longest = sides.reduce((a, b) => (Math.abs(way(b)) > Math.abs(way(a)) ? b : a));
+  if (way(longest) === 0) return false;
+  const share = (now[longest] - was[longest]) / way(longest);
+  return (
+    share > 0 &&
+    share <= 0.5 &&
+    sides.every((side) => Math.abs(was[side] + way(side) * share - now[side]) <= tol)
+  );
+}
+
 // Paints where a window was drawn further from where it is going than on its
 // previous paint: its target tile, else Mutter's frame. An ease only closes
 // that distance, so an increase is a jump the wrong way.
@@ -90,14 +105,17 @@ const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[
 // An ease carrying on is not a jump: the model changes when the key is
 // pressed and the relayout runs on an idle after, so a paint can fall between
 // with the window still easing toward the old target. A step in the previous
-// step's direction and no longer is that; a restart from a stale position is
-// many times longer.
+// step's direction and no faster is that: a late paint makes it longer, a wait
+// between two paints that moved nothing does not. A restart from a stale
+// position is many times longer. An ease can also have its first step in that
+// paint, with none before to go by: it must start toward the target as it was.
 export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   const actors = new Map<number, TraceEntry>();
   const clones = new Map<number, TraceEntry>();
   const targets = new Map<number, Rect>();
-  const shown = new Map<number, { pos: [number, number]; layer: TraceEntry["layer"] }>();
-  const steps = new Map<number, [number, number]>();
+  const shown = new Map<number, { at: Rect; target: Rect; layer: Layer; ms: number; paint: number }>();
+  // How far each window last moved, and the time that took.
+  const steps = new Map<number, { by: [number, number]; ms: number }>();
   const out: string[] = [];
 
   const visible = (id: number): TraceEntry | undefined => {
@@ -136,28 +154,35 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
         steps.delete(id);
         continue;
       }
-      const pos = center(now.at ?? now.drawn);
+      const at = now.at ?? now.drawn;
+      const pos = center(at);
+      const goal = targets.get(id) ?? now.frame;
+      const count = now.monitorPaint ?? paint;
       const last = shown.get(id);
       if (last) {
-        const was = last.pos;
-        const target = center(targets.get(id) ?? now.frame);
+        const was = center(last.at);
+        const target = center(goal);
         const before = dist(was, target);
         const after = dist(pos, target);
         const step: [number, number] = [pos[0] - was[0], pos[1] - was[1]];
         const prev = steps.get(id);
+        const ms = Number(now.ms) - last.ms;
+        const late = prev && prev.ms > 0 && count === last.paint + 1 ? Math.max(1, ms / prev.ms) : 1;
         const carriesOn =
           prev !== undefined &&
-          step[0] * prev[0] + step[1] * prev[1] > 0 &&
-          Math.hypot(...step) <= Math.hypot(...prev) + tol;
-        if (after > before + tol && !carriesOn) {
+          step[0] * prev.by[0] + step[1] * prev.by[1] > 0 &&
+          Math.hypot(...step) <= Math.hypot(...prev.by) * late + tol;
+        const retargeted = dist(center(last.target), target) > tol;
+        const starts = prev === undefined && retargeted && startsToward(at, last.at, last.target, tol);
+        if (after > before + tol && !carriesOn && !starts) {
           const via = last.layer === now.layer ? now.layer : `${last.layer} -> ${now.layer}`;
           out.push(
             `${now.ms}ms #${paint} ${now.title} (${via}): ${before.toFixed(0)} -> ${after.toFixed(0)}px from its target`,
           );
         }
-        if (step[0] !== 0 || step[1] !== 0) steps.set(id, step);
+        if (step[0] !== 0 || step[1] !== 0) steps.set(id, { by: step, ms });
       }
-      shown.set(id, { pos, layer: now.layer });
+      shown.set(id, { at, target: goal, layer: now.layer, ms: Number(now.ms), paint: count });
     }
   }
   return out;
