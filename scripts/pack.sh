@@ -30,7 +30,7 @@ node -e '
 ' "$HERE/metadata.json" "$STAGE/metadata.json" "$VERSION"
 cp "$HERE/schemas/org.gnome.shell.extensions.parquet.gschema.xml" "$STAGE/schemas/"
 glib-compile-schemas "$STAGE/schemas"
-cp -r "$HERE/icons" "$HERE/illustrations" "$STAGE/"
+cp -r "$HERE/LICENSE" "$HERE/icons" "$HERE/illustrations" "$STAGE/"
 cp -r "$HERE/dist/." "$STAGE/"
 for po in "$HERE"/po/*.po; do
   lang="$(basename "$po" .po)"
@@ -40,5 +40,7 @@ done
 
 ZIP="$HERE/build/parquet-$VERSION.zip"
 rm -f "$ZIP"
-(cd "$STAGE" && zip -qr "$ZIP" .)
+# GNOME compiles the schema when it installs a zip; build/pack/ keeps its own
+# for install.sh and the scenarios, which use that folder as it is.
+(cd "$STAGE" && zip -qr "$ZIP" . -x schemas/gschemas.compiled)
 echo "$ZIP"
