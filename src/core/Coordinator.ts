@@ -442,7 +442,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
         this.dragController.forget(window);
-        // Before the relayout: the neighbours animate into the room.
+        // Before the relayout: the neighbors animate into the room.
         this.keyHold.stop();
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
