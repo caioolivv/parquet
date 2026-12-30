@@ -118,12 +118,6 @@ export function stackedMinSize(
   return { ...min, height: min.height + STACK_TAB_HEIGHT + Math.max(0, settings.gapInner) };
 }
 
-// How far the window a stack of `count` shows sits below the top of its
-// gapped tile: the strip and the gap under it.
-export function stackInset(tile: WorkAreaRect, count: number, settings: FrameSettings): number {
-  return stackLayout(tile, count, settings).window.y - tile.y;
-}
-
 // Focus mode's geometry on one screen for `thumbnails` thumbnails.
 export function focusLayout(
   workArea: WorkAreaRect,

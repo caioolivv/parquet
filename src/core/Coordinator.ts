@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 
 import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
 
-import { DragController } from "../input/DragController.js";
+import { DragController, type RestInTile } from "../input/DragController.js";
 import { ResizeHold } from "../input/ResizeHold.js";
 import type { Size } from "../model/AppSizes.js";
 import {
@@ -49,10 +49,17 @@ import {
   type WorkReport,
 } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
-import type { MetaWindow, SplitAxis, WindowFrame, WindowId, WorkAreaRect } from "../model/types.js";
+import type {
+  MetaWindow,
+  SplitAxis,
+  WindowFrame,
+  WindowGrab,
+  WindowId,
+  WorkAreaRect,
+} from "../model/types.js";
 import { identifiersOf } from "../model/WindowRules.js";
 import { animationsEnabled, type MotionKind } from "../placement/Animations.js";
-import { isMaximized, minFrameSize } from "../placement/FrameFit.js";
+import { centerInTile, isMaximized, minFrameSize } from "../placement/FrameFit.js";
 import { LayoutApplier } from "../placement/LayoutApplier.js";
 import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresize.js";
 import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
@@ -144,6 +151,7 @@ export class Coordinator {
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     isAnimating: (window): boolean => this.applier.isAnimating(window),
+    grabOn: (window): WindowGrab | null => this.dragController.grabOn(window),
     afterCommit: (window, ready): (() => void) | null => this.applier.afterCommit(window, ready),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),
     pressStack: (actor, leaf, clicked, event): void =>
@@ -306,7 +314,7 @@ export class Coordinator {
         this.model.tryStackLeafOnto(this.editScope(ws, window, true), "drop stack", window, mon, target),
       stackOnto: (window: MetaWindow, target: MetaWindow): boolean =>
         Commands.stackOnto(this.commands, window, target, "drop", true),
-      stackInset: (window: MetaWindow): number => this.stackInset(window),
+      restInTile: (window, grabbedAt): RestInTile | null => this.restInTile(window, grabbedAt),
       isFocusMode: (workspaceId: number, monitorIndex: number): boolean =>
         this.focusMode.isActive(workspaceId, monitorIndex),
       isNoTiling: (workspaceId: number, monitorIndex: number): boolean =>
@@ -1431,7 +1439,7 @@ export class Coordinator {
       work.relayoutUs += GLib.get_monotonic_time() - startedUs;
     }
 
-    this.stackStrips.startEntrances();
+    this.stackStrips.windowsPlaced();
     this.screenModes.refreshPanel();
     // A window that just opened, floated, or moved to a screen in another
     // mode: none of it changes the focus, which the border follows itself.
@@ -1566,20 +1574,23 @@ export class Coordinator {
     return this.model.leafOf(window)?.stack ? Frames.stackedMinSize(min, this.frameSettings()) : min;
   }
 
-  // How far `window`, shown by a stack, sits below the top of its tile: the
-  // strip and the gap under it. 0 when it is in no stack.
-  private stackInset(window: MetaWindow): number {
+  // `window`'s tile, gaps taken off, and its frame at rest there (see RestInTile).
+  private restInTile(window: MetaWindow, grabbedAt: WorkAreaRect): RestInTile | null {
     const leaf = this.model.leafOf(window);
-    if (!leaf?.stack || leaf.window !== window) return 0;
+    if (!leaf || leaf.window !== window) return null;
     const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
     const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
     const tree = this.model.treeFor(workspaceId, monitorIndex);
-    if (!tree) return 0;
+    if (!tree) return null;
     const settings = this.frameSettings();
     const workArea = this.workspaceManager.getWorkAreaForMonitor(workspaceId, monitorIndex);
     const tile = Frames.gappedFrames(tree, workArea, settings).find((f) => f.window === window);
-    if (!tile) return 0;
-    return Frames.stackInset(tile, membersOf(leaf).length, settings);
+    if (!tile) return null;
+    const room = leaf.stack ? Frames.stackLayout(tile, membersOf(leaf).length, settings).window : tile;
+    const { width, height } = centerInTile(window, room);
+    const across = width < room.width ? grabbedAt : room;
+    const down = height < room.height ? grabbedAt : room;
+    return { tile, frame: { x: across.x, y: down.y, width: across.width, height: down.height } };
   }
 
   // Hides every stack's hidden members, on every workspace, and shows any
@@ -1607,14 +1618,16 @@ export class Coordinator {
       const tiles = new Map(Frames.gappedFrames(tree, workArea, settings).map((f) => [f.window, f]));
       for (const leaf of leaves) {
         const tile = tiles.get(leaf.window);
-        if (tile)
-          strips.push({
-            leaf,
-            workspaceId,
-            monitorIndex,
-            layout: Frames.stackLayout(tile, membersOf(leaf).length, settings),
-            fromTile: membersOf(leaf).some((w) => this.aloneInTile.has(w)),
-          });
+        if (!tile) continue;
+        const layout = Frames.stackLayout(tile, membersOf(leaf).length, settings);
+        strips.push({
+          leaf,
+          workspaceId,
+          monitorIndex,
+          layout,
+          frame: centerInTile(leaf.window, layout.window),
+          fromTile: membersOf(leaf).some((w) => this.aloneInTile.has(w)),
+        });
       }
     }
     this.aloneInTile = alone;

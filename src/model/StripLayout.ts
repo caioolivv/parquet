@@ -216,3 +216,25 @@ export function computeStackLayout(inputs: StackLayoutInputs, count: number): St
     marks: { before: mark(inner.x), after: mark(inner.x + inner.width - markPx) },
   };
 }
+
+// A stack's bar moving with a window that does not fill its room: an inset
+// that changed at once would swing the bar off the tile, so it goes from where
+// it was to its tile as the window goes from where it was drawn to its frame.
+// `room` is what the stack leaves its windows, which the bar is as wide as.
+export interface BarFlight {
+  window: { from: WorkAreaRect; to: WorkAreaRect };
+  room: { from: WorkAreaRect; to: WorkAreaRect };
+}
+
+// The room as the bar draws it while the window is drawn at `drawn`. How far
+// along the window is shows best on the side of it that has the furthest to go.
+export function roomInFlight(flight: BarFlight, drawn: WorkAreaRect): WorkAreaRect {
+  const { window, room } = flight;
+  const sides = ["x", "y", "width", "height"] as const;
+  const way = (side: (typeof sides)[number]): number => window.to[side] - window.from[side];
+  const side = sides.reduce((a, b) => (Math.abs(way(b)) > Math.abs(way(a)) ? b : a));
+  const gone = way(side) === 0 ? 1 : (drawn[side] - window.from[side]) / way(side);
+  const p = Math.max(0, Math.min(1, gone));
+  const at = (key: (typeof sides)[number]): number => room.from[key] + (room.to[key] - room.from[key]) * p;
+  return { x: at("x"), y: at("y"), width: at("width"), height: at("height") };
+}

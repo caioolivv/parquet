@@ -12,7 +12,7 @@ import {
   innerArea,
   scatterFrames,
   stackedMinSize,
-  stackInset,
+  stackLayout,
   tileFrames,
 } from "../src/model/Frames.js";
 import { applyGaps } from "../src/model/Gaps.js";
@@ -102,14 +102,14 @@ describe("stackedMinSize", () => {
   });
 });
 
-describe("stackInset", () => {
-  it("is the strip and the gap under it", () => {
-    assert.equal(stackInset({ x: 965, y: 0, width: 955, height: 1080 }, 2, SETTINGS), 46);
+describe("stackLayout", () => {
+  it("puts the windows below the strip and the gap under it", () => {
+    assert.equal(stackLayout({ x: 965, y: 0, width: 955, height: 1080 }, 2, SETTINGS).window.y, 46);
   });
 
   it("shrinks with the strip on a short tile", () => {
     // The strip takes at most a third of the tile: 30 of 90, then the gap.
-    assert.equal(stackInset({ x: 0, y: 0, width: 400, height: 90 }, 2, SETTINGS), 40);
+    assert.equal(stackLayout({ x: 0, y: 0, width: 400, height: 90 }, 2, SETTINGS).window.y, 40);
   });
 });
 

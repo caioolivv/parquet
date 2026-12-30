@@ -2,7 +2,7 @@
 
 import Mtk from "gi://Mtk";
 
-import { withinPixel } from "../model/Rect.js";
+import { centerAtMost, truncRect, withinPixel } from "../model/Rect.js";
 import type { MetaWindow, WorkAreaRect } from "../model/types.js";
 
 // Translates Mutter's frame and size constraints into the geometry used
@@ -59,23 +59,28 @@ export function clampToMinSize(window: MetaWindow, target: WorkAreaRect): WorkAr
   };
 }
 
-// The target as far as the client's maximum size lets the window grow
-// towards it. Only the spawn hold and the pixel correction read it:
-// elsewhere Mutter's own clamp is left to show up as a commit (no
-// max-limited client was seen fighting it).
-export function clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
-  const [known, maxWidth, maxHeight] = window.get_max_size();
-  if (!known) return target;
-  if (maxWidth <= 0 && maxHeight <= 0) return target;
+// The largest frame the window's client accepts, 0 on an axis without a limit.
+function maxFrameSize(window: MetaWindow): { width: number; height: number } {
+  const [known, width, height] = window.get_max_size();
+  if (!known || (width <= 0 && height <= 0)) return { width: 0, height: 0 };
   const max = window.client_rect_to_frame_rect(
-    new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, maxWidth), height: Math.max(1, maxHeight) }),
+    new Mtk.Rectangle({ x: 0, y: 0, width: Math.max(1, width), height: Math.max(1, height) }),
   );
-  return {
-    x: target.x,
-    y: target.y,
-    width: maxWidth > 0 ? Math.min(target.width, max.width) : target.width,
-    height: maxHeight > 0 ? Math.min(target.height, max.height) : target.height,
-  };
+  return { width: width > 0 ? max.width : 0, height: height > 0 ? max.height : 0 };
+}
+
+// The target as far as the client's maximum size lets the window grow
+// towards it, from the same corner. A tiled window's target is within that
+// size already (see centerInTile), unless the client declared it since.
+export function clampToMaxSize(window: MetaWindow, target: WorkAreaRect): WorkAreaRect {
+  const { width, height } = centerAtMost(target, maxFrameSize(window));
+  return { x: target.x, y: target.y, width, height };
+}
+
+// Where a window goes in the room its tile has for it: all of it, or the
+// middle on an axis its client's maximum size does not let it fill.
+export function centerInTile(window: MetaWindow, tile: WorkAreaRect): WorkAreaRect {
+  return centerAtMost(truncRect(tile), maxFrameSize(window));
 }
 
 // Whether `current` is `target`, or (with `allowClamped`) as close as the

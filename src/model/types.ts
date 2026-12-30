@@ -35,3 +35,6 @@ export interface WindowFrame {
 }
 
 export type SplitAxis = "vertical" | "horizontal";
+
+// What the pointer holds a window for: to move it, or by an edge or a corner.
+export type WindowGrab = "move" | "resize";

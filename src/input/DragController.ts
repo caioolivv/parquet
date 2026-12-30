@@ -32,7 +32,14 @@ import {
 } from "../model/MinSize.js";
 import { work } from "../model/Stats.js";
 import { transientAncestor } from "../model/Transients.js";
-import type { MetaWindow, MetaWindowActor, SplitAxis, WindowFrame, WorkAreaRect } from "../model/types.js";
+import type {
+  MetaWindow,
+  MetaWindowActor,
+  SplitAxis,
+  WindowFrame,
+  WindowGrab,
+  WorkAreaRect,
+} from "../model/types.js";
 import { readAccentHex } from "../shell/Accent.js";
 import type { Settings } from "../shell/Settings.js";
 import type { WindowTracker } from "../shell/WindowTracker.js";
@@ -75,9 +82,7 @@ export interface DragHooks {
     insertion: { target: MetaWindow; axis: SplitAxis; place: "before" | "after" } | null,
   ) => boolean;
   stackLeafOnto: (workspaceId: number, window: MetaWindow, targetMon: number, target: MetaWindow) => boolean;
-  // How far a stack's shown window sits below the top of its tile, its
-  // strip and a gap; 0 for a window in no stack.
-  stackInset: (window: MetaWindow) => number;
+  restInTile: (window: MetaWindow, grabbedAt: WorkAreaRect) => RestInTile | null;
   // Whether a (workspace, monitor) is in focus mode: its layout is
   // suspended, so drags neither start from it nor drop onto it.
   isFocusMode: (workspaceId: number, monitorIndex: number) => boolean;
@@ -93,6 +98,14 @@ export interface DragHooks {
   // Ends an Alt-drop: the window floats where it was dropped, or, on a
   // monitor with tiling off, only stays there.
   dropFloat: (window: MetaWindow) => void;
+}
+
+// A window's tile, and its frame at rest there: below a stack's strip, and
+// smaller than its room if its client's maximum size is. On an axis where it is
+// smaller, it rests where it was grabbed: it need not be in the middle yet.
+export interface RestInTile {
+  tile: WorkAreaRect;
+  frame: WorkAreaRect;
 }
 
 type Rect = WorkAreaRect;
@@ -135,6 +148,7 @@ type ResizePendingCorner = {
   corner: Corner;
   startX: number;
   startY: number;
+  grabbedAt: Rect;
 };
 
 // Axis determined; actively adjusting the target split's ratio.
@@ -147,8 +161,8 @@ type ResizeLocked = {
   splitLineOrigin: number; // x for vertical axis, y for horizontal axis
   splitLineTotal: number; // width for vertical, height for horizontal
   edge: Edge; // window edge being dragged; defines where the split line lives
-  // How far the dragged edge sits inside the window's tile: a stack's strip
-  // and its gap above its shown window's top edge, else 0.
+  // How far right of or below its tile's edge the dragged edge is at rest: 0
+  // for a window that fills its tile (see restInTile).
   edgeInset: number;
   // When the subtree containing the dragged window is itself a SplitNode on
   // the same axis, its ratio is adjusted in tandem so its far child (the one
@@ -388,6 +402,11 @@ export class DragController {
     this.tearDownOverlay();
     this.session = null;
     this.resizeSession = null;
+  }
+
+  grabOn(window: MetaWindow): WindowGrab | null {
+    if (!this.dragging.has(window)) return null;
+    return this.resizeSession?.window === window ? "resize" : "move";
   }
 
   // A drag-resize holding a split: the one grab that can relayout as the
@@ -982,6 +1001,8 @@ export class DragController {
     const monitorIndex = this.hooks.workspaceManager.getMonitorIndexForWindow(window);
     // Tiling off: no splits to resize, and nothing to snap back to.
     if (this.hooks.isNoTiling(workspaceId, monitorIndex)) return;
+    const { x, y, width, height } = window.get_frame_rect();
+    const grabbedAt = { x, y, width, height };
     let session: ResizeSession;
     let needsTick = true;
     if (this.hooks.isFocusMode(workspaceId, monitorIndex)) {
@@ -1001,11 +1022,12 @@ export class DragController {
         corner,
         startX: px,
         startY: py,
+        grabbedAt,
       };
     } else {
       const edge = edgeForOp(op);
       if (!edge) return;
-      const locked = this.buildLockedSession(window, workspaceId, monitorIndex, edge);
+      const locked = this.buildLockedSession(window, workspaceId, monitorIndex, edge, grabbedAt);
       if (locked) {
         session = locked;
       } else {
@@ -1032,6 +1054,7 @@ export class DragController {
     workspaceId: number,
     monitorIndex: number,
     edge: Edge,
+    grabbedAt: Rect,
   ): ResizeLocked | null {
     const tree = this.hooks.model.treeFor(workspaceId, monitorIndex);
     if (!tree) return null;
@@ -1057,6 +1080,7 @@ export class DragController {
     const companionSplit = companion?.split;
     const companionFarWidth = companion?.farWidth;
     const bounds = this.lockedBounds(split, splitLineTotal, edge, companion);
+    const rest = this.hooks.restInTile(window, grabbedAt);
 
     return {
       kind: "locked",
@@ -1067,8 +1091,7 @@ export class DragController {
       splitLineOrigin: wantedAxis === "vertical" ? splitRect.x : splitRect.y,
       splitLineTotal,
       edge,
-      // The strip is along the top: only the top edge is inset.
-      edgeInset: edge === "n" ? this.hooks.stackInset(window) : 0,
+      edgeInset: rest ? edgeCoord(rest.frame, edge) - edgeCoord(rest.tile, edge) : 0,
       companionSplit,
       companionFarWidth,
       bounds,
@@ -1119,7 +1142,7 @@ export class DragController {
     // dragged window's tile matches where it already is: no fight with Mutter
     // and no jitter. Only the sibling subtree is repositioned.
     const frame = session.window.get_frame_rect();
-    // The tile's edge: a stack's shown window starts below its strip.
+    // The tile's edge, which the window's own can be short of (see restInTile).
     const edgePos = edgeCoord(frame, session.edge) - session.edgeInset;
     // The gapped edge sits inside the split line by what applyGaps took:
     // ceilHalf on the e/s sides, floorHalf on w/n. Adding it back recovers the
@@ -1160,6 +1183,7 @@ export class DragController {
       session.workspaceId,
       session.monitorIndex,
       lockedEdge,
+      session.grabbedAt,
     );
     if (!locked) {
       // No split on that axis: keep the window marked as dragged so no
