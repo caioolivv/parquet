@@ -10,7 +10,7 @@
   `Effort` estimate (Low, Medium, High); it moves to `In Progress` when work on
   it starts, and to `Done` when its PR merges. Keep issue titles and bodies to the
   idea; how it was built goes in the PR and its commits.
-- Every issue is triaged before a PR starts on it (the `issue-triage` skill):
+- Every issue is triaged before a PR starts on it (the `pr-loop` skill):
   labels, priority and effort, a pre-investigation (reproduction, likely
   cause, the paths the change touches, the test plan) in a `Triage` comment,
   and the user's answer to every open behaviour question. It then gets the
@@ -34,6 +34,9 @@
   drive-by fixes) in separate commits rather than folding it into a feature
   commit: a reviewer should be able to read the commit list and see the shape
   of the change.
+- Commit and PR titles have a prefix, then plain words: `fix: Keep the button
+  after a lock`. Prefixes: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`,
+  `build`, `chore`.
 - Add a `CHANGELOG.md` entry under `## Unreleased` in the same PR as a
   user-visible change, either in the feature commit or in a commit of its
   own (often clearer when the fix spans several commits). One line, what
