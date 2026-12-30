@@ -13,7 +13,8 @@ export type DropResolution =
   | { kind: "none" }
   // Alt held over a tiled window: it floats where it is.
   | { kind: "float" }
-  // Onto a monitor with tiling off: the window leaves the tiles and stays.
+  // Onto a monitor that shows no tiles: with tiling off the window stays where
+  // it is, in focus mode it joins the strip.
   | { kind: "release"; targetMon: number }
   | { kind: "snap-back"; previewRect: Rect }
   | { kind: "empty-monitor"; targetMon: number; previewRect: Rect }
