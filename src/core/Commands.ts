@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Resize } from "../input/ResizeHold.js";
-import { floatEntry, floatStep, isStillAtPlacement } from "../model/FloatGeometry.js";
+import {
+  floatEntry,
+  floatStep,
+  isStillAtPlacement,
+  nearestByCenter,
+  windowUnderCenter,
+} from "../model/FloatGeometry.js";
 import type { FloatingState } from "../model/FloatingState.js";
 import { HOLD_DELAY_MS, RESIZE_STEP } from "../model/HeldResize.js";
 import { chooseInsertion, emptyMonitorInDirection } from "../model/Insertion.js";
@@ -10,7 +16,6 @@ import type { LayoutModel } from "../model/LayoutModel.js";
 import {
   type Direction,
   directionAxis,
-  extractWindows,
   findLeaf,
   findWindowInDirection,
   flattenToFrames,
@@ -85,23 +90,19 @@ export function focusInDirection(h: CommandHooks, direction: Direction): void {
   const focused = h.tracker.getFocusedManaged();
   if (!focused) return;
   if (h.startSelection(focused, direction)) return;
-  if (h.blockedByFocusMode(focused, "focus")) return;
+  if (h.blockedByMode(focused, "focus")) return;
   const workspaceId = h.workspaceManager.getWorkspaceIdForWindow(focused);
-  const monitorIndex = h.workspaceManager.getMonitorIndexForWindow(focused);
-  const frames: WindowFrame[] = [];
-  for (let m = 0; m < h.workspaceManager.getMonitorCount(); m += 1) {
-    const tree = h.model.treeFor(workspaceId, m);
-    if (!tree) continue;
-    // With tiling off, the windows are where they are drawn, not on tiles:
-    // focus moves among those of the focused window's own monitor.
-    if (m === monitorIndex && h.isNoTiling(workspaceId, m)) {
-      frames.push(...extractWindows(tree).map((window) => ({ window, ...h.readFrame(window) })));
-    } else if (!h.isSuspended(workspaceId, m)) {
-      frames.push(...flattenToFrames(tree, h.workspaceManager.getWorkAreaForMonitor(workspaceId, m)));
-    }
+  const tiles = tiledFrames(h, workspaceId);
+  // Out of a float, to a tile: with none that way, the one it covers.
+  if (h.floating.isFloating(focused)) {
+    const from = h.floating.standsAt(focused, h.readFrame(focused));
+    focusWindow(h, nearestByCenter(from, tiles, direction) ?? windowUnderCenter(from, tiles));
+    return;
   }
+  focusWindow(h, findWindowInDirection(tiles, focused, direction));
+}
 
-  const target = findWindowInDirection(frames, focused, direction);
+function focusWindow(h: CommandHooks, target: MetaWindow | null): void {
   if (!target) return;
   h.raise(target);
   target.focus(global.get_current_time());

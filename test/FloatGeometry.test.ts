@@ -9,8 +9,11 @@ import {
   floatEntry,
   floatStep,
   isStillAtPlacement,
+  nearestByCenter,
+  windowUnderCenter,
 } from "../src/model/FloatGeometry.js";
 import type { WorkAreaRect } from "../src/model/types.js";
+import { fakeWindow } from "./helpers.js";
 
 const WA: WorkAreaRect = { x: 0, y: 32, width: 1920, height: 1048 };
 
@@ -151,5 +154,42 @@ describe("floatEntry", () => {
   it("keeps the top left corner of a window that does not fit", () => {
     const large = { ...frame, width: 1600, height: 900 };
     assert.deepEqual(floatEntry(large, next, "left"), { ...large, x: 1920, y: 0 });
+  });
+});
+
+describe("nearestByCenter", () => {
+  const [left, right, low] = ["left", "right", "low"].map((name) => fakeWindow(name));
+  const frames = [
+    { window: left, x: 0, y: 0, width: 960, height: 1000 },
+    { window: right, x: 960, y: 0, width: 960, height: 500 },
+    { window: low, x: 960, y: 500, width: 960, height: 500 },
+  ];
+  // Over all three, its center at (900, 500).
+  const from = { x: 100, y: 100, width: 1600, height: 800 };
+
+  it("goes by centers, the nearest along the axis then across it", () => {
+    assert.equal(nearestByCenter(from, frames, "left"), left);
+    assert.equal(nearestByCenter(from, frames, "up"), right);
+    assert.equal(nearestByCenter(from, frames, "down"), low);
+    assert.equal(nearestByCenter({ ...from, y: 0 }, frames, "right"), right);
+  });
+
+  it("finds nothing when no center lies that way", () => {
+    assert.equal(nearestByCenter(from, frames.slice(0, 1), "right"), null);
+  });
+
+  // 641px wide, centered on 1920px: its center is at 959.5.
+  it("takes centers half a pixel apart as level", () => {
+    const odd = { x: 639, y: 300, width: 641, height: 401 };
+    const wide = [{ window: left, x: 0, y: 0, width: 1920, height: 1000 }];
+    for (const direction of ["left", "right", "up", "down"] as const) {
+      assert.equal(nearestByCenter(odd, wide, direction), null, direction);
+    }
+  });
+
+  it("finds the window under the center", () => {
+    assert.equal(windowUnderCenter(from, frames), left);
+    assert.equal(windowUnderCenter({ ...from, x: 200 }, frames), low);
+    assert.equal(windowUnderCenter({ ...from, x: 2000 }, frames), null);
   });
 });

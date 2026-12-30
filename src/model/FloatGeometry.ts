@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Direction } from "./LayoutTree.js";
-import type { WorkAreaRect } from "./types.js";
+import type { MetaWindow, WindowFrame, WorkAreaRect } from "./types.js";
 
 // Geometry for placing floating windows and interpreting their frames, so
 // a temporary placement can be distinguished from a position the user chose.
@@ -125,6 +125,42 @@ export function floatEntry(frame: WorkAreaRect, area: WorkAreaRect, direction: D
     width,
     height,
   };
+}
+
+// Centers this close are level: rounding puts a centered float up to half a
+// pixel off the tiles it is centered over.
+const LEVEL_TOLERANCE_PX = 1;
+
+// The window whose center lies toward `direction` of `from`'s, the nearest
+// along that axis and then across it. By centers, not borders: a float covers
+// the tiles it is compared with.
+export function nearestByCenter(
+  from: WorkAreaRect,
+  frames: readonly WindowFrame[],
+  direction: Direction,
+): MetaWindow | null {
+  const horizontal = direction === "left" || direction === "right";
+  const sign = direction === "right" || direction === "down" ? 1 : -1;
+  let best: { window: MetaWindow; along: number; across: number } | null = null;
+  for (const frame of frames) {
+    const dx = frame.x + frame.width / 2 - (from.x + from.width / 2);
+    const dy = frame.y + frame.height / 2 - (from.y + from.height / 2);
+    const along = sign * (horizontal ? dx : dy);
+    const across = Math.abs(horizontal ? dy : dx);
+    if (along <= LEVEL_TOLERANCE_PX) continue;
+    if (!best || along < best.along || (along === best.along && across < best.across)) {
+      best = { window: frame.window, along, across };
+    }
+  }
+  return best?.window ?? null;
+}
+
+// The window whose frame holds the center of `from`.
+export function windowUnderCenter(from: WorkAreaRect, frames: readonly WindowFrame[]): MetaWindow | null {
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  const under = frames.find((f) => x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height);
+  return under?.window ?? null;
 }
 
 // True when a rect covers most of the work area — a maximized or
