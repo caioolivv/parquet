@@ -45,7 +45,10 @@ export async function traceChords(s: Session, c: Case): Promise<string[]> {
     ...(c.slowCommit ? ["--slow-commit", String(c.slowCommit)] : []),
   );
   await s.waitForWindows(2);
-  const [left] = (await s.settled()).sort((a, b) => a.frame.x - b.frame.x);
+  // At rest only once a client this slow has had time to answer twice over: 70ms
+  // is what settled() counts a poll for, and 3 its default.
+  const rest = { timeoutMs: 20000, stablePolls: Math.max(3, Math.ceil((2 * (c.slowCommit ?? 0)) / 70)) };
+  const [left] = (await s.settled(rest)).sort((a, b) => a.frame.x - b.frame.x);
   await s.focus(left.title);
   if (c.unequal) {
     let width = left.frame.width;
@@ -56,7 +59,7 @@ export async function traceChords(s: Session, c: Case): Promise<string[]> {
         (ws) => ws.some((w) => w.id === left.id && w.frame.width > width),
         { what: "the left window grown by one resize step" },
       );
-      width = (await s.settled()).find((w) => w.id === left.id)!.frame.width;
+      width = (await s.settled(rest)).find((w) => w.id === left.id)!.frame.width;
     }
     assert.ok(width > 1200, "the left window grown to 70%");
   }
@@ -64,7 +67,7 @@ export async function traceChords(s: Session, c: Case): Promise<string[]> {
   await s.eval(REPAINT);
   await s.traceStart();
   await s.keySequence(c.chords, c.gapMs);
-  await s.settled({ timeoutMs: 20000 });
+  await s.settled(rest);
   const lines = await s.traceStop();
   await s.eval(STOP_REPAINT);
   const jumps = movesAwayFromTarget(lines);

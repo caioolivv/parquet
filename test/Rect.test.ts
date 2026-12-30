@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import {
   centerAtMost,
   isSizeChange,
+  nearer,
   sameRect,
   splitRect,
   truncRect,
@@ -132,5 +133,20 @@ describe("isSizeChange", () => {
     assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 808, height: 592 }), false);
     assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 809, height: 600 }), true);
     assert.equal(isSizeChange({ width: 800, height: 600 }, { width: 800, height: 591 }), true);
+  });
+});
+
+describe("nearer", () => {
+  const narrow = { x: 1348, y: 40, width: 564, height: 1032 };
+  const wide = { x: 8, y: 40, width: 1332, height: 1032 };
+
+  it("goes by the side furthest off, a client's rounding aside", () => {
+    assert.equal(nearer(narrow, narrow, wide), true);
+    assert.equal(nearer({ ...narrow, width: 550 }, narrow, wide), true);
+    assert.equal(nearer(wide, narrow, wide), false);
+  });
+
+  it("is false between two as near, such as the same tile asked for again", () => {
+    assert.equal(nearer(wide, wide, wide), false);
   });
 });

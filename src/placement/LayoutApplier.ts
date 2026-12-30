@@ -196,7 +196,8 @@ export class LayoutApplier {
     this.lastTarget.set(window, wanted);
     const arriving = !this.placedWindows.has(window) && this.arriving.delete(window);
     const superseding = !!previous && !sameRect(previous, wanted);
-    if (frame.instant && superseding && !this.transitions.isPending(window)) {
+    const unanswered = this.transitions.isPending(window) || this.transitions.isStretched(window);
+    if (frame.instant && superseding && !unanswered) {
       this.answered.set(window, { target: previous, frame: wanted });
     }
     this.refusalShake.placed(window, superseding);
@@ -270,8 +271,8 @@ export class LayoutApplier {
   // A cascade is following this window's frame: point it at this target, sent
   // even when it is where the frame is, so that it overrides the request in
   // flight. The ease carries on from where the window is drawn. Not for a size
-  // change, which needs a snapshot transition. Returns whether the placement
-  // is done.
+  // change, which needs a snapshot transition, unless the cascade stretches the
+  // window already. Returns whether the placement is done.
   private retargetFollowingCascade(
     window: MetaWindow,
     current: WorkAreaRect,
@@ -280,10 +281,12 @@ export class LayoutApplier {
     applyGeometry: () => void,
   ): boolean {
     if (!this.transitions.isFollowingCascade(window)) return false;
+    const reachable = clampToMinSize(window, target);
+    const stretched = this.transitions.isStretched(window);
     if (
       animate &&
-      !isSizeChange(current, clampToMinSize(window, target)) &&
-      this.transitions.retargetCascade(window, target, applyGeometry)
+      (stretched || !isSizeChange(current, reachable)) &&
+      this.transitions.retargetCascade(window, stretched ? reachable : target, applyGeometry)
     ) {
       this.logPlacement(window, current, target, target, "cascade (following its frame)");
       return true;
@@ -397,9 +400,16 @@ export class LayoutApplier {
     // Where it is drawn, read before anything below resets the actor.
     const drawn = animatable ? (hinted ?? this.transitions.drawnFrame(window)) : null;
     const from = drawn ?? current;
-    const sizeChange = isSizeChange(from, reachable);
-    const wait = hinted ? { firstWaitMs: HINTED_COMMIT_TIMEOUT_MS } : undefined;
-    if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry, wait)) {
+    // The frame's size counts as well: just after a crossfade has begun the
+    // window is still drawn at its old size, which may be this target's, with
+    // its frame already at the other.
+    const sizeChange = isSizeChange(from, reachable) || isSizeChange(current, reachable);
+    const options = hinted
+      ? { firstWaitMs: HINTED_COMMIT_TIMEOUT_MS }
+      : drawn
+        ? { superseded: current }
+        : undefined;
+    if (animatable && sizeChange && this.transitions.start(window, from, reachable, applyGeometry, options)) {
       this.logPlacement(
         window,
         current,
