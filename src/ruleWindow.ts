@@ -89,7 +89,7 @@ function addChoices(box: Gtk.Box, window: Gtk.Window): void {
     current.behavior,
   );
   const scope = radioGroup<Scope>(
-    _("Applies to"),
+    _("Applies To"),
     SCOPES,
     {
       app: [_("_Every window of the app"), input.app],

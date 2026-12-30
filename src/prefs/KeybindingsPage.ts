@@ -62,11 +62,11 @@ const GROUPS: ReadonlyArray<readonly [title: string, bindings: readonly Binding[
     ],
   ],
   [
-    N_("Windows and modes"),
+    N_("Windows and Modes"),
     [
       ["toggle-orientation", N_("Rotate around the neighboring window")],
       ["toggle-float", N_("Float or tile the window")],
-      ["toggle-focus-mode", N_("Focus mode")],
+      ["toggle-focus-mode", N_("Focus Mode")],
       ["toggle-no-tiling", N_("Turn tiling off or on")],
     ],
   ],
@@ -110,7 +110,7 @@ function shortcutRow(ctx: PrefsContext, [key, title]: Binding): InstanceType<typ
     margin_top: 6,
     margin_bottom: 6,
   });
-  const reset = iconButton("edit-undo-symbolic", _("Reset to the default"), () => {
+  const reset = iconButton("edit-undo-symbolic", _("Reset to the Default"), () => {
     takeChords(ctx, key, defaultsOf(ctx, key));
     ctx.settings.reset(schemaKey(key));
   });

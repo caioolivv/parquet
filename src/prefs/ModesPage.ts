@@ -25,8 +25,8 @@ const KEY = "layout-mode-overrides";
 // Marked here, translated where shown: gettext needs the extension loaded.
 const LABELS: Record<LayoutMode, string> = {
   tiling: N_("Tiling"),
-  none: N_("No tiling"),
-  focus: N_("Focus mode"),
+  none: N_("No Tiling"),
+  focus: N_("Focus Mode"),
 };
 
 const label = (mode: LayoutMode): string => _(LABELS[mode]);
@@ -150,7 +150,7 @@ function onMonitorsChanged(ctx: PrefsContext, cb: () => void): void {
 
 function overridesGroup(ctx: PrefsContext): Adw.PreferencesGroup {
   const group = new Adw.PreferencesGroup({
-    title: _("Per workspace"),
+    title: _("Per Workspace"),
     description: _("An entry for a monitor wins over one for every monitor."),
   });
   const items: Array<{ key: string; row: Adw.ActionRow; mode: Gtk.DropDown }> = [];
@@ -224,7 +224,7 @@ function overridesGroup(ctx: PrefsContext): Adw.PreferencesGroup {
 }
 
 function addGroup(ctx: PrefsContext): Adw.PreferencesGroup {
-  const group = new Adw.PreferencesGroup({ title: _("Add an override") });
+  const group = new Adw.PreferencesGroup({ title: _("Add an Override") });
   const workspace = Adw.SpinRow.new_with_range(1, 36, 1);
   workspace.title = _("Workspace");
   group.add(workspace);

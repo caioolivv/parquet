@@ -16,7 +16,7 @@ export function generalPage(ctx: PrefsContext): Adw.PreferencesPage {
 
   const debug = new Adw.PreferencesGroup({ title: _("Troubleshooting") });
   debug.add(
-    choiceRow(ctx, "log-level", _("Log level"), _("How much the extension writes to the system journal"), [
+    choiceRow(ctx, "log-level", _("Log Level"), _("How much the extension writes to the system journal"), [
       ["error", _("Errors")],
       ["warn", _("Warnings")],
       ["info", _("Information")],
@@ -29,12 +29,12 @@ export function generalPage(ctx: PrefsContext): Adw.PreferencesPage {
 }
 
 function topBarGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGroup> {
-  const group = new Adw.PreferencesGroup({ title: _("Top bar") });
+  const group = new Adw.PreferencesGroup({ title: _("Top Bar") });
   group.add(
     switchRow(
       ctx,
       "show-panel-indicator",
-      _("Show the button in the top bar"),
+      _("Show Button"),
       _("Set the screen's mode, and pick a window to stop or start tiling"),
     ),
   );
@@ -43,7 +43,7 @@ function topBarGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGrou
 
 function resetSizesRow(ctx: PrefsContext): InstanceType<typeof Adw.ActionRow> {
   const row = new Adw.ActionRow({
-    title: _("Reset saved window sizes"),
+    title: _("Reset Saved Window Sizes"),
     subtitle: _("Forget the size each app opens its windows at"),
   });
   const button = new Gtk.Button({ label: _("Reset"), valign: Gtk.Align.CENTER });
@@ -55,7 +55,7 @@ function resetSizesRow(ctx: PrefsContext): InstanceType<typeof Adw.ActionRow> {
 
 function confirmReset(ctx: PrefsContext): void {
   const dialog = new Adw.AlertDialog({
-    heading: _("Reset saved window sizes?"),
+    heading: _("Reset Saved Window Sizes?"),
     body: _(
       "The sizes saved for all apps are forgotten. This cannot be undone. Each app's size is saved again as it opens.",
     ),
