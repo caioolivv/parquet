@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// General preferences: the top bar's button, logging, resetting the saved
-// window sizes, and the welcome slides and About.
+// General preferences: the top bar's button, logging and resetting the saved
+// window sizes.
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
 
 import { _ } from "./i18n.js";
 import { choiceRow, type PrefsContext, switchRow } from "./rows.js";
-import { showWelcome } from "./Welcome.js";
 
-export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>): Adw.PreferencesPage {
+export function generalPage(ctx: PrefsContext): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
 
   page.add(topBarGroup(ctx));
@@ -26,7 +25,6 @@ export function generalPage(ctx: PrefsContext, metadata: Record<string, unknown>
   );
   debug.add(resetSizesRow(ctx));
   page.add(debug);
-  page.add(aboutGroup(ctx, metadata));
   return page;
 }
 
@@ -71,39 +69,4 @@ function confirmReset(ctx: PrefsContext): void {
     if (response === "reset") ctx.settings.set_boolean("reset-app-sizes", true);
   });
   dialog.present(ctx.window);
-}
-
-function aboutGroup(
-  ctx: PrefsContext,
-  metadata: Record<string, unknown>,
-): InstanceType<typeof Adw.PreferencesGroup> {
-  const group = new Adw.PreferencesGroup({ title: _("About") });
-  const link = (title: string, subtitle: string, onActivate: () => void): void => {
-    const row = new Adw.ActionRow({ title, subtitle, activatable: true });
-    row.add_suffix(new Gtk.Image({ icon_name: "go-next-symbolic" }));
-    row.connect("activated", onActivate);
-    group.add(row);
-  };
-  link(_("Welcome Slides"), _("The basics, from the start"), () => showWelcome(ctx));
-  link(_("About"), _("Version, website and license"), () => showAbout(ctx, metadata));
-  return group;
-}
-
-function showAbout(ctx: PrefsContext, metadata: Record<string, unknown>): void {
-  const text = (key: string): string => (typeof metadata[key] === "string" ? (metadata[key] as string) : "");
-  const url = text("url");
-  const version = text("version-name") || String(metadata.version ?? "");
-  const about = new Adw.AboutDialog({
-    application_name: text("name") || "Parquet",
-    application_icon: "parquet",
-    version,
-    comments: _("Tiles windows on every workspace and monitor, from the keyboard or the mouse."),
-    website: url,
-    issue_url: url ? `${url}/issues` : "",
-    license_type: Gtk.License.GPL_3_0,
-    developer_name: "Caio Lima de Oliveira",
-    // Translators: your names, one per line, shown in the About dialog.
-    translator_credits: _("translator-credits"),
-  });
-  about.present(ctx.window);
 }

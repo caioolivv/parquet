@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The welcome slides: the basics of the extension, shown the first time
-// Preferences opens and from the General page afterwards. Shortcuts are
-// read from the settings, so the slides show the ones in use.
+// Preferences opens and from its main menu afterwards. Shortcuts are read
+// from the settings, so the slides show the ones in use.
 
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
