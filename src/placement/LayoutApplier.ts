@@ -642,6 +642,11 @@ export class LayoutApplier {
     return this.transitions.isActive(window);
   }
 
+  // Where one of our animations has this window drawn, null at its frame.
+  drawnFrame(window: MetaWindow): WorkAreaRect | null {
+    return this.transitions.drawnFrame(window);
+  }
+
   afterCommit(window: MetaWindow, ready: () => void): (() => void) | null {
     return this.transitions.afterCommit(window, ready);
   }

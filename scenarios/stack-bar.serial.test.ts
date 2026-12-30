@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stack bar stays above its moving window, including an uncommitted
-// resize (#105). Serial: the tests count moving and misaligned paints.
+// resize (#105) and one that interrupts another (#283). Serial: the tests
+// count moving and misaligned paints.
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -43,9 +44,11 @@ const STOP = `(() => {
 
 type Sample = { dx: number; dw: number; moving: boolean };
 
-type Setup = { flags: string[]; keys: string[]; gapMs: number };
+// `keys` resize the stack's tile, or with `swap` move it between tiles made
+// unequal first.
+type Setup = { flags: string[]; keys: string[]; gapMs: number; swap?: boolean };
 
-async function resizes(t: TestContext, { flags, keys, gapMs }: Setup): Promise<Sample[]> {
+async function motion(t: TestContext, { flags, keys, gapMs, swap }: Setup): Promise<Sample[]> {
   let samples: Sample[] = [];
   await withSession(t, {}, async (s) => {
     const ws = (await openInTurn(s, 3, flags)).sort((a, b) => a.title.localeCompare(b.title));
@@ -59,9 +62,20 @@ async function resizes(t: TestContext, { flags, keys, gapMs }: Setup): Promise<S
       { what: "two stack tabs" },
     );
 
+    if (swap) {
+      const { width } = (await s.window(ws[1].title)).frame;
+      await s.keys("Super_L", "Control_L", "l");
+      await s.waitFor(
+        () => s.window(ws[1].title),
+        (w) => w.frame.width > width,
+        { what: "the stack's tile grown" },
+      );
+      await s.settled();
+    }
+
     await s.eval(PROBE);
     for (const key of keys) {
-      await s.keys("Super_L", "Control_L", key);
+      await s.keys("Super_L", swap ? "Shift_L" : "Control_L", key);
       await new Promise((resolve) => setTimeout(resolve, gapMs));
     }
     await s.settled();
@@ -80,11 +94,26 @@ function assertOnWindow(samples: Sample[]): void {
 }
 
 test("stack bar: drawn on its window at every paint of a resize of the stack's tile", async (t) => {
-  assertOnWindow(await resizes(t, { flags: [], keys: ["l", "h"], gapMs: 400 }));
+  assertOnWindow(await motion(t, { flags: [], keys: ["l", "h"], gapMs: 400 }));
 });
 
 test("stack bar: as wide as its window while a slow client has not committed a resize", async (t) => {
   assertOnWindow(
-    await resizes(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 90 }),
+    await motion(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 90 }),
+  );
+});
+
+// Each resize lands while the last one is still crossfading or waiting, so the
+// snapshot standing in for the window is seldom as wide as its frame.
+test("stack bar: as wide as its window while resizes of a slow client overlap", async (t) => {
+  assertOnWindow(
+    await motion(t, { flags: ["--slow-commit", "70"], keys: ["l", "l", "h", "h", "l", "h"], gapMs: 40 }),
+  );
+});
+
+// The snapshot then stands elsewhere than the frame, not only at another width.
+test("stack bar: over its window while swaps of a slow client overlap", async (t) => {
+  assertOnWindow(
+    await motion(t, { flags: ["--slow-commit", "70"], keys: ["l", "h", "l", "h"], gapMs: 60, swap: true }),
   );
 });
