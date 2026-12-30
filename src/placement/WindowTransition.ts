@@ -166,10 +166,6 @@ export class WindowTransitions {
     this.motion = motion;
   }
 
-  get count(): number {
-    return this.active.size;
-  }
-
   // Commit timeouts armed.
   pendingSources(): number {
     let armed = 0;

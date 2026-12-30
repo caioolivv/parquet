@@ -44,10 +44,6 @@ export class FocusSelectionGrab {
     this.handlers = handlers;
   }
 
-  isActive(): boolean {
-    return this.grab !== null;
-  }
-
   // Returns false, holding nothing, when the grab does not take input: Escape
   // would never reach the selection. See docs/mutter.md, "Focus and keyboard
   // grabs".

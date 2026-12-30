@@ -1397,10 +1397,6 @@ export class Coordinator {
     }
   }
 
-  getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
-    return this.floating.getFloatingWindows();
-  }
-
   // The relayout itself, which only RelayoutSchedule calls: it holds every
   // relayout back while locked, and never runs one inside another.
   private performRelayout(motion: MotionKind): void {

@@ -73,12 +73,6 @@ export class Logger {
     return LEVEL_RANK.debug <= LEVEL_RANK[currentLevel];
   }
 
-  error(msg: string, ...args: unknown[]): void {
-    if (LEVEL_RANK.error <= LEVEL_RANK[currentLevel]) {
-      console.error(`${this.prefix} ${msg}`, ...args);
-    }
-  }
-
   warn(msg: string, ...args: unknown[]): void {
     if (LEVEL_RANK.warn <= LEVEL_RANK[currentLevel]) {
       console.warn(`${this.prefix} ${msg}`, ...args);
