@@ -674,6 +674,10 @@ export class WindowTransitions {
     let content: Clutter.Content | null;
     const startedUs = GLib.get_monotonic_time();
     try {
+      // Lays the actor out if its client has just committed: until then it is
+      // where it was, outside the frame painted here, and the snapshot is empty
+      // (see docs/mutter.md, "Window actors and visibility").
+      actor.get_allocation_box();
       // get_frame_rect() already returns the Mtk.Rectangle this wants.
       // paint_to_content throws, and a failure here only means falling back to
       // the plain cascade.
