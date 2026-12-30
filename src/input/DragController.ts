@@ -92,11 +92,9 @@ export interface DragHooks {
   // Moves a window's leaf to the tree of where the window now is, if it is
   // not there already.
   rehome: (window: MetaWindow) => void;
-  // Ends a drag, off a monitor with tiling off, that tiled nothing: on a
-  // tiled monitor the window floats where it was dropped.
-  dropFree: (window: MetaWindow) => void;
-  // Ends an Alt-drop: the window floats where it was dropped, or, on a
-  // monitor with tiling off, only stays there.
+  // Ends an Alt-drop, or a drag off a monitor with tiling off that tiled
+  // nothing: the window floats where it was dropped, or, on a monitor with
+  // tiling off, only stays there.
   dropFloat: (window: MetaWindow) => void;
 }
 
@@ -739,7 +737,7 @@ export class DragController {
 
       case "none":
       case "snap-back":
-        if (session.fromNoTiling) this.hooks.dropFree(window);
+        if (session.fromNoTiling) this.hooks.dropFloat(window);
         this.hooks.requestRelayout();
         return;
 
@@ -763,7 +761,7 @@ export class DragController {
             ? this.hooks.stackLeafOnto(session.workspaceId, window, resolved.targetMon, resolved.target)
             : this.hooks.stackOnto(window, resolved.target))
         ) {
-          if (session.fromNoTiling) this.hooks.dropFree(window);
+          if (session.fromNoTiling) this.hooks.dropFloat(window);
           this.hooks.requestRelayout();
           return;
         }
@@ -798,7 +796,7 @@ export class DragController {
                 resolved.place,
               ))
         ) {
-          if (session.fromNoTiling) this.hooks.dropFree(window);
+          if (session.fromNoTiling) this.hooks.dropFloat(window);
           this.hooks.requestRelayout();
           return;
         }
@@ -917,8 +915,12 @@ export class DragController {
     const gapInner = this.hooks.settings?.gapInner ?? 0;
     const gapOuter = this.hooks.settings?.gapOuter ?? 0;
 
-    // A monitor in focus mode takes no drops: its tiles are not on screen.
-    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) return { kind: "none" };
+    // A monitor in focus mode takes no drops: its tiles are not on screen. Only
+    // a window from a monitor with tiling off joins its strip, and only with
+    // Ctrl.
+    if (this.hooks.isFocusMode(session.workspaceId, cursorMon)) {
+      return session.fromNoTiling ? { kind: "release", targetMon: cursorMon } : { kind: "none" };
+    }
 
     // A tiled window dropped where tiling is off stays where it is dropped.
     if (this.hooks.isNoTiling(session.workspaceId, cursorMon)) {

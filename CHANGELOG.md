@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-30 — #273 Drag from a screen with tiling off onto focus mode.** The window now floats where it is dropped, as it does on a screen that tiles, instead of joining the thumbnails. Hold Ctrl to have it join them.
 - **2026-12-29 — #92 Keyboard resize for floating windows.** The resize shortcuts make a floating window wider, narrower, taller or shorter around its center, held to keep going, down to its minimum size and up to its maximum or the screen. They too do nothing with tiling off.
 - **2026-12-29 — #91 Directional focus and movement for floating windows.** The focus shortcuts go from a floating window to the tile in that direction, and the move shortcuts move it a step at a time, held to keep going, and from the screen edge onto the next monitor. With tiling off, neither does anything, for any window.
 - **2026-12-29 — #261 Resize one window at a time with animations off.** With GNOME's animations off, dragging a window's edge no longer resizes the windows beside it as you drag; they take their new size once, when you let go.

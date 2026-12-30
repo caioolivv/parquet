@@ -340,7 +340,6 @@ export class Coordinator {
       isNoTiling: (workspaceId: number, monitorIndex: number): boolean =>
         this.screenModes.isNoTiling(workspaceId, monitorIndex),
       rehome: (w: MetaWindow): void => this.rehomeIfMoved(w),
-      dropFree: (w: MetaWindow): void => this.dropFree(w),
       dropFloat: (w: MetaWindow): void => this.dropFloat(w),
     });
   }
@@ -1341,18 +1340,6 @@ export class Coordinator {
     if (!this.model.contains(window, workspaceId, monitorIndex)) this.rehome(window);
   }
 
-  private dropFree(window: MetaWindow): void {
-    const workspaceId = this.workspaceManager.getWorkspaceIdForWindow(window);
-    const monitorIndex = this.workspaceManager.getMonitorIndexForWindow(window);
-    if (this.screenModes.isSuspended(workspaceId, monitorIndex)) {
-      this.rehomeIfMoved(window);
-      return;
-    }
-    this.floatWhereItIs(window);
-  }
-
-  // Unlike a drag off a monitor with tiling off, an Alt-drop floats in focus
-  // mode too.
   private dropFloat(window: MetaWindow): void {
     if (this.screenModes.isOnNoTilingKey(window)) this.rehomeIfMoved(window);
     else this.floatWhereItIs(window);
