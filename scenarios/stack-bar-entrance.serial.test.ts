@@ -69,13 +69,15 @@ async function entrance(t: TestContext, flags: string[], drop: boolean): Promise
   });
 }
 
-for (const { client, flags } of [
-  { client: "", flags: [] },
-  { client: " of a slow client", flags: ["--slow-commit", "70"] },
+for (const { way, drop, slow } of [
+  // A 20ms delay leaves room in the 100ms commit wait for a whole tile's redraw,
+  // 40-60ms under power-saver, and still has the bar wait for a few paints.
+  { way: "a stack key", drop: false, slow: "20" },
+  { way: "a Ctrl-drop", drop: true, slow: "70" },
 ]) {
-  for (const { way, drop } of [
-    { way: "a stack key", drop: false },
-    { way: "a Ctrl-drop", drop: true },
+  for (const { client, flags } of [
+    { client: "", flags: [] },
+    { client: " of a slow client", flags: ["--slow-commit", slow] },
   ]) {
     test(`stack bar: fades in as ${way} makes a stack${client}`, async (t) => {
       await entrance(t, flags, drop);
