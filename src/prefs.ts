@@ -21,10 +21,9 @@ export default class ParquetPreferences extends ExtensionPreferences {
   async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
     const ctx = makeContext(this.getSettings(), window, this.path);
     window.search_enabled = true;
-    // Wide enough for every page's tab to show its whole title, five of them
-    // in the longest translation beside the menu button; the height is
-    // libadwaita's default.
-    window.set_default_size(1120, 576);
+    // Wide enough for every page's tab to show its whole title beside the menu
+    // button, in every language; the height is libadwaita's default.
+    window.set_default_size(940, 576);
     window.add(generalPage(ctx));
     window.add(keybindingsPage(ctx));
     window.add(appearancePage(ctx));

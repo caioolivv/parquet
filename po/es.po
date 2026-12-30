@@ -105,7 +105,7 @@ msgstr "Lado de cada miniatura, en píxeles"
 
 #: src/prefs/BlacklistPage.ts:16 src/prefs/Welcome.ts:114 src/ruleWindow.ts:173
 msgid "Window Rules"
-msgstr "Reglas de ventanas"
+msgstr "Reglas"
 
 #: src/prefs/BlacklistPage.ts:18
 msgid ""
@@ -366,7 +366,7 @@ msgstr "Desactivar o activar el mosaico"
 
 #: src/prefs/KeybindingsPage.ts:81
 msgid "Shortcuts"
-msgstr "Atajos de teclado"
+msgstr "Atajos"
 
 #: src/prefs/KeybindingsPage.ts:113
 msgid "Reset to the default"
@@ -630,8 +630,8 @@ msgid ""
 "one."
 msgstr ""
 "Conviene dejar algunas ventanas tal cual o abrirlas como flotantes. Añádalas "
-"en la página Reglas de ventanas o seleccione Elegir una ventana… en el menú "
-"de la barra superior y pulse una."
+"en la página Reglas o seleccione Elegir una ventana… en el menú de la barra "
+"superior y pulse una."
 
 #: src/prefs/Welcome.ts:167
 msgid "Back"
