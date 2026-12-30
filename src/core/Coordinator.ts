@@ -442,7 +442,7 @@ export class Coordinator {
     this.unsubscribers.push(
       this.tracker.onRemoved((window) => {
         this.dragController.forget(window);
-        // Before the relayout: the neighbours animate into the room.
+        // Before the relayout: the neighbors animate into the room.
         this.keyHold.stop();
         this.relayouts.forget(window);
         this.maximizePolicy.forget(window);
@@ -1395,10 +1395,6 @@ export class Coordinator {
       // centers another window, at the relayout.
       this.screenModes.joinFocusMode(window, workspaceId, monitorIndex, "moved in");
     }
-  }
-
-  getFloatingWindows(): Map<MetaWindow, { x: number; y: number; width: number; height: number }> {
-    return this.floating.getFloatingWindows();
   }
 
   // The relayout itself, which only RelayoutSchedule calls: it holds every

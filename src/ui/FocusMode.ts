@@ -206,16 +206,6 @@ export class FocusMode {
     if (state) state.centered = window;
   }
 
-  // The key whose state holds `window`, centered or as a thumbnail.
-  keyOf(window: MetaWindow): { workspaceId: number; monitorIndex: number } | null {
-    for (const state of this.states.values()) {
-      if (state.centered === window || inStrip(state, window)) {
-        return { workspaceId: state.workspaceId, monitorIndex: state.monitorIndex };
-      }
-    }
-    return null;
-  }
-
   isThumbnail(window: MetaWindow): boolean {
     for (const state of this.states.values()) {
       if (inStrip(state, window)) return true;

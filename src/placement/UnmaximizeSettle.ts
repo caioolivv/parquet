@@ -274,7 +274,7 @@ export class UnmaximizeSettles {
       const abandon = commitPending && sizeChangePending(actor);
       if (abandon) endSizeChange(actor);
       this.log.debug(
-        "%s maximized again mid un-maximize: own transition cancelled, shell effect %s",
+        "%s maximized again mid un-maximize: own transition canceled, shell effect %s",
         title,
         abandon ? "abandoned (un-maximize commit still pending)" : "kept",
       );
