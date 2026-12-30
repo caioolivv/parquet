@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 15:28-0300\n"
+"POT-Creation-Date: 2026-12-30 18:29-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/core/Coordinator.ts:764
+#: src/core/Coordinator.ts:808
 msgid "Float"
 msgstr "Flutuar"
 
@@ -163,68 +163,68 @@ msgstr "Remover"
 msgid "Restore default rules"
 msgstr "Restaurar regras padrão"
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:13
 msgid "General"
 msgstr "Geral"
 
-#: src/prefs/GeneralPage.ts:18
+#: src/prefs/GeneralPage.ts:17
 msgid "Troubleshooting"
 msgstr "Solução de problemas"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:19
 msgid "Log level"
 msgstr "Nível de log"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:19
 msgid "How much the extension writes to the system journal"
 msgstr "Quanto a extensão escreve no journal do sistema"
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:20
 msgid "Errors"
 msgstr "Erros"
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:21
 msgid "Warnings"
 msgstr "Avisos"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:22
 msgid "Information"
 msgstr "Informações"
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:23
 msgid "Debugging"
 msgstr "Depuração"
 
-#: src/prefs/GeneralPage.ts:34
+#: src/prefs/GeneralPage.ts:32
 msgid "Top bar"
 msgstr "Barra superior"
 
-#: src/prefs/GeneralPage.ts:39
+#: src/prefs/GeneralPage.ts:37
 msgid "Show the button in the top bar"
 msgstr "Mostrar o botão na barra superior"
 
-#: src/prefs/GeneralPage.ts:40
+#: src/prefs/GeneralPage.ts:38
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Define o modo da tela, e escolhe uma janela para parar ou voltar a organizar"
 
-#: src/prefs/GeneralPage.ts:48
+#: src/prefs/GeneralPage.ts:46
 msgid "Reset saved window sizes"
 msgstr "Redefinir os tamanhos de janela salvos"
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:47
 msgid "Forget the size each app opens its windows at"
 msgstr "Esquecer o tamanho em que cada aplicativo abre as janelas"
 
-#: src/prefs/GeneralPage.ts:51 src/prefs/GeneralPage.ts:68
+#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:66
 msgid "Reset"
 msgstr "Redefinir"
 
-#: src/prefs/GeneralPage.ts:60
+#: src/prefs/GeneralPage.ts:58
 msgid "Reset saved window sizes?"
 msgstr "Redefinir os tamanhos de janela salvos?"
 
-#: src/prefs/GeneralPage.ts:62
+#: src/prefs/GeneralPage.ts:60
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
@@ -232,37 +232,9 @@ msgstr ""
 "Os tamanhos salvos de todos os aplicativos são esquecidos. Isso não pode ser "
 "desfeito. O tamanho de cada aplicativo é salvo de novo quando ele abre."
 
-#: src/prefs/GeneralPage.ts:67
+#: src/prefs/GeneralPage.ts:65
 msgid "Cancel"
 msgstr "Cancelar"
-
-#: src/prefs/GeneralPage.ts:80 src/prefs/GeneralPage.ts:88
-msgid "About"
-msgstr "Sobre"
-
-#: src/prefs/GeneralPage.ts:87
-msgid "Welcome Slides"
-msgstr "Slides de boas-vindas"
-
-#: src/prefs/GeneralPage.ts:87
-msgid "The basics, from the start"
-msgstr "O básico, desde o início"
-
-#: src/prefs/GeneralPage.ts:88
-msgid "Version, website and license"
-msgstr "Versão, site e licença"
-
-#: src/prefs/GeneralPage.ts:100
-msgid ""
-"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
-msgstr ""
-"Organiza janelas lado a lado em toda área de trabalho e monitor, pelo "
-"teclado ou pelo mouse."
-
-#. Translators: your names, one per line, shown in the About dialog.
-#: src/prefs/GeneralPage.ts:106
-msgid "translator-credits"
-msgstr "Caio Lima de Oliveira"
 
 #: src/prefs/KeybindingsPage.ts:18
 msgid "Focus"
@@ -422,6 +394,30 @@ msgstr "Definir atalho"
 #, javascript-format
 msgid "%s was removed from “%s”"
 msgstr "%s foi removido de “%s”"
+
+#: src/prefs/mainMenu.ts:22
+msgid "Welcome Slides"
+msgstr "Slides de boas-vindas"
+
+#: src/prefs/mainMenu.ts:23
+msgid "About Parquet"
+msgstr "Sobre o Parquet"
+
+#: src/prefs/mainMenu.ts:31
+msgid "Main Menu"
+msgstr "Menu principal"
+
+#: src/prefs/mainMenu.ts:55
+msgid ""
+"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgstr ""
+"Organiza janelas lado a lado em toda área de trabalho e monitor, pelo "
+"teclado ou pelo mouse."
+
+#. Translators: your names, one per line, shown in the About dialog.
+#: src/prefs/mainMenu.ts:61
+msgid "translator-credits"
+msgstr "Caio Lima de Oliveira"
 
 #: src/prefs/ModesPage.ts:27 src/ui/PanelIndicator.ts:40
 msgid "Tiling"
@@ -735,6 +731,15 @@ msgstr "Esta janela nunca é organizada lado a lado: está na lista embutida."
 #: src/ui/RulePicker.ts:163
 msgid "This window has nothing a rule could name it by."
 msgstr "Esta janela não tem nada pelo qual uma regra possa identificá-la."
+
+#~ msgid "About"
+#~ msgstr "Sobre"
+
+#~ msgid "The basics, from the start"
+#~ msgstr "O básico, desde o início"
+
+#~ msgid "Version, website and license"
+#~ msgstr "Versão, site e licença"
 
 #~ msgid "Never tile"
 #~ msgstr "Nunca organizar"

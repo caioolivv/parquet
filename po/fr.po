@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 15:28-0300\n"
+"POT-Creation-Date: 2026-12-30 18:29-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: French\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/core/Coordinator.ts:764
+#: src/core/Coordinator.ts:808
 msgid "Float"
 msgstr "Flottante"
 
@@ -165,70 +165,70 @@ msgstr "Supprimer"
 msgid "Restore default rules"
 msgstr "Rétablir les règles par défaut"
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:13
 msgid "General"
 msgstr "Général"
 
-#: src/prefs/GeneralPage.ts:18
+#: src/prefs/GeneralPage.ts:17
 msgid "Troubleshooting"
 msgstr "Dépannage"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:19
 msgid "Log level"
 msgstr "Niveau de journalisation"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:19
 msgid "How much the extension writes to the system journal"
 msgstr ""
 "Quantité d’informations écrites par l’extension dans le journal système"
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:20
 msgid "Errors"
 msgstr "Erreurs"
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:21
 msgid "Warnings"
 msgstr "Avertissements"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:22
 msgid "Information"
 msgstr "Informations"
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:23
 msgid "Debugging"
 msgstr "Débogage"
 
-#: src/prefs/GeneralPage.ts:34
+#: src/prefs/GeneralPage.ts:32
 msgid "Top bar"
 msgstr "Barre supérieure"
 
-#: src/prefs/GeneralPage.ts:39
+#: src/prefs/GeneralPage.ts:37
 msgid "Show the button in the top bar"
 msgstr "Afficher le bouton dans la barre supérieure"
 
-#: src/prefs/GeneralPage.ts:40
+#: src/prefs/GeneralPage.ts:38
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Changer le mode de l’écran et choisir une fenêtre à inclure dans la mosaïque "
 "ou à en exclure"
 
-#: src/prefs/GeneralPage.ts:48
+#: src/prefs/GeneralPage.ts:46
 msgid "Reset saved window sizes"
 msgstr "Réinitialiser les tailles de fenêtre enregistrées"
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:47
 msgid "Forget the size each app opens its windows at"
 msgstr "Oublier la taille à laquelle chaque application ouvre ses fenêtres"
 
-#: src/prefs/GeneralPage.ts:51 src/prefs/GeneralPage.ts:68
+#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:66
 msgid "Reset"
 msgstr "Réinitialiser"
 
-#: src/prefs/GeneralPage.ts:60
+#: src/prefs/GeneralPage.ts:58
 msgid "Reset saved window sizes?"
 msgstr "Réinitialiser les tailles de fenêtre enregistrées ?"
 
-#: src/prefs/GeneralPage.ts:62
+#: src/prefs/GeneralPage.ts:60
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
@@ -237,37 +237,9 @@ msgstr ""
 "action est irréversible. La taille de chaque application est de nouveau "
 "enregistrée lorsqu’elle s’ouvre."
 
-#: src/prefs/GeneralPage.ts:67
+#: src/prefs/GeneralPage.ts:65
 msgid "Cancel"
 msgstr "Annuler"
-
-#: src/prefs/GeneralPage.ts:80 src/prefs/GeneralPage.ts:88
-msgid "About"
-msgstr "À propos"
-
-#: src/prefs/GeneralPage.ts:87
-msgid "Welcome Slides"
-msgstr "Guide de bienvenue"
-
-#: src/prefs/GeneralPage.ts:87
-msgid "The basics, from the start"
-msgstr "Les bases, depuis le début"
-
-#: src/prefs/GeneralPage.ts:88
-msgid "Version, website and license"
-msgstr "Version, site web et licence"
-
-#: src/prefs/GeneralPage.ts:100
-msgid ""
-"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
-msgstr ""
-"Dispose les fenêtres en mosaïque sur tous les espaces de travail et écrans, "
-"au clavier ou à la souris."
-
-#. Translators: your names, one per line, shown in the About dialog.
-#: src/prefs/GeneralPage.ts:106
-msgid "translator-credits"
-msgstr ""
 
 #: src/prefs/KeybindingsPage.ts:18
 msgid "Focus"
@@ -427,6 +399,30 @@ msgstr "Définir le raccourci"
 #, javascript-format
 msgid "%s was removed from “%s”"
 msgstr "%s a été retiré de « %s »"
+
+#: src/prefs/mainMenu.ts:22
+msgid "Welcome Slides"
+msgstr "Guide de bienvenue"
+
+#: src/prefs/mainMenu.ts:23
+msgid "About Parquet"
+msgstr "À propos de Parquet"
+
+#: src/prefs/mainMenu.ts:31
+msgid "Main Menu"
+msgstr "Menu principal"
+
+#: src/prefs/mainMenu.ts:55
+msgid ""
+"Tiles windows on every workspace and monitor, from the keyboard or the mouse."
+msgstr ""
+"Dispose les fenêtres en mosaïque sur tous les espaces de travail et écrans, "
+"au clavier ou à la souris."
+
+#. Translators: your names, one per line, shown in the About dialog.
+#: src/prefs/mainMenu.ts:61
+msgid "translator-credits"
+msgstr ""
 
 #: src/prefs/ModesPage.ts:27 src/ui/PanelIndicator.ts:40
 msgid "Tiling"
@@ -748,6 +744,15 @@ msgid "This window has nothing a rule could name it by."
 msgstr ""
 "Cette fenêtre ne possède aucun élément utilisable pour la désigner dans une "
 "règle."
+
+#~ msgid "About"
+#~ msgstr "À propos"
+
+#~ msgid "The basics, from the start"
+#~ msgstr "Les bases, depuis le début"
+
+#~ msgid "Version, website and license"
+#~ msgstr "Version, site web et licence"
 
 #~ msgid "Never tile"
 #~ msgstr "Exclure de la mosaïque"
