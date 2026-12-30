@@ -25,6 +25,14 @@ export type Case = {
 export const SWAPS = Array.from({ length: 4 }, (_, i) => ["Super_L", "Shift_L", i % 2 ? "h" : "l"]);
 export const FLIPS = Array.from({ length: 4 }, () => ["Super_L", "e"]);
 
+// While every window waits behind a still snapshot nothing repaints, and a
+// target that comes and goes meanwhile is in no paint: each paint asks for the
+// next.
+const REPAINT = `globalThis.__parquetRepaintId =
+    global.stage.connect("after-paint", () => global.stage.queue_redraw());
+  global.stage.queue_redraw(); 0`;
+const STOP_REPAINT = "global.stage.disconnect(__parquetRepaintId); 0";
+
 // Two windows side by side, driven by `chords`; returns the paints where a
 // window moved away from its target, and then anything wrong with where the
 // windows came to rest (a superseded target that landed after all, say).
@@ -53,10 +61,12 @@ export async function traceChords(s: Session, c: Case): Promise<string[]> {
     assert.ok(width > 1200, "the left window grown to 70%");
   }
   const initial = (await s.window(left.title)).frame;
+  await s.eval(REPAINT);
   await s.traceStart();
   await s.keySequence(c.chords, c.gapMs);
   await s.settled({ timeoutMs: 20000 });
   const lines = await s.traceStop();
+  await s.eval(STOP_REPAINT);
   const jumps = movesAwayFromTarget(lines);
   const entries = parseTrace(lines).filter((e) => e.id === left.id && e.layer === "actor" && e.target);
   const changes = entries.filter((e, i) => i > 0 && rect(e.target!) !== rect(entries[i - 1].target!));
