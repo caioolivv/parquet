@@ -33,8 +33,8 @@ export function addMainMenu(ctx: PrefsContext, metadata: Record<string, unknown>
   findHeaderBar(ctx.window)?.pack_end(button);
 }
 
-// Adw.PreferencesWindow gives no access to its header bars. The first in the
-// tree is the one over the pages; search has its own after it.
+// Adw.PreferencesWindow gives no access to its header bar: the first in the
+// tree is the one over the pages.
 function findHeaderBar(widget: Gtk.Widget): Adw.HeaderBar | null {
   if (widget instanceof Adw.HeaderBar) return widget;
   for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
