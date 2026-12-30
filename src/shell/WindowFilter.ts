@@ -61,6 +61,20 @@ export function shouldTile(window: MetaWindow): boolean {
   return true;
 }
 
+// Whether this is a window belonging to another one, drawn with a frame of its
+// own: it is not managed, but gets the focus border. A dialog attached to its
+// parent, a menu or a pop-up is part of another window's frame.
+export function isFramedChild(window: MetaWindow): boolean {
+  if (window.get_transient_for() == null || window.is_attached_dialog()) return false;
+  if (window.is_override_redirect()) return false;
+  const type = window.get_window_type();
+  return (
+    type === Meta.WindowType.NORMAL ||
+    type === Meta.WindowType.DIALOG ||
+    type === Meta.WindowType.MODAL_DIALOG
+  );
+}
+
 // Whether the user's rules could still change their mind about this window
 // when its title does.
 export function dependsOnTitle(window: MetaWindow, rules: readonly string[]): boolean {

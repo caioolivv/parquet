@@ -141,7 +141,7 @@ Gotchas:
   with `ffmpeg` (e.g. a `tile=` grid of a time range) and read the PNG. The
   shell shows its recording indicator in the top bar while it runs.
 - **`spawn --dialog MODE`** opens a parent, maximizes it from the client
-  (which counts as a user maximize), then opens a child: `modal`, `nested`,
+  (which counts as a user maximize), then opens a child: `modal`, `nonmodal`, `nested`,
   `late` (parent set a turn after mapping), `filechooser`, or `toplevel`
   (an unrelated window, the control case that *should* un-maximize). Timing
   options and defaults are in `scripts/spawn-windows.js`'s header.

@@ -73,6 +73,8 @@
 //   (default 1800). With --close-after the child closes that many ms after it
 //   opened. MODE is one of:
 //     modal        a modal Gtk.Window, transient for the parent
+//     nonmodal     an ordinary Gtk.Window, transient for the parent. With
+//                  --slow-commit it redraws late like any other window
 //     nested       as modal, which then opens its own modal grandchild
 //     late         a Gtk.Window presented with no parent, given transient_for
 //                  on a later turn
@@ -143,6 +145,22 @@ function openSnapping(round, index) {
   print(`opened round ${round} window ${index}`);
 }
 
+function slowContents(label) {
+  // GTK draws a resized window before it commits it, so sleeping in the draw
+  // of a new size holds the commit back by that long.
+  const area = new Gtk.DrawingArea({ hexpand: true, vexpand: true });
+  let last = "";
+  area.set_draw_func((_area, _cr, width, height) => {
+    const size = `${width}x${height}`;
+    if (last && size !== last) GLib.usleep(slowCommit * 1000);
+    last = size;
+  });
+  const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+  box.append(label);
+  box.append(area);
+  return box;
+}
+
 function openWindow(round, index) {
   if (snap > 0) return openSnapping(round, index);
   const win = new Gtk.Window({
@@ -161,19 +179,7 @@ function openWindow(round, index) {
     if (minHeight > 0) win.set_title(`${win.get_title()} minh${minHeight}`);
   }
   if (slowCommit > 0) {
-    // GTK draws a resized window before it commits it, so sleeping in the
-    // draw of a new size holds the commit back by that long.
-    const area = new Gtk.DrawingArea({ hexpand: true, vexpand: true });
-    let last = "";
-    area.set_draw_func((_area, _cr, width, height) => {
-      const size = `${width}x${height}`;
-      if (last && size !== last) GLib.usleep(slowCommit * 1000);
-      last = size;
-    });
-    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
-    box.append(label);
-    box.append(area);
-    win.set_child(box);
+    win.set_child(slowContents(label));
     win.set_title(`${win.get_title()} slow${slowCommit}`);
   } else if (animate) {
     // The colour comes from the wall clock, not a per-draw counter, so a
@@ -246,6 +252,13 @@ function makeWindow(title, props = {}) {
 
 function openChild(parent) {
   switch (dialogMode) {
+    case "nonmodal": {
+      const child = makeWindow("test-dialog child", { transient_for: parent });
+      if (slowCommit > 0) child.set_child(slowContents(new Gtk.Label({ label: "child" })));
+      child.present();
+      print("opened child (not modal)");
+      return child;
+    }
     case "modal":
     case "nested": {
       const child = makeWindow("test-dialog child", { transient_for: parent, modal: true });

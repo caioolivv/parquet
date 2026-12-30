@@ -20,8 +20,8 @@ const BORDER_PX = 3;
 const WINDOW_RADIUS_PX = 15;
 
 export interface FocusBorderHooks {
-  // Whether `window`, focused, gets the border: one Parquet manages, on a
-  // screen it lays out.
+  // Whether `window`, focused, gets the border: one Parquet manages or a child
+  // with a frame of its own, on a screen it lays out.
   wantsBorder(window: MetaWindow): boolean;
   isTiledStackMember(window: MetaWindow): boolean;
   isAnimating(window: MetaWindow): boolean;
@@ -32,8 +32,14 @@ interface Attached {
   window: MetaWindow;
   actor: MetaWindowActor;
   bindings: Follow[];
-  windowIds: number[];
+  sizeId: number;
   actorIds: number[];
+}
+
+// The focused window, with or without the border.
+interface Watched {
+  window: MetaWindow;
+  ids: number[];
 }
 
 export class FocusBorder {
@@ -48,6 +54,7 @@ export class FocusBorder {
   private displayIds: number[] = [];
   private accentId: number | null = null;
   private attached: Attached | null = null;
+  private watched: Watched | null = null;
 
   constructor(hooks: FocusBorderHooks, settings: Settings | undefined) {
     this.hooks = hooks;
@@ -75,6 +82,7 @@ export class FocusBorder {
   sync(): void {
     if (!this.holder) return;
     const focused = (global.display.focus_window as MetaWindow | null | undefined) ?? null;
+    this.watch(focused);
     const actor = focused ? (focused.get_compositor_private() as MetaWindowActor | null) : null;
     if (!focused || !actor || actor.is_destroyed() || !this.shows(focused)) {
       this.detach();
@@ -86,6 +94,7 @@ export class FocusBorder {
 
   // A window that is gone loses the border without touching its actor.
   forget(window: MetaWindow): void {
+    if (this.watched?.window === window) this.watch(null);
     if (this.attached?.window === window) this.detach();
   }
 
@@ -134,6 +143,7 @@ export class FocusBorder {
   }
 
   private turnOff(): void {
+    this.watch(null);
     this.detach();
     for (const id of this.displayIds) global.display.disconnect(id);
     this.displayIds = [];
@@ -142,6 +152,28 @@ export class FocusBorder {
     this.holder?.destroy();
     this.holder = null;
     this.ring = null;
+  }
+
+  // What can change whether the focused window gets a border, watched while it
+  // has none too: a child window is not tracked, so nothing else re-syncs when
+  // it is un-maximized, moves to another screen, changes type or goes.
+  private watch(window: MetaWindow | null): void {
+    if (this.watched?.window === window) return;
+    for (const id of this.watched?.ids ?? []) this.watched!.window.disconnect(id);
+    this.watched = null;
+    if (!window) return;
+    const resync = (): void => this.sync();
+    this.watched = {
+      window,
+      ids: [
+        window.connect("notify::maximized-horizontally", resync),
+        window.connect("notify::maximized-vertically", resync),
+        window.connect("notify::fullscreen", resync),
+        window.connect("notify::main-monitor", resync),
+        window.connect("notify::window-type", resync),
+        window.connect("unmanaged", () => this.forget(window)),
+      ],
+    };
   }
 
   private attach(window: MetaWindow, actor: MetaWindowActor): void {
@@ -157,17 +189,11 @@ export class FocusBorder {
         surface.bind_property("opacity", this.ring!, "opacity", GObject.BindingFlags.SYNC_CREATE),
       );
     }
-    const resync = (): void => this.sync();
     this.attached = {
       window,
       actor,
       bindings,
-      windowIds: [
-        window.connect("size-changed", () => this.place()),
-        window.connect("notify::maximized-horizontally", resync),
-        window.connect("notify::maximized-vertically", resync),
-        window.connect("notify::fullscreen", resync),
-      ],
+      sizeId: window.connect("size-changed", () => this.place()),
       actorIds: [
         actor.connect("notify::width", () => this.place()),
         actor.connect("notify::height", () => this.place()),
@@ -219,7 +245,7 @@ export class FocusBorder {
     if (!attached) return;
     this.attached = null;
     for (const binding of attached.bindings) binding.unbind();
-    for (const id of attached.windowIds) attached.window.disconnect(id);
+    attached.window.disconnect(attached.sizeId);
     if (!attached.actor.is_destroyed()) {
       for (const id of attached.actorIds) attached.actor.disconnect(id);
     }

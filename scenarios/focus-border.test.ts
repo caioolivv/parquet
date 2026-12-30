@@ -3,8 +3,9 @@
 // The focused window has a ring in the accent color just outside its frame
 // (#82). It moves with the focus and with the window, and is not drawn
 // around a maximized or full-screen window, on a screen with tiling off,
-// around a window Parquet does not manage, on the lock screen, with the
-// setting off, or once the extension is disabled. A window a float rule floats
+// around a window Parquet does not manage (other than a child with a frame of
+// its own, #264), on the lock screen, with the setting off, or once the
+// extension is disabled. A window a float rule floats
 // as it opens has it at once (#234); of those scenarios, the ones without the
 // focus, with tiling off and full screen pass without that fix, and guard what
 // it must not change. Closing the focused window is covered paint by paint in
@@ -14,7 +15,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
-import { toggle, waitForMode } from "./lib/focus.js";
+import { leafCounts } from "./lib/assert.js";
+import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
@@ -154,7 +156,7 @@ test("focus border: none on a screen with tiling off", async (t) => {
   });
 });
 
-test("focus border: none while a window Parquet does not manage has the focus", async (t) => {
+test("focus border: none on an unmanaged window with no parent", async (t) => {
   await withSession(t, {}, async (s) => {
     const [first] = await openInTurn(s, 1);
     await waitForBorderOn(s, first.id, "around the focused window");
@@ -364,5 +366,285 @@ test("focus border: nothing is left after disable", async (t) => {
       { what: "the extension enabled" },
     );
     await waitForBorderOn(s, window.id, "the border back after enabling");
+  });
+});
+
+const PARENT = "test-dialog parent";
+const CHILD = "test-dialog child";
+const LATE_CHILD = "test-dialog child (late parent)";
+
+// A parent window and, `at` ms later, its child (see spawn-windows.js).
+function spawnChild(s: Session, mode = "nonmodal", at = 1000, ...more: string[]): void {
+  s.spawn("--dialog", mode, "--maximize-at", "0", "--dialog-at", String(at), ...more);
+}
+
+async function waitForChild(s: Session, title = CHILD): Promise<{ parent: number; child: number }> {
+  const [child] = await s.waitForWindows(1, title);
+  const linked = await s.waitFor(
+    () => s.window(child.title),
+    (w) => w.transientFor !== null,
+    { what: "the child to have its parent" },
+  );
+  return { parent: linked.transientFor!, child: child.id };
+}
+
+// The child, open with the focus and its border.
+async function openChild(s: Session, mode = "nonmodal"): Promise<{ parent: number; child: number }> {
+  spawnChild(s, mode);
+  const ids = await waitForChild(s);
+  await s.settled();
+  await waitForBorderOn(s, ids.child, "around the child window");
+  return ids;
+}
+
+async function setAttachDialogs(s: Session, on: boolean): Promise<void> {
+  await s.eval(`new imports.gi.Gio.Settings({ schema_id: "org.gnome.mutter" })
+    .set_boolean("attach-modal-dialogs", ${on}); 0`);
+}
+
+test("focus border: a child window has it, and its parent again once it closes", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { parent, child } = await openChild(s);
+    assert.equal(await borderActors(s), 1, "one border");
+    const snap = await s.snapshot();
+    assert.ok(!leafCounts(snap).get(child), "the child is not tiled");
+
+    await s.focus(PARENT);
+    await waitForBorderOn(s, parent, "around the parent");
+    await s.focus(CHILD);
+    await waitForBorderOn(s, child, "around the child again");
+
+    await s.closeWindow(child);
+    await waitForBorderOn(s, parent, "around the parent once the child closed");
+    assert.equal(await borderActors(s), 1, "still one border");
+  });
+});
+
+test("focus border: follows a child window moved and resized by hand", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { child } = await openChild(s);
+    const frame = async (): Promise<Rect> => (await s.window(CHILD)).frame;
+
+    const before = await frame();
+    const from = center(before);
+    await s.drag(child, from, [from[0] + 200, from[1] + 120]);
+    await s.waitFor(frame, (f) => f.x !== before.x && f.y !== before.y, { what: "the child moved" });
+    await waitForBorderOn(s, child, "around the child where it was dropped");
+
+    const moved = await frame();
+    const corner: [number, number] = [moved.x + moved.width - 1, moved.y + moved.height - 1];
+    await s.drag(child, corner, [corner[0] + 160, corner[1] + 90], { op: "RESIZING_SE" });
+    await s.waitFor(frame, (f) => f.width > moved.width && f.height > moved.height, {
+      what: "the child resized",
+    });
+    await waitForBorderOn(s, child, "around the child at its new size");
+  });
+});
+
+test("focus border: none on a maximized or full-screen child window", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { child } = await openChild(s);
+    await onWindow(s, child, "maximize()");
+    await waitForNoBorder(s, "no border on the maximized child");
+    await onWindow(s, child, "unmaximize()");
+    await waitForBorderOn(s, child, "the border back once un-maximized");
+    await onWindow(s, child, "make_fullscreen()");
+    await waitForNoBorder(s, "no border on the full-screen child");
+    await onWindow(s, child, "unmake_fullscreen()");
+    await waitForBorderOn(s, child, "the border back once out of full screen");
+  });
+});
+
+test("focus border: none on an attached dialog, and one on it detached", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setAttachDialogs(s, true);
+    spawnChild(s, "modal", 1000, "--close-after", "3000");
+    const { child } = await waitForChild(s);
+    await s.settled();
+    assert.equal(await s.focusedId(), child, "the dialog has the focus");
+    await waitForNoBorder(s, "no border on an attached dialog");
+  });
+  await withSession(t, {}, async (s) => {
+    await setAttachDialogs(s, false);
+    await openChild(s, "modal");
+  });
+});
+
+// Its parent comes after window-created, so it is tracked until its first
+// frame finds the parent, which may be after it has the focus.
+test("focus border: a child given its parent before its first frame has it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await setAttachDialogs(s, false);
+    const mark = s.logMark();
+    spawnChild(s, "late");
+    const { child } = await waitForChild(s, LATE_CHILD);
+    await s.waitForLog(/no longer tileable at first-frame/, mark);
+    await s.settled();
+    await waitForBorderOn(s, child, "around the child");
+  });
+});
+
+test("focus border: a child of the portal has it, its parentless window does not", async (t) => {
+  await withSession(t, {}, async (s) => {
+    spawnChild(s, "nonmodal", 2000, "--app-id", "xdg-desktop-portal");
+    const [parent] = await s.waitForWindows(1, PARENT);
+    await s.settled();
+    await s.focus(PARENT);
+    assert.equal(await border(s), null, "no border on the portal's parentless window");
+    const ids = await waitForChild(s);
+    assert.equal(ids.parent, parent.id);
+    await s.settled();
+    await waitForBorderOn(s, ids.child, "around the portal's child");
+  });
+});
+
+test("focus border: none on a child window on a screen with tiling off", async (t) => {
+  await withSession(t, {}, async (s) => {
+    spawnChild(s, "nonmodal", 4000);
+    await s.waitForWindows(1, PARENT);
+    await s.settled();
+    await s.keys("Shift_L", "Super_L", "t");
+    await waitForNoBorder(s, "no border with tiling off");
+    const { child } = await waitForChild(s);
+    await s.settled();
+    assert.equal(await s.focusedId(), child);
+    assert.equal(await border(s), null, "no border on the child with tiling off");
+
+    // The shortcut needs a managed window focused.
+    await s.focus(PARENT);
+    await s.keys("Shift_L", "Super_L", "t");
+    await s.waitFor(
+      () => s.snapshot(),
+      (snap) => (snap.noTiling?.length ?? 0) === 0,
+      { what: "tiling on" },
+    );
+    await s.focus(CHILD);
+    await waitForBorderOn(s, child, "around the child with tiling on");
+  });
+});
+
+test("focus border: a child window moved to a screen with tiling off loses it", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    const { child } = await openChild(s);
+    const monitors = await s.monitors();
+    const from = await s.eval<number>("global.display.focus_window.get_monitor()");
+    await s.eval(`global.display.focus_window.move_to_monitor(${1 - from}); 0`);
+    await waitForBorderOn(s, child, "around the child on the other screen");
+    // The shortcut needs a managed window focused: the parent, moved to that screen.
+    await s.focus(PARENT);
+    await s.eval(`global.display.focus_window.move_to_monitor(${1 - from}); 0`);
+    await s.settled();
+    await s.keys("Shift_L", "Super_L", "t");
+    await s.focus(CHILD);
+    await waitForNoBorder(s, "no border with that screen's tiling off");
+
+    const there = (await s.window(CHILD)).frame;
+    const home = monitors[from].workArea;
+    await s.eval(`global.display.focus_window.move_frame(true, ${home.x + 50}, ${home.y + 50}); 0`);
+    await waitForBorderOn(s, child, "the border back on the tiled screen");
+    await s.eval(`global.display.focus_window.move_frame(true, ${there.x}, ${there.y}); 0`);
+    await waitForNoBorder(s, "no border moved back onto the screen with tiling off");
+  });
+});
+
+test("focus border: a child window's is hidden in the overview and on the lock screen", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { child } = await openChild(s);
+    await s.eval("Main.overview.show(); 0");
+    await s.waitFor(
+      () => s.eval<boolean>("Main.overview.visible && !Main.overview.animationInProgress"),
+      (shown) => shown,
+      { what: "overview shown" },
+    );
+    assert.ok(!(await border(s))?.mapped, "the border is not drawn in the overview");
+    await s.eval("Main.overview.hide(); 0");
+    await waitForBorderOn(s, child, "the border back after the overview");
+
+    await s.lock();
+    await waitForNoBorder(s, "no border while locked");
+    await s.unlock();
+    await waitForBorderOn(s, child, "the border back after unlocking");
+  });
+});
+
+test("focus border: a child window keeps it through a workspace switch", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { child } = await openChild(s);
+    const activate = (index: number): Promise<unknown> =>
+      s.eval(`global.workspace_manager.get_workspace_by_index(${index})
+        .activate(global.get_current_time()); 0`);
+    await activate(1);
+    await waitForNoBorder(s, "no border on the empty workspace");
+    await activate(0);
+    await waitForBorderOn(s, child, "around the child back on its workspace");
+  });
+});
+
+test("focus border: a child of a stacked window has it, then the parent", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [, member] = (await openInTurn(s, 2)).sort((a, b) => a.title.localeCompare(b.title));
+    spawnChild(s, "nonmodal", 5000);
+    const [parent] = await s.waitForWindows(1, PARENT);
+    await s.settled();
+    await s.focus(PARENT);
+    await s.keys("Super_L", "Shift_L", "Alt_L", "k");
+    await s.waitFor(
+      () => s.stackThumbnails(),
+      (tabs) => tabs.length === 2,
+      { what: "the parent stacked" },
+    );
+    const { child } = await waitForChild(s);
+    await s.settled();
+    await waitForBorderOn(s, child, "around the child over the stack");
+    await s.focus(member.title);
+    await waitForBorderOn(s, member.id, "around the other member");
+    // Focusing the dialog of a hidden member shows that member.
+    await s.focus(CHILD);
+    await waitForBorderOn(s, child, "around the child of the member shown again");
+    await s.closeWindow(child);
+    await waitForBorderOn(s, parent.id, "around the parent in its stack");
+  });
+});
+
+test("focus border: a child of a thumbnail's window has it, then the parent", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const [other] = await openInTurn(s, 1);
+    const { parent, child } = await openChild(s);
+    // The shortcut needs a managed window focused.
+    await s.focus(PARENT);
+    await toggle(s);
+    await waitForMode(s, true);
+    await s.focus(other.title);
+    await waitForCentered(s, other.id);
+    await waitForBorderOn(s, other.id, "around the centered window");
+    await s.focus(CHILD);
+    await waitForCentered(s, parent);
+    await s.settled();
+    await waitForBorderOn(s, child, "around the child over its centered parent");
+    await s.closeWindow(child);
+    await s.settled();
+    await waitForBorderOn(s, parent, "around the centered parent");
+  });
+});
+
+test("focus border: nothing is left after disable with a child window focused", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const { parent, child } = await openChild(s);
+    await s.eval(`Main.extensionManager.disableExtension("${UUID}")`);
+    await s.waitFor(
+      () => s.extensionState(),
+      (st) => st !== 1,
+      { what: "the extension disabled" },
+    );
+    assert.equal(await borderActors(s), 0, "no border actor left");
+    await s.eval(`Main.extensionManager.enableExtension("${UUID}")`);
+    await s.waitFor(
+      () => s.extensionState(),
+      (st) => st === 1,
+      { what: "the extension enabled" },
+    );
+    await waitForBorderOn(s, child, "around the child after enabling");
+    await s.closeWindow(child);
+    await waitForBorderOn(s, parent, "around the parent");
   });
 });
