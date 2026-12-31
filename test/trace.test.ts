@@ -166,6 +166,9 @@ describe("movesAwayFromTarget", () => {
     const ease = [a(1, 100, 500, RIGHT), a(2, 117, 565, RIGHT)];
     assert.deepEqual(movesAwayFromTarget([...ease, a(3, 158, 661, LEFT)]), []);
     assert.equal(movesAwayFromTarget([...ease, a(3, 158, 760, LEFT)]).length, 1);
+    // 200ms late, there is time for a step past the tile it was easing to.
+    assert.deepEqual(movesAwayFromTarget([...ease, a(3, 317, 964, LEFT)]), []);
+    assert.equal(movesAwayFromTarget([...ease, a(3, 317, 1264, LEFT)]).length, 1);
     // As long a wait, but the paints between showed the window standing still.
     assert.equal(movesAwayFromTarget([...ease, a(6, 158, 661, LEFT)]).length, 1);
   });

@@ -78,6 +78,12 @@ export function parseTrace(lines: string[]): TraceEntry[] {
 const center = (r: Rect): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
 const dist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// Whether a step that ended at `pos` left `goal` behind.
+function passes(pos: [number, number], step: [number, number], goal: [number, number], tol: number): boolean {
+  const beyond = (pos[0] - goal[0]) * step[0] + (pos[1] - goal[1]) * step[1];
+  return beyond > tol * Math.hypot(...step);
+}
+
 // Whether `now` is a first step of an ease from `was` to `to`: every side the
 // same share of its way there, and no more than half.
 function startsToward(now: Rect, was: Rect, to: Rect, tol: number): boolean {
@@ -105,10 +111,11 @@ function startsToward(now: Rect, was: Rect, to: Rect, tol: number): boolean {
 // An ease carrying on is not a jump: the model changes when the key is
 // pressed and the relayout runs on an idle after, so a paint can fall between
 // with the window still easing toward the old target. A step in the previous
-// step's direction and no faster is that: a late paint makes it longer, a wait
-// between two paints that moved nothing does not. A restart from a stale
-// position is many times longer. An ease can also have its first step in that
-// paint, with none before to go by: it must start toward the target as it was.
+// step's direction, no faster and not past the target as it was is that: a late
+// paint makes it longer, a wait between two paints that moved nothing does not.
+// A restart from a stale position is many times longer. An ease can also have
+// its first step in that paint, with none before to go by: it must start toward
+// the target as it was.
 export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
   const actors = new Map<number, TraceEntry>();
   const clones = new Map<number, TraceEntry>();
@@ -171,6 +178,7 @@ export function movesAwayFromTarget(lines: string[], tol = 4): string[] {
         const carriesOn =
           prev !== undefined &&
           step[0] * prev.by[0] + step[1] * prev.by[1] > 0 &&
+          !passes(pos, step, center(last.target), tol) &&
           Math.hypot(...step) <= Math.hypot(...prev.by) * late + tol;
         const retargeted = dist(center(last.target), target) > tol;
         const starts = prev === undefined && retargeted && startsToward(at, last.at, last.target, tol);
