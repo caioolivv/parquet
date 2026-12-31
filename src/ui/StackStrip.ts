@@ -78,6 +78,8 @@ export interface StackStripHooks {
   animationsEnabled(): boolean;
   // Whether a transition of ours holds the window, and so is what scales it.
   isAnimating(window: MetaWindow): boolean;
+  // Where an animation of ours has the window drawn, itself or as a snapshot.
+  drawnFrame(window: MetaWindow): WorkAreaRect | null;
   grabOn(window: MetaWindow): WindowGrab | null;
   afterCommit(window: MetaWindow, ready: () => void): (() => void) | null;
   activeWorkspaceId(): number;
@@ -165,7 +167,12 @@ export class StackStrips {
           followed: null,
           layout: entry.layout,
           margin: { x: 0, y: 0 },
-          spot: new BarSpot(entry.layout.window, this.hooks.isAnimating, this.hooks.grabOn),
+          spot: new BarSpot(
+            entry.layout.window,
+            this.hooks.isAnimating,
+            this.hooks.drawnFrame,
+            this.hooks.grabOn,
+          ),
           tabs: new Map(),
           separators: [],
           first: 0,
@@ -692,7 +699,10 @@ export class StackStrips {
   // for a commit or has already started moving.
   windowsPlaced(): void {
     for (const strip of this.strips.values()) {
-      if (strip.spot.placed()) this.fit(strip);
+      strip.spot.placed();
+      // A snapshot that now stands in for the window changes nothing the
+      // holder follows, but can be of another width than its frame.
+      this.fit(strip);
       if (!strip.entrance) continue;
       const ready = (): void => {
         strip.entrance = null;

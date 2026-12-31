@@ -86,6 +86,18 @@ export function withinPixel(current: WorkAreaRect, next: WorkAreaRect): boolean 
   );
 }
 
+// Whether `rect` is nearer `a` than `b`, by the side each is furthest off on.
+export function nearer(rect: WorkAreaRect, a: WorkAreaRect, b: WorkAreaRect): boolean {
+  const off = (to: WorkAreaRect): number =>
+    Math.max(
+      Math.abs(rect.x - to.x),
+      Math.abs(rect.y - to.y),
+      Math.abs(rect.width - to.width),
+      Math.abs(rect.height - to.height),
+    );
+  return off(a) < off(b);
+}
+
 // Minimum size change, in pixels on either axis, worth animating with a
 // snapshot transition rather than a plain slide.
 const SIZE_CHANGE_MIN_PX = 8;

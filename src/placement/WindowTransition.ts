@@ -5,10 +5,16 @@ import GLib from "gi://GLib";
 import St from "gi://St";
 
 import { Logger } from "../model/Logger.js";
-import { sameRect } from "../model/Rect.js";
+import { nearer, sameRect } from "../model/Rect.js";
 import { FrameMeter, work } from "../model/Stats.js";
 import type { MetaWindow, MetaWindowActor, WorkAreaRect } from "../model/types.js";
-import { drawnFrame, isIdentity, transformOnto } from "../model/VisualFrame.js";
+import {
+  type ActorTransform,
+  drawnFrame,
+  IDENTITY,
+  isIdentity,
+  transformOnto,
+} from "../model/VisualFrame.js";
 import {
   animateCascade,
   type AnimationContext,
@@ -17,6 +23,7 @@ import {
   meteringAnimations,
   type Motion,
 } from "./Animations.js";
+import { isMaximized } from "./FrameFit.js";
 
 // Owns in-flight window transitions, snapshots and frame-following slides,
 // bridging the gap between a requested frame and the client's redraw.
@@ -74,6 +81,9 @@ export interface TransitionOptions {
   // A longer wait for the client's first answer alone: once it has signaled,
   // and for the cap on retargets, the ordinary one holds.
   firstWaitMs?: number;
+  // The window's frame, when that is a tile it was still on its way to and
+  // `target` replaces (see Transition.superseded).
+  superseded?: WorkAreaRect;
 }
 
 interface Transition {
@@ -92,6 +102,7 @@ interface Transition {
   originalOpacity: number;
   sizeChangedId: number;
   positionChangedId: number;
+  minimizedId: number;
   actorDestroyId: number;
   timeoutId: number | null;
   // The commit wait, and when it began (ms, monotonic): a retarget restarts
@@ -107,6 +118,10 @@ interface Transition {
   // Given a newer target while still waiting for its commit (see
   // supersedePending).
   retargeted: boolean;
+  // The tiles a newer target replaced before the window was drawn at them. The
+  // frame can still be at one, or a late commit put it there: no place to show
+  // the window, which is going elsewhere.
+  superseded: WorkAreaRect[];
   // True once the crossfade has started, so a second commit signal (or the
   // timeout racing it) cannot restart the animation.
   animating: boolean;
@@ -120,26 +135,38 @@ interface Transition {
 // client's commit (see docs/mutter.md, "Size and position changes"). Waiting
 // would cost the client's reply time, so the ease starts at once, on where the
 // window is *drawn*, and each frame redoes the translation against the frame.
+// It also takes over a transition whose commit wait ran out with superseded
+// requests still unanswered (see leaveSuperseded): the window, `stretched`, is
+// then drawn at its path's size too.
 interface FollowedCascade {
   window: MetaWindow;
   actor: MetaWindowActor;
-  // Where the ease started, drawn, and where it ends: what was asked of Mutter.
-  from: { x: number; y: number };
-  target: WorkAreaRect;
+  // Where the ease started, drawn, and where it ends: what was asked of Mutter,
+  // or null, once a stretched one is handed over, for the frame as it goes.
+  from: WorkAreaRect;
+  target: WorkAreaRect | null;
+  stretched: boolean;
+  // Whether the client has put the frame at `target`, not merely left it there
+  // with earlier requests to answer. Read of a stretched one alone.
+  answered: boolean;
   // The frame sizes the cascade expects: the frame's when it started, and
   // every target's. A frame at none of them was changed by something else (a
-  // maximize, a resize drag), which the cascade must not draw over.
+  // maximize, a resize drag), which the cascade must not draw over. Not for a
+  // stretched one, whose client may still answer any size.
   sizes: Array<{ width: number; height: number }>;
   // Null once the ease has run its course and the window, drawn at `target`,
   // waits for its frame to get there.
   timeline: Clutter.Timeline | null;
   sizeChangedId: number;
   positionChangedId: number;
+  minimizedId: number;
   actorDestroyId: number;
   // The wait for the frame once the ease is over.
   timeoutId: number | null;
   // When the cascade began (ms, monotonic): the wait for the frame ends
-  // RETARGET_CAP_FACTOR x COMMIT_TIMEOUT_MS after it, as a transition's does.
+  // RETARGET_CAP_FACTOR x COMMIT_TIMEOUT_MS after it, as a transition's does. A
+  // stretched one's restarts with each request and each answer, so it measures
+  // the client's silence.
   startedAt: number;
   meter: FrameMeter | null;
   // How it moves, decided when it began.
@@ -175,9 +202,15 @@ export class WindowTransitions {
     return armed;
   }
 
-  // Whether a transition is in flight for this window, holding its actor.
+  // Whether a transition, or the stretched cascade one became, is in flight for
+  // this window: what scales its actor is then ours.
   isActive(window: MetaWindow): boolean {
-    return this.active.has(window);
+    return this.active.has(window) || this.isStretched(window);
+  }
+
+  // Whether a cascade draws this window at another size than its frame's.
+  isStretched(window: MetaWindow): boolean {
+    return this.cascades.get(window)?.stretched ?? false;
   }
 
   // Whether a transition is still waiting for its client to commit: the real
@@ -212,6 +245,8 @@ export class WindowTransitions {
   drawnFrame(window: MetaWindow): WorkAreaRect | null {
     const transition = this.active.get(window);
     if (transition && !transition.animating) return copyRect(transition.from);
+    const cascade = this.cascades.get(window);
+    if (cascade?.stretched) return this.cascadeDrawn(cascade);
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed()) return null;
     const t = {
@@ -239,6 +274,8 @@ export class WindowTransitions {
     // window's change, a focus change) has nothing to add: sending it again
     // would only queue one more configure for a client that is already slow.
     if (transition.target !== null && sameRect(transition.target, target)) return true;
+    transition.superseded.push(copyRect(window.get_frame_rect()));
+    if (transition.target !== null) transition.superseded.push(transition.target);
     transition.target = copyRect(target);
     transition.awaitArrival = true;
     transition.retargeted = true;
@@ -261,8 +298,9 @@ export class WindowTransitions {
   // the actor.
   supersede(window: MetaWindow): void {
     // Handed to a plain ease, from where it is drawn: the placement that
-    // supersedes it starts from there.
-    this.handOverCascade(window);
+    // supersedes it starts from there. A stretched one has no plain ease.
+    if (this.isStretched(window)) this.dropCascade(window, true);
+    else this.handOverCascade(window);
     const transition = this.active.get(window);
     if (!transition) return;
     this.finish(transition, { restoreActor: true, retireClone: transition.animating });
@@ -327,6 +365,7 @@ export class WindowTransitions {
       originalOpacity: actor.opacity,
       sizeChangedId: 0,
       positionChangedId: 0,
+      minimizedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
       timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
@@ -334,6 +373,7 @@ export class WindowTransitions {
       waitMs: options?.firstWaitMs ?? options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
       snapshotUs: shot.us,
       retargeted: false,
+      superseded: options?.superseded ? [copyRect(options.superseded)] : [],
       animating: false,
       onReady: null,
     };
@@ -369,6 +409,9 @@ export class WindowTransitions {
     const onCommit = (trigger: CommitTrigger) => (): void => this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
+    // The shell is about to shrink the window itself, which ending the wait
+    // later would cut short.
+    transition.minimizedId = window.connect("notify::minimized", () => this.cancel(window));
     this.armTimeout(window, transition, transition.waitMs);
   }
 
@@ -436,6 +479,16 @@ export class WindowTransitions {
   // just asked of Mutter, drawing it on that path whatever its frame does
   // meanwhile. False, doing nothing, when there is no actor to move.
   followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
+    return this.follow(window, copyRect(from), copyRect(target), false, this.motion());
+  }
+
+  private follow(
+    window: MetaWindow,
+    from: WorkAreaRect,
+    target: WorkAreaRect,
+    stretched: boolean,
+    motion: Motion,
+  ): boolean {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed()) return false;
     this.dropCascade(window, false);
@@ -448,17 +501,20 @@ export class WindowTransitions {
     const c: FollowedCascade = {
       window,
       actor,
-      from: { x: from.x, y: from.y },
-      target: copyRect(target),
+      from,
+      target,
+      stretched,
+      answered: false,
       sizes: [{ width: target.width, height: target.height }],
       timeline: null,
       sizeChangedId: 0,
       positionChangedId: 0,
+      minimizedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
       startedAt: GLib.get_monotonic_time() / 1000,
       meter: null,
-      motion: this.motion(),
+      motion,
     };
     c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
@@ -467,8 +523,13 @@ export class WindowTransitions {
     });
     // The frame moves at the commit, between two frames of the ease: the
     // window is redrawn where it should be before that paint, not after it.
-    c.sizeChangedId = window.connect("size-changed", () => this.followFrame(c));
-    c.positionChangedId = window.connect("position-changed", () => this.followFrame(c));
+    c.sizeChangedId = window.connect("size-changed", () => this.cascadeFrameChanged(c));
+    c.positionChangedId = window.connect("position-changed", () => this.cascadeFrameChanged(c));
+    // The shell shrinks a minimized window by its scale, which a stretched one
+    // would go on writing over.
+    c.minimizedId = window.connect("notify::minimized", () => {
+      if (c.stretched) this.dropCascade(window, true);
+    });
     this.cascades.set(window, c);
     this.runCascade(c, c.from);
     return true;
@@ -485,8 +546,9 @@ export class WindowTransitions {
     if (sameRect(c.target, target)) return true;
     const drawn = this.cascadeDrawn(c);
     c.target = copyRect(target);
+    c.answered = false;
+    if (c.stretched) c.startedAt = GLib.get_monotonic_time() / 1000;
     c.sizes.push({ width: target.width, height: target.height });
-    applyGeometry();
     if (drawn) {
       // A new animation, counted as followCascade's first one is.
       work.cascades += 1;
@@ -494,25 +556,30 @@ export class WindowTransitions {
     } else {
       this.dropCascade(window, true);
     }
+    // Last: a move alone moves the frame, and signals it, from inside the call,
+    // and a cascade whose ease was over would take that for its end.
+    applyGeometry();
     return true;
   }
 
   // Where a following cascade has the window drawn: where the ease has it,
-  // or its target once the ease is over. Not the frame plus the translation:
-  // called from a frame signal, the translation is still the one worked out
-  // against the frame before, and the sum is off by however far the frame
-  // has just moved, a spot that was never painted.
-  private cascadeDrawn(c: FollowedCascade): { x: number; y: number } | null {
+  // or its target once the ease is over; only a stretched one is drawn at that
+  // size. Not the frame plus the translation: called from a frame signal, the
+  // translation is still the one worked out against the frame before, and the
+  // sum is off by however far the frame has just moved, a spot never painted.
+  private cascadeDrawn(c: FollowedCascade): WorkAreaRect | null {
     if (c.actor.is_destroyed()) return null;
-    if (c.timeline === null) return { x: c.target.x, y: c.target.y };
+    const to = c.target ?? copyRect(c.window.get_frame_rect());
+    if (c.timeline === null) return copyRect(to);
     const p = c.timeline.get_progress();
-    return { x: c.from.x + (c.target.x - c.from.x) * p, y: c.from.y + (c.target.y - c.from.y) * p };
+    const at = (side: keyof WorkAreaRect): number => c.from[side] + (to[side] - c.from[side]) * p;
+    return { x: at("x"), y: at("y"), width: at("width"), height: at("height") };
   }
 
   // (Re)starts the ease from `from`.
-  private runCascade(c: FollowedCascade, from: { x: number; y: number }): void {
+  private runCascade(c: FollowedCascade, from: WorkAreaRect): void {
     this.stopCascadeClock(c);
-    c.from = { x: from.x, y: from.y };
+    c.from = copyRect(from);
     c.meter = meteringAnimations() ? new FrameMeter(GLib.get_monotonic_time()) : null;
     const timeline = new Clutter.Timeline({ actor: c.actor, duration: c.motion.ms });
     timeline.set_progress_mode(c.motion.mode);
@@ -530,6 +597,15 @@ export class WindowTransitions {
     timeline.start();
   }
 
+  private cascadeFrameChanged(c: FollowedCascade): void {
+    if (c.stretched && c.target !== null) {
+      c.answered = landedAt(c.window.get_frame_rect(), c.target);
+      c.startedAt = GLib.get_monotonic_time() / 1000;
+      if (c.timeoutId !== null) this.armCascadeWait(c);
+    }
+    this.followFrame(c);
+  }
+
   // Draws the window where the ease has it, against its frame as it is now.
   private followFrame(c: FollowedCascade): void {
     if (this.cascades.get(c.window) !== c) return;
@@ -539,6 +615,7 @@ export class WindowTransitions {
       return;
     }
     if (
+      !c.stretched &&
       !c.sizes.some(
         (size) =>
           Math.abs(frame.width - size.width) <= SIZE_LANDED_EPSILON_PX &&
@@ -558,11 +635,17 @@ export class WindowTransitions {
     }
     const drawn = this.cascadeDrawn(c);
     if (!drawn) return;
+    if (c.stretched) {
+      setTransform(c.actor, transformOnto(copyRect(frame), copyRect(c.window.get_buffer_rect()), drawn));
+      return;
+    }
     c.actor.translation_x = drawn.x - frame.x;
     c.actor.translation_y = drawn.y - frame.y;
   }
 
-  private atTarget(c: FollowedCascade, frame: { x: number; y: number }): boolean {
+  private atTarget(c: FollowedCascade, frame: WorkAreaRect): boolean {
+    if (c.target === null) return true;
+    if (c.stretched) return c.answered;
     return Math.abs(frame.x - c.target.x) <= 1 && Math.abs(frame.y - c.target.y) <= 1;
   }
 
@@ -581,7 +664,11 @@ export class WindowTransitions {
       c.meter = null;
     }
     this.followFrame(c);
-    if (this.cascades.get(c.window) !== c) return;
+    if (this.cascades.get(c.window) === c) this.armCascadeWait(c);
+  }
+
+  private armCascadeWait(c: FollowedCascade): void {
+    if (c.timeoutId !== null) GLib.source_remove(c.timeoutId);
     const elapsed = GLib.get_monotonic_time() / 1000 - c.startedAt;
     const wait = Math.max(1, RETARGET_CAP_FACTOR * COMMIT_TIMEOUT_MS - elapsed);
     c.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
@@ -600,11 +687,21 @@ export class WindowTransitions {
   // Ends a following cascade with a plain ease from where the window is drawn
   // to its frame: what comes next (a snapshot transition, an unanimated
   // placement, the shell's own maximize animation, a grab) knows how to take
-  // over from that. Safe to call for a window with no cascade.
+  // over from that. A stretched one eases its size too, which no plain ease
+  // does: it goes on, to the frame. Safe to call for a window with no cascade.
   handOverCascade(window: MetaWindow): void {
+    // A transition still waiting must not become a stretched cascade once its
+    // wait runs out: it goes to the frame, as before any request was superseded.
+    const transition = this.active.get(window);
+    if (transition) transition.superseded = [];
     const c = this.cascades.get(window);
-    if (!c) return;
+    if (!c || c.target === null) return;
     const drawn = this.cascadeDrawn(c);
+    if (c.stretched && drawn) {
+      c.target = null;
+      this.runCascade(c, drawn);
+      return;
+    }
     const frame = window.get_frame_rect();
     this.dropCascade(window, true);
     if (drawn) animateCascade(window, c.actor, drawn.x, drawn.y, frame.x, frame.y, this.motion());
@@ -631,10 +728,18 @@ export class WindowTransitions {
     this.stopCascadeClock(c);
     window.disconnect(c.sizeChangedId);
     window.disconnect(c.positionChangedId);
+    window.disconnect(c.minimizedId);
     const { actor } = c;
-    if (actor.is_destroyed()) return;
+    if (actor.is_destroyed()) {
+      if (restoreActor && c.stretched) keepOverPivot(actor);
+      return;
+    }
     if (c.actorDestroyId !== 0) actor.disconnect(c.actorDestroyId);
     if (!restoreActor) return;
+    if (c.stretched) {
+      setTransform(actor, IDENTITY);
+      return;
+    }
     actor.translation_x = 0;
     actor.translation_y = 0;
   }
@@ -674,6 +779,10 @@ export class WindowTransitions {
     let content: Clutter.Content | null;
     const startedUs = GLib.get_monotonic_time();
     try {
+      // Lays the actor out if its client has just committed: until then it is
+      // where it was, outside the frame painted here, and the snapshot is empty
+      // (see docs/mutter.md, "Window actors and visibility").
+      actor.get_allocation_box();
       // get_frame_rect() already returns the Mtk.Rectangle this wants.
       // paint_to_content throws, and a failure here only means falling back to
       // the plain cascade.
@@ -731,6 +840,7 @@ export class WindowTransitions {
       if (transition.retargeted) this.rearmWithinCap(window, transition);
       return;
     }
+    if (forced && this.leaveSuperseded(transition, to)) return;
 
     transition.animating = true;
     const context = {
@@ -744,6 +854,30 @@ export class WindowTransitions {
     this.disconnectSignals(transition);
     this.crossfade(transition, to, context);
     this.notifyReady(transition);
+  }
+
+  // The wait ran out with superseded requests unanswered. The frame, `live`, is
+  // at one of their tiles, or at the target only because it never left it and a
+  // late commit is about to take it away. Eased to its frame the window would be
+  // drawn where it is not going: it goes to its target instead, stretched until
+  // the client redraws. Returns whether it does. A maximized window is the
+  // shell's, and one that rounds its size near the target has answered.
+  private leaveSuperseded(transition: Transition, live: WorkAreaRect): boolean {
+    const { window, from, target, superseded, motion } = transition;
+    if (target === null || superseded.length === 0 || isMaximized(window) || window.minimized) return false;
+    if (!landedAt(live, target) && !this.isSuperseded(transition, live)) return false;
+    this.log.debug(
+      "%s has superseded requests to answer; drawing it on its way to the newest tile",
+      window.get_title() ?? "unknown",
+    );
+    this.finish(transition, { restoreActor: true, retireClone: true });
+    if (this.follow(window, from, target, true, motion)) work.cascades += 1;
+    return true;
+  }
+
+  // Whether `live`, the window's frame, is still a tile it is not to go to.
+  private isSuperseded({ target, superseded }: Transition, live: WorkAreaRect): boolean {
+    return target !== null && superseded.some((old) => nearer(live, old, target));
   }
 
   // Superimposes the two layers and eases them apart, unless the window ended
@@ -804,12 +938,7 @@ export class WindowTransitions {
     // translation carries the margin scaled too, or the window is off its
     // snapshot (see docs/mutter.md, "Window actors and visibility").
     const buffer = window.get_buffer_rect();
-    const start = transformOnto(to, copyRect(buffer), from);
-    actor.set_pivot_point(0, 0);
-    actor.translation_x = start.translationX;
-    actor.translation_y = start.translationY;
-    actor.scale_x = start.scaleX;
-    actor.scale_y = start.scaleY;
+    setTransform(actor, transformOnto(to, copyRect(buffer), from));
   }
 
   // Eases the snapshot onto `to` and fades it out.
@@ -912,19 +1041,16 @@ export class WindowTransitions {
   // changed, or the frame is what we asked for. With awaitArrival only the
   // second counts, since an intermediate commit is a size change too. The
   // second test is needed: a client can refuse to shrink past its minimum, so
-  // the delta stays near zero and the window would wait out the whole timeout.
+  // the delta stays near zero and the window would wait out the whole timeout. A
+  // frame at a superseded tile has changed too, but not for this request.
   private geometryLanded(transition: Transition, to: WorkAreaRect): boolean {
     const { from, target } = transition;
     const changed =
       Math.abs(to.width - from.width) > SIZE_LANDED_EPSILON_PX ||
       Math.abs(to.height - from.height) > SIZE_LANDED_EPSILON_PX;
-    const arrived =
-      target !== null &&
-      Math.abs(to.width - target.width) <= SIZE_LANDED_EPSILON_PX &&
-      Math.abs(to.height - target.height) <= SIZE_LANDED_EPSILON_PX &&
-      Math.abs(to.x - target.x) <= SIZE_LANDED_EPSILON_PX &&
-      Math.abs(to.y - target.y) <= SIZE_LANDED_EPSILON_PX;
-    return transition.awaitArrival ? arrived : changed || arrived;
+    const arrived = target !== null && landedAt(to, target);
+    if (transition.awaitArrival) return arrived;
+    return arrived || (changed && !this.isSuperseded(transition, to));
   }
 
   private disconnectSignals(transition: Transition): void {
@@ -936,11 +1062,43 @@ export class WindowTransitions {
       transition.window.disconnect(transition.positionChangedId);
       transition.positionChangedId = 0;
     }
+    if (transition.minimizedId !== 0) {
+      transition.window.disconnect(transition.minimizedId);
+      transition.minimizedId = 0;
+    }
     if (transition.timeoutId !== null) {
       GLib.source_remove(transition.timeoutId);
       transition.timeoutId = null;
     }
   }
+}
+
+// Whether a frame is where it was asked to be, but for what a client rounds.
+function landedAt(frame: WorkAreaRect, target: WorkAreaRect): boolean {
+  return (
+    Math.abs(frame.width - target.width) <= SIZE_LANDED_EPSILON_PX &&
+    Math.abs(frame.height - target.height) <= SIZE_LANDED_EPSILON_PX &&
+    Math.abs(frame.x - target.x) <= SIZE_LANDED_EPSILON_PX &&
+    Math.abs(frame.y - target.y) <= SIZE_LANDED_EPSILON_PX
+  );
+}
+
+// Draws the actor transformed by `t` about its top-left corner.
+function setTransform(actor: MetaWindowActor, t: ActorTransform): void {
+  actor.set_pivot_point(0, 0);
+  actor.translation_x = t.translationX;
+  actor.translation_y = t.translationY;
+  actor.scale_x = t.scaleX;
+  actor.scale_y = t.scaleY;
+}
+
+// Draws an actor transformed by setTransform where it was, about the pivot it
+// has now: the shell closes a window by its scale about its center, which moves
+// a stretched one aside.
+function keepOverPivot(actor: MetaWindowActor): void {
+  const [x, y] = actor.get_pivot_point();
+  actor.translation_x -= x * actor.width * (1 - actor.scale_x);
+  actor.translation_y -= y * actor.height * (1 - actor.scale_y);
 }
 
 // The opacity finish() writes back. A recorded 0 is never a window's resting

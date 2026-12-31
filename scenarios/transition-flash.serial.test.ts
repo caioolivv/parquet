@@ -27,6 +27,18 @@ const cases: Array<[string, Case]> = [
     "a size-changing swap landing before the last one's commit",
     { chords: SWAPS, gapMs: 60, unequal: true, slowCommit: 70 },
   ],
+  // At 40ms the commit comes just before the next swap, which then finds the
+  // window drawn at one tile's size with its frame at the other's (#283).
+  [
+    "a size-changing swap landing as the last one's commit does",
+    { chords: SWAPS, gapMs: 60, unequal: true, slowCommit: 40 },
+  ],
+  // At 150ms every commit wait runs out, with the frame still at a tile that a
+  // later swap has replaced: the window must not head there (#283).
+  [
+    "a size-changing swap whose client is slower than the commit wait",
+    { chords: SWAPS, gapMs: 60, unequal: true, slowCommit: 150 },
+  ],
 ];
 for (const [label, c] of cases) {
   test(`transition: ${label} never jumps`, async (t) => {

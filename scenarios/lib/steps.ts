@@ -57,7 +57,9 @@ export async function putOnRight(s: Session, title: string): Promise<[WindowStat
 
 // Opens test windows w1 to wN one at a time, each once the last has settled
 // (and so holds the focus), so each opens beside the one before it; opened in
-// a burst, the layout would depend on timing. `flags` go to every window,
+// a burst, the layout would depend on timing. A slow client's window exists
+// well before it is shown, and until then the next one is not placed beside
+// it: each is waited for until its actor is on screen. `flags` go to every window,
 // `lastFlags` only to the last, as spawn-windows.js does for --min-width,
 // --min-height and --fixed. Returns the windows at rest.
 export async function openInTurn(
@@ -69,7 +71,11 @@ export async function openInTurn(
   let ws: WindowState[] = [];
   for (let i = 1; i <= count; i++) {
     s.spawn("1", "0", "1", "--first-index", String(i), ...flags, ...(i === count ? lastFlags : []));
-    await s.waitForWindows(i);
+    await s.waitFor(
+      () => s.windows(),
+      (all) => all.filter((w) => w.title.startsWith("test-window") && w.actor?.visible).length === i,
+      { what: `${i} test windows shown` },
+    );
     ws = await s.settled();
   }
   return ws;

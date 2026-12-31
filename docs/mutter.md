@@ -259,7 +259,9 @@ author's laptop; they show an order of magnitude, not a guarantee.
   it does not (seen on GNOME Shell 51, not explained).
 - `actor.paint_to_content(clip)` paints the actor's own content, unscaled
   whatever the actor's transform, and throws in the GIR (the shell does not
-  guard it).
+  guard it). The clip is on the stage: between a commit that moved the window
+  and the next layout, the actor is still at its old spot, and a clip at the new
+  frame comes out empty. `get_allocation_box()` lays it out first.
 
 ## Workspaces and monitors
 

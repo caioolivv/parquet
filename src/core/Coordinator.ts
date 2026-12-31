@@ -158,6 +158,7 @@ export class Coordinator {
   private readonly stackStrips = new StackStrips({
     animationsEnabled,
     isAnimating: (window): boolean => this.applier.isAnimating(window),
+    drawnFrame: (window): WorkAreaRect | null => this.applier.drawnFrame(window),
     grabOn: (window): WindowGrab | null => this.dragController.grabOn(window),
     afterCommit: (window, ready): (() => void) | null => this.applier.afterCommit(window, ready),
     activeWorkspaceId: (): number => this.workspaceManager.getActiveWorkspaceId(),

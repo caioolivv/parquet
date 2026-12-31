@@ -37,3 +37,14 @@ test("transitions: a swap straight back from a client slower than the commit wai
     assert.deepEqual(await traceChords(s, c), [], "windows not on their tiles");
   });
 });
+
+// The same from a client slower than the hold that follows the commit wait
+// (WindowTransitions.leaveSuperseded): the window goes back to its frame, and
+// the late commits still leave both windows on their tiles. It covers that way
+// back, so it passes without the hold.
+test("transitions: swaps of a client slower than the hold at the newest tile leave both windows on their tiles", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const c: Case = { chords: SWAPS, gapMs: 60, unequal: true, slowCommit: 800, restOnly: true };
+    assert.deepEqual(await traceChords(s, c), [], "windows not on their tiles");
+  });
+});

@@ -38,6 +38,9 @@ export class BarSpot {
     // The room in the layout.
     private room: WorkAreaRect,
     private readonly isAnimating: (window: MetaWindow) => boolean,
+    // Where an animation of ours has the window seen, null at its frame: while
+    // it waits for its client, that is the snapshot standing in for it.
+    private readonly seenAt: (window: MetaWindow) => WorkAreaRect | null,
     // What the pointer has the window for, which is then not placed.
     private readonly grabOn: (window: MetaWindow) => WindowGrab | null,
   ) {}
@@ -75,10 +78,12 @@ export class BarSpot {
       this.y = at.y - drawn.y;
       this.xScale = at.width / room.width;
     } else {
-      const width = frameOf(window).width * (actor && this.isAnimating(window) ? actor.scale_x : 1);
-      this.x = this.rest.x;
-      this.y = this.rest.y;
-      this.xScale = this.rest.wide && width > 0 && room.width > 0 ? width / room.width : 1;
+      // The holder goes with the actor, which a snapshot need not stand over.
+      const own = actor ? this.drawn({ window, actor }) : frameOf(window);
+      const seen = (actor && this.seenAt(window)) ?? own;
+      this.x = this.rest.x + seen.x - own.x;
+      this.y = this.rest.y + seen.y - own.y;
+      this.xScale = this.rest.wide && seen.width > 0 && room.width > 0 ? seen.width / room.width : 1;
     }
     return this.x !== was.x || this.y !== was.y || this.xScale !== was.xScale;
   }
@@ -104,7 +109,7 @@ export class BarSpot {
       tall: frame.height === room.height,
     };
     if (!shown || (fits && !flight)) return;
-    const at = this.drawn(shown);
+    const at = this.seenAt(shown.window) ?? this.drawn(shown);
     if (withinPixel(at, frame)) return;
     this.flight = {
       window: { from: at, to: frame },
@@ -113,10 +118,9 @@ export class BarSpot {
     };
   }
 
-  // The relayout has placed the window; whether the bar is in flight.
-  placed(): boolean {
+  // The relayout has placed the window.
+  placed(): void {
     if (this.flight) this.flight.placed = true;
-    return this.flight !== null;
   }
 
   // Puts the bar on the tile whatever the window's corner does, as an edge drag

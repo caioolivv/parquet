@@ -14,6 +14,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 ## Unreleased
 
 - **2026-12-30 — #277 Order and title the preferences like GNOME's own.** Shortcuts is now the last page, titles are capitalized as GNOME does, and the top bar setting and the rules' restore button read "Show Button" and "Restore Defaults".
+- **2026-12-30 — #283 Slow windows during quick shortcuts.** With an app that is slow to redraw, swapping windows in quick succession no longer shows one far too narrow, or on a tile it has already left, for a moment, and a stack's bar stays as wide as its window while quick resizes overlap.
 - **2026-12-30 — #263 A main menu in Preferences.** The welcome slides and About moved from the bottom of the General page to a menu in the header bar, reachable from every page and with F10. The window opens narrower, with shorter page titles in Portuguese, Spanish and French.
 - **2026-12-30 — #273 Drag from a screen with tiling off onto focus mode.** The window now floats where it is dropped, as it does on a screen that tiles, instead of joining the thumbnails. Hold Ctrl to have it join them.
 - **2026-12-29 — #92 Keyboard resize for floating windows.** The resize shortcuts make a floating window wider, narrower, taller or shorter around its center, held to keep going, down to its minimum size and up to its maximum or the screen. They too do nothing with tiling off.

@@ -609,9 +609,9 @@ export class DragController {
     if (!isMove && op !== KEYBOARD_MOVING) this.hooks.floating.clearHeading(window);
 
     // A cascade following the window's frame would hold the window at its
-    // tile while the grab moves the frame. Any grab: the cascade's own size
-    // check catches a resize drag only once it resizes.
-    if (isMove || isCardinal || isCorner) this.hooks.endFollowingAnimation(window);
+    // tile while the grab moves the frame. Any grab, a keyboard one too: the
+    // cascade's own size check catches a resize only once it resizes.
+    this.hooks.endFollowingAnimation(window);
 
     if (isCardinal || isCorner) {
       this.onResizeGrabBegin(window, op, isCorner);
