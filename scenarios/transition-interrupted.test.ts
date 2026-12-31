@@ -4,8 +4,10 @@
 // stretched on its way to its tile (#283). These interrupt it there. The
 // interruption is sent from the paint that first shows the stretch, since a
 // round trip under load could outlast it, and each test checks that the window
-// was still stretched when it arrived. Only the close and the minimize had a
-// fault to fix; without its fix, each fails. The others pin what already held.
+// was still stretched when it arrived. The last ones act right before the
+// stretch, as the window still waits, and after its ease, as it is held at its
+// tile. Those two, the close, the minimize and the two closed windows had a
+// fault to fix, and fail without it. The others pin what already held.
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -14,7 +16,7 @@ import { rect } from "./lib/assert.js";
 import { landed } from "./lib/focus-mode-animation.js";
 import { checkInvariants } from "./lib/invariants.js";
 import { type Session, type WindowState, withSession } from "./lib/session.js";
-import { movesAwayFromTarget } from "./lib/trace.js";
+import { movesAwayFromTarget, parseTrace } from "./lib/trace.js";
 import { SWAPS } from "./lib/transition-flash.js";
 
 const SLOW_MS = 250;
@@ -23,13 +25,18 @@ const REST = { timeoutMs: 20000, stablePolls: Math.ceil((2 * SLOW_MS) / 70) };
 const QUIET_MS = 1000;
 
 type Interruption = {
+  // The window's state to interrupt: hidden behind its snapshot until its
+  // client commits, or its ease over with nothing committed. Stretched by
+  // default.
+  when?: "waiting" | "held";
   // Run in the shell on `w`, the stretched window; `left` tells whether its
   // tile is the left one.
   js?: string;
   // A chord, whose last key is the interruption.
   keys?: string[];
   // A grab of this kind: held still while the window eases to its frame, then
-  // moved.
+  // moved. One of a waiting window is held still until the wait has run out,
+  // as moving restarts it, and moved from then on.
   grab?: "MOVING" | "RESIZING";
   // Windows whose paints are not checked for jumps: the shell draws them from
   // their frame from then on, or they are placed at once.
@@ -46,12 +53,14 @@ type Hit = {
   until: number | null;
   // The window's vertical scale at each paint since.
   scales: number[];
+  // Whether its snapshot stood in for it right before the interruption.
+  waiting: boolean;
   grabbed: boolean;
   released: boolean;
   done: boolean;
 };
 
-const interruptor = ({ js = "", keys = [], grab }: Interruption, leftId: number): string => `
+const interruptor = ({ when, js = "", keys = [], grab }: Interruption, leftId: number): string => `
   const C = imports.gi.Clutter, G = imports.gi.GLib, Meta = imports.gi.Meta;
   const r = globalThis.__parquetHit = { id: 0, title: "", scale: 1, from: 0, until: null, scales: [], done: false };
   const later = (ms, f) => G.timeout_add(G.PRIORITY_HIGH, ms, () => { f(); return G.SOURCE_REMOVE; });
@@ -62,10 +71,23 @@ const interruptor = ({ js = "", keys = [], grab }: Interruption, leftId: number)
   const move = (x, y) => global._testPtr.notify_absolute_motion(G.get_monotonic_time(), x, y);
   const traced = () => global._testTrace.lines.length;
   // Drawn by its own actor at another size than its frame's: 1 when it is not.
-  const stretch = (a) => a.opacity === 255 && !global.window_group.get_children()
-    .some(c => c.name === "parquet-clone:" + a.meta_window.get_id()) ? a.scale_x : 1;
-  let actor = null;
-  const hit = () => { r.scale = stretch(actor); r.from = traced(); r.done = true; };
+  const snapshot = (a) => global.window_group.get_children()
+    .some(c => c.name === "parquet-clone:" + a.meta_window.get_id());
+  const stretch = (a) => a.opacity === 255 && !snapshot(a) ? a.scale_x : 1;
+  const when = ${JSON.stringify(when ?? "stretched")};
+  let actor = null, waited = false;
+  // The focused window's, for the states only a window swapped there and back
+  // is sure to be in.
+  const find = () => {
+    const a = global.display.focus_window?.get_compositor_private();
+    if (when === "stretched")
+      return global.get_window_actors().find(x => Math.abs(stretch(x) - 1) > 0.05) ?? null;
+    const waits = snapshot(a);
+    if (when === "waiting") return waits ? a : null;
+    waited ||= waits;
+    return waited && !waits ? a : null;
+  };
+  const hit = () => { r.waiting = snapshot(actor); r.scale = stretch(actor); r.from = traced(); r.done = true; };
   const interrupt = () => {
     const w = actor.meta_window, left = r.id === ${leftId};
     const keys = ${JSON.stringify(keys)}, grab = ${JSON.stringify(grab ?? null)};
@@ -89,9 +111,13 @@ const interruptor = ({ js = "", keys = [], grab }: Interruption, leftId: number)
         const sprite = global.stage.get_context().get_backend().get_pointer_sprite(global.stage);
         r.grabbed = w.begin_grab_op(op, sprite, global.get_current_time(),
           new imports.gi.Graphene.Point({ x, y }));
-        later(400, () => { r.until = traced(); });
-        for (let i = 1; i <= 5; i++) later(400 + i * 20, () => move(x - i * 16, y));
-        later(620, () => { button(false); r.released = true; });
+        const still = when === "waiting" ? 150 : 400;
+        later(still, () => { r.until = traced(); });
+        for (let i = 1; i <= (620 - still) / 20 - 1; i++) later(still + i * 20, () => move(x + i * 10, y));
+        later(620, () => {
+          button(false);
+          r.released = true;
+        });
       };
       later(5, begin);
     } else {
@@ -105,12 +131,13 @@ const interruptor = ({ js = "", keys = [], grab }: Interruption, leftId: number)
     global.stage.queue_redraw();
     if (r.done && !actor.is_destroyed()) r.scales.push(actor.scale_y);
     if (actor || !r.armed || global._testKeysPending > 0) return;
-    actor = global.get_window_actors().find(a => Math.abs(stretch(a) - 1) > 0.05) ?? null;
+    actor = find();
     if (!actor) return;
     r.id = Number(actor.meta_window.get_id());
     r.title = actor.meta_window.get_title();
-    // Not from inside a paint.
-    later(0, interrupt);
+    // Not from inside a paint. The ease takes 220ms, and the client is given up
+    // on after 400.
+    later(when === "held" ? 280 : 0, interrupt);
   });
   global.stage.queue_redraw();
   0`;
@@ -132,13 +159,52 @@ async function assertAtRest(s: Session): Promise<WindowState[]> {
   return s.windows();
 }
 
-// Two unequal tiles, swapped quickly, and the interruption as one of the
-// windows is drawn stretched. `then` runs before the trace ends.
+// Swaps and an interruption of one of the windows, then `then`, before the
+// trace ends. Returns the trace's lines since the interruption.
+async function interrupt(
+  s: Session,
+  interruption: Interruption,
+  { left, swaps }: { left: number; swaps: string[][] },
+  then: (hit: Hit) => Promise<void>,
+): Promise<string[]> {
+  if (interruption.grab) await s.pointTo(960, 5);
+  await s.traceStart();
+  await s.eval(interruptor(interruption, left));
+  // Before the swaps, any earlier transition is over.
+  await s.eval("__parquetHit.armed = true; 0");
+  await s.keySequence(swaps, 60);
+  const hit = await s.waitFor(
+    () => s.eval<Hit>("__parquetHit"),
+    (h) => h.done,
+    { what: "a window interrupted" },
+  );
+  if (interruption.when === "waiting") assert.ok(hit.waiting, "waiting when interrupted");
+  if (!interruption.when)
+    assert.ok(Math.abs(hit.scale - 1) > 0.02, `stretched when interrupted, scaled ${hit.scale}`);
+  await then(hit);
+  await s.eval("global.stage.disconnect(__parquetHit.paintId); 0");
+  const lines = await s.traceStop();
+  const { from, until, title } = await s.eval<Hit>("__parquetHit");
+  const paintOf = (l: string): number => Number(/#(\d+)/.exec(l)![1]);
+  const [first, last] = [paintOf(lines[from - 1]), until === null ? Infinity : paintOf(lines[until - 1])];
+  const jumps = movesAwayFromTarget(lines).filter((j) => {
+    const which = j.includes(title) ? "interrupted" : "beside";
+    return (
+      paintOf(j) > first && paintOf(j) <= last && ![which, "both"].includes(interruption.unchecked ?? "")
+    );
+  });
+  assert.deepEqual(jumps, [], "jumps after the interruption");
+  return lines.filter((l) => paintOf(l) > first);
+}
+
+// Two unequal tiles, swapped quickly, and the interruption (see interrupt).
 async function interrupted(
   t: TestContext,
   interruption: Interruption,
   then: (s: Session, hit: Hit) => Promise<void>,
-): Promise<void> {
+  swaps = SWAPS,
+): Promise<string[]> {
+  let after: string[] = [];
   await withSession(t, {}, async (s) => {
     // A client each, so that one can be closed alone.
     for (const i of ["1", "2"]) s.spawn("1", "0", "1", "--first-index", i, "--slow-commit", String(SLOW_MS));
@@ -155,32 +221,9 @@ async function interrupted(
       { what: "the left window grown to 70%" },
     );
     await s.settled(REST);
-    if (interruption.grab) await s.pointTo(960, 5);
-
-    await s.traceStart();
-    await s.eval(interruptor(interruption, left.id));
-    // Before the swaps, the resize that made the tiles unequal is over.
-    await s.eval("__parquetHit.armed = true; 0");
-    await s.keySequence(SWAPS, 60);
-    const hit = await s.waitFor(
-      () => s.eval<Hit>("__parquetHit"),
-      (h) => h.done,
-      { what: "a stretched window interrupted" },
-    );
-    assert.ok(Math.abs(hit.scale - 1) > 0.02, `stretched when interrupted, scaled ${hit.scale}`);
-    await then(s, hit);
-    await s.eval("global.stage.disconnect(__parquetHit.paintId); 0");
-    const lines = await s.traceStop();
-    const { from, until, title } = await s.eval<Hit>("__parquetHit");
-    const paintAt = (i: number): number => Number(/#(\d+)/.exec(lines[i])![1]);
-    const [first, last] = [paintAt(from - 1), until === null ? Infinity : paintAt(until - 1)];
-    const jumps = movesAwayFromTarget(lines).filter((j) => {
-      const paint = Number(/#(\d+)/.exec(j)![1]);
-      const which = j.includes(title) ? "interrupted" : "beside";
-      return paint > first && paint <= last && ![which, "both"].includes(interruption.unchecked ?? "");
-    });
-    assert.deepEqual(jumps, [], "jumps after the interruption");
+    after = await interrupt(s, interruption, { left: left.id, swaps }, (hit) => then(s, hit));
   });
+  return after;
 }
 
 const isWindow = (id: number): string =>
@@ -337,4 +380,98 @@ test("stretched window: animations turned off, then swapped", async (t) => {
       await assertAtRest(s);
     },
   );
+});
+
+test("waiting window: dragged before the stretch, it follows the pointer", async (t) => {
+  // Two swaps: there and back, so its frame is at its tile as the wait ends.
+  const drag = { when: "waiting", grab: "MOVING" } as const;
+  let id = 0;
+  const lines = await interrupted(
+    t,
+    drag,
+    async (s) => {
+      const hit = await s.waitFor(
+        () => s.eval<Hit>("__parquetHit"),
+        (h) => h.released,
+        { what: "the drag released" },
+      );
+      assert.ok(hit.grabbed, "the grab began");
+      id = hit.id;
+      await assertAtRest(s);
+    },
+    SWAPS.slice(0, 2),
+  );
+  const paints = parseTrace(lines).filter((e) => e.id === id && e.layer === "actor" && e.opacity > 0);
+  const drawnAt = (e: (typeof paints)[number]): number => (e.at ?? e.drawn).x;
+  const stuck = paints.filter(
+    (e, i) => i > 0 && e.frame.x !== paints[i - 1].frame.x && drawnAt(e) === drawnAt(paints[i - 1]),
+  );
+  assert.ok(
+    stuck.length < 3,
+    `drawn in place as its frame moved: ${stuck.map((e) => `${drawnAt(e)} for ${e.frame.x}`).join(", ")}`,
+  );
+});
+
+// Three windows, the last two in a column, so that a move between their tiles
+// changes no size and Mutter moves the frame at once.
+test("held window: moved after its ease, before its client answers, it slides", async (t) => {
+  await withSession(t, {}, async (s) => {
+    const slow = 800;
+    const rest = { timeoutMs: 30000, stablePolls: Math.ceil((2 * slow) / 70) };
+    for (let i = 1; i <= 3; i++) {
+      s.spawn("1", "0", "1", "--first-index", String(i), "--slow-commit", String(slow));
+      await s.waitForWindows(i);
+      await s.settled(rest);
+    }
+    const [upper, lower] = (await s.windows())
+      .filter((w) => w.frame.x > 900)
+      .sort((a, b) => a.frame.y - b.frame.y);
+    assert.equal(upper.frame.height, lower.frame.height, "tiles of the same size");
+    await s.focus(upper.title);
+    const mark = s.logMark();
+    const lines = await interrupt(
+      s,
+      // The client's late answers to the swaps move the frame about, back from
+      // its tile too: only the slide is under test.
+      { when: "held", keys: ["Super_L", "Shift_L", "j"], unchecked: "both" },
+      { left: 0, swaps: [...SWAPS.slice(1, 2), ...SWAPS.slice(0, 1)] },
+      async () => {
+        await s.settled(rest);
+      },
+    );
+    const log = s.logSince(mark).filter((l) => l.includes(upper.title));
+    const at = (re: RegExp): number => log.findIndex((l) => re.test(l));
+    const moved = at(/via cascade \(following its frame\)/);
+    assert.ok(moved > at(/anim kind=cascade/) && at(/anim kind=cascade/) > 0, "moved once eased");
+    const gaveUp = at(/never reached its target/);
+    assert.ok(gaveUp < 0 || gaveUp > moved, "moved while it was held");
+    const between = parseTrace(lines)
+      .filter((e) => e.id === upper.id && e.layer === "actor")
+      .map((e) => (e.at ?? e.drawn).y)
+      .filter((y) => y > upper.frame.y + 10 && y < lower.frame.y - 10);
+    assert.ok(new Set(between).size >= 3, `drawn on its way down: ${between.join(" ")}`);
+  });
+});
+
+test("stretched window: making room for two closed ones, it moves as quickly", async (t) => {
+  await withSession(t, {}, async (s) => {
+    for (let i = 1; i <= 3; i++) {
+      s.spawn("1", "0", "1", "--first-index", String(i), "--slow-commit", String(SLOW_MS));
+      await s.waitForWindows(i);
+      await s.settled(REST);
+    }
+    const [large, ...column] = (await s.windows()).sort((a, b) => a.frame.x - b.frame.x);
+    const [upper, last] = column.sort((a, b) => a.frame.y - b.frame.y);
+    const mark = s.logMark();
+    await s.eval(`const G = imports.gi.GLib;
+      ${isWindow(upper.id)}.kill();
+      G.timeout_add(G.PRIORITY_DEFAULT, 60, () => { ${isWindow(large.id)}.kill(); return G.SOURCE_REMOVE; });
+      0`);
+    await s.waitForLog(new RegExp(`${last.title} has superseded requests`), mark);
+    const eased = await s.waitForLog(new RegExp(`anim kind=cascade win="${last.title}"`), mark);
+    // 150ms, not the 220 of a change the user asked for.
+    const ran = Number(/ran=([\d.]+)/.exec(eased)![1]);
+    assert.ok(ran < 200, `eased for ${ran}ms`);
+    await assertAtRest(s);
+  });
 });

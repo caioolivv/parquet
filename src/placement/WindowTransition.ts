@@ -474,10 +474,16 @@ export class WindowTransitions {
   // just asked of Mutter, drawing it on that path whatever its frame does
   // meanwhile. False, doing nothing, when there is no actor to move.
   followCascade(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect): boolean {
-    return this.follow(window, copyRect(from), copyRect(target), false);
+    return this.follow(window, copyRect(from), copyRect(target), false, this.motion());
   }
 
-  private follow(window: MetaWindow, from: WorkAreaRect, target: WorkAreaRect, stretched: boolean): boolean {
+  private follow(
+    window: MetaWindow,
+    from: WorkAreaRect,
+    target: WorkAreaRect,
+    stretched: boolean,
+    motion: Motion,
+  ): boolean {
     const actor = window.get_compositor_private() as MetaWindowActor | null;
     if (!actor || actor.is_destroyed()) return false;
     this.dropCascade(window, false);
@@ -503,7 +509,7 @@ export class WindowTransitions {
       timeoutId: null,
       startedAt: GLib.get_monotonic_time() / 1000,
       meter: null,
-      motion: this.motion(),
+      motion,
     };
     c.sizes.push({ width: start.width, height: start.height });
     c.actorDestroyId = actor.connect("destroy", () => {
@@ -538,7 +544,6 @@ export class WindowTransitions {
     c.answered = false;
     if (c.stretched) c.startedAt = GLib.get_monotonic_time() / 1000;
     c.sizes.push({ width: target.width, height: target.height });
-    applyGeometry();
     if (drawn) {
       // A new animation, counted as followCascade's first one is.
       work.cascades += 1;
@@ -546,6 +551,9 @@ export class WindowTransitions {
     } else {
       this.dropCascade(window, true);
     }
+    // Last: a move alone moves the frame, and signals it, from inside the call,
+    // and a cascade whose ease was over would take that for its end.
+    applyGeometry();
     return true;
   }
 
@@ -677,6 +685,10 @@ export class WindowTransitions {
   // over from that. A stretched one eases its size too, which no plain ease
   // does: it goes on, to the frame. Safe to call for a window with no cascade.
   handOverCascade(window: MetaWindow): void {
+    // A transition still waiting must not become a stretched cascade once its
+    // wait runs out: it goes to the frame, as before any request was superseded.
+    const transition = this.active.get(window);
+    if (transition) transition.superseded = [];
     const c = this.cascades.get(window);
     if (!c || c.target === null) return;
     const drawn = this.cascadeDrawn(c);
@@ -846,7 +858,7 @@ export class WindowTransitions {
   // the client redraws. Returns whether it does. A maximized window is the
   // shell's, and one that rounds its size near the target has answered.
   private leaveSuperseded(transition: Transition, live: WorkAreaRect): boolean {
-    const { window, from, target, superseded } = transition;
+    const { window, from, target, superseded, motion } = transition;
     if (target === null || superseded.length === 0 || isMaximized(window)) return false;
     if (!landedAt(live, target) && !this.isSuperseded(transition, live)) return false;
     this.log.debug(
@@ -854,7 +866,7 @@ export class WindowTransitions {
       window.get_title() ?? "unknown",
     );
     this.finish(transition, { restoreActor: true, retireClone: true });
-    if (this.follow(window, from, target, true)) work.cascades += 1;
+    if (this.follow(window, from, target, true, motion)) work.cascades += 1;
     return true;
   }
 
