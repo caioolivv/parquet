@@ -102,6 +102,7 @@ interface Transition {
   originalOpacity: number;
   sizeChangedId: number;
   positionChangedId: number;
+  minimizedId: number;
   actorDestroyId: number;
   timeoutId: number | null;
   // The commit wait, and when it began (ms, monotonic): a retarget restarts
@@ -364,6 +365,7 @@ export class WindowTransitions {
       originalOpacity: actor.opacity,
       sizeChangedId: 0,
       positionChangedId: 0,
+      minimizedId: 0,
       actorDestroyId: 0,
       timeoutId: null,
       timeoutMs: options?.commitTimeoutMs ?? COMMIT_TIMEOUT_MS,
@@ -407,6 +409,9 @@ export class WindowTransitions {
     const onCommit = (trigger: CommitTrigger) => (): void => this.beginCrossfade(window, trigger, false);
     transition.sizeChangedId = window.connect("size-changed", onCommit("size-changed"));
     transition.positionChangedId = window.connect("position-changed", onCommit("position-changed"));
+    // The shell is about to shrink the window itself, which ending the wait
+    // later would cut short.
+    transition.minimizedId = window.connect("notify::minimized", () => this.cancel(window));
     this.armTimeout(window, transition, transition.waitMs);
   }
 
@@ -859,7 +864,7 @@ export class WindowTransitions {
   // shell's, and one that rounds its size near the target has answered.
   private leaveSuperseded(transition: Transition, live: WorkAreaRect): boolean {
     const { window, from, target, superseded, motion } = transition;
-    if (target === null || superseded.length === 0 || isMaximized(window)) return false;
+    if (target === null || superseded.length === 0 || isMaximized(window) || window.minimized) return false;
     if (!landedAt(live, target) && !this.isSuperseded(transition, live)) return false;
     this.log.debug(
       "%s has superseded requests to answer; drawing it on its way to the newest tile",
@@ -1056,6 +1061,10 @@ export class WindowTransitions {
     if (transition.positionChangedId !== 0) {
       transition.window.disconnect(transition.positionChangedId);
       transition.positionChangedId = 0;
+    }
+    if (transition.minimizedId !== 0) {
+      transition.window.disconnect(transition.minimizedId);
+      transition.minimizedId = 0;
     }
     if (transition.timeoutId !== null) {
       GLib.source_remove(transition.timeoutId);

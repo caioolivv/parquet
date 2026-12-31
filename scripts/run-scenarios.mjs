@@ -64,6 +64,7 @@ const ALIASES = {
     "stack-tabs-margin",
     "transition-flash",
     "transition-interrupted",
+    "transition-taken-over",
     "unmaximize",
   ],
 };
