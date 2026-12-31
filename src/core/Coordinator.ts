@@ -73,7 +73,7 @@ import { LockGuard } from "../shell/LockGuard.js";
 import { PickService } from "../shell/PickService.js";
 import type { Settings } from "../shell/Settings.js";
 import { addWindowMenuItem, type WindowMenuItem } from "../shell/ShellPrivate.js";
-import { dependsOnTitle, floatRule, isFramedChild, shouldTile } from "../shell/WindowFilter.js";
+import { dependsOnTitle, floatRule, isFramedUnmanaged, shouldTile } from "../shell/WindowFilter.js";
 import { WindowHider } from "../shell/WindowHider.js";
 import { WindowTracker } from "../shell/WindowTracker.js";
 import { WorkspaceManager } from "../shell/WorkspaceManager.js";
@@ -1476,15 +1476,15 @@ export class Coordinator {
     this.focusBorder.sync();
   }
 
-  // The focused window has a border if it is one Parquet manages, or a child
-  // with a frame of its own, on a screen it lays out: tiled, floating, alone or
+  // The focused window has a border if it is one Parquet manages, or a dialog or
+  // child with a frame of its own, on a screen it lays out: tiled, floating, alone or
   // centered in focus mode, as the border is also what shows which screen has
   // the focus. A child can be tracked until its first frame finds its parent,
   // so it is not asked whether it is managed.
   private wantsFocusBorder(window: MetaWindow): boolean {
     if (this.lockGuard.isLocked()) return false;
     const managed = this.tracker.isAdded(window) && this.tracker.isManaged(window);
-    if (!managed && !isFramedChild(window)) return false;
+    if (!managed && !isFramedUnmanaged(window)) return false;
     return !this.screenModes.isOnNoTilingKey(window);
   }
 

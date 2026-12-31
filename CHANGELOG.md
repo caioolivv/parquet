@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-31 — #264 Border on dialogs with no parent.** An extension's preferences opened from Extension Manager now have the focus border too.
 - **2026-12-30 — #277 Order and title the preferences like GNOME's own.** Shortcuts is now the last page, titles are capitalized as GNOME does, and the top bar setting and the rules' restore button read "Show Button" and "Restore Defaults".
 - **2026-12-30 — #283 Slow windows during quick shortcuts.** With an app that is slow to redraw, swapping windows in quick succession no longer shows one far too narrow, or on a tile it has already left, for a moment, and a stack's bar stays as wide as its window while quick resizes overlap.
 - **2026-12-30 — #263 A main menu in Preferences.** The welcome slides and About moved from the bottom of the General page to a menu in the header bar, reachable from every page and with F10. The window opens narrower, with shorter page titles in Portuguese, Spanish and French.
