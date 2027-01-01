@@ -105,6 +105,11 @@ author's laptop; they show an order of magnitude, not a guarantee.
 - The shell's map effect has already started by the window's first frame, so
   skipping the next effect then (`skipNextEffect`) cannot consume it.
 
+- `make_above()` on a new window before its `shown` signal, such as from the
+  `notify::title` of its first title, logs `meta_window_set_stack_position_no_sync:
+  assertion 'window->stack_position >= 0' failed` when other windows are open.
+  `stick()` there is fine (measured on GNOME Shell 51).
+
 ## Size and position changes
 
 - `move_resize_frame` is constrained against the monitor the window is on when
@@ -265,6 +270,17 @@ author's laptop; they show an order of magnitude, not a guarantee.
 
 ## Workspaces and monitors
 
+- With `org.gnome.mutter workspaces-only-on-primary`, Mutter itself calls
+  `stick()` on a window that crosses to another monitor and `unstick()` on one
+  that crosses to the primary, dropping whatever the user or an extension had
+  set. So a window on a secondary monitor reads as on all workspaces, and one
+  back on the primary is not, even if it was stuck before leaving. While the
+  window is on a secondary monitor, `unstick()` does not change what it reads.
+  `notify::on-all-workspaces` and `workspace-changed` fire before
+  `notify::main-monitor`, with `get_monitor()` already the new one (measured on
+  GNOME Shell 51).
+- A window on all workspaces reports the active one from `get_workspace()`, and
+  a workspace switch emits no `workspace-changed` for it.
 - `monitors-changed` is a signal of `Main.layoutManager` (and the underlying
   MonitorManager), not of `Meta.Display`.
 - When a monitor goes away and comes back, Mutter returns a window to it only
