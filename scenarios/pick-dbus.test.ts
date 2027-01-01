@@ -302,8 +302,8 @@ async function prefsShown(s: Session): Promise<Frame> {
 }
 
 // The Window Rules page's tab and its "Pick a Window…" row, within the window.
-const rulesTab = (f: Frame): [number, number] => [f.x + 670, f.y + 22];
-const pickRow = (f: Frame): [number, number] => [f.x + 260, f.y + 91];
+const rulesTab = (f: Frame): [number, number] => [f.x + 468, f.y + 22];
+const pickRow = (f: Frame): [number, number] => [f.x + 200, f.y + 91];
 
 test("preferences: hide for a pick and come back, or stay if it cannot start", async (t) => {
   await withSession(t, {}, async (s) => {
