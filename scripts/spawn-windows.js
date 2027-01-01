@@ -60,6 +60,13 @@
 //           (a focus-mode thumbnail) can be checked for staying live
 //           by comparing two screenshots. Titles get " anim".
 //
+//   --title TITLE
+//           the title of the *last* window of each round (or of the child of
+//           --dialog nonmodal), in place of the default one
+//   --next-title TITLE
+//           pressing F9 in the window given --title swaps its title for this
+//           one, and back, for a title that changes after the window is up
+//
 //   --app-id ID
 //           the client's app id, "gjs" otherwise. The extension remembers the
 //           size each app picks for itself and pre-sizes only windows
@@ -122,6 +129,8 @@ if (animate) args.splice(args.indexOf("--animate"), 1);
 const fixedLast = args.includes("--fixed");
 if (fixedLast) args.splice(args.indexOf("--fixed"), 1);
 const appId = takeOption("--app-id");
+const title = takeOption("--title");
+const nextTitle = takeOption("--next-title");
 const dialogMode = takeOption("--dialog");
 const maximizeAt = Number.parseInt(takeOption("--maximize-at") ?? "800", 10);
 const dialogAt = Number.parseInt(takeOption("--dialog-at") ?? "1800", 10);
@@ -243,9 +252,23 @@ function openWindow(round, index) {
     win.fullscreen();
     win.set_title(`${win.get_title()} full`);
   }
+  if (title !== undefined && index === count) retitle(win);
   win.present();
   open.push(win);
   print(`opened round ${round} window ${index}${spawnMaximized ? " (maximized)" : ""}`);
+}
+
+function retitle(win) {
+  win.set_title(title);
+  if (nextTitle === undefined) return;
+  const keys = new Gtk.EventControllerKey();
+  keys.connect("key-pressed", (_controller, keyval) => {
+    // F9's keysym.
+    if (keyval !== 0xffc6) return false;
+    win.set_title(win.get_title() === title ? nextTitle : title);
+    return true;
+  });
+  win.add_controller(keys);
 }
 
 function runRound(round) {
@@ -283,7 +306,7 @@ function makeWindow(title, props = {}) {
 function openChild(parent) {
   switch (dialogMode) {
     case "nonmodal": {
-      const child = makeWindow("test-dialog child", { transient_for: parent });
+      const child = makeWindow(title ?? "test-dialog child", { transient_for: parent });
       if (slowCommit > 0) child.set_child(slowContents(new Gtk.Label({ label: "child" })));
       child.present();
       print("opened child (not modal)");
