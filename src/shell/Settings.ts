@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type Gio from "gi://Gio";
+import GLib from "gi://GLib";
 
 import { getLogLevel, isLogLevelPinnedByEnv, Logger, type LogLevel, setLogLevel } from "../model/Logger.js";
 import { type ModeConfig, parseMode, parseOverrides } from "../model/ModeOverrides.js";
+import type { SavedValues } from "../model/MutterSettings.js";
 import { mergeRules } from "../model/WindowRules.js";
 
 // Wraps the extension's GSettings for live configuration, owning the
@@ -90,6 +92,15 @@ export class Settings {
 
   set resetAppSizes(value: boolean) {
     this.gsettings.set_boolean("reset-app-sizes", value);
+  }
+
+  // What Mutter's settings held before they were turned off.
+  get savedMutterValues(): SavedValues {
+    return this.gsettings.get_value("saved-mutter-settings").recursiveUnpack() as SavedValues;
+  }
+
+  set savedMutterValues(value: SavedValues) {
+    this.gsettings.set_value("saved-mutter-settings", new GLib.Variant("a{smb}", value));
   }
 
   get logLevel(): LogLevel {

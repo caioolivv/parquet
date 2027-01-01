@@ -10,6 +10,7 @@ import { Coordinator, type SavedState } from "./core/Coordinator.js";
 import type { Snapshot } from "./model/DebugSnapshot.js";
 import { pinLogLevel } from "./model/Logger.js";
 import type { AnimationRecord, WorkReport } from "./model/Stats.js";
+import { restoreMutterPlacement, turnOffMutterPlacement } from "./shell/MutterSettings.js";
 import { Settings } from "./shell/Settings.js";
 
 // GNOME Shell's extension entry point. Owns the Coordinator and Settings
@@ -35,6 +36,8 @@ export default class ParquetExtension extends Extension {
     this.settings.moveNeverTileRules();
     this.coordinator = new Coordinator(this.settings);
     this.coordinator.start(fresh ? saved.state : null);
+    // Last: an enable() that throws gets no disable() to give them back.
+    turnOffMutterPlacement(this.settings);
   }
 
   // For the scenario tests: read through Shell Eval as
@@ -61,6 +64,8 @@ export default class ParquetExtension extends Extension {
   disable(): void {
     const resuming = Main.extensionManager.lookup(this.uuid).state === ExtensionState.ACTIVE;
     this.saved = null;
+    // Turned off for good: the shell would otherwise enable it again at once.
+    if (!resuming && this.settings) restoreMutterPlacement(this.settings);
     try {
       if (this.coordinator && resuming) {
         this.saved = { state: this.coordinator.snapshot(), at: GLib.get_monotonic_time() };

@@ -82,6 +82,15 @@ and the last two commands again.
 A short tour of the shortcuts opens the first time you open Parquet's
 preferences.
 
+While Parquet is on, GNOME's automatic maximizing of large new windows and its
+edge tiling are off; turning Parquet off puts them back. If you removed it
+while logged out, reset both by hand:
+
+```bash
+gsettings reset org.gnome.mutter auto-maximize
+gsettings reset org.gnome.mutter edge-tiling
+```
+
 ## What it does
 
 ### Move and resize

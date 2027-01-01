@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 03:05-0300\n"
+"POT-Creation-Date: 2027-01-01 15:01-0300\n"
 "PO-Revision-Date: 2026-12-14 15:00-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: British English\n"
@@ -154,93 +154,101 @@ msgstr ""
 msgid "Restore Defaults"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:15
 msgid "General"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:17
+msgid ""
+"While Parquet is on, it turns off GNOME’s automatic maximizing and edge "
+"tiling"
+msgstr ""
+"While Parquet is on, it turns off GNOME’s automatic maximising and edge "
+"tiling"
+
+#: src/prefs/GeneralPage.ts:23
 msgid "Troubleshooting"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:25
 msgid "Log Level"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:25
 msgid "How much the extension writes to the system journal"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:26
 msgid "Errors"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:27
 msgid "Warnings"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:28
 msgid "Information"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:29
 msgid "Debugging"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:34
+#: src/prefs/GeneralPage.ts:38
 msgid "Top Bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:39
+#: src/prefs/GeneralPage.ts:43
 msgid "Show Button"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:40
+#: src/prefs/GeneralPage.ts:44
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:47 src/shell/PipWindows.ts:137
+#: src/prefs/GeneralPage.ts:51 src/shell/PipWindows.ts:137
 msgid "Picture-in-Picture"
 msgstr "Picture-in-Picture"
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:53
 msgid "Keep on Top"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:49
+#: src/prefs/GeneralPage.ts:53
 msgid "Small video windows stay above the other windows"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:54
+#: src/prefs/GeneralPage.ts:58
 msgid "Show on All Workspaces"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:55
+#: src/prefs/GeneralPage.ts:59
 msgid "They also follow you from one workspace to another"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:64
+#: src/prefs/GeneralPage.ts:68
 msgid "Reset Saved Window Sizes"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:65
+#: src/prefs/GeneralPage.ts:69
 msgid "Forget the size each app opens its windows at"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:67 src/prefs/GeneralPage.ts:84
+#: src/prefs/GeneralPage.ts:71 src/prefs/GeneralPage.ts:88
 msgid "Reset"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:76
+#: src/prefs/GeneralPage.ts:80
 msgid "Reset Saved Window Sizes?"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:78
+#: src/prefs/GeneralPage.ts:82
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:83
+#: src/prefs/GeneralPage.ts:87
 msgid "Cancel"
 msgstr ""
 

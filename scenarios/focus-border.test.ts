@@ -9,7 +9,8 @@
 // as it opens has it at once (#234); of those scenarios, the ones without the
 // focus, with tiling off and full screen pass without that fix, and guard what
 // it must not change. Closing the focused window is covered paint by paint in
-// focus-border-motion*.test.ts (#196, #218).
+// focus-border-motion*.test.ts (#196, #218). At a fractional scale the ring's
+// inner edge also covers one screen pixel of the window (#271).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -17,11 +18,12 @@ import { test } from "node:test";
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
 import { leafCounts } from "./lib/assert.js";
 import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
+import { setMutterSetting } from "./lib/mutter-settings.js";
 import { frames } from "./lib/pick.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
-// The ring's width, in logical pixels, at the sandbox's scale of 1.
+// The ring's width, in logical pixels.
 const BORDER_PX = 3;
 
 type Border = NonNullable<Snapshot["focusBorder"]>;
@@ -39,8 +41,21 @@ function ringAround(frame: Rect): Rect {
   };
 }
 
+// Whether the ring's inner edge is `overlap` logical pixels inside the frame on
+// every side. The drawn extents are floats.
+function covers(inner: Rect, frame: Rect, overlap: number): boolean {
+  const close = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+  return (
+    close(inner.x, frame.x + overlap) &&
+    close(inner.y, frame.y + overlap) &&
+    close(inner.width, frame.width - 2 * overlap) &&
+    close(inner.height, frame.height - 2 * overlap)
+  );
+}
+
 // Waits for the ring to be drawn just outside `id`'s frame, and returns it.
-async function waitForBorderOn(s: Session, id: number, what: string): Promise<Border> {
+// At a scale of 1 or 2 its inner edge is the frame's.
+async function waitForBorderOn(s: Session, id: number, what: string, overlap = 0): Promise<Border> {
   const read = async (): Promise<{ b: Border | null; frame: Rect | null }> => ({
     b: await border(s),
     frame: (await s.windows()).find((w) => w.id === id)?.frame ?? null,
@@ -48,7 +63,12 @@ async function waitForBorderOn(s: Session, id: number, what: string): Promise<Bo
   const { b, frame } = await s.waitFor(
     read,
     ({ b, frame }) =>
-      b !== null && b.windowId === id && b.mapped && frame !== null && sameRect(b.rect, ringAround(frame)),
+      b !== null &&
+      b.windowId === id &&
+      b.mapped &&
+      frame !== null &&
+      sameRect(b.rect, ringAround(frame)) &&
+      covers(b.inner, frame, overlap),
     { what },
   );
   assert.deepEqual(b!.rect, ringAround(frame!), what);
@@ -90,6 +110,84 @@ test("focus border: drawn around the focused tiled window, and moves with the fo
     await s.focus(first.title);
     await waitForBorderOn(s, first.id, "around the window focused next");
     assert.equal(await borderActors(s), 1, "still one border");
+  });
+});
+
+// Monitor 0 at `scales[0]`, and any further ones beside it.
+async function setScales(s: Session, ...scales: number[]): Promise<void> {
+  let x = 0;
+  const logical = scales.map((scale, i) => {
+    const monitor = { x, y: 0, scale, primary: i === 0, connector: `Meta-${i}` };
+    x += Math.round(1920 / scale);
+    return monitor;
+  });
+  await s.applyMonitors(logical);
+  await s.waitFor(
+    () => s.monitors(),
+    (ms) => ms.every((m, i) => m.geometry.width === Math.round(1920 / scales[i])),
+    { what: `the monitors at ${scales.join(" and ")}` },
+  );
+  await s.settled();
+}
+
+async function moveTo(s: Session, id: number, x: number, y: number): Promise<void> {
+  await onWindow(s, id, `move_frame(true, ${x}, ${y})`);
+  await s.waitFor(
+    async () => (await s.windows()).find((w) => w.id === id)!.frame,
+    (f) => f.x === x && f.y === y,
+    { what: `the window at ${x},${y}` },
+  );
+}
+
+for (const { client, flags } of [
+  { client: "a client", flags: [] },
+  { client: "a slow client", flags: ["--slow-commit", "200"] },
+]) {
+  test(`focus border: covers one screen pixel of ${client}'s window at a fractional scale`, async (t) => {
+    await withSession(t, {}, async (s) => {
+      await setScales(s, 5 / 3);
+      const ws = await openInTurn(s, 2, flags);
+      const [first, second] = ws.sort((a, b) => a.title.localeCompare(b.title));
+      await waitForBorderOn(s, second.id, "over the tiled window's edge", 3 / 5);
+      await s.focus(first.title);
+      await waitForBorderOn(s, first.id, "over the edge of the window focused next", 3 / 5);
+      await s.keys("Super_L", "Shift_L", "l");
+      await s.settled();
+      await waitForBorderOn(s, first.id, "over its edge after a swap", 3 / 5);
+
+      await s.keys("Super_L", "BackSpace");
+      await s.settled();
+      // Each axis rounds by itself and repeats every three logical pixels.
+      for (const offset of [0, 1, 2]) {
+        await moveTo(s, first.id, 300 + offset, 100 + offset);
+        await waitForBorderOn(s, first.id, `over the floating window's edge at +${offset}`, 3 / 5);
+      }
+
+      // The window keeps its size, so only the monitor says the scale changed.
+      await setScales(s, 1);
+      await waitForBorderOn(s, first.id, "outside the window at 100%");
+      await setScales(s, 1.5);
+      await waitForBorderOn(s, first.id, "over the window's edge at 150%", 2 / 3);
+    });
+  });
+}
+
+test("focus border: takes the scale of the monitor its window moves to", async (t) => {
+  await withSession(t, { monitors: 2 }, async (s) => {
+    await setScales(s, 1, 5 / 3);
+    const [window] = await openInTurn(s, 1);
+    await s.keys("Super_L", "BackSpace");
+    await s.settled();
+    const monitors = await s.monitors();
+    for (const [monitor, overlap] of [
+      [0, 0],
+      [1, 3 / 5],
+      [0, 0],
+    ]) {
+      const { x, y } = monitors[monitor].workArea;
+      await moveTo(s, window.id, x + 100, y + 100);
+      await waitForBorderOn(s, window.id, `on monitor ${monitor}`, overlap);
+    }
   });
 });
 
@@ -275,6 +373,8 @@ test("focus border: a window floated as it opens full screen has it once out", a
 test("focus border: a window floated as it opens maximized has it", async (t) => {
   await withSession(t, {}, async (s) => {
     await setFloatRule(s, APP_ID);
+    // Parquet turns it off; a user can turn it back on.
+    await setMutterSetting(s, "auto-maximize", true);
     // Over 80% of the work area: Mutter maximizes it before its first frame.
     s.spawn("1", "0", "1", "--app-id", APP_ID, "--size", "1800x1000");
     const [added] = await s.waitForWindows(1);

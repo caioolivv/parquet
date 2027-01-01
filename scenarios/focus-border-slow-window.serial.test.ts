@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { setMutterSetting } from "./lib/mutter-settings.js";
 import { withSession } from "./lib/session.js";
 
 // For each paint: the focused window's id, the ring's effective opacity
@@ -70,6 +71,8 @@ for (const size of [[], ["--size", "1800x1000"]]) {
     await withSession(t, {}, async (s) => {
       await s.setAnimations(true);
       await s.setSetting("float-list-wm-classes", "as", ["org.example.SlowFloat"]);
+      // So that the large one opens maximized, as for a user who turns it on.
+      await setMutterSetting(s, "auto-maximize", true);
       await s.eval(PROBE);
       s.spawn("1", "0", "1", "--app-id", "org.example.SlowFloat", "--slow-commit", "250", ...size);
       const [added] = await s.waitForWindows(1);

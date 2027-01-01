@@ -271,6 +271,13 @@
       <description>Set by Preferences to make the extension forget the size it has saved for each app. The extension unsets it once that is written, the next time it runs if it is off.</description>
     </key>
 
+    <!-- GNOME's window placement -->
+    <key type="a{smb}" name="saved-mutter-settings">
+      <default>{}</default>
+      <summary>GNOME settings turned off by Parquet</summary>
+      <description>What auto-maximize and edge-tiling of org.gnome.mutter held before the extension turned them off, nothing for one that was not set. Given back when the extension is turned off.</description>
+    </key>
+
     <!-- Preferences -->
     <key type="b" name="welcome-shown">
       <default>false</default>
