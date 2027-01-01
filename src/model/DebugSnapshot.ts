@@ -53,10 +53,12 @@ export type Snapshot = {
   // The keys with tiling off, whose trees have no tiles.
   noTiling?: Array<{ workspace: number; monitor: number }>;
   // The focused window's border: its window, where its ring is drawn on the
-  // stage, and whether it is mapped. Null when no window has one.
+  // stage (`rect` its outer edge, `inner` its inner one), and whether it is
+  // mapped. Null when no window has one.
   focusBorder?: {
     windowId: number;
     rect: { x: number; y: number; width: number; height: number };
+    inner: { x: number; y: number; width: number; height: number };
     mapped: boolean;
   } | null;
 };
