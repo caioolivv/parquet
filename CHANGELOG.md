@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2026-12-31 — #271 Thin gap between some windows and the focus border.** At fractional scales such as 150% or 166%, the focus border now covers one screen pixel of the window's edge, so no line of wallpaper shows between them.
+
 ## 1.1.0 — 2026-12-31
 
 - **2026-12-31 — #264 Border on dialogs with no parent.** An extension's preferences opened from Extension Manager now have the focus border too.

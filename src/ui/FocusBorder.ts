@@ -12,9 +12,17 @@ import { type Follow, followActor } from "./ActorFollow.js";
 
 // A ring in the accent color around the focused window's frame, drawn just
 // outside it, over the gap.
+//
+// At a fractional scale the window's drawn edge can land a screen pixel inside
+// its frame, since Mutter and the client each round. A second, one-pixel ring
+// covers that pixel; St rounds border widths to whole logical pixels, so one
+// ring cannot be a screen pixel wider.
 
 // The ring's width, in logical pixels.
 const BORDER_PX = 3;
+// The inner ring's width: the least that reaches from the outer ring over the
+// screen pixel at any fractional scale.
+const LIP_PX = 1;
 // libadwaita's window corner radius (--window-radius), which the ring's
 // inner edge follows. See docs/mutter.md, "Window properties".
 const WINDOW_RADIUS_PX = 15;
@@ -51,6 +59,8 @@ export class FocusBorder {
   // placed in the actor's own coordinates.
   private holder: Clutter.Actor | null = null;
   private ring: St.Widget | null = null;
+  // The inner ring, a child of `ring`, shown at fractional scales.
+  private lip: St.Widget | null = null;
   private displayIds: number[] = [];
   private accentId: number | null = null;
   private attached: Attached | null = null;
@@ -89,6 +99,8 @@ export class FocusBorder {
       return;
     }
     if (this.attached?.window !== focused) this.attach(focused, actor);
+    // Its monitor, or that monitor's scale, can change with its size unchanged.
+    else this.place();
     this.restack();
   }
 
@@ -99,17 +111,18 @@ export class FocusBorder {
   }
 
   // Where the ring is drawn and whose it is, for the scenario tests.
-  describe(): { windowId: number; rect: WorkAreaRect; mapped: boolean } | null {
-    if (!this.attached || !this.ring) return null;
-    const extents = this.ring.get_transformed_extents();
+  describe(): { windowId: number; rect: WorkAreaRect; inner: WorkAreaRect; mapped: boolean } | null {
+    if (!this.attached || !this.ring || !this.lip) return null;
+    const rect = extentsOf(this.ring);
+    const factor = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    // The inner edge of whichever ring reaches further in.
+    const inner = this.lip.visible
+      ? shrink(extentsOf(this.lip), LIP_PX * factor)
+      : shrink(rect, BORDER_PX * factor);
     return {
       windowId: Number(this.attached.window.get_id()),
-      rect: {
-        x: extents.get_x(),
-        y: extents.get_y(),
-        width: extents.get_width(),
-        height: extents.get_height(),
-      },
+      rect,
+      inner,
       mapped: this.ring.is_mapped(),
     };
   }
@@ -131,6 +144,8 @@ export class FocusBorder {
     this.holder = new Clutter.Actor({ name: "parquet-focus-border", reactive: false, visible: false });
     // Not reactive: the ring lies over the client's resize edges.
     this.ring = new St.Widget({ reactive: false });
+    this.lip = new St.Widget({ reactive: false, visible: false });
+    this.ring.add_child(this.lip);
     this.holder.add_child(this.ring);
     global.window_group.add_child(this.holder);
     this.style();
@@ -152,6 +167,7 @@ export class FocusBorder {
     this.holder?.destroy();
     this.holder = null;
     this.ring = null;
+    this.lip = null;
   }
 
   // What can change whether the focused window gets a border, watched while it
@@ -255,19 +271,31 @@ export class FocusBorder {
   // The ring goes around the frame, which sits inside the actor's buffer by
   // the client's shadow margins.
   private place(): void {
-    if (!this.attached || !this.ring) return;
+    if (!this.attached || !this.ring || !this.lip) return;
     const { window } = this.attached;
     const frame = window.get_frame_rect();
     const buffer = window.get_buffer_rect();
-    const t = BORDER_PX * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    const factor = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    const t = BORDER_PX * factor;
     this.ring.set_position(frame.x - buffer.x - t, frame.y - buffer.y - t);
     this.ring.set_size(frame.width + 2 * t, frame.height + 2 * t);
+    const monitor = window.get_monitor();
+    const scale = monitor < 0 ? 1 : global.display.get_monitor_scale(monitor);
+    this.lip.visible = !Number.isInteger(scale);
+    if (!this.lip.visible) return;
+    // Its inner edge one screen pixel inside the frame.
+    const inset = 1 / scale;
+    const width = LIP_PX * factor;
+    this.lip.set_position(t - width + inset, t - width + inset);
+    this.lip.set_size(frame.width + 2 * (width - inset), frame.height + 2 * (width - inset));
   }
 
   private style(): void {
-    this.ring?.set_style(
-      `border: ${BORDER_PX}px solid ${readAccentHex()}; border-radius: ${WINDOW_RADIUS_PX + BORDER_PX}px;`,
-    );
+    const color = readAccentHex();
+    const ring = (width: number): string =>
+      `border: ${width}px solid ${color}; border-radius: ${WINDOW_RADIUS_PX + width}px;`;
+    this.ring?.set_style(ring(BORDER_PX));
+    this.lip?.set_style(ring(LIP_PX));
   }
 
   // Just above the window, so what covers the window covers its border too.
@@ -279,4 +307,13 @@ export class FocusBorder {
     if (parent !== this.holder.get_parent() || actor.get_next_sibling() === this.holder) return;
     parent!.set_child_above_sibling(this.holder, actor);
   }
+}
+
+function extentsOf(actor: Clutter.Actor): WorkAreaRect {
+  const e = actor.get_transformed_extents();
+  return { x: e.get_x(), y: e.get_y(), width: e.get_width(), height: e.get_height() };
+}
+
+function shrink({ x, y, width, height }: WorkAreaRect, by: number): WorkAreaRect {
+  return { x: x + by, y: y + by, width: width - 2 * by, height: height - 2 * by };
 }
