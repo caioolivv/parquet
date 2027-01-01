@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 19:09-0300\n"
+"POT-Creation-Date: 2026-12-31 21:40-0300\n"
 "PO-Revision-Date: 2026-12-14 11:30-0300\n"
 "Last-Translator: Caio Lima de Oliveira\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/core/Coordinator.ts:808
+#: src/core/Coordinator.ts:809
 msgid "Float"
 msgstr "Flutuar"
 
@@ -163,68 +163,74 @@ msgstr "Remover"
 msgid "Restore Defaults"
 msgstr "Restaurar padrões"
 
-#: src/prefs/GeneralPage.ts:13
+#: src/prefs/GeneralPage.ts:14
 msgid "General"
 msgstr "Geral"
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:16
+msgid ""
+"While Parquet is on, it turns off GNOME’s automatic maximizing and edge "
+"tiling"
+msgstr "Enquanto o Parquet está ligado, ele desativa a maximização automática e o encaixe nas bordas do GNOME"
+
+#: src/prefs/GeneralPage.ts:21
 msgid "Troubleshooting"
 msgstr "Solução de problemas"
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:23
 msgid "Log Level"
 msgstr "Nível de log"
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:23
 msgid "How much the extension writes to the system journal"
 msgstr "Quanto a extensão escreve no journal do sistema"
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:24
 msgid "Errors"
 msgstr "Erros"
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:25
 msgid "Warnings"
 msgstr "Avisos"
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:26
 msgid "Information"
 msgstr "Informações"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:27
 msgid "Debugging"
 msgstr "Depuração"
 
-#: src/prefs/GeneralPage.ts:32
+#: src/prefs/GeneralPage.ts:36
 msgid "Top Bar"
 msgstr "Barra superior"
 
-#: src/prefs/GeneralPage.ts:37
+#: src/prefs/GeneralPage.ts:41
 msgid "Show Button"
 msgstr "Mostrar botão"
 
-#: src/prefs/GeneralPage.ts:38
+#: src/prefs/GeneralPage.ts:42
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Define o modo da tela, e escolhe uma janela para parar ou voltar a organizar"
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:50
 msgid "Reset Saved Window Sizes"
 msgstr "Redefinir os tamanhos de janela salvos"
 
-#: src/prefs/GeneralPage.ts:47
+#: src/prefs/GeneralPage.ts:51
 msgid "Forget the size each app opens its windows at"
 msgstr "Esquecer o tamanho em que cada aplicativo abre as janelas"
 
-#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:66
+#: src/prefs/GeneralPage.ts:53 src/prefs/GeneralPage.ts:70
 msgid "Reset"
 msgstr "Redefinir"
 
-#: src/prefs/GeneralPage.ts:58
+#: src/prefs/GeneralPage.ts:62
 msgid "Reset Saved Window Sizes?"
 msgstr "Redefinir os tamanhos de janela salvos?"
 
-#: src/prefs/GeneralPage.ts:60
+#: src/prefs/GeneralPage.ts:64
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
@@ -232,7 +238,7 @@ msgstr ""
 "Os tamanhos salvos de todos os aplicativos são esquecidos. Isso não pode ser "
 "desfeito. O tamanho de cada aplicativo é salvo de novo quando ele abre."
 
-#: src/prefs/GeneralPage.ts:65
+#: src/prefs/GeneralPage.ts:69
 msgid "Cancel"
 msgstr "Cancelar"
 
