@@ -3,8 +3,8 @@
 // The focused window has a ring in the accent color just outside its frame
 // (#82). It moves with the focus and with the window, and is not drawn
 // around a maximized or full-screen window, on a screen with tiling off,
-// around a window Parquet does not manage (other than a child with a frame of
-// its own, #264), on the lock screen, with the setting off, or once the
+// around a window Parquet does not manage (other than a dialog or a child with
+// a frame of its own, #264), on the lock screen, with the setting off, or once the
 // extension is disabled. A window a float rule floats
 // as it opens has it at once (#234); of those scenarios, the ones without the
 // focus, with tiling off and full screen pass without that fix, and guard what
@@ -17,6 +17,7 @@ import { test } from "node:test";
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
 import { leafCounts } from "./lib/assert.js";
 import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
+import { frames } from "./lib/pick.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
@@ -646,5 +647,66 @@ test("focus border: nothing is left after disable with a child window focused", 
     await waitForBorderOn(s, child, "around the child after enabling");
     await s.closeWindow(child);
     await waitForBorderOn(s, parent, "around the parent");
+  });
+});
+
+// An extension's preferences opened from Extension Manager: a modal dialog with
+// no parent, so it is not managed.
+test("focus border: preferences opened with no parent have it", async (t) => {
+  await withSession(t, {}, async (s) => {
+    await openInTurn(s, 2);
+    await s.eval(`Main.extensionManager.openExtensionPrefs("${UUID}", "", {}); 0`);
+    const id = await s.waitFor(
+      () =>
+        s.eval<number | null>(`(() => {
+          const w = global.display.focus_window;
+          return w?.get_wm_class() === "org.gnome.Shell.Extensions" && !w.get_transient_for()
+            ? Number(w.get_id()) : null;
+        })()`),
+      (w) => w !== null,
+      { what: "the preferences, with no parent, to have the focus", timeoutMs: 15_000 },
+    );
+    assert.ok(id !== null);
+    await s.settled();
+    await waitForBorderOn(s, id, "around the preferences");
+    assert.equal(await borderActors(s), 1, "one border");
+    assert.ok(!leafCounts(await s.snapshot()).get(id), "the preferences are not tiled");
+
+    const frame = async (): Promise<Rect> => (await s.windows()).find((w) => w.id === id)!.frame;
+    const before = await frame();
+    const from = center(before);
+    await s.drag(id, from, [from[0] + 200, from[1] + 120]);
+    await s.waitFor(frame, (f) => f.x !== before.x && f.y !== before.y, {
+      what: "the preferences moved",
+    });
+    await waitForBorderOn(s, id, "around the preferences where they were dropped");
+
+    // The shortcut acts on a focused window Parquet manages.
+    const toggleTiling = async (): Promise<void> => {
+      await s.focus("test-window r1 w1");
+      await s.keys("Shift_L", "Super_L", "t");
+      await s.settled();
+      await onWindow(s, id, "activate(global.get_current_time())");
+      await s.waitFor(
+        () => s.focusedId(),
+        (focused) => focused === id,
+        { what: "the preferences to have the focus again" },
+      );
+      await s.settled();
+    };
+    await toggleTiling();
+    assert.equal((await s.snapshot()).noTiling?.length, 1, "tiling off");
+    assert.equal(await border(s), null, "no border on the preferences with tiling off");
+    await toggleTiling();
+    await waitForBorderOn(s, id, "the border back with tiling on");
+
+    // The welcome slides, up by now, would take the close request.
+    await s.keys("Escape");
+    await frames(s, 30);
+    await s.closeWindow(id);
+    await s.settled();
+    const focused = await s.focusedId();
+    assert.ok(focused !== null && leafCounts(await s.snapshot()).get(focused), "a tiled window");
+    await waitForBorderOn(s, focused, "around the tiled window once the preferences closed");
   });
 });

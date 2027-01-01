@@ -20,8 +20,8 @@ const BORDER_PX = 3;
 const WINDOW_RADIUS_PX = 15;
 
 export interface FocusBorderHooks {
-  // Whether `window`, focused, gets the border: one Parquet manages or a child
-  // with a frame of its own, on a screen it lays out.
+  // Whether `window`, focused, gets the border: one Parquet manages, or a dialog
+  // or child with a frame of its own, on a screen it lays out.
   wantsBorder(window: MetaWindow): boolean;
   isTiledStackMember(window: MetaWindow): boolean;
   isAnimating(window: MetaWindow): boolean;
@@ -155,8 +155,8 @@ export class FocusBorder {
   }
 
   // What can change whether the focused window gets a border, watched while it
-  // has none too: a child window is not tracked, so nothing else re-syncs when
-  // it is un-maximized, moves to another screen, changes type or goes.
+  // has none too: a dialog or child window is not tracked, so nothing else
+  // re-syncs when it is un-maximized, moves to another screen, changes type or goes.
   private watch(window: MetaWindow | null): void {
     if (this.watched?.window === window) return;
     for (const id of this.watched?.ids ?? []) this.watched!.window.disconnect(id);
