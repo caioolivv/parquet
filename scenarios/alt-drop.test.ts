@@ -11,6 +11,7 @@ import { test } from "node:test";
 
 import { rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
+import { setMutterSetting } from "./lib/mutter-settings.js";
 import { type Rect, type Session, type WindowState, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
 
@@ -362,8 +363,8 @@ for (const { way, dx, dy } of [
 
 test("alt drop: a drop at the top edge, where edge tiling maximizes, floats nothing", async (t) => {
   await withSession(t, {}, async (s) => {
-    await s.eval(`new imports.gi.Gio.Settings({ schema_id: "org.gnome.mutter" })
-      .set_boolean("edge-tiling", true); 0`);
+    // Parquet turns it off; a user can turn it back on.
+    await setMutterSetting(s, "edge-tiling", true);
     const [, right] = byX(await openInTurn(s, 2));
     await s.focus(right.title);
     const from = grip(right.frame);

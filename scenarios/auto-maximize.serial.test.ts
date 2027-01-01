@@ -11,6 +11,7 @@ import { test } from "node:test";
 
 import { assertNoOverlap, rect } from "./lib/assert.js";
 import { checkInvariants } from "./lib/invariants.js";
+import { setMutterSetting } from "./lib/mutter-settings.js";
 import { type Rect, withSession } from "./lib/session.js";
 import { parseTrace } from "./lib/trace.js";
 
@@ -22,6 +23,8 @@ const inside = (a: Rect, b: Rect, tol = 2): boolean =>
 
 test("auto-maximize: a window auto-maximized at creation is tiled without a long flash", async (t) => {
   await withSession(t, {}, async (s) => {
+    // Parquet turns it off; a user can turn it back on.
+    await setMutterSetting(s, "auto-maximize", true);
     s.spawn("1", "0", "1");
     await s.waitForWindows(1);
     await s.settled();
