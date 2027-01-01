@@ -10,7 +10,11 @@ import { _ } from "./i18n.js";
 import { choiceRow, type PrefsContext, switchRow } from "./rows.js";
 
 export function generalPage(ctx: PrefsContext): Adw.PreferencesPage {
-  const page = new Adw.PreferencesPage({ title: _("General"), icon_name: "preferences-system-symbolic" });
+  const page = new Adw.PreferencesPage({
+    title: _("General"),
+    icon_name: "preferences-system-symbolic",
+    description: _("While Parquet is on, it turns off GNOME’s automatic maximizing and edge tiling"),
+  });
 
   page.add(topBarGroup(ctx));
 

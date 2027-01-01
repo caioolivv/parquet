@@ -27,6 +27,14 @@
   a time, and synchronously once when the extension is disabled, to save what
   changed since the last write
   ([src/placement/SpawnPresize.ts](../src/placement/SpawnPresize.ts)).
+- **Desktop settings.** While on, Parquet sets `auto-maximize` and
+  `edge-tiling` of `org.gnome.mutter` to false, since Mutter's maximizing and
+  half-tiling work against the layout. What each held, unset included, is saved
+  in Parquet's own `saved-mutter-settings` key first. `enable()` writes only a
+  setting with nothing saved, so one the user turns back on stays on.
+  `disable()` gives back each one still false and clears the key, except when
+  the shell is about to enable Parquet again (see below). Locked keys are left
+  alone ([src/shell/MutterSettings.ts](../src/shell/MutterSettings.ts)).
 - **State kept across a re-enable.** When an extension enabled before Parquet
   is disabled or uninstalled, or the screen locks with a `user`-only one
   there, the shell turns Parquet off and straight back on in the same call.

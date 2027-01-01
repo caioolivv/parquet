@@ -22,7 +22,7 @@ $T spawn $D 2 300 1 --min-height 600 # ... or under 600px tall (combinable)
 $T spawn $D 2 100 1 --slow-commit 70 # every resize committed 70ms late
 $T spawn $D 1 0 1 --maximized        # window already maximized at first frame
 $T spawn $D 1 0 1 --fullscreen       # window already full screen at first frame
-$T spawn $D 1 0 1 --size 1800x1000   # default size; >80% of the area auto-maximizes
+$T spawn $D 1 0 1 --size 1800x1000   # default size; >80% auto-maximizes, if turned on
 $T spawn $D 1 0 1 --app-id org.x.Y   # another app: the first of an app is not pre-sized
 $T spawn $D 2 300 1 --fixed          # last window non-resizable (max size = its own)
 $T spawn $D 2 300 1 --max-size 500x0 # last window at most 500 wide, any height
@@ -63,7 +63,9 @@ Gotchas:
   `Super+Alt+H/J/K/L` move a window or stack,
   `Super+Shift+Alt+H/J/K/L` stack or unstack, `Super+Ctrl+H/J/K/L` resize)
   even if the user has rebound them, and any
-  setting changed during a test is gone when the session stops.
+  setting changed during a test is gone when the session stops. Parquet has
+  turned `auto-maximize` and `edge-tiling` of `org.gnome.mutter` off; `eval`
+  can turn one back on.
 - **`Super+H` is also GNOME's default `minimize` binding,** so in the sandbox
   it minimizes the focused window *and* moves focus left. Clear it before
   testing directional focus:

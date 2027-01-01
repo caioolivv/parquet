@@ -17,6 +17,7 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
 | `LayoutTree`, `Rect`, `Gaps`, `Insertion`, `Refit`, `MinSize` | `min-size,refit,move-keeps-size,gaps,close,random` |
 | `LayoutEdits` | `stack-drag,min-size,refit,stacking,random,refusal-shake` |
 | `Commands` | `float,directional-focus,min-size,refit,stacking,focus-mode,modes,monitor` |
+| `MutterSettings` | `mutter-settings,auto-maximize,alt-drop,enable-disable,lock-unlock` |
 | `MaximizePolicy`, `DeferredRaise` | `maximized,unmaximize,auto-maximize,float,directional-focus,focus-mode,lock-unlock,idle-work` |
 | `Frames` | `min-size,refit,move-keeps-size,gaps,close,random,stacking,focus-mode,modes` |
 | `FrameFit` | `max-size,serial,paints,min-size,refit,random,float-resize` |
@@ -143,9 +144,11 @@ While iterating, run the rows for what you changed (`SCENARIO_FILES=a,b npm run 
   Wait on `drag end` / `resize end` in the log next. `lock()` and `unlock()`
   push and pop the `unlock-dialog` session mode, which is what the extension
   sees on a real lock (there is no shield without logind).
-  `extensionState()` reads its state in between. Mutter's auto-maximize is on
-  in the sandbox (schema default): `spawn --size 1800x1000` opens a window
-  over 80% of the work area, which Mutter maximizes before its first frame.
+  `extensionState()` reads its state in between. Parquet turns Mutter's
+  auto-maximize and edge tiling off; a scenario that needs one turns it back
+  on with `setMutterSetting` (`lib/mutter-settings.ts`). With auto-maximize
+  on, `spawn --size 1800x1000` opens a window over 80% of the work area,
+  which Mutter maximizes before its first frame.
 - **Gotchas.** The Wayland socket path (`<dir>/run/parquet-test`) must
   fit a Unix socket address (108 bytes), so scenario directories are short
   and a long `SCENARIO_DIR` is refused. Window layout depends on focus at

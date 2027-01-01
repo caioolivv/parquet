@@ -18,6 +18,7 @@ import { test } from "node:test";
 import type { Snapshot } from "../src/model/DebugSnapshot.js";
 import { leafCounts } from "./lib/assert.js";
 import { center, toggle, waitForCentered, waitForMode } from "./lib/focus.js";
+import { setMutterSetting } from "./lib/mutter-settings.js";
 import { frames } from "./lib/pick.js";
 import { type Rect, type Session, UUID, withSession } from "./lib/session.js";
 import { openInTurn } from "./lib/steps.js";
@@ -372,6 +373,8 @@ test("focus border: a window floated as it opens full screen has it once out", a
 test("focus border: a window floated as it opens maximized has it", async (t) => {
   await withSession(t, {}, async (s) => {
     await setFloatRule(s, APP_ID);
+    // Parquet turns it off; a user can turn it back on.
+    await setMutterSetting(s, "auto-maximize", true);
     // Over 80% of the work area: Mutter maximizes it before its first frame.
     s.spawn("1", "0", "1", "--app-id", APP_ID, "--size", "1800x1000");
     const [added] = await s.waitForWindows(1);

@@ -23,9 +23,9 @@
 //   --size WxH
 //           every window's initial (default) size, 640x400 otherwise. Mutter
 //           auto-maximizes a new window covering over 80% of the work area's
-//           *area* when org.gnome.mutter auto-maximize is on, as it is by
-//           default and so in the sandbox: --size 1800x1000 on a 1920x1080
-//           monitor opens one maximized at its first frame.
+//           *area* when org.gnome.mutter auto-maximize is on. Parquet turns it
+//           off; with it back on, --size 1800x1000 on a 1920x1080 monitor
+//           opens one maximized at its first frame.
 //           Titles get " size<W>x<H>".
 //   --slow-commit MS
 //           every window takes MS longer to commit a new size (it sleeps in
