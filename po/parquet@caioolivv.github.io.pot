@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-30 19:16-0300\n"
+"POT-Creation-Date: 2027-01-01 03:05-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/core/Coordinator.ts:808
+#: src/core/Coordinator.ts:816
 msgid "Float"
 msgstr ""
 
@@ -155,73 +155,93 @@ msgstr ""
 msgid "Restore Defaults"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:13
+#: src/prefs/GeneralPage.ts:14
 msgid "General"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:17
+#: src/prefs/GeneralPage.ts:19
 msgid "Troubleshooting"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:21
 msgid "Log Level"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:19
+#: src/prefs/GeneralPage.ts:21
 msgid "How much the extension writes to the system journal"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:20
+#: src/prefs/GeneralPage.ts:22
 msgid "Errors"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:23
 msgid "Warnings"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:22
+#: src/prefs/GeneralPage.ts:24
 msgid "Information"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:25
 msgid "Debugging"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:32
+#: src/prefs/GeneralPage.ts:34
 msgid "Top Bar"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:37
+#: src/prefs/GeneralPage.ts:39
 msgid "Show Button"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:38
+#: src/prefs/GeneralPage.ts:40
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:46
+#: src/prefs/GeneralPage.ts:47 src/shell/PipWindows.ts:137
+msgid "Picture-in-Picture"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Keep on Top"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:49
+msgid "Small video windows stay above the other windows"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:54
+msgid "Show on All Workspaces"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:55
+msgid "They also follow you from one workspace to another"
+msgstr ""
+
+#: src/prefs/GeneralPage.ts:64
 msgid "Reset Saved Window Sizes"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:47
+#: src/prefs/GeneralPage.ts:65
 msgid "Forget the size each app opens its windows at"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:49 src/prefs/GeneralPage.ts:66
+#: src/prefs/GeneralPage.ts:67 src/prefs/GeneralPage.ts:84
 msgid "Reset"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:58
+#: src/prefs/GeneralPage.ts:76
 msgid "Reset Saved Window Sizes?"
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:60
+#: src/prefs/GeneralPage.ts:78
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
 msgstr ""
 
-#: src/prefs/GeneralPage.ts:65
+#: src/prefs/GeneralPage.ts:83
 msgid "Cancel"
 msgstr ""
 

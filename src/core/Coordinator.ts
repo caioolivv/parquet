@@ -71,6 +71,7 @@ import { type Place, type Presized, SpawnPresize } from "../placement/SpawnPresi
 import { KeybindingRegistry, type Shortcut } from "../shell/Keybindings.js";
 import { LockGuard } from "../shell/LockGuard.js";
 import { PickService } from "../shell/PickService.js";
+import { PipWindows } from "../shell/PipWindows.js";
 import type { Settings } from "../shell/Settings.js";
 import { addWindowMenuItem, type WindowMenuItem } from "../shell/ShellPrivate.js";
 import { dependsOnTitle, floatRule, isFramedUnmanaged, shouldTile } from "../shell/WindowFilter.js";
@@ -150,6 +151,8 @@ export class Coordinator {
   private readonly hider = new WindowHider();
   // Keeps the hidden members of every stack hidden.
   private readonly stacks = new Stacks(this.hider);
+  // Keeps picture-in-picture windows on top.
+  private readonly pipWindows: PipWindows | null;
   // Takes our item out of the window menu.
   private removeMenuItem: (() => void) | null = null;
   // The windows with a tile of their own at the last relayout.
@@ -171,6 +174,7 @@ export class Coordinator {
 
   constructor(settings?: Settings) {
     this.settings = settings;
+    this.pipWindows = settings ? new PipWindows(settings) : null;
     this.tracker = new WindowTracker();
     this.focusBorder = new FocusBorder(
       {
@@ -659,6 +663,7 @@ export class Coordinator {
     this.screenModes.start();
     this.focusBorder.start();
     this.pickService.start();
+    this.pipWindows?.start();
     // Restored, at once: disable() showed every hidden window (stacks, focus
     // mode), which would otherwise be drawn for a frame before an idle one.
     this.relayouts.request({ immediate: saved !== null });
@@ -761,6 +766,8 @@ export class Coordinator {
 
     this.presize.destroy();
     this.tracker.destroy();
+    // After the tracker: unsticking a window must not be taken for a move.
+    this.pipWindows?.destroy();
     this.workspaceManager.destroy();
     this.model.clear();
     this.floating.clear();

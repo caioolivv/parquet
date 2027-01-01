@@ -71,6 +71,14 @@ export class Settings {
     return this.gsettings.get_boolean("show-focus-border");
   }
 
+  get pipOnTop(): boolean {
+    return this.gsettings.get_boolean("pip-on-top");
+  }
+
+  get pipOnAllWorkspaces(): boolean {
+    return this.gsettings.get_boolean("pip-on-all-workspaces");
+  }
+
   get showPanelIndicator(): boolean {
     return this.gsettings.get_boolean("show-panel-indicator");
   }

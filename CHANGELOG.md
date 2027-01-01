@@ -13,6 +13,8 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2027-01-01 — #297 Keep picture-in-picture windows on top.** Two new switches on the General page, both off at first, keep picture-in-picture windows above the others and show them on every workspace, so no second extension is needed for it.
+
 ## 1.1.0 — 2026-12-31
 
 - **2026-12-31 — #264 Border on dialogs with no parent.** An extension's preferences opened from Extension Manager now have the focus border too.
