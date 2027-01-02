@@ -13,6 +13,7 @@ extension. Entries until 2026-12-19 name the item of the old `ROADMAP.md`
 
 ## Unreleased
 
+- **2027-01-01 — #297 Keep picture-in-picture windows on top.** Two new switches on the General page, both off at first, keep picture-in-picture windows above the others and show them on every workspace, so no second extension is needed for it.
 - **2026-12-31 — #271 Thin gap between some windows and the focus border.** At fractional scales such as 150% or 166%, the focus border now covers one screen pixel of the window's edge, so no line of wallpaper shows between them.
 - **2026-12-31 — #258 GNOME's automatic maximizing and edge tiling.** Both are off while Parquet is on, so large new windows no longer open maximized and dragging a window to a screen edge no longer maximizes or half-tiles it; turning Parquet off puts them back as they were.
 

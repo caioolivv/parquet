@@ -90,6 +90,7 @@ declare module "@girs/gnome-shell/ui/sessionMode" {
 declare module "@girs/gnome-shell/misc/extensionUtils" {
   export enum ExtensionState {
     ACTIVE = 1,
+    INACTIVE = 2,
   }
 }
 

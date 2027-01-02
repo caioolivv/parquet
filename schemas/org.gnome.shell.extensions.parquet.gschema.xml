@@ -244,6 +244,19 @@
       <description>Entries of (workspace, connector, mode) that outrank default-layout-mode: the 0-based workspace index, the monitor's connector as Mutter names it (eDP-1, DP-2), or an empty string for every monitor, and tiling, none or focus. An entry for a connector wins over one for every monitor. Entries with an unknown mode or a negative workspace are ignored.</description>
     </key>
 
+    <!-- Picture-in-picture -->
+    <key type="b" name="pip-on-top">
+      <default>false</default>
+      <summary>Keep picture-in-picture windows on top</summary>
+      <description>Keeps picture-in-picture windows, told by their title, above other windows.</description>
+    </key>
+
+    <key type="b" name="pip-on-all-workspaces">
+      <default>false</default>
+      <summary>Show picture-in-picture windows on all workspaces</summary>
+      <description>Shows picture-in-picture windows on every workspace. Has an effect only while pip-on-top is on.</description>
+    </key>
+
     <!-- Top bar -->
     <key type="b" name="show-panel-indicator">
       <default>true</default>

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// General preferences: the top bar's button, logging and resetting the saved
-// window sizes.
+// General preferences: the top bar's button, picture-in-picture windows,
+// logging and resetting the saved window sizes.
 
 import Adw from "gi://Adw";
+import Gio from "gi://Gio";
 import Gtk from "gi://Gtk";
 
 import { _ } from "./i18n.js";
@@ -17,6 +18,7 @@ export function generalPage(ctx: PrefsContext): Adw.PreferencesPage {
   });
 
   page.add(topBarGroup(ctx));
+  page.add(pipGroup(ctx));
 
   const debug = new Adw.PreferencesGroup({ title: _("Troubleshooting") });
   debug.add(
@@ -42,6 +44,22 @@ function topBarGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGrou
       _("Set the screen's mode, and pick a window to stop or start tiling"),
     ),
   );
+  return group;
+}
+
+function pipGroup(ctx: PrefsContext): InstanceType<typeof Adw.PreferencesGroup> {
+  const group = new Adw.PreferencesGroup({ title: _("Picture-in-Picture") });
+  group.add(
+    switchRow(ctx, "pip-on-top", _("Keep on Top"), _("Small video windows stay above the other windows")),
+  );
+  const everywhere = switchRow(
+    ctx,
+    "pip-on-all-workspaces",
+    _("Show on All Workspaces"),
+    _("They also follow you from one workspace to another"),
+  );
+  ctx.settings.bind("pip-on-top", everywhere, "sensitive", Gio.SettingsBindFlags.GET);
+  group.add(everywhere);
   return group;
 }
 

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: parquet@caioolivv.github.io\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 21:40-0300\n"
+"POT-Creation-Date: 2027-01-01 15:01-0300\n"
 "PO-Revision-Date: 2026-12-22 04:23-0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: French\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/core/Coordinator.ts:809
+#: src/core/Coordinator.ts:816
 msgid "Float"
 msgstr "Flottante"
 
@@ -165,76 +165,98 @@ msgstr "Supprimer"
 msgid "Restore Defaults"
 msgstr "Rétablir les valeurs par défaut"
 
-#: src/prefs/GeneralPage.ts:14
+#: src/prefs/GeneralPage.ts:15
 msgid "General"
 msgstr "Général"
 
-#: src/prefs/GeneralPage.ts:16
+#: src/prefs/GeneralPage.ts:17
 msgid ""
 "While Parquet is on, it turns off GNOME’s automatic maximizing and edge "
 "tiling"
-msgstr "Tant que Parquet est activé, il désactive la maximisation automatique et la disposition aux bords de GNOME"
+msgstr ""
+"Tant que Parquet est activé, il désactive la maximisation automatique et la "
+"disposition aux bords de GNOME"
 
-#: src/prefs/GeneralPage.ts:21
+#: src/prefs/GeneralPage.ts:23
 msgid "Troubleshooting"
 msgstr "Dépannage"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:25
 msgid "Log Level"
 msgstr "Niveau de journalisation"
 
-#: src/prefs/GeneralPage.ts:23
+#: src/prefs/GeneralPage.ts:25
 msgid "How much the extension writes to the system journal"
 msgstr ""
 "Quantité d’informations écrites par l’extension dans le journal système"
 
-#: src/prefs/GeneralPage.ts:24
+#: src/prefs/GeneralPage.ts:26
 msgid "Errors"
 msgstr "Erreurs"
 
-#: src/prefs/GeneralPage.ts:25
+#: src/prefs/GeneralPage.ts:27
 msgid "Warnings"
 msgstr "Avertissements"
 
-#: src/prefs/GeneralPage.ts:26
+#: src/prefs/GeneralPage.ts:28
 msgid "Information"
 msgstr "Informations"
 
-#: src/prefs/GeneralPage.ts:27
+#: src/prefs/GeneralPage.ts:29
 msgid "Debugging"
 msgstr "Débogage"
 
-#: src/prefs/GeneralPage.ts:36
+#: src/prefs/GeneralPage.ts:38
 msgid "Top Bar"
 msgstr "Barre supérieure"
 
-#: src/prefs/GeneralPage.ts:41
+#: src/prefs/GeneralPage.ts:43
 msgid "Show Button"
 msgstr "Afficher le bouton"
 
-#: src/prefs/GeneralPage.ts:42
+#: src/prefs/GeneralPage.ts:44
 msgid "Set the screen's mode, and pick a window to stop or start tiling"
 msgstr ""
 "Changer le mode de l’écran et choisir une fenêtre à inclure dans la mosaïque "
 "ou à en exclure"
 
-#: src/prefs/GeneralPage.ts:50
+#: src/prefs/GeneralPage.ts:51 src/shell/PipWindows.ts:137
+msgid "Picture-in-Picture"
+msgstr "Incrustation vidéo"
+
+#: src/prefs/GeneralPage.ts:53
+msgid "Keep on Top"
+msgstr "Garder au premier plan"
+
+#: src/prefs/GeneralPage.ts:53
+msgid "Small video windows stay above the other windows"
+msgstr "Les petites fenêtres vidéo restent au-dessus des autres fenêtres"
+
+#: src/prefs/GeneralPage.ts:58
+msgid "Show on All Workspaces"
+msgstr "Afficher sur tous les espaces de travail"
+
+#: src/prefs/GeneralPage.ts:59
+msgid "They also follow you from one workspace to another"
+msgstr "Elles vous suivent aussi d’un espace de travail à l’autre"
+
+#: src/prefs/GeneralPage.ts:68
 msgid "Reset Saved Window Sizes"
 msgstr "Réinitialiser les tailles de fenêtre enregistrées"
 
-#: src/prefs/GeneralPage.ts:51
+#: src/prefs/GeneralPage.ts:69
 msgid "Forget the size each app opens its windows at"
 msgstr "Oublier la taille à laquelle chaque application ouvre ses fenêtres"
 
-#: src/prefs/GeneralPage.ts:53 src/prefs/GeneralPage.ts:70
+#: src/prefs/GeneralPage.ts:71 src/prefs/GeneralPage.ts:88
 msgid "Reset"
 msgstr "Réinitialiser"
 
-#: src/prefs/GeneralPage.ts:62
+#: src/prefs/GeneralPage.ts:80
 msgid "Reset Saved Window Sizes?"
 msgstr "Réinitialiser les tailles de fenêtre enregistrées ?"
 
-#: src/prefs/GeneralPage.ts:64
+#: src/prefs/GeneralPage.ts:82
 msgid ""
 "The sizes saved for all apps are forgotten. This cannot be undone. Each "
 "app's size is saved again as it opens."
@@ -243,7 +265,7 @@ msgstr ""
 "action est irréversible. La taille de chaque application est de nouveau "
 "enregistrée lorsqu’elle s’ouvre."
 
-#: src/prefs/GeneralPage.ts:69
+#: src/prefs/GeneralPage.ts:87
 msgid "Cancel"
 msgstr "Annuler"
 
